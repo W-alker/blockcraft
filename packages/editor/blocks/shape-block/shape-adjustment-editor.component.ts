@@ -1,3 +1,4 @@
+import {shapeEditorClientPoint} from './shape-editor-coordinates'
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -172,17 +173,8 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
 
   private _applyPointer(event: PointerEvent): void {
     if (!this._activeHandle || !this._working || !this.overlay) return
-    const matrix = this.overlay.nativeElement.getScreenCTM()
-    if (!matrix) return
-    const point = this.overlay.nativeElement.createSVGPoint()
-    point.x = event.clientX
-    point.y = event.clientY
-    let local: DOMPoint
-    try {
-      local = point.matrixTransform(matrix.inverse())
-    } catch {
-      return
-    }
+    const local = shapeEditorClientPoint(this.overlay.nativeElement, event.clientX, event.clientY)
+    if (!local) return
     const next = updateShapeAdjustment(
       this.shapeType,
       this._working.adjustments,
