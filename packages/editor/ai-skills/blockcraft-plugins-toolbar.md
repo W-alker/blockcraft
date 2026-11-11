@@ -1013,7 +1013,7 @@ Shows a floating `EmbedFrameBlockToolbar` for any block whose flavour ends with 
 弹窗按目标 schema 校验链接：统一块接收任意有效网页，旧块保留对应平台规则。
 打开前将焦点交给菜单入口，避免关闭时恢复到文档根节点并滚到顶部。
 新旧嵌入的尺寸通过对象块八向抓手调整，四角等比、四边独立调轴，不提供手动输入弹窗。
-悬停仅显示阴影，选中后显示尺寸抓手；图标按钮使用 cses-ui Tooltip 显示操作名称。
+卡片悬停、选中/聚焦时优先使用当前档位允许的八向抓手；无抓手时显示主题灰色边框。卡片、内容裁切和缩放框统一 4px 圆角，避免边框叠加。不追踪跨域网页内部焦点，不新增监听或轮询。图标按钮使用 cses-ui Tooltip 显示操作名称。
 像素宽高取整数后转换为图片同款 `wr/ar`，旧像素尺寸在首次有效拖拽时迁移。
 浮动菜单保留刷新与链接/卡片切换。尺寸和 URL 修改通过事务进入撤销历史；只读状态隐藏写入口与抓手。
 链接视图的工具栏也可直接转换为嵌入，无需经过卡片。
@@ -1024,10 +1024,16 @@ Shows a floating `EmbedFrameBlockToolbar` for any block whose flavour ends with 
 
 ### Configuration
 
-No configuration options.
+构造器无参数。插件注册并导出 `EMBED_TOOLBAR_INTERACTION`，声明 `plugins.embedToolbar.enabled`：默认 true，immersive/focus 与官方 light 体验为 false。配置控制可编辑嵌入的工具栏，mixed/layout/design 仍在整块选中后延迟 200ms 显示，不增加 hover 入口。
+只读/锁定嵌入保留选中后的重新加载和外部打开，编辑转换及修改来源仍受权限限制。支持所有 flavour 以 `embed` 结尾的既有块，包含统一网页、Figma 和掘金。关闭配置立即收起编辑工具栏并取消待打开任务，恢复后等待下一次选中；切换文档只读状态按当前选区和新权限重建浮层。
+配置只控制工具栏入口，不重载 iframe、不改尺寸、选区规则、内容数据和顶部固定工具栏。已经显式打开的来源编辑弹窗仍由目标块与文档管理，切档不会丢弃正在编辑的输入；文档只读或目标销毁仍关闭弹窗。
 
 ```typescript
 new EmbedFrameExtensionPlugin();
+// 显式恢复轻量档的编辑工具栏；不能绕过只读权限。
+doc.interaction.configure({experience: 'light', overrides: {
+  plugins: {embedToolbar: {enabled: true}},
+}});
 ```
 
 ---

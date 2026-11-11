@@ -4,6 +4,16 @@
 >
 > Last updated: 2026-11-11 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 嵌入工具栏按档位显示（2026-11-11）
+
+- Severity: minor（新增可选插件配置；版本号待发布时确定）。
+- What changed / Why: 嵌入插件声明编辑工具栏开关，专注和轻量收起低频嵌入编辑入口。
+- New APIs: `EMBED_TOOLBAR_INTERACTION`；`plugins.embedToolbar.enabled`，默认 true，immersive/focus 和官方 light 体验为 false。
+- Behavior Changes: 可编辑网页、Figma、掘金及既有 `*embed` 块在混排/布局/设计中选中显示工具栏。只读/锁定块保留原有重新加载、外部打开，编辑操作仍受权限约束。关闭配置收起编辑浮层并取消待打开任务，恢复后等待下一次选中；切换只读按当前选区和新权限重建浮层。不增加 hover 工具栏；卡片悬停、选中/聚焦优先显示当前档位的八向抓手，无抓手时以主题灰框兜底；卡片、内容裁切和缩放框统一 4px 圆角，不改变视口尺寸、不追踪跨域网页内部焦点。不重载 iframe，不改尺寸和顶部固定工具栏。已打开的来源编辑弹窗仍遵循原块/文档生命周期。
+- Deprecations: 无。
+- Migration Recipe: 无数据迁移。五档 experience 自动继承；若需轻量档保留编辑工具栏，将 `interaction: {experience: 'light'}` 改为 `interaction: {experience: 'light', overrides: {plugins: {embedToolbar: {enabled: true}}}}`。仅已安装 EmbedFrameExtensionPlugin 可覆盖此命名空间。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-plugins-toolbar.md`、`blockcraft-theme.md`。
+
 ## 未发布 — 网页卡片工具栏按档位显示（2026-11-11）
 
 - Severity: minor（新增可选插件配置；版本号待发布时确定）。

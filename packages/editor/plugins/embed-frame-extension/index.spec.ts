@@ -5,8 +5,12 @@ import {EmbedFrameExtensionPlugin} from "./index";
 describe("EmbedFrameExtensionPlugin delayed toolbar", () => {
   const makeHarness = () => {
     const selection$ = new Subject<any>();
+    const config = {enabled: true};
+    const policyChanges$ = new Subject<void>();
+    const readonlyChanges$ = new Subject<boolean>();
     const selectionValue = {current: null as any};
     const frameBlock = {
+      isReadonly: false,
       id: "embed-1",
       flavour: "customembed",
       onDestroy$: new Subject<void>(),
@@ -24,6 +28,8 @@ describe("EmbedFrameExtensionPlugin delayed toolbar", () => {
       firstBlock: frameBlock,
     };
     const doc = {
+      interaction: {get: () => config, policyChanges$},
+      subscribeReadonlyChange: (callback: (readonly: boolean) => void) => readonlyChanges$.subscribe(callback),
       selection: {
         selectionChange$: selection$,
         get value() {
@@ -44,7 +50,7 @@ describe("EmbedFrameExtensionPlugin delayed toolbar", () => {
     };
     const plugin = new EmbedFrameExtensionPlugin();
     (plugin as any).doc = doc;
-    return {plugin, doc, selection$, selectionValue, frameSelection, frameGapSelection};
+    return {plugin, doc, selection$, selectionValue, frameSelection, frameGapSelection, config, policyChanges$, readonlyChanges$, frameBlock};
   };
 
   it("cancels delayed toolbar open when selection is cleared", fakeAsync(() => {
@@ -110,4 +116,52 @@ describe("EmbedFrameExtensionPlugin delayed toolbar", () => {
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
   }));
+  it("disabling cancels a delayed edit toolbar and does not revive it on re-enable", fakeAsync(() => {
+    const h = makeHarness(); h.plugin.init();
+    h.selectionValue.current = h.frameSelection; h.selection$.next(h.frameSelection);
+    tick(50); h.config.enabled = false; h.policyChanges$.next();
+    h.config.enabled = true; h.policyChanges$.next(); tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    h.selection$.next(h.frameSelection); tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    h.plugin.destroy();
+  }));
+
+  it("closes the open edit toolbar when disabled and rechecks before opening", fakeAsync(() => {
+    const h = makeHarness(); h.plugin.init();
+    h.selectionValue.current = h.frameSelection; h.selection$.next(h.frameSelection); tick(250);
+    const ref = h.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef;
+    h.config.enabled = false; h.policyChanges$.next();
+    expect(ref.dispose).toHaveBeenCalledTimes(1);
+    h.selection$.next(h.frameSelection); tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    h.config.enabled = true; h.policyChanges$.next(); h.selection$.next(h.frameSelection);
+    h.config.enabled = false; tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    h.plugin.destroy();
+  }));
+
+  it("preserves reading actions for readonly embeds even when editing tools are disabled", fakeAsync(() => {
+    const h = makeHarness(); h.config.enabled = false; h.frameBlock.isReadonly = true; h.plugin.init();
+    h.selectionValue.current = h.frameSelection; h.selection$.next(h.frameSelection); tick(250);
+    const call = h.doc.overlayService.createConnectedOverlay.calls.mostRecent();
+    expect(call.args[0].allowReadonly).toBeTrue();
+    h.config.enabled = true; h.policyChanges$.next();
+    h.config.enabled = false; h.policyChanges$.next();
+    expect(call.returnValue.overlayRef.dispose).not.toHaveBeenCalled();
+    h.plugin.destroy();
+  }));
+
+  it("discards the old edit overlay on readonly transition and reopens with reading permissions", fakeAsync(() => {
+    const h = makeHarness(); h.plugin.init();
+    h.selectionValue.current = h.frameSelection; h.selection$.next(h.frameSelection); tick(250);
+    const ref = h.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef;
+    h.frameBlock.isReadonly = true; h.readonlyChanges$.next(true);
+    expect(ref.dispose).toHaveBeenCalledTimes(1);
+    h.config.enabled = false; h.policyChanges$.next(); tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+    expect(h.doc.overlayService.createConnectedOverlay.calls.mostRecent().args[0].allowReadonly).toBeTrue();
+    h.plugin.destroy();
+  }));
+
 });

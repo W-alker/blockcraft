@@ -9,9 +9,11 @@ import {GROUP_TOOLBAR_INTERACTION} from '../../plugins/object-format-toolbar/int
 import {DIVIDER_TOOLBAR_INTERACTION} from '../../plugins/divider-toolbar/interaction-config'
 import {BOOKMARK_TOOLBAR_INTERACTION} from '../../plugins/bookmark-frame-extension/interaction-config'
 
+import {EMBED_TOOLBAR_INTERACTION} from '../../plugins/embed-frame-extension/interaction-config'
+
 const definitions = [BLOCK_CONTROLLER_INTERACTION, TEXT_TOOLBAR_INTERACTION,
   ATTACHMENT_TOOLBAR_INTERACTION, TABLE_TOOLBAR_INTERACTION, GROUP_TOOLBAR_INTERACTION,
-  DIVIDER_TOOLBAR_INTERACTION, BOOKMARK_TOOLBAR_INTERACTION]
+  DIVIDER_TOOLBAR_INTERACTION, BOOKMARK_TOOLBAR_INTERACTION, EMBED_TOOLBAR_INTERACTION]
 
 describe('official editing experiences', () => {
   it('preserves the five existing combinations using installed declarations', () => {
@@ -40,6 +42,7 @@ describe('official editing experiences', () => {
       expect(plugins['groupToolbar']!['enabled']).toBe(i >= 2)
       expect(plugins['dividerToolbar']!['enabled']).toBe(i >= 2)
       expect(plugins['bookmarkToolbar']!['enabled']).toBe(i >= 2)
+      expect(plugins['embedToolbar']!['enabled']).toBe(i >= 2)
     }
   })
 
@@ -70,6 +73,16 @@ describe('official editing experiences', () => {
       }}).policy.plugins['bookmarkToolbar']!['enabled']).toBeTrue()
     }
     expect(registry.resolve({preset: 'mixed'}).policy.plugins['bookmarkToolbar']!['enabled']).toBeTrue()
+  })
+
+  it('allows embed toolbar overrides in focus and light without changing mixed defaults', () => {
+    const registry = new EditorInteractionRegistry(definitions)
+    for (const experience of ['focus', 'light'] as const) {
+      expect(registry.resolve({experience, overrides: {
+        plugins: {embedToolbar: {enabled: true}},
+      }}).policy.plugins['embedToolbar']!['enabled']).toBeTrue()
+    }
+    expect(registry.resolve({preset: 'mixed'}).policy.plugins['embedToolbar']!['enabled']).toBeTrue()
   })
 
   it('applies host overrides last and keeps legacy presets independent of experience defaults', () => {

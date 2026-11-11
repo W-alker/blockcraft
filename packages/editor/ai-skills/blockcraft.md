@@ -15,6 +15,13 @@
 插件注册表按已安装能力解析，后装插件继承当前档位；显式用户覆盖最后生效。Playground 不再维护独立组合。
 旧三模式 API 保持兼容；宿主仍负责 UI、偏好保存和业务覆盖。完整用法见 `blockcraft-app.md`、声明方式见 `blockcraft-plugin.md`。
 
+## 嵌入工具栏按档位显示（未发布）
+
+`EmbedFrameExtensionPlugin` 导出 `EMBED_TOOLBAR_INTERACTION`，声明 `embedToolbar.enabled`。
+专注和轻量关闭可编辑嵌入的浮动工具栏，混排/布局/设计保留整块选中触发；覆盖统一网页及旧 Figma/掘金嵌入。
+只读/锁定嵌入保留原有重新加载与外部打开，仍不允许编辑转换；切档不重载 iframe、不改尺寸和内容。
+配置关闭取消旧任务，重新开启等待下一次选中；不增加 hover 入口。详见 `blockcraft-plugins-toolbar.md`。
+
 ## 网页卡片工具栏按档位显示（未发布）
 
 `BookmarkBlockExtensionPlugin` 导出 `BOOKMARK_TOOLBAR_INTERACTION`，声明 `bookmarkToolbar.enabled`。

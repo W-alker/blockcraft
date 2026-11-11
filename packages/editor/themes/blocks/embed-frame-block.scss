@@ -17,11 +17,6 @@
     &[data-block-id].selected {
       background: unset;
 
-      embed-frame-card:not(:has(> shape-resizer)) {
-        border: 1px solid var(--bc-active-color);
-        box-shadow: 0 0 4px var(--bc-active-color-light);
-      }
-
       .iframe-mask {
         pointer-events: none;
       }
@@ -42,9 +37,22 @@
       border: 1px solid transparent;
       transition: border 0.2s ease-in-out, box-shadow 0.2s ease-in-out, background 0.2s ease-in-out;
 
-      &:not(:has(> shape-resizer)):hover {
+    }
+
+    // Surface feedback is independent of editing-tool/resize-handle visibility.
+    @media screen {
+      &.selected > embed-frame-card,
+      &.focused > embed-frame-card,
+      embed-frame-card:focus-within {
         border-color: var(--bc-border-color);
       }
+      @media (hover: hover) {
+        embed-frame-card:hover { border-color: var(--bc-border-color); }
+      }
+    }
+
+    embed-frame-card > shape-resizer > .shape-resizer__frame {
+      border-radius: 4px;
     }
 
     &.selected embed-frame-card > shape-resizer,
@@ -83,6 +91,22 @@
       outline: none;
     }
 
+  }
+
+  // Match the existing handle visibility policy: a visible resize frame owns
+  // focus/hover feedback; the neutral card border is only its fallback.
+  @media screen {
+    &:not(.readonly):not([data-bc-interaction-layout-controls='false']) {
+      div.embed-frame-block.selected > embed-frame-card:has(> shape-resizer),
+      div.embed-frame-block > embed-frame-card:has(> shape-resizer):focus-within {
+        border-color: transparent;
+      }
+      &:not([data-bc-interaction-hover-controls='false']) {
+        div.embed-frame-block > embed-frame-card:has(> shape-resizer):hover {
+          border-color: transparent;
+        }
+      }
+    }
   }
 
   &.bc-paginated div.embed-frame-block,

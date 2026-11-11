@@ -109,6 +109,7 @@ async function switchLinkView(page: Page, id: string, current: 'inline' | 'card'
 }
 
 test('all six link, card and embed view conversions preserve the URL and support undo', async ({page}) => {
+  await page.routeWebSocket('**', socket => socket.close())
   await page.route('**/view-conversion.html', route => route.fulfill({contentType: 'text/html', body: '<h1>View conversion</h1>'}))
   await initialize(page)
   const initial = await page.evaluate(() => {
@@ -473,6 +474,7 @@ test('unified and legacy embeds fit narrow columns', async ({page}) => {
 })
 
 test('legacy Figma and Juejin source editing preserves validation, dimensions, undo and reading position', async ({page}) => {
+  await page.routeWebSocket('**', socket => socket.close())
   await initialize(page)
   const cases = [
     {flavour: 'figma-embed', title: 'Figma', initial: 'https://www.figma.com/design/abcdefghijklmnopqrstuvwx/Original', updated: 'https://www.figma.com/design/zyxwvutsrqponmlkjihgfedc/Updated'},
@@ -540,7 +542,7 @@ test('legacy Figma and Juejin source editing preserves validation, dimensions, u
     await expect(iframe).toHaveAttribute('src', iframeUrl(updated))
     await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.toggleReadonly(true))
     await card.click({position: {x: 20, y: .5}})
-    await expect(page.locator('.iframe-toolbar [name="open"]')).toBeVisible()
+    await expect(page.locator('.iframe-toolbar a[aria-label="外部打开"]')).toBeVisible()
     await expect(page.locator('.iframe-toolbar [name="edit"]')).toHaveCount(0)
     await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.toggleReadonly(false))
   }
