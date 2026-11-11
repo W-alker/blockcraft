@@ -913,10 +913,15 @@ Shows a floating `BookmarkBlockToolbar` when a bookmark block is selected. Dismi
 
 ### Configuration
 
-No configuration options.
+构造器无参数。插件注册并导出 `BOOKMARK_TOOLBAR_INTERACTION`，声明 `plugins.bookmarkToolbar.enabled`：默认 true，immersive/focus 和官方 light 体验为 false；mixed/layout/design 保留整块选中后延迟 200ms 显示，只读不显示。
+不通过 hover 弹出工具栏。关闭配置会取消待打开任务并收起工具栏；恢复后等待下一次选中。延迟回调重新检查配置、选区、只读和实例存活。卡片本身保留轻微 hover 配色，链接跳转、网页预览加载、转换规则和顶部固定工具栏不变。
 
 ```typescript
 new BookmarkBlockExtensionPlugin();
+// 在轻量档中恢复选中显示；只读仍不显示编辑工具栏。
+doc.interaction.configure({experience: 'light', overrides: {
+  plugins: {bookmarkToolbar: {enabled: true}},
+}});
 ```
 
 ---

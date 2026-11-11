@@ -4,6 +4,16 @@
 >
 > Last updated: 2026-11-11 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 网页卡片工具栏按档位显示（2026-11-11）
+
+- Severity: minor（新增可选插件配置；版本号待发布时确定）。
+- What changed / Why: 网页卡片插件自行注册工具栏开关，减少专注和轻量体验中的自动弹出。
+- New APIs: `BOOKMARK_TOOLBAR_INTERACTION`；`plugins.bookmarkToolbar.enabled`，默认 true，immersive/focus 和官方 light 体验为 false。
+- Behavior Changes: 专注、轻量和只读不显示工具栏，混排/布局/设计整块选中后延迟 200ms 显示；不通过 hover 弹出。关闭配置立即收起工具栏并取消待打开任务；恢复后等待下一次选中。延迟回调校验配置、只读、选区和块存活。卡片链接跳转、网页预览加载、转换规则和顶部固定工具栏不变。
+- Deprecations: 无。
+- Migration Recipe: 无数据迁移。五档 experience 自动继承；若需轻量档保留选中触发，将 `interaction: {experience: 'light'}` 改为 `interaction: {experience: 'light', overrides: {plugins: {bookmarkToolbar: {enabled: true}}}}`。仅已安装 BookmarkBlockExtensionPlugin 的文档可覆盖此命名空间；只读不能被开关绕过。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-plugins-toolbar.md`。
+
 ## 未发布 — 分割线工具栏按档位显示（2026-11-11）
 
 - Severity: minor（新增可选插件配置；发布版本号待定）。

@@ -7,9 +7,11 @@ import {ATTACHMENT_TOOLBAR_INTERACTION} from '../../plugins/attachment-extension
 import {TABLE_TOOLBAR_INTERACTION} from '../../blocks/table-block/interaction-config'
 import {GROUP_TOOLBAR_INTERACTION} from '../../plugins/object-format-toolbar/interaction-config'
 import {DIVIDER_TOOLBAR_INTERACTION} from '../../plugins/divider-toolbar/interaction-config'
+import {BOOKMARK_TOOLBAR_INTERACTION} from '../../plugins/bookmark-frame-extension/interaction-config'
 
 const definitions = [BLOCK_CONTROLLER_INTERACTION, TEXT_TOOLBAR_INTERACTION,
-  ATTACHMENT_TOOLBAR_INTERACTION, TABLE_TOOLBAR_INTERACTION, GROUP_TOOLBAR_INTERACTION, DIVIDER_TOOLBAR_INTERACTION]
+  ATTACHMENT_TOOLBAR_INTERACTION, TABLE_TOOLBAR_INTERACTION, GROUP_TOOLBAR_INTERACTION,
+  DIVIDER_TOOLBAR_INTERACTION, BOOKMARK_TOOLBAR_INTERACTION]
 
 describe('official editing experiences', () => {
   it('preserves the five existing combinations using installed declarations', () => {
@@ -37,6 +39,7 @@ describe('official editing experiences', () => {
       expect(plugins['tableToolbar']!['textFocus']).toBe(i !== 1)
       expect(plugins['groupToolbar']!['enabled']).toBe(i >= 2)
       expect(plugins['dividerToolbar']!['enabled']).toBe(i >= 2)
+      expect(plugins['bookmarkToolbar']!['enabled']).toBe(i >= 2)
     }
   })
 
@@ -57,6 +60,16 @@ describe('official editing experiences', () => {
         plugins: {dividerToolbar: {enabled: true}},
       }}).policy.plugins['dividerToolbar']!['enabled']).toBeTrue()
     }
+  })
+
+  it('lets hosts override bookmark visibility while retaining legacy mixed defaults', () => {
+    const registry = new EditorInteractionRegistry(definitions)
+    for (const experience of ['focus', 'light'] as const) {
+      expect(registry.resolve({experience, overrides: {
+        plugins: {bookmarkToolbar: {enabled: true}},
+      }}).policy.plugins['bookmarkToolbar']!['enabled']).toBeTrue()
+    }
+    expect(registry.resolve({preset: 'mixed'}).policy.plugins['bookmarkToolbar']!['enabled']).toBeTrue()
   })
 
   it('applies host overrides last and keeps legacy presets independent of experience defaults', () => {

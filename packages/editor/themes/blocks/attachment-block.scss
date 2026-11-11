@@ -1,3 +1,5 @@
+@import "card-interaction";
+
 [data-blockcraft-root="true"] {
   div.attachment-block {
     box-sizing: border-box;
@@ -17,10 +19,7 @@
 
     @media (hover: hover) {
       &:hover:not(.selected):not(.bc-attachment-renaming) {
-        background: var(--bc-bg-hover);
-        border-color: var(--bc-color-lighter);
-        background: color-mix(in srgb, var(--bc-active-color) 4%, var(--bc-bg-elevated));
-        border-color: color-mix(in srgb, var(--bc-active-color) 28%, var(--bc-border-color));
+        @include card-hover-colors(var(--bc-bg-elevated));
       }
     }
 

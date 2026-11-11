@@ -15,6 +15,12 @@
 插件注册表按已安装能力解析，后装插件继承当前档位；显式用户覆盖最后生效。Playground 不再维护独立组合。
 旧三模式 API 保持兼容；宿主仍负责 UI、偏好保存和业务覆盖。完整用法见 `blockcraft-app.md`、声明方式见 `blockcraft-plugin.md`。
 
+## 网页卡片工具栏按档位显示（未发布）
+
+`BookmarkBlockExtensionPlugin` 导出 `BOOKMARK_TOOLBAR_INTERACTION`，声明 `bookmarkToolbar.enabled`。
+专注、轻量和只读关闭浮动工具栏，混排/布局/设计整块选中后延迟 200ms 显示；不通过 hover 弹出。关闭配置取消旧任务并收起工具栏，重新开启后等待下一次选中。
+卡片内的链接跳转、卡片数据、视图转换与顶部固定工具栏不变，详见 `blockcraft-plugins-toolbar.md`。
+
 ## 分割线工具栏按档位显示（未发布）
 
 `DividerExtensionPlugin` 导出 `DIVIDER_TOOLBAR_INTERACTION`，声明 `dividerToolbar.enabled`。

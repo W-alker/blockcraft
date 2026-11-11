@@ -4,10 +4,14 @@ import {OverlayRef} from "@angular/cdk/overlay";
 import {BookmarkBlockToolbar} from "./widgets/bookmark-toolbar";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
 
+import {BOOKMARK_TOOLBAR_INTERACTION} from './interaction-config';
+export {BOOKMARK_TOOLBAR_INTERACTION} from './interaction-config';
+
 export class BookmarkBlockExtensionPlugin extends DocPlugin {
+  override readonly interactionConfigs = [BOOKMARK_TOOLBAR_INTERACTION]
   override name = "bookmark-block-extension";
 
-  private _sub?: Subscription
+  private _sub = new Subscription()
   private _timer: number | null = null
   private _toolbarRef?: OverlayRef
 
@@ -15,14 +19,22 @@ export class BookmarkBlockExtensionPlugin extends DocPlugin {
 
   private _activeBlock: BlockCraft.IBlockComponents['bookmark'] | null = null
 
+  private get toolbarEnabled(): boolean {
+    return !this.doc.isReadonly && this.doc.interaction.get(BOOKMARK_TOOLBAR_INTERACTION).enabled
+  }
+
   init() {
-    this._sub = this.doc.selection.selectionChange$.subscribe(selection => {
-      if (!selection || !isSelectionAlive(selection as any, this.doc) || !selection.isInSameBlock || selection.firstBlock?.flavour !== 'bookmark' || selection.anchor.type !== 'selected' || selection.head.type !== 'selected') {
+    const closeIfDisabled = () => {
+      if (!this.toolbarEnabled) this.closeToolbar()
+    }
+    this._sub.add(this.doc.interaction.policyChanges$.subscribe(closeIfDisabled))
+    this._sub.add(this.doc.subscribeReadonlyChange(closeIfDisabled))
+    this._sub.add(this.doc.selection.selectionChange$.subscribe(selection => {
+      this.clearTimer()
+      if (!this.toolbarEnabled || !selection || !isSelectionAlive(selection as any, this.doc) || !selection.isInSameBlock || selection.firstBlock?.flavour !== 'bookmark' || selection.anchor.type !== 'selected' || selection.head.type !== 'selected') {
         this._toolbarRef && this.closeToolbar()
         return
       }
-
-      this.clearTimer()
 
       const bookmarkBlock = selection.firstBlock
       if (this._toolbarRef && this._activeBlock === bookmarkBlock) return;
@@ -33,6 +45,7 @@ export class BookmarkBlockExtensionPlugin extends DocPlugin {
         if (this._toolbarRef && this._activeBlock === bookmarkBlock) return;
         const currentSelection = this.doc.selection.value
         if (
+          !this.toolbarEnabled ||
           !currentSelection ||
           !isSelectionAlive(currentSelection as any, this.doc) ||
           !currentSelection.isInSameBlock ||
@@ -64,7 +77,7 @@ export class BookmarkBlockExtensionPlugin extends DocPlugin {
         })
       }, 200)
 
-    })
+    }))
   }
 
   clearTimer() {
