@@ -1148,18 +1148,20 @@ new TextMarkerPlugin(
 
 ## MaterialToolbarPlugin / WeatherToolbarPlugin
 
-> `plugins/material-toolbar/` — 日期、天气、人员块外横向工具栏，默认 bundled editor 已装配。
+> `plugins/material-toolbar/` — 日期、天气、人员块外迷你工具栏，默认 bundled editor 已装配。
 
 ```typescript
 new MaterialToolbarPlugin(); // 自定义 Doc 的 plugins 按需注册；不要与 bundled 实例重复注册
 // 旧 WeatherToolbarPlugin 保留，仅处理天气；不要与 MaterialToolbarPlugin 同时注册。
 ```
 
-仅在单个、可写物料整块选中时显示块外横向工具栏，上方优先、下方回退，间隔 8px。
-按 placement 能力显示布局选项，浮动且未入组时显示层级，日期/天气显示已有设置，天气另有刷新。
+仅在单个、可写物料整块选中时显示可收起迷你栏，复用 `FloatingToolbarComponent` 与对象工具栏四向避让，间隔 8px。
+布局按钮打开共享样式的二级布局卡；按 placement 能力显示布局选项，浮动且未入组时显示层级。日期/天气保留已有设置入口，天气另有刷新。
+构造参数支持 `FloatingToolbarOptions`（如 `{collapsed: true}`），提供 `toolbarState`、`collapsed` 和 `setCollapsed()`；收起状态在该插件实例内跨选中保持，收起会丢弃未应用设置，不写入文档。
+`WeatherToolbarPlugin` 继承相同能力。`materialToolbar.enabled` 及各档位策略保持原值，行内日期/天气/人员不受影响。
 组合内日期/天气仅保留自身设置；人员没有专属设置面板，不伪造入口。
 日期双击也通过同一个 owner 打开 DateCardSettingsComponent；块内不再保留齿轮。
-工具栏展开设置时继续保留，设置沿块侧边定位，共用选区与浮层生命周期。
+工具栏展开设置时继续保留，设置独立四向避让，共用选区与浮层生命周期；设置卡内保留单一滚动区。
 应用、取消或 Esc 收起设置并将焦点恢复到设置按钮；再次 Esc 或点击外部关闭工具栏。
 天气的 `WeatherSettingsComponent` 沿用日期设置的 320px 配置卡：顶部预览与样式/色调下拉，
 显示、颜色、边框分区，底部取消/应用；使用同款 CSES Select、ColorPicker、Button。

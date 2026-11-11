@@ -133,7 +133,7 @@ test('日期入口只在选中时以块外工具栏显示，悬停不显示', as
   await expect(toolbar).toBeVisible()
   const box = (await card(page, id).boundingBox())!
   const tools = (await toolbar.locator('nav').boundingBox())!
-  expect(tools.y + tools.height <= box.y || tools.y >= box.y + box.height).toBe(true)
+  expect(tools.x >= box.x + box.width || tools.x + tools.width <= box.x || tools.y + tools.height <= box.y || tools.y >= box.y + box.height).toBe(true)
 })
 
 test('日期设置按钮支持键盘激活，不触发文档回车命令', async ({page}) => {

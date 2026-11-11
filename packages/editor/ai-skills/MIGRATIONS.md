@@ -4,6 +4,15 @@
 >
 > Last updated: 2026-11-11 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 块级物料迷你工具栏（2026-11-11）
+
+- Severity: minor（新增可选构造参数；版本号待发布时确定）。
+- What changed / Why: 日期卡片、天气卡片、人员卡片复用对象可收起工具栏与四向避让，布局和层级归入二级卡，减少浮动按钮堆叠。
+- New APIs: `MaterialToolbarPlugin(options?: FloatingToolbarOptions)`，`toolbarState`、`collapsed`、`setCollapsed(boolean)`；`WeatherToolbarPlugin` 继承。
+- Behavior Changes: 默认展开迷你栏，右侧优先并按可用空间避让；收起状态在插件实例内保持，收起关闭未应用设置。日期/天气原设置、刷新、只读和档位规则保持，行内插件不变。
+- Migration Recipe: 无数据迁移；原 `new MaterialToolbarPlugin()` 可继续使用。需要默认收起时使用 `new MaterialToolbarPlugin({collapsed: true})`。
+- Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
+
 ## 未发布 — cses-ui 4.37.7 与分割线设计图标（2026-11-11）
 
 - Severity: patch（UI 依赖补丁升级；BlockCraft 版本号由发布时决定）。

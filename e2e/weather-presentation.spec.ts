@@ -61,7 +61,7 @@ test('受限高度只滚动设置内容，标题和操作按钮保持可见',asy
   await expect(page.getByRole('navigation',{name:'物料工具栏',exact:true})).toBeVisible()
   await expect(page.getByRole('button',{name:'刷新天气',exact:true})).toBeVisible()
   const geometry=()=>panel.evaluate(el=>{
-    const pane=el.closest('.cdk-overlay-pane') as HTMLElement
+    const pane=el.closest('.material-toolbar__settings') as HTMLElement
     const body=el.querySelector('.settings-body') as HTMLElement
     const header=el.querySelector('header')!.getBoundingClientRect()
     const footer=el.querySelector('footer')!.getBoundingClientRect()
@@ -76,7 +76,7 @@ test('受限高度只滚动设置内容，标题和操作按钮保持可见',asy
       doc.scrollContainer.style.height=`${height}px`
     },height)
     await expect.poll(async()=>(await geometry()).outerOverflow).toBeLessThanOrEqual(1)
-    await expect.poll(async()=>panel.evaluate(el=>el.closest('.cdk-overlay-pane')!.getBoundingClientRect().height)).toBeLessThanOrEqual(height-16+1)
+    await expect.poll(async()=>panel.evaluate(el=>el.closest('.material-toolbar__settings')!.getBoundingClientRect().height)).toBeLessThanOrEqual(height-16+1)
     await expect.poll(async()=>(await geometry()).chromeFits).toBe(true)
     expect((await geometry()).bodyOverflow).toBeGreaterThan(0)
   }

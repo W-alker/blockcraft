@@ -1,25 +1,33 @@
 import {MATERIAL_TOOLBAR_INTERACTION} from './interaction-config'
 export {MATERIAL_TOOLBAR_INTERACTION} from './interaction-config'
-import {FlexibleConnectedPositionStrategy, OverlayRef} from '@angular/cdk/overlay'
+import {OverlayRef} from '@angular/cdk/overlay'
 import {fromEvent, Subject, Subscription, takeUntil} from 'rxjs'
 import {DocPlugin, getPositionWithOffset} from '../../framework'
 import {isSelectionAlive} from '../../framework/modules/selection/liveness'
 import {MaterialToolbarComponent} from './material-toolbar.component'
 import {closetBlockId} from '../../framework'
+import {NgZone} from '@angular/core'
+import {FloatingToolbarState, type FloatingToolbarOptions} from '../../components/floating-toolbar'
+import {positionObjectToolbar} from '../object-format-toolbar/object-toolbar-position'
 import {isObjectToolbarOwnedTarget} from '../object-layout/object-toolbar-interaction'
 
 /** 日期、天气、人员共用的块外工具栏；单选、浮层与生命周期只有一个 owner。 */
 export class MaterialToolbarPlugin extends DocPlugin {
   override readonly interactionConfigs = [MATERIAL_TOOLBAR_INTERACTION]
   override name = 'material-toolbar'
+  readonly toolbarState: FloatingToolbarState
+  constructor(options: FloatingToolbarOptions = {}) {
+    super()
+    this.toolbarState = new FloatingToolbarState(options)
+  }
+  get collapsed(): boolean { return this.toolbarState.collapsed() }
+  setCollapsed(collapsed: boolean): void { this.toolbarState.setCollapsed(collapsed) }
   private readonly subscriptions = new Subscription()
   private readonly close$ = new Subject<void>()
   private overlay?: OverlayRef
   private active?: BlockCraft.BlockComponent
   private component?: MaterialToolbarComponent
   private timer?: ReturnType<typeof setTimeout>
-  private frame?: number
-  private resizeObserver?: ResizeObserver
   private ownedInteraction = false
   private releasePresentation?: () => void
 
@@ -91,7 +99,7 @@ export class MaterialToolbarPlugin extends DocPlugin {
     this.subscriptions.add(fromEvent<KeyboardEvent>(owner, 'keydown').subscribe(event => {
       if (event.key === 'Escape' && !event.defaultPrevented && this.overlay) {
         event.preventDefault()
-        if (this.component?.settingsOpen) this.component.closeSettings(event)
+        if (this.component?.panelOpen) this.component.closeSettings(event)
         else this.close()
       }
     }))
@@ -117,44 +125,31 @@ export class MaterialToolbarPlugin extends DocPlugin {
   private open(block: BlockCraft.BlockComponent): void {
     if (!this.toolbarEnabled) return
     this.active = block
-    const {componentRef, overlayRef} = this.doc.overlayService.createConnectedOverlay<MaterialToolbarComponent>({
+    const {componentRef, overlayRef, updatePosition} = this.doc.overlayService.createConnectedOverlay<MaterialToolbarComponent>({
       target:block, component:MaterialToolbarComponent,
-      positions: this.toolbarPositions(),
+      positions: [getPositionWithOffset('right-top',8,0),getPositionWithOffset('left-top',8,0)],
       // 日期设置沿用视口边界，兼容窄窗口中横向溢出的正文；其余物料沿用编辑器边界。
       clampTo: block.flavour === 'date-card' ? block.hostElement.ownerDocument.documentElement : undefined,
     }, this.close$, this.close)
     this.overlay = overlayRef
     this.component = componentRef.instance
     componentRef.setInput('block',block)
+    componentRef.setInput('toolbarState',this.toolbarState)
     componentRef.changeDetectorRef.detectChanges()
-    componentRef.instance.layoutChange.pipe(takeUntil(this.close$)).subscribe(() => {
-      // 展开设置时保留同一个 owner，卡片与横向工具栏一起放到块外。
-      const position = overlayRef.getConfig().positionStrategy as FlexibleConnectedPositionStrategy
-      position.withPositions(componentRef.instance.settingsOpen
-        ? [getPositionWithOffset('right-top',8,0),getPositionWithOffset('left-top',8,0),getPositionWithOffset('bottom-center',0,8)]
-        : this.toolbarPositions())
-      this.schedulePosition()
+    const positionToolbar = positionObjectToolbar({
+      zone: this.doc.injector.get(NgZone), overlayRef, updatePosition,
+      origin: block.hostElement,
+      boundary: block.flavour === 'date-card' ? undefined : this.doc.scrollContainer ?? undefined,
+      close$: this.close$,
     })
-    this.resizeObserver = new ResizeObserver(this.schedulePosition)
-    this.resizeObserver.observe(block.hostElement)
-    this.resizeObserver.observe(overlayRef.overlayElement)
-  }
-  private toolbarPositions() {
-    return [getPositionWithOffset('top-center',0,8),getPositionWithOffset('top-left',0,8),getPositionWithOffset('top-right',0,8),
-      getPositionWithOffset('bottom-center',0,8),getPositionWithOffset('bottom-left',0,8),getPositionWithOffset('bottom-right',0,8)]
-  }
-  private schedulePosition = (): void => {
-    if (this.frame !== undefined) return
-    this.frame = requestAnimationFrame(() => { this.frame = undefined; this.overlay?.updatePosition() })
+    componentRef.instance.layoutChange.pipe(takeUntil(this.close$)).subscribe(positionToolbar)
+    block.onDestroy$.pipe(takeUntil(this.close$)).subscribe(this.close)
   }
   private clearTimer(): void { if (this.timer !== undefined) clearTimeout(this.timer); this.timer = undefined }
   private close = (): void => {
     this.clearTimer()
     const overlay = this.overlay
     this.overlay = undefined; this.active = undefined; this.component = undefined; this.ownedInteraction = false
-    this.resizeObserver?.disconnect(); this.resizeObserver = undefined
-    if (this.frame !== undefined) cancelAnimationFrame(this.frame)
-    this.frame = undefined
     this.releasePresentation?.(); this.releasePresentation = undefined
     if (overlay) { this.close$.next(); overlay.dispose() }
   }

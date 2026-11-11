@@ -89,11 +89,11 @@ describe('天气刷新弹窗',()=>{
       onChildrenUpdate$:new Subject(),onPropsUpdate$:new Subject(),readonlyManager:{stateChange$:new Subject()},
       placement:{isInObjectGroup:()=>false,getState:()=>({mode:'relative'}),supportsObjectLayout:()=>false}}
     fixture.componentRef.setInput('block',block);fixture.detectChanges()
-    const button=fixture.nativeElement.querySelector('button') as HTMLButtonElement
+    const button=fixture.nativeElement.querySelector('[aria-label="刷新天气"]') as HTMLButtonElement
     expect(getComputedStyle(button.parentElement!).display).toBe('flex')
     expect(button.textContent?.trim()).toBe('')
     expect(button.querySelector('.bc_huanyige')).not.toBeNull()
-    expect(button.getBoundingClientRect().width).toBe(28)
+    expect(button.getBoundingClientRect().width).toBe(26)
     button.click();expect(block.refreshWeather).toHaveBeenCalledTimes(1)
     block.weatherStatus='loading';fixture.changeDetectorRef.markForCheck();fixture.detectChanges()
     expect(button.disabled).toBeTrue();expect(button.querySelector('.cs-btn-loading-icon')).not.toBeNull();expect(button.querySelector('.bc_icon')).toBeNull()

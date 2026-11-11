@@ -31,15 +31,20 @@ describe('MaterialToolbarComponent', () => {
 
   beforeEach(() => TestBed.configureTestingModule({imports: [MaterialToolbarComponent]}));
 
-  it('shows one horizontal toolbar without inventing person settings', () => {
+  it('shows a compact rail with layout in a secondary panel, without inventing person settings', () => {
     const {fixture} = setup();
     expect(getComputedStyle(fixture.nativeElement.querySelector('nav')).display).toBe('flex');
+    expect(fixture.nativeElement.querySelector('[aria-label="上移一层"]')).toBeNull();
+    fixture.nativeElement.querySelector('[aria-label="布局"]').click();
+    fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[aria-label="上移一层"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[aria-label="日期设置"]')).toBeNull();
   });
 
   it('refreshes limits after sibling reorder and releases subscriptions on destroy', fakeAsync(() => {
     const {fixture, placement, updates} = setup();
+    fixture.nativeElement.querySelector('[aria-label="布局"]').click();
+    fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('[aria-label="上移一层"]') as HTMLButtonElement;
     expect(button.disabled).toBeFalse();
     placement.canMoveForward = () => false;

@@ -47,7 +47,8 @@ for (const flavour of ['date-card', 'weather', 'person-card']) {
     await expect(toolbar).toBeVisible();
     const materialBox = (await page.locator(`[data-block-id="${ids.material}"]`).boundingBox())!;
     const toolbarBox = (await toolbar.locator('nav').boundingBox())!;
-    expect(toolbarBox.y + toolbarBox.height <= materialBox.y || toolbarBox.y >= materialBox.y + materialBox.height).toBe(true);
+    expect(toolbarBox.x >= materialBox.x + materialBox.width || toolbarBox.x + toolbarBox.width <= materialBox.x || toolbarBox.y + toolbarBox.height <= materialBox.y || toolbarBox.y >= materialBox.y + materialBox.height).toBe(true);
+    await toolbar.getByRole('button', {name: '布局', exact: true}).click();
     await expect.poll(async () => (await state()).painted).toBe(ids.shape);
     const original = await state();
     await forward.click();
@@ -59,6 +60,7 @@ for (const flavour of ['date-card', 'weather', 'person-card']) {
     await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.crud.undoManager.redo());
     await expect.poll(async () => (await state()).painted).toBe(ids.material);
     await select(page, ids.material);
+    await toolbar.getByRole('button', {name: '布局', exact: true}).click();
     await backward.click();
     await expect.poll(async () => (await state()).painted).toBe(ids.shape);
     await backward.click();
@@ -84,6 +86,7 @@ for (const flavour of ['date-card', 'weather', 'person-card']) {
       doc.selection.selectBlock(id);
     }, ids.material);
     await expect(forward).toHaveCount(0);
+    await toolbar.getByRole('button', {name: '布局', exact: true}).click();
     await toolbar.getByRole('button', {name: '浮于文字上方', exact: true}).click();
     await expect.poll(async () => (await state()).layer).toBe('over');
     await expect(forward).toBeVisible();
