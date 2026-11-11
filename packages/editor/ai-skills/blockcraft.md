@@ -28,10 +28,11 @@
 专注、轻量和只读关闭浮动工具栏，混排/布局/设计整块选中后延迟 200ms 显示；不通过 hover 弹出。关闭配置取消旧任务并收起工具栏，重新开启后等待下一次选中。
 卡片内的链接跳转、卡片数据、视图转换与顶部固定工具栏不变，详见 `blockcraft-plugins-toolbar.md`。
 
-## 分割线工具栏按档位显示（未发布）
+## 分割线样式按钮与按档位展开（未发布）
 
-`DividerExtensionPlugin` 导出 `DIVIDER_TOOLBAR_INTERACTION`，声明 `dividerToolbar.enabled`。
-专注和轻量关闭设置面板，混排/布局/设计保留整块选中后延迟 200ms 显示；关闭配置取消待打开任务并收起面板。
+`DividerExtensionPlugin` 导出 `DIVIDER_TOOLBAR_INTERACTION`，声明 `dividerToolbar.enabled/autoOpen`。
+专注关闭插件入口；轻量、混排和布局整块选中后延迟 200ms 显示样式按钮，点击展开设置；设计自动展开设置。
+切档按当前有效选区同步入口与展开状态；禁用/只读关闭两个浮层并取消旧任务。配置与焦点规则见 `blockcraft-plugins-toolbar.md`。
 分割线选中、块间输入和顶部固定工具栏不变，详见 `blockcraft-plugins-toolbar.md`。
 
 ## 表格结构工具栏按档位显示（未发布）

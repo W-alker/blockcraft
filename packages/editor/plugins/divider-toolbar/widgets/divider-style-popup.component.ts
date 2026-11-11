@@ -1,12 +1,10 @@
-import { ChangeDetectionStrategy, Component, HostListener, Input } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, Input, NgZone, OnDestroy } from '@angular/core';
 import { NgClass, NgForOf, NgIf } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import {
   CsButtonComponent,
   CsColorPickerComponent,
-  CsInputDirective,
   CsSegmentedComponent,
-  CsSegmentedItemComponent,
   CsSliderComponent,
 } from "@cses/ui";
 import type { CsSegmentedOptions, CsSliderValue } from "@cses/ui";
@@ -23,15 +21,16 @@ import { DividerLength, DividerThickness } from '../../../blocks/divider-block';
     NgIf,
     CsButtonComponent,
     CsColorPickerComponent,
-    CsInputDirective,
     CsSegmentedComponent,
-    CsSegmentedItemComponent,
     CsSliderComponent,
   ],
   styleUrls: ['./divider-style-popup.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class DividerStylePopupComponent {
+export class DividerStylePopupComponent implements AfterViewInit, OnDestroy {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly zone = inject(NgZone);
+  private disposeLayout?: () => void;
   @Input()
   dividerBlock!: BlockCraft.IBlockComponents['divider']
 
@@ -68,6 +67,13 @@ export class DividerStylePopupComponent {
   tapePatterns = [
     'tape-dot-black', 'tape-grid-pattern', 'tape-regular-lines', 'tape-gradient-blocks', 'tape-gray-lines'
   ];
+  readonly tapePatternLabels: Record<string, string> = {
+    'tape-dot-black': '彩色细纹',
+    'tape-grid-pattern': '交错格纹',
+    'tape-regular-lines': '幻彩条纹',
+    'tape-gradient-blocks': '渐变色块',
+    'tape-gray-lines': '灰调纹理',
+  };
 
   edgePatterns = [
     { key: 'edge-grass', label: '枝叶' },
@@ -116,6 +122,46 @@ export class DividerStylePopupComponent {
   @HostListener('pointerdown', ['$event'])
   onPointerDown(event: PointerEvent) {
     event.stopPropagation();
+  }
+
+  ngAfterViewInit(): void {
+    const container = this.dividerBlock.doc.scrollContainer;
+    const view = this.host.ownerDocument.defaultView;
+    if (!container || !view) return;
+
+    // The popup owns its width policy; the existing overlay service follows
+    // its size. Resizing never recreates controls or writes document props.
+    this.zone.runOutsideAngular(() => {
+      let frame: number | null = null;
+      let previousWidth = -1;
+      const schedule = () => {
+        if (frame !== null) return;
+        frame = view.requestAnimationFrame(() => {
+          frame = null;
+          const rect = container.getBoundingClientRect();
+          const available = Math.max(0,
+            Math.min(rect.right, view.innerWidth) - Math.max(0, rect.left) - 16,
+          );
+          const width = available >= 500 ? 500 : Math.min(300, available);
+          if (width === previousWidth) return;
+          previousWidth = width;
+          this.host.style.width = `${width}px`;
+        });
+      };
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+      observer?.observe(container);
+      view.addEventListener('resize', schedule);
+      schedule();
+      this.disposeLayout = () => {
+        observer?.disconnect();
+        view.removeEventListener('resize', schedule);
+        if (frame !== null) view.cancelAnimationFrame(frame);
+      };
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.disposeLayout?.();
   }
 
   @HostListener('mousedown', ['$event'])

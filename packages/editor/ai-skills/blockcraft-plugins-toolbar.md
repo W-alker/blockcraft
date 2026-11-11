@@ -976,7 +976,7 @@ new CalloutToolbarPlugin();
 
 > `plugins/divider-toolbar/` — Style selector for divider blocks.
 
-Shows a `DividerStylePopupComponent` when a divider block is selected, allowing users to change the divider's line, tape or decorative-edge style, monochrome line color, independent length / thickness / opacity, without text labels. Editable separator titles belong to paragraph decoration.
+选中分割线后显示一个样式按钮，使用 `@cses/ui@4.37.7` 的字体图标 `<cs-icon csType="design" />`；桌面外壳为 28px。点击展开 `DividerStylePopupComponent`，再次点击或按 Escape 收起设置并回到按钮。按钮和设置使用各自的块所有 CDK Overlay，设置锚定按钮；CSES 颜色面板仍属于同一个分割线交互。可修改线型、胶带、花边、线色、长度、粗细和不透明度；Editable separator titles belong to paragraph decoration.
 
 未配置的分割线默认使用普通实线（`solid`）、通栏（`full`，100%）和细线（`thin`，实线为 1px）。编辑器、快照阅读器和设置面板保持一致；显式 `length` / `thickness` 优先，已有旧版 `size` 映射保持不变。旧快照缺省这些字段时也采用新默认值，不写回文档数据。
 
@@ -987,14 +987,19 @@ Shows a `DividerStylePopupComponent` when a divider block is selected, allowing 
 
 ### Configuration
 
-构造器无参数。插件注册并导出 `DIVIDER_TOOLBAR_INTERACTION`，声明 `plugins.dividerToolbar.enabled`：默认 true，immersive/focus 和官方 light 体验为 false；mixed/layout/design 保留整块选中后延迟 200ms 显示。
-关闭配置会取消待打开任务、收起面板并移除其临时高亮；恢复开关后等待下一次选中，不主动抢焦点。延迟回调重新检查配置、选区、只读和块实例存活。顶部固定工具栏、分割线选中、块间输入与样式数据保持原行为。
+构造器无参数。插件注册并导出 `DIVIDER_TOOLBAR_INTERACTION`：
+
+- `plugins.dividerToolbar.enabled` 默认 true，immersive/focus 为 false；轻量、混排、布局、设计均为 true。
+- `plugins.dividerToolbar.autoOpen` 默认 false，旧 design preset 为 true；五档中的 layout 显式为 false，design 为 true。
+
+轻量、混排、布局整块选中后延迟 200ms 显示按钮，点击才创建设置面板；设计同时创建按钮和设置。手动收起后，同一次选中不会自动重开；切档会按新的有效配置更新展开状态。禁用取消旧任务、移除按钮/设置及临时高亮；重新启用时若仍有有效的分割线整块选区，重新显示对应入口，无有效选区则不打开。
+只读不能被配置覆盖。延迟和显式打开均检查配置、块实例存活。设置内及自身打开的 CSES 颜色面板取焦时保留按钮和分割线高亮；切到其他正文选区则关闭整个交互。宽窄布局沿用同一组设置，500px 可用宽度时为左样式/右外观，空间不足使用 300px 紧凑网格。
 
 ```typescript
 new DividerExtensionPlugin();
 // 已安装插件后，可在专注体验中独立开启分割线面板（只读仍不可用）。
 doc.interaction.configure({experience: 'focus', overrides: {
-  plugins: {dividerToolbar: {enabled: true}},
+  plugins: {dividerToolbar: {enabled: true, autoOpen: true}},
 }});
 ```
 

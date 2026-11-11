@@ -216,4 +216,46 @@ describe('DividerStylePopupComponent', () => {
 
     expect(stopPropagation).toHaveBeenCalled()
   })
+
+  it('coalesces container resizing without document writes and releases layout observation', () => {
+    const fixture = create()
+    const container = document.createElement('div')
+    let width = 516
+    spyOn(container, 'getBoundingClientRect').and.callFake(() => new DOMRect(0, 0, width, 800))
+    Object.assign(fixture.componentInstance.dividerBlock, {doc: {scrollContainer: container}})
+    const frames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake(callback => frames.push(callback))
+    const cancelFrame = spyOn(window, 'cancelAnimationFrame')
+    const observer = jasmine.createSpyObj<ResizeObserver>('ResizeObserver', ['observe', 'unobserve', 'disconnect'])
+    let onResize!: ResizeObserverCallback
+    spyOn(window, 'ResizeObserver').and.callFake(function(callback) {
+      onResize = callback
+      return observer
+    })
+
+    fixture.componentInstance.ngAfterViewInit()
+    onResize([], observer)
+    window.dispatchEvent(new Event('resize'))
+    expect(frames.length).toBe(1)
+    expect(observer.observe).toHaveBeenCalledWith(container)
+    frames[0](0)
+    expect(fixture.nativeElement.style.width).toBe('500px')
+
+    width = 515
+    onResize([], observer)
+    frames[1](0)
+    expect(fixture.nativeElement.style.width).toBe('300px')
+    width = 250
+    onResize([], observer)
+    frames[2](0)
+    expect(fixture.nativeElement.style.width).toBe('234px')
+    expect(fixture.componentInstance.dividerBlock.updateProps).not.toHaveBeenCalled()
+
+    onResize([], observer)
+    fixture.destroy()
+    expect(cancelFrame).toHaveBeenCalledWith(4)
+    expect(observer.disconnect).toHaveBeenCalled()
+    window.dispatchEvent(new Event('resize'))
+    expect(frames.length).toBe(4)
+  })
 })

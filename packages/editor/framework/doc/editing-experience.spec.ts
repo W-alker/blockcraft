@@ -40,7 +40,8 @@ describe('official editing experiences', () => {
       expect(plugins['tableToolbar']!['enabled']).toBe(i > 0)
       expect(plugins['tableToolbar']!['textFocus']).toBe(i !== 1)
       expect(plugins['groupToolbar']!['enabled']).toBe(i >= 2)
-      expect(plugins['dividerToolbar']!['enabled']).toBe(i >= 2)
+      expect(plugins['dividerToolbar']!['enabled']).toBe(i > 0)
+      expect(plugins['dividerToolbar']!['autoOpen']).toBe(i === 4)
       expect(plugins['bookmarkToolbar']!['enabled']).toBe(i >= 2)
       expect(plugins['embedToolbar']!['enabled']).toBe(i >= 2)
     }
@@ -63,6 +64,18 @@ describe('official editing experiences', () => {
         plugins: {dividerToolbar: {enabled: true}},
       }}).policy.plugins['dividerToolbar']!['enabled']).toBeTrue()
     }
+  })
+
+  it('keeps divider auto-open independent from visibility and distinguishes layout from design', () => {
+    const registry = new EditorInteractionRegistry(definitions)
+    expect(registry.resolve({preset: 'design'}).policy.plugins['dividerToolbar']!['autoOpen']).toBeTrue()
+    expect(registry.resolve({experience: 'layout'}).policy.plugins['dividerToolbar']!['autoOpen']).toBeFalse()
+    expect(registry.resolve({experience: 'mixed', overrides: {
+      plugins: {dividerToolbar: {autoOpen: true}},
+    }}).policy.plugins['dividerToolbar']!['autoOpen']).toBeTrue()
+    expect(registry.resolve({experience: 'design', overrides: {
+      plugins: {dividerToolbar: {autoOpen: false}},
+    }}).policy.plugins['dividerToolbar']!['autoOpen']).toBeFalse()
   })
 
   it('lets hosts override bookmark visibility while retaining legacy mixed defaults', () => {

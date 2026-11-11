@@ -38,7 +38,7 @@
     "@angular/material": "^20.2.14",
     "@angular/platform-browser": "^20.3.16",
     "@angular/router": "^20.3.16",
-    "@cses/ui": "4.37.3",
+    "@cses/ui": "4.37.7",
     "@types/hast": "^3.0.4",
     "@types/mdast": "^4.0.4",
     "@visimer/core": "1.1.2",

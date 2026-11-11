@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>分割线样式 · 图标候选</title>
+  <link rel="stylesheet" href="../../packages/editor/assets/iconfont/bc-iconfont.css">
+  <style>
+    :root{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#27313e;background:#f5f6f8}
+    *{box-sizing:border-box}body{margin:0;padding:28px;max-width:820px}h1{font-size:21px;font-weight:600;margin:0 0 9px}p{margin:0;color:#606c7c;font-size:12px;line-height:1.7}
+    .options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border-radius:12px;padding:24px 0;margin-top:24px}
+    article{display:flex;flex-direction:column;align-items:center;gap:16px;padding:0 12px;border-right:1px solid #e5e8ed;text-align:center}article:last-child{border:0}
+    .enlarged{font-size:30px;line-height:1;color:#354052}h2{font-size:14px;font-weight:500;margin:0}h2 small{font-size:11px;color:#697586;font-weight:400}
+    .actual{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:2px;border:1px solid #dfe3e9;border-radius:7px;background:#fff;color:#4857e2;box-shadow:0 2px 7px rgb(24 39 65 / 9%)}.actual i{font-size:13px;line-height:1}
+    .note{margin-top:16px;font-size:11px}.recommended h2{color:#385dcc}.recommended .actual{background:#f0f3ff;border-color:#bac9f6}
+    @media(max-width:560px){body{padding:20px}.options{grid-template-columns:1fr 1fr;gap:28px 0}article:nth-child(2){border:0}}
+  </style>
+</head>
+<body>
+  <h1>分割线样式 · 图标候选</h1>
+  <p>上方放大对比，下方为当前 28px 按钮中的实际大小。</p>
+  <div class="options">
+    <article><i class="bc_icon bc_sepan enlarged" aria-hidden="true"></i><h2>调色盘 <small>当前</small></h2><span class="actual" role="img" aria-label="调色盘按钮预览"><i class="bc_icon bc_sepan" aria-hidden="true"></i></span><p>外观、配色</p></article>
+    <article class="recommended"><i class="bc_icon bc_huabi enlarged" aria-hidden="true"></i><h2>画笔 <small>更建议</small></h2><span class="actual" role="img" aria-label="画笔按钮预览"><i class="bc_icon bc_huabi" aria-hidden="true"></i></span><p>样式、美化</p></article>
+    <article><i class="bc_icon bc_geshishua enlarged" aria-hidden="true"></i><h2>格式刷</h2><span class="actual" role="img" aria-label="格式刷按钮预览"><i class="bc_icon bc_geshishua" aria-hidden="true"></i></span><p>容易理解为复制格式</p></article>
+    <article><i class="bc_icon bc_edit-03 enlarged" aria-hidden="true"></i><h2>铅笔</h2><span class="actual" role="img" aria-label="铅笔按钮预览"><i class="bc_icon bc_edit-03" aria-hidden="true"></i></span><p>编辑、修改</p></article>
+  </div>
+  <p class="note">均来自现有 iconfont 图标库，仅展示候选，正式按钮仍使用当前调色盘图标。</p>
+</body>
+</html>

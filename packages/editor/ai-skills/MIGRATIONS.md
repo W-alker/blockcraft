@@ -4,6 +4,24 @@
 >
 > Last updated: 2026-11-11 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — cses-ui 4.37.7 与分割线设计图标（2026-11-11）
+
+- Severity: patch（UI 依赖补丁升级；BlockCraft 版本号由发布时决定）。
+- What changed / Why: 项目依赖与 editor 的 `@cses/ui` peerDependency 对齐到 4.37.7，分割线样式入口采用新增的 `design` 字体图标。
+- Behavior Changes: 使用 `CsIconComponent` 的 `csType="design"` 渲染样式按钮；桌面按钮保持 28px，沿用按体验档位展开的策略。
+- Migration Recipe: 宿主同步安装 `@cses/ui@4.37.7`，并加载该版本的 CSES UI 全局样式和字体资源。无需文档数据迁移。
+- Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
+
+## 未发布 — 分割线样式按钮与按档位展开（2026-11-11）
+
+- Severity: minor（新增可选交互字段；版本号由发布时决定）。
+- What changed / Why: 分割线样式设置增加单按钮入口，降低轻量/混排/布局中的自动弹出；设计保留直接设置。
+- New APIs: `plugins.dividerToolbar.autoOpen`，默认 false，旧 design preset 为 true，五档 layout 显式为 false。`enabled` 在官方 light 中改为 true；immersive/focus 仍为 false。
+- Behavior Changes: 选中分割线后延迟 200ms：轻量/混排/布局先显示样式按钮，设计同时展开设置。按钮点击切换设置，Escape 收起并返回按钮。切档和重新启用按当前有效选区同步；禁用、只读或选区离开关闭按钮与设置。颜色浮层取焦保留当前交互；设置值和文档格式不变。
+- Migration Recipe: 无数据迁移。若需保留混排档直接设置，将 `{experience: 'mixed'}` 改为 `{experience: 'mixed', overrides: {plugins: {dividerToolbar: {autoOpen: true}}}}`。若需保留轻量档完全隐藏，显式配置 `dividerToolbar: {enabled: false}`；宿主已有显式覆盖优先。
+- Deprecations: 无。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-plugins-toolbar.md`。
+
 ## 未发布 — 嵌入工具栏按档位显示（2026-11-11）
 
 - Severity: minor（新增可选插件配置；版本号待发布时确定）。

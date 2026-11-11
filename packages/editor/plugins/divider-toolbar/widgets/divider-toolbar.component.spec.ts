@@ -1,0 +1,21 @@
+import {TestBed} from '@angular/core/testing';
+import {DividerToolbarComponent} from './divider-toolbar.component';
+
+describe('DividerToolbarComponent', () => {
+  it('provides a single accessible style button and reports explicit activation', () => {
+    const fixture = TestBed.configureTestingModule({imports: [DividerToolbarComponent]})
+      .createComponent(DividerToolbarComponent);
+    const toggle = spyOn(fixture.componentInstance.toggle, 'emit');
+    fixture.detectChanges();
+    const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].getAttribute('aria-label')).toBe('分割线样式');
+    expect(buttons[0].getAttribute('aria-expanded')).toBe('false');
+    buttons[0].click();
+    expect(toggle).toHaveBeenCalledTimes(1);
+    fixture.componentRef.setInput('expanded', true);
+    fixture.detectChanges();
+    expect(buttons[0].getAttribute('aria-expanded')).toBe('true');
+    fixture.destroy();
+  });
+});

@@ -8,7 +8,7 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     const selection$ = new Subject<any>();
     const policyChanges$ = new Subject<void>();
     const readonlyChanges$ = new Subject<void>();
-    const config = {enabled: true};
+    const config = {enabled: true, autoOpen: false};
     const selectionValue = {current: null as any};
     const hostElement = document.createElement("div");
     hostElement.setAttribute("data-block-id", "divider-1");
@@ -58,6 +58,27 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     (plugin as any)._toolbarRef = {overlayElement, dispose};
     input.focus();
     return {overlayElement, input, dispose};
+  };
+
+  const makeOpeningHarness = (autoOpen = false) => {
+    const harness = makeHarness();
+    harness.config.autoOpen = autoOpen;
+    const toggle = new Subject<void>();
+    const toolbarElement = document.createElement('div');
+    toolbarElement.setAttribute('data-divider-toolbar-test', 'true');
+    toolbarElement.innerHTML = '<bc-divider-toolbar><button type="button">样式</button></bc-divider-toolbar>';
+    const settingsElement = document.createElement('div');
+    settingsElement.setAttribute('data-divider-toolbar-test', 'true');
+    settingsElement.innerHTML = '<input />';
+    document.body.append(toolbarElement, settingsElement);
+    const toolbar = {overlayElement: toolbarElement, dispose: jasmine.createSpy('disposeToolbar')};
+    const settings = {overlayElement: settingsElement, dispose: jasmine.createSpy('disposeSettings')};
+    const triggerComponent = {instance: {toggle}, setInput: jasmine.createSpy('setTriggerInput')};
+    const settingsComponent = {setInput: jasmine.createSpy('setSettingsInput')};
+    harness.doc.overlayService.createConnectedOverlay.and.callFake((options: {origin?: HTMLElement}) =>
+      options.origin ? {componentRef: settingsComponent, overlayRef: settings}
+        : {componentRef: triggerComponent, overlayRef: toolbar});
+    return {...harness, toggle, toolbar, settings, triggerComponent, settingsComponent};
   };
 
   afterEach(() => {
@@ -276,15 +297,13 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
   }));
 
-  it("cancels a pending open when disabled and waits for a new selection after re-enabling", fakeAsync(() => {
+  it("cancels a pending open when disabled", fakeAsync(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection, config, policyChanges$} = makeHarness();
     plugin.init();
     selectionValue.current = dividerSelection;
     selection$.next(dividerSelection);
     tick(100);
     config.enabled = false;
-    policyChanges$.next();
-    config.enabled = true;
     policyChanges$.next();
     tick(250);
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
@@ -325,5 +344,81 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     tick(250);
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
+  }));
+
+  it('creates only the button until explicitly toggled, then closes settings without closing the button', fakeAsync(() => {
+    const h = makeOpeningHarness();
+    h.plugin.init();
+    h.selectionValue.current = h.dividerSelection;
+    h.selection$.next(h.dividerSelection);
+    tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    h.toggle.next();
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+    expect(h.settingsComponent.setInput).toHaveBeenCalledWith('dividerBlock', h.dividerBlock);
+    expect(h.triggerComponent.setInput).toHaveBeenCalledWith('expanded', true);
+    h.toggle.next();
+    expect(h.settings.dispose).toHaveBeenCalledTimes(1);
+    expect(h.toolbar.dispose).not.toHaveBeenCalled();
+    expect(h.triggerComponent.setInput).toHaveBeenCalledWith('expanded', false);
+    h.plugin.destroy();
+  }));
+
+  it('auto-opens settings in design and respects manual dismissal during the same selection', fakeAsync(() => {
+    const h = makeOpeningHarness(true);
+    h.plugin.init();
+    h.selectionValue.current = h.dividerSelection;
+    h.selection$.next(h.dividerSelection);
+    tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+    h.settings.overlayElement.querySelector('input')!.focus();
+    h.selection$.next(null);
+    expect(h.toolbar.dispose).not.toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    expect(h.settings.dispose).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(h.toolbar.overlayElement.querySelector('button'));
+    h.selection$.next(h.dividerSelection);
+    tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+    h.plugin.destroy();
+  }));
+
+  it('updates the current button when auto-open changes and ignores unrelated policy notifications', fakeAsync(() => {
+    const h = makeOpeningHarness();
+    h.plugin.init();
+    h.selectionValue.current = h.dividerSelection;
+    h.selection$.next(h.dividerSelection);
+    tick(250);
+    h.config.autoOpen = true;
+    h.policyChanges$.next();
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+    h.config.autoOpen = false;
+    h.policyChanges$.next();
+    expect(h.settings.dispose).toHaveBeenCalledTimes(1);
+    expect(h.toolbar.dispose).not.toHaveBeenCalled();
+    h.policyChanges$.next();
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+    h.plugin.destroy();
+  }));
+
+  it('restores the currently selected divider when re-enabled using the latest auto-open policy', fakeAsync(() => {
+    const h = makeOpeningHarness();
+    h.config.enabled = false;
+    h.plugin.init();
+    h.selectionValue.current = h.dividerSelection;
+    h.selection$.next(h.dividerSelection);
+    tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    h.config.enabled = true;
+    h.config.autoOpen = true;
+    h.policyChanges$.next();
+    tick(250);
+    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+    h.config.enabled = false;
+    h.policyChanges$.next();
+    expect(h.toolbar.dispose).toHaveBeenCalledTimes(1);
+    expect(h.settings.dispose).toHaveBeenCalledTimes(1);
+    expect(h.hostElement.classList.contains('divider-toolbar-active')).toBeFalse();
+    h.plugin.destroy();
   }));
 });
