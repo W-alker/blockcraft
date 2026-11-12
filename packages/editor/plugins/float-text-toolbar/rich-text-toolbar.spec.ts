@@ -49,7 +49,7 @@ describe('floating toolbar readonly actions', () => {
     const drags = new Subject<string>();
     const clicks = new Subject<any>();
     const policyChanges = new Subject<void>();
-    const policy = {enabled: true, openDelay: 350};
+    const policy = {enabled: true, openDelay: 200};
     const block = {id: 'p', plainTextOnly: false};
     const selection: any = {isInSameBlock: true, start: {type: 'text', blockId: 'p', offset: 0},
       end: {type: 'text', blockId: 'p', offset: 4}, firstBlock: block, lastBlock: block};
@@ -116,7 +116,7 @@ describe('floating toolbar readonly actions', () => {
     t.changes.next(t.selection);
     tick(100);
     t.policyChanges.next();
-    tick(250);
+    tick(100);
     expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
     t.policy.openDelay = 2000;
     t.policyChanges.next();

@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-11-11 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-11-12 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
@@ -51,8 +51,8 @@
 
 ## 文字浮动工具栏按档位延迟（未发布）
 
-`textToolbar.openDelay` 配置选区停止变化后自动显示浮层的等待时间（0–2000ms，默认 350ms）。
-官方轻量档为 650ms，专注仍关闭浮层；切换本插件配置取消旧任务，固定工具栏与快捷键保持不变。
+`textToolbar.openDelay` 配置选区停止变化后自动显示浮层的等待时间（0–2000ms，默认 200ms）。
+官方轻量档与混排等正常档统一为 200ms，专注仍关闭浮层；切换本插件配置取消旧任务，固定工具栏与快捷键保持不变。
 详见 `blockcraft-plugins-formatting.md`。
 
 ## 正文块操作按档位配置（未发布）

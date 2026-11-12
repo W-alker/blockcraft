@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-12
 
 ## 编辑交互模式与工具栏（未发布）
 
@@ -14,12 +14,13 @@
 
 ## 文字浮动工具栏的选区停留时间（未发布）
 
-`TEXT_TOOLBAR_INTERACTION` 新增 `textToolbar.openDelay`：0–2000 的整数毫秒，默认 350。
-官方轻量档通过 experiences 声明为 650；专注仍通过 `enabled: false` 关闭，其他档位保持 350。
+`TEXT_TOOLBAR_INTERACTION` 新增 `textToolbar.openDelay`：0–2000 的整数毫秒，默认 200。
+官方轻量、混排、布局和设计档统一使用默认 200ms；专注仍通过 `enabled: false` 关闭。显式延迟覆盖仍然优先。
 选区继续变化时重新计时；切换本插件的开关或延迟取消旧任务并关闭当前浮层，等待下一次选区变化。
 `setEnabled(false)` 也取消旧任务；其他插件配置变化不会打断计时。销毁时清理订阅与计时。
 显式 `openToolbar()` 不等待延迟，仍遵守启用、选区与权限检查；固定工具栏、格式快捷键、
 只读自定义动作的授权规则和代码块标记工具栏均不改变。
+文字浮层内容采用 180ms 淡入、轻微上移和缩放入场；减少动态效果时使用 80ms 纯淡入。动画不改变 CDK 定位宿主，也不增加显示等待。
 
 ```typescript
 doc.interaction.configure({preset: 'mixed', overrides: {plugins: {textToolbar: {openDelay: 650}}}});
@@ -46,7 +47,7 @@ doc.interaction.configure({preset: 'mixed', overrides: {plugins: {textToolbar: {
 右键菜单与固定工具栏共用内部 `TypographySettingsController`，复用已有设置弹窗与
 `ToolbarSelectionSession`。设置目标、只读检查、字体/段落事务和取消恢复统一处理；
 右键入口无需固定工具栏组件。字体、段落数据格式与原工具栏入口保持兼容。
-浮动文字工具栏默认延迟 350ms，可通过 `textToolbar.openDelay` 覆盖。
+浮动文字工具栏默认延迟 200ms，可通过 `textToolbar.openDelay` 覆盖。
 
 ## 独立字重
 
@@ -77,7 +78,7 @@ doc.interaction.configure({preset: 'mixed', overrides: {plugins: {textToolbar: {
 
 > `plugins/float-text-toolbar/rich-text-toolbar.ts` — Floating rich-text formatting toolbar shown on text selection.
 
-Shows a formatting toolbar after a non-collapsed text selection settles (350ms by default; configurable through `textToolbar.openDelay`). Provides bold/italic/underline/strikethrough/code shortcuts and extensible custom buttons. Model-owned table-cell rectangle selections do not open this toolbar, and text-shaped selections that cross different table cells are also ignored so table rectangle UI cannot be mistaken for a rich-text range. Normal text selection inside a single table cell still opens the toolbar.
+Shows a formatting toolbar after a non-collapsed text selection settles (200ms by default; configurable through `textToolbar.openDelay`). Provides bold/italic/underline/strikethrough/code shortcuts and extensible custom buttons. Model-owned table-cell rectangle selections do not open this toolbar, and text-shaped selections that cross different table cells are also ignored so table rectangle UI cannot be mistaken for a rich-text range. Normal text selection inside a single table cell still opens the toolbar.
 
 ### Configuration
 

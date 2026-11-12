@@ -34,7 +34,7 @@ describe('official editing experiences', () => {
       expect(plugins['blockController']!['enabled']).toBe(i > 0)
       expect(plugins['blockController']!['hoverMenu']).toBe(i !== 1)
       expect(plugins['textToolbar']!['enabled']).toBe(i > 0)
-      expect(plugins['textToolbar']!['openDelay']).toBe(i === 1 ? 650 : 350)
+      expect(plugins['textToolbar']!['openDelay']).toBe(200)
       expect(plugins['attachmentToolbar']!['hoverOpen']).toBeTrue()
       expect(plugins['attachmentToolbar']!['selectionOpen']).toBe(i >= 2)
       expect(plugins['tableToolbar']!['enabled']).toBe(i > 0)
@@ -106,7 +106,7 @@ describe('official editing experiences', () => {
     expect(result.policy.native.moveExistingBlocks).toBeTrue()
     expect(result.policy.plugins['textToolbar']!['openDelay']).toBe(100)
     expect(result.policy.plugins['tableToolbar']!['textFocus']).toBeFalse()
-    expect(registry.resolve({preset: 'mixed'}).policy.plugins['textToolbar']!['openDelay']).toBe(350)
+    expect(registry.resolve({preset: 'mixed'}).policy.plugins['textToolbar']!['openDelay']).toBe(200)
     expect(registry.resolve(result)).toEqual(result)
   })
 

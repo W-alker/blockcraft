@@ -2,7 +2,15 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-11 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-12 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 文字工具栏响应与入场动效（2026-11-12）
+
+- Severity: patch（预设体验调整，版本号待发布时确定）。
+- What changed / Why: 移除轻量档独立的 650ms 延迟，所有档位的文字浮层默认等待统一为 200ms，增加轻巧的入场反馈，并调整轻量档描述。
+- Behavior Changes: 选区稳定 200ms 后开始显示，内容播放 180ms 淡入、上移与缩放；减少动态效果时采用 80ms 纯淡入。专注仍关闭浮层，自定义延迟、取消计时、顶部固定工具栏不变。
+- Migration Recipe: 无需数据迁移。使用官方 experience 自动生效；显式设置的 `textToolbar.openDelay` 仍优先，可移除覆盖以使用新默认值。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-plugins-formatting.md`。
 
 ## 未发布 — 块级物料迷你工具栏（2026-11-11）
 

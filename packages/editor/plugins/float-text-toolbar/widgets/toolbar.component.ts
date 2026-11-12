@@ -269,6 +269,28 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
       }
     }
 
+    /* 动画只作用于内容，不改变 CDK 定位宿主的测量边界。 */
+    :host > bc-float-toolbar {
+      display: block;
+      transform-origin: center bottom;
+      animation: text-toolbar-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    @keyframes text-toolbar-enter {
+      from { opacity: 0; transform: translateY(5px) scale(.96); }
+      70% { opacity: 1; transform: translateY(-1px) scale(1.01); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :host > bc-float-toolbar { animation: text-toolbar-fade 80ms ease-out backwards; }
+    }
+
+    @keyframes text-toolbar-fade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
     .bg-list {
       display: flex;
       gap: 6px;

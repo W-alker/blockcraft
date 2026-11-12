@@ -91,7 +91,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
       this.doc.selection.changeObserve().pipe(switchMap(() => {
         const config = this.doc.interaction?.get(TEXT_TOOLBAR_INTERACTION);
         if (!this.enabled || config?.enabled === false) return EMPTY;
-        return timer(config?.openDelay ?? 350).pipe(takeUntil(this._cancelPendingOpen$));
+        return timer(config?.openDelay ?? TEXT_TOOLBAR_INTERACTION.fields.openDelay.default).pipe(takeUntil(this._cancelPendingOpen$));
       })).subscribe(() => {
         this.closeToolbar();
         this.openToolbar();
