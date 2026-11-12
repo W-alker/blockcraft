@@ -2486,7 +2486,15 @@ export class SelectionManager {
     if (!sel) return null
     if (sel.getTableCellSelection()) return null
     try {
-      return this._buildDomRange(pointToLegacy(sel.start), pointToLegacy(sel.end))
+      const range = this._buildDomRange(pointToLegacy(sel.start), pointToLegacy(sel.end))
+      // 光标投影必须保留段首 gap；几何测量的跨段末端则是排他边界。
+      // 若仍停在 gap 文本内，Chrome/WebKit 会额外返回未选中段落的光标矩形。
+      // 只调整测量 Range，不改变模型端点或浏览器中的实际选区。
+      if (!sel.isInSameBlock && sel.end.type === 'text' && sel.end.offset === 0) {
+        const block = this.doc.getBlockById(sel.end.blockId) as EditableBlockComponent
+        range.setEndBefore(block.hostElement)
+      }
+      return range
     } catch {
       return null
     }
