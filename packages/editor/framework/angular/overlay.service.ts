@@ -184,10 +184,13 @@ type ConnectedOverlayState = {
   content?: HTMLElement;
   initialMaxWidth?: string;
   initialMaxHeight?: string;
+  shiftSideVertically?: boolean;
+  internalScroll?: boolean;
 };
 
 export class DocOverlayService {
   public readonly overlay = this.doc.injector.get(Overlay);
+  private readonly templateConnections = new WeakMap<OverlayRef, ConnectedOverlayState>();
 
   constructor(private readonly doc: BlockCraft.Doc) {}
 
@@ -262,10 +265,30 @@ export class DocOverlayService {
     return positionStrategy;
   }
 
+  /** Constrain a caller-owned template overlay; its caller retains lifecycle and scroll ownership. */
+  constrainConnectedOverlay(
+    overlayRef: OverlayRef,
+    origin: HTMLElement,
+    strategy: FlexibleConnectedPositionStrategy,
+  ): void {
+    let connection = this.templateConnections.get(overlayRef);
+    if (!connection) {
+      const content = overlayRef.overlayElement.firstElementChild as HTMLElement | undefined;
+      connection = {origin, strategy, fitToAvailableSpace: true, content, shiftSideVertically: true,
+        internalScroll: !!content?.hasAttribute('data-bc-overlay-scroll-content'),
+        initialMaxWidth: content?.style.maxWidth, initialMaxHeight: content?.style.maxHeight};
+      this.templateConnections.set(overlayRef, connection);
+    }
+    connection.origin = origin;
+    connection.strategy = strategy;
+    this._clampConnectedOverlay(overlayRef, undefined, connection, true);
+  }
+
   private _clampConnectedOverlay(
     overlayRef: OverlayRef,
     clampTo?: HTMLElement,
     connection?: ConnectedOverlayState,
+    intersectViewport = false,
   ) {
     const scrollContainer = this.doc.scrollContainer;
     if (!scrollContainer?.isConnected || !overlayRef.hasAttached()) return;
@@ -283,7 +306,14 @@ export class DocOverlayService {
     // locked document scroller remains at its normal-flow geometry underneath.
     // Intersecting both rectangles would push an otherwise correctly connected
     // overlay back into the hidden document page.
-    const containerRect = clampRect ?? scrollRect;
+    const ownerRect = clampRect ?? scrollRect;
+    const viewport = overlayElement.ownerDocument.documentElement;
+    const containerRect = intersectViewport ? {
+      left: Math.max(ownerRect.left, 0), top: Math.max(ownerRect.top, 0),
+      right: Math.min(ownerRect.right, viewport.clientWidth), bottom: Math.min(ownerRect.bottom, viewport.clientHeight),
+      width: Math.min(ownerRect.right, viewport.clientWidth) - Math.max(ownerRect.left, 0),
+      height: Math.min(ownerRect.bottom, viewport.clientHeight) - Math.max(ownerRect.top, 0),
+    } : ownerRect;
     if (containerRect.width <= 0 || containerRect.height <= 0) return;
 
     const maxWidth = Math.max(
@@ -312,6 +342,7 @@ export class DocOverlayService {
       // lets filtered lists and resized viewports grow again without stale caps.
       connection.content.style.maxWidth = connection.initialMaxWidth ?? '';
       connection.content.style.maxHeight = connection.initialMaxHeight ?? '';
+      if (connection.internalScroll) connection.content.style.removeProperty('--_bc-overlay-content-max-height');
     }
 
     let overlayRect = overlayElement.getBoundingClientRect();
@@ -404,23 +435,34 @@ export class DocOverlayService {
       const dy = position.offsetY ?? 0;
       let width = bounds.right - bounds.left;
       let height = bounds.bottom - bounds.top;
+      const lateral = originX === 'left' && overlayX === 'right' || originX === 'right' && overlayX === 'left';
+      let candidatePosition = position;
+      if (connection.shiftSideVertically && lateral) {
+        const yRatio = (value: 'top' | 'center' | 'bottom') => value === 'top' ? 0 : value === 'center' ? 0.5 : 1;
+        const panelHeight = Math.min(panel.height, height);
+        const top = target.top + target.height * yRatio(position.originY) - panelHeight * yRatio(position.overlayY) + dy;
+        const shiftedTop = Math.max(bounds.top, Math.min(top, bounds.bottom - panelHeight));
+        candidatePosition = {...position, offsetY: dy + shiftedTop - top};
+      }
       if (originX === 'left' && overlayX === 'right') width = target.left + dx - bounds.left;
       if (originX === 'right' && overlayX === 'left') width = bounds.right - target.right - dx;
       if (position.originY === 'top' && position.overlayY === 'bottom') height = target.top + dy - bounds.top;
       if (position.originY === 'bottom' && position.overlayY === 'top') height = bounds.bottom - target.bottom - dy;
       // 顶部对齐的侧栏只使用锚点下方空间；不能把整个视口高度当作预算，
       // 否则面板变高后 CDK 会向上推移整个浮层，连顶部入口也一起跳动。
-      if (position.originY === 'top' && position.overlayY === 'top') {
+      if (position.originY === 'top' && position.overlayY === 'top' && !(connection.shiftSideVertically && lateral)) {
         height = bounds.bottom - Math.max(bounds.top, target.top + dy);
       }
       width = Math.max(0, Math.min(width, bounds.right - bounds.left));
       height = Math.max(0, Math.min(height, bounds.bottom - bounds.top));
-      return {position, width, height, area: Math.min(width, panel.width) * Math.min(height, panel.height)};
+      return {position: candidatePosition, width, height, area: Math.min(width, panel.width) * Math.min(height, panel.height)};
     });
     // Preserve caller priority for a complete fit; otherwise maximize the
     // visible panel area while retaining the selected side's origin clearance.
+    const fullWidth = connection.shiftSideVertically
+      ? candidates.filter(candidate => candidate.width >= Math.min(panel.width, bounds.right - bounds.left)) : [];
     const best = candidates.find(candidate => candidate.width >= panel.width && candidate.height >= panel.height)
-      ?? candidates.reduce<typeof candidates[number] | undefined>((best, candidate) =>
+      ?? (fullWidth.length ? fullWidth : candidates).reduce<typeof candidates[number] | undefined>((best, candidate) =>
         !best || candidate.area > best.area ? candidate : best, undefined);
     if (!best) return;
 
@@ -437,6 +479,7 @@ export class DocOverlayService {
         pixels(styles.paddingTop) + pixels(styles.paddingBottom) + pixels(styles.borderTopWidth) + pixels(styles.borderBottomWidth);
       content.style.maxWidth = `${Math.max(0, Math.min(rect.width, best.width) / (scaleX || 1) - extraWidth)}px`;
       content.style.maxHeight = `${Math.max(0, Math.min(rect.height, best.height) / (scaleY || 1) - extraHeight)}px`;
+      if (connection.internalScroll) content.style.setProperty('--_bc-overlay-content-max-height', content.style.maxHeight);
     }
     overlayRef.updateSize({maxWidth: `${best.width}px`, maxHeight: `${best.height}px`});
     try {
@@ -448,8 +491,8 @@ export class DocOverlayService {
     // Panels with their own scrolling retain it. Other opt-in components can
     // still reach overflowing content through the pane.
     const pane = overlayRef.overlayElement;
-    pane.style.overflowX = pane.scrollWidth > pane.clientWidth ? 'auto' : '';
-    pane.style.overflowY = pane.scrollHeight > pane.clientHeight ? 'auto' : '';
+    pane.style.overflowX = connection.internalScroll ? 'visible' : pane.scrollWidth > pane.clientWidth ? 'auto' : '';
+    pane.style.overflowY = connection.internalScroll ? 'visible' : pane.scrollHeight > pane.clientHeight ? 'auto' : '';
   }
 
   createConnectedOverlay<T>(

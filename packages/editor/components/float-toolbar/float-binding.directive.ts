@@ -7,11 +7,14 @@ import {
   HostListener,
   Output, EventEmitter, OnDestroy, NgZone
 } from '@angular/core';
-import {Overlay, OverlayRef} from '@angular/cdk/overlay';
+import {FlexibleConnectedPositionStrategy, Overlay, OverlayRef} from '@angular/cdk/overlay';
 import {TemplatePortal} from '@angular/cdk/portal';
 import {generateId, getPositionWithOffset, OverlayPosition} from "../../framework";
 import {nextTick} from "../../global";
 import {fromEvent, Subscription, takeUntil} from "rxjs";
+
+const overlayScrollOrigins = new WeakMap<HTMLElement, HTMLElement>();
+const overlayDocuments = new WeakMap<HTMLElement, BlockCraft.Doc>();
 
 @Directive({
   selector: '[bcOverlayTrigger]',
@@ -30,6 +33,25 @@ export class BcOverlayTriggerDirective implements OnDestroy {
   @Input() activeClass = 'float-children-opened';
   @Input() withBackdrop = false;
   @Input() delay = 0;
+  private _scrollOrigin?: HTMLElement;
+  /** Content ownership for triggers rendered outside their scroll ancestry. */
+  @Input('bcOverlayScrollOrigin')
+  set scrollOrigin(value: HTMLElement | null | undefined) {
+    this._scrollOrigin = value ?? undefined;
+    const host = this.elementRef.nativeElement;
+    if (value) overlayScrollOrigins.set(host, value);
+    else overlayScrollOrigins.delete(host);
+  }
+
+  private _doc?: BlockCraft.Doc;
+  /** Opt into the editor scroll boundary, including this trigger's submenu family. */
+  @Input('bcOverlayDoc')
+  set overlayDoc(value: BlockCraft.Doc | null | undefined) {
+    this._doc = value ?? undefined;
+    const host = this.elementRef.nativeElement;
+    if (value) overlayDocuments.set(host, value);
+    else overlayDocuments.delete(host);
+  }
 
   private _hoverEnabled = true;
   /** Only controls automatic opening; explicit openOverlay() remains available. */
@@ -59,6 +81,9 @@ export class BcOverlayTriggerDirective implements OnDestroy {
   private overlayRef: OverlayRef | null = null
   private persistentListeners?: Subscription
   private scrollSubscription?: Subscription
+  private constraintDoc?: BlockCraft.Doc
+  private positionStrategy?: FlexibleConnectedPositionStrategy
+  private constraining = false
 
   constructor(
     private overlay: Overlay,
@@ -115,6 +140,14 @@ export class BcOverlayTriggerDirective implements OnDestroy {
       .flexibleConnectedTo(this.elementRef)
       .withPositions(this.positions.map(position => getPositionWithOffset(position, this.offsetX, this.offsetY)))
 
+    const host = this.elementRef.nativeElement
+    const familyHost = host.ownerDocument.querySelector<HTMLElement>(
+      `[data-float-id="${this._dataFloatBindingId}"][data-float-index="0"]`,
+    ) ?? host
+    this.constraintDoc = this._doc ?? overlayDocuments.get(familyHost)
+    this.positionStrategy = positionStrategy
+    if (this.constraintDoc) positionStrategy.withFlexibleDimensions(false).withGrowAfterOpen(true).withPush(true).withViewportMargin(8)
+
     this.overlayRef = this.overlay.create({
       positionStrategy,
       hasBackdrop: this.withBackdrop,
@@ -124,6 +157,7 @@ export class BcOverlayTriggerDirective implements OnDestroy {
 
     const templatePortal = new TemplatePortal(this.contentTemplate, this.viewContainerRef);
     this.overlayRef.attach(templatePortal);
+    this.constrainOverlay()
 
     this.overlayRef.overlayElement.setAttribute('data-float-binding', 'true')
     this.overlayRef.overlayElement.setAttribute('data-float-id', this._dataFloatBindingId)
@@ -136,6 +170,16 @@ export class BcOverlayTriggerDirective implements OnDestroy {
     fromEvent(document, 'pointerover', {capture: true}).pipe(takeUntil(this.close)).subscribe(this.hideOverlay)
   }
 
+  private constrainOverlay() {
+    if (!this.overlayRef || !this.positionStrategy || !this.constraintDoc || this.constraining) return
+    this.constraining = true
+    try {
+      this.constraintDoc.overlayService.constrainConnectedOverlay(this.overlayRef, this.elementRef.nativeElement, this.positionStrategy)
+    } finally {
+      this.constraining = false
+    }
+  }
+
   private observeScroll() {
     const host = this.elementRef.nativeElement
     const ownerDocument = host.ownerDocument
@@ -145,18 +189,34 @@ export class BcOverlayTriggerDirective implements OnDestroy {
       `[data-float-id="${this._dataFloatBindingId}"][data-float-index="0"]`,
     ) ?? host
     let frame: number | undefined
+    const schedule = () => {
+      if (frame !== undefined) return
+      frame = view.requestAnimationFrame(() => {
+        frame = undefined
+        this.overlayRef?.updatePosition()
+        this.constrainOverlay()
+      })
+    }
     this.ngZone.runOutsideAngular(() => {
       this.scrollSubscription = fromEvent(ownerDocument, 'scroll', {capture: true, passive: true})
         .subscribe(event => {
           const target = event.target
-          if (!(target instanceof view.Node) || (!target.contains(host) && !target.contains(familyHost))) return
-          if (frame !== undefined) return
+          const origin = this._scrollOrigin ?? overlayScrollOrigins.get(familyHost)
+          if (!(target instanceof view.Node) || (!target.contains(host) && !target.contains(familyHost)
+            && !(origin && (target.contains(origin) || origin.contains(target))))) return
           // 父菜单先注册，子菜单同帧在父菜单定位后更新。
-          frame = view.requestAnimationFrame(() => {
-            frame = undefined
-            this.overlayRef?.updatePosition()
-          })
+          schedule()
         })
+      if (this.constraintDoc && this.overlayRef) {
+        // CDK can re-apply its viewport placement after attach; keep that
+        // placement inside the editor before the menu becomes visible.
+        this.scrollSubscription.add(this.positionStrategy!.positionChanges.subscribe(() => this.constrainOverlay()))
+        this.scrollSubscription.add(fromEvent(view, 'resize').subscribe(schedule))
+        const observer = new ResizeObserver(schedule)
+        if (this.constraintDoc.scrollContainer) observer.observe(this.constraintDoc.scrollContainer)
+        observer.observe(this.overlayRef.overlayElement)
+        this.scrollSubscription.add(() => observer.disconnect())
+      }
       this.scrollSubscription.add(() => {
         if (frame !== undefined) view.cancelAnimationFrame(frame)
       })
@@ -244,6 +304,8 @@ export class BcOverlayTriggerDirective implements OnDestroy {
     if (!this.overlayRef) return
     this.overlayRef.dispose();
     this.overlayRef = null;
+    this.constraintDoc = undefined;
+    this.positionStrategy = undefined;
     this.close.emit(true)
     this.elementRef.nativeElement.classList.remove(this.activeClass)
   }
@@ -254,6 +316,8 @@ export class BcOverlayTriggerDirective implements OnDestroy {
 
   ngOnDestroy() {
     this.closeOverlay()
+    overlayScrollOrigins.delete(this.elementRef.nativeElement)
+    overlayDocuments.delete(this.elementRef.nativeElement)
   }
 
 }

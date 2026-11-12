@@ -1,0 +1,34 @@
+<div class="table-structure-toolbar table-icon-toolbar" role="toolbar" aria-label="表格操作">
+    @if (selectionKind === 'row') {
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="insertRowBefore($event)" aria-label="上方插入行" csTooltip="上方插入行"><i aria-hidden="true" class="bc_icon bc_shangjiantou-jia"></i></button>
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="insertRowAfter($event)" aria-label="下方插入行" csTooltip="下方插入行"><i aria-hidden="true" class="bc_icon bc_xiajiantou-jia"></i></button>
+    }
+    @if (selectionKind === 'col') {
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="insertColBefore($event)" aria-label="左侧插入列" csTooltip="左侧插入列"><i aria-hidden="true" class="bc_icon bc_zuojiantou-jia"></i></button>
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="insertColAfter($event)" aria-label="右侧插入列" csTooltip="右侧插入列"><i aria-hidden="true" class="bc_icon bc_youjiantou-jia"></i></button>
+    }
+    @if (selectionKind === 'row' || selectionKind === 'col') {
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="duplicate($event)" [attr.aria-label]="selectionKind === 'row' ? '复制行' : '复制列'" [csTooltip]="selectionKind === 'row' ? '复制行' : '复制列'"><i aria-hidden="true" class="bc_icon bc_fuzhi"></i></button>
+      <div class="icon-divider"></div>
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="selectionKind === 'row' ? rowIndex === 0 : colIndex === 0" (click)="move($event, -1)" [attr.aria-label]="selectionKind === 'row' ? '向上移动' : '向左移动'" [csTooltip]="selectionKind === 'row' ? '向上移动' : '向左移动'"><i aria-hidden="true" class="bc_icon bc_youjiantou move-before" [class.move-left]="selectionKind === 'col'"></i></button>
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="selectionKind === 'row' ? rowIndex + rowCount >= table.rowLength : colIndex + colCount >= table.colLength" (click)="move($event, 1)" [attr.aria-label]="selectionKind === 'row' ? '向下移动' : '向右移动'" [csTooltip]="selectionKind === 'row' ? '向下移动' : '向右移动'"><i aria-hidden="true" class="bc_icon bc_youjiantou move-after" [class.move-right]="selectionKind === 'col'"></i></button>
+      <div class="icon-divider"></div>
+    } @else {
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="!canToggleMerge" [class.active]="isMerged" [attr.aria-pressed]="isMerged" (click)="toggleMerge($event)" [attr.aria-label]="isMerged ? '拆分单元格' : '合并单元格'" [csTooltip]="isMerged ? '拆分单元格' : '合并单元格'"><i aria-hidden="true" class="bc_icon bc_hebingdanyuange1"></i></button>
+      <div class="icon-divider"></div>
+    }
+    @if (showHeaderRowToggle && selectionKind !== 'col') {
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="toggleHeaderRow($event)"
+              [class.active]="table.props.rowHead" [attr.aria-pressed]="!!table.props.rowHead"
+              [attr.aria-label]="table.props.rowHead ? '取消标题行' : '设为标题行'" [csTooltip]="table.props.rowHead ? '取消标题行' : '设为标题行'"><i aria-hidden="true" class="bc_icon bc_biaotihang"></i></button>
+    }
+    @if (showHeaderColToggle && selectionKind !== 'row') {
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="toggleHeaderColumn($event)"
+              [class.active]="table.props.colHead" [attr.aria-pressed]="!!table.props.colHead"
+              [attr.aria-label]="table.props.colHead ? '取消标题列' : '设为标题列'" [csTooltip]="table.props.colHead ? '取消标题列' : '设为标题列'"><i aria-hidden="true" class="bc_icon bc_biaotilie"></i></button>
+    }
+    <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" data-submenu="color" aria-label="颜色" csTooltip="颜色" aria-haspopup="dialog" [attr.aria-expanded]="panel === 'color'" [class.active]="panel === 'color'" (mouseenter)="openSubmenu($event, 'color')" (click)="openSubmenu($event, 'color', $event.detail === 0)"><i aria-hidden="true" class="bc_icon bc_sepan"></i></button>
+    <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" data-submenu="align" aria-label="对齐" csTooltip="对齐" aria-haspopup="dialog" [attr.aria-expanded]="panel === 'align'" [class.active]="panel === 'align'" (mouseenter)="openSubmenu($event, 'align')" (click)="openSubmenu($event, 'align', $event.detail === 0)"><i aria-hidden="true" class="bc_icon bc_zuoduiqi"></i></button>
+    @if (selectionKind === 'row' || selectionKind === 'cells') {<button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" class="danger" (click)="deleteRow($event)" aria-label="删除行" csTooltip="删除行"><cs-icon csType="table-row-delete" aria-hidden="true" /></button>}
+    @if (selectionKind === 'col' || selectionKind === 'cells') {<button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" class="danger" (click)="deleteCol($event)" aria-label="删除列" csTooltip="删除列"><cs-icon csType="table-column-delete" aria-hidden="true" /></button>}
+</div>

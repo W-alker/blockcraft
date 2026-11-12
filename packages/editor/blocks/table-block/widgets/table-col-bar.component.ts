@@ -4,9 +4,8 @@ import {
   Component, ElementRef,
   EventEmitter,
   Input,
-  Output
+  Output, OnDestroy
 } from "@angular/core";
-import {NgForOf} from "@angular/common";
 import {fromEvent, merge, Subject, take, takeUntil} from "rxjs";
 
 const DRAG_THRESHOLD_PX = 4
@@ -27,35 +26,46 @@ export interface ColReorderEndEvent {
 @Component({
   selector: 'table-col-bar',
   template: `
-    @for (w of colWidths; track $index; let idx = $index) {
-      <button type="button"
-              class="handle"
-              (mousedown)="onMouseDown(idx, $event)"
-              [style.width.px]="w"
-              [attr.data-index]="idx"
-              [class.visible]="visibleHandleIndex === idx"
-              [class.active]="idx >= _selectedRange[0] && idx <= _selectedRange[1]"
-              [class.hover]="_hoveredIndex === idx"
-              (mouseenter)="onHandleEnter(idx)"
-              (mouseleave)="onHandleLeave()">
-        <span class="handle-line"></span>
-        <span class="handle-grip">
-          <i class="bc_icon bc_yidong"></i>
-        </span>
+    @if (visibleHandleIndex != null) {
+      <button type="button" class="handle visible" [attr.data-index]="visibleHandleIndex"
+              aria-label="列操作，拖动可移动列" aria-haspopup="dialog" title="点击打开列菜单，拖动移动列"
+              (mouseenter)="onHandleEnter(visibleHandleIndex!)" (mouseleave)="onHandleLeave()"
+              (mousedown)="onMouseDown(visibleHandleIndex!, $event)"
+              (click)="onKeyboardClick($event)">
+        <span class="handle-line" aria-hidden="true"></span><span class="handle-grip" aria-hidden="true"><i class="bc_icon bc_yidong"></i></span>
       </button>
     }
   `,
+  styles: [`
+    :host {display:block;width:24px;height:8px;pointer-events:auto}
+    .handle {width:24px;height:8px;border:0;padding:0;display:flex;align-items:center;justify-content:center;
+      position:relative;cursor:grab;background:transparent;border-radius:3px;animation:bc-table-handle-in 140ms ease-out both}
+    .handle-line {display:block;position:absolute;top:0;width:18px;height:2px;border-radius:3px;background:var(--bc-table-bar-pt-color);
+      transition:opacity 120ms,background-color 120ms}
+    .handle-grip {position:absolute;left:50%;top:0;width:22px;height:16px;display:flex;align-items:center;justify-content:center;
+      background:var(--bc-float-toolbar-bg);border:1px solid var(--bc-float-toolbar-divider-color);border-radius:4px;
+      box-shadow:0 4px 12px color-mix(in srgb,var(--bc-color) 14%,transparent);opacity:0;pointer-events:none;
+      transform:translate(-50%,-50%) scale(.92);transition:opacity 120ms,transform 120ms}
+    .handle-grip .bc_icon {font-size:12px;line-height:12px;color:var(--bc-color-light);transform:rotate(90deg);}
+    .handle:hover .handle-line,.handle:focus-visible .handle-line,:host(.reordering) .handle-line,:host(.menu-open) .handle-line {opacity:0}
+    .handle:hover .handle-grip,.handle:focus-visible .handle-grip,:host(.reordering) .handle-grip,:host(.menu-open) .handle-grip {opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+    .handle:focus-visible {outline:2px solid var(--bc-active-color);outline-offset:1px}
+    :host(.reordering) .handle {cursor:grabbing}
+    @keyframes bc-table-handle-in {from{opacity:0}to{opacity:1}}
+    @media(prefers-reduced-motion:reduce){.handle{animation:none}.handle-line,.handle-grip{transition:none}}
+  `],
   standalone: true,
-  imports: [NgForOf],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'contenteditable': 'false',
   }
 })
-export class TableColBarComponent {
+export class TableColBarComponent implements OnDestroy {
+  private readonly destroy$ = new Subject<void>()
+  ngOnDestroy() { this.destroy$.next(); this.destroy$.complete() }
 
   protected _colWidths: number[] = []
-  @Input({required: true})
+  @Input()
   set colWidths(val: number[]) {
     this._colWidths = [...val]
   }
@@ -76,6 +86,13 @@ export class TableColBarComponent {
 
   @Output()
   selectedRangeChange = new EventEmitter<[number, number]>()
+
+  @Output() menuKeyboardFocus = new EventEmitter<void>()
+  onKeyboardClick(event: MouseEvent) {
+    if (event.detail !== 0 || this.visibleHandleIndex == null) return
+    this.selectedRangeChange.emit([this.visibleHandleIndex, this.visibleHandleIndex])
+    this.menuKeyboardFocus.emit()
+  }
 
   @Output()
   hoveredHandleChange = new EventEmitter<number | null>()
@@ -134,7 +151,7 @@ export class TableColBarComponent {
     let mode: 'pending' | 'dragging' = 'pending'
 
     fromEvent<PointerEvent>(document, 'pointermove')
-      .pipe(takeUntil(stop$))
+      .pipe(takeUntil(merge(stop$, this.destroy$)))
       .subscribe(e => {
         if (mode === 'pending') {
           const dx = e.clientX - startX
@@ -150,7 +167,7 @@ export class TableColBarComponent {
       })
 
     fromEvent<KeyboardEvent>(document, 'keydown', { capture: true })
-      .pipe(takeUntil(stop$))
+      .pipe(takeUntil(merge(stop$, this.destroy$)))
       .subscribe(e => {
         if (e.key !== 'Escape' || mode !== 'dragging') return
         e.preventDefault()
@@ -164,7 +181,7 @@ export class TableColBarComponent {
     merge(
       fromEvent<PointerEvent>(window, 'pointerup', { capture: true }),
       fromEvent<MouseEvent>(window, 'mouseup', { capture: true }),
-    ).pipe(take(1), takeUntil(stop$)).subscribe(() => {
+    ).pipe(take(1), takeUntil(merge(stop$, this.destroy$))).subscribe(() => {
       stop$.next()
       stop$.complete()
       if (mode === 'dragging') {

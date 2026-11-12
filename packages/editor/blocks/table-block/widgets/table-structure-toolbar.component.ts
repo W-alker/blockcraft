@@ -1,24 +1,21 @@
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  Component,
+  Component, ComponentRef,
   HostListener,
   Input,
   OnChanges,
   OnDestroy,
   OnInit,
   SimpleChanges,
+  QueryList, ViewChildren,
 } from '@angular/core'
-import { NgForOf, NgIf } from '@angular/common'
-import {
-  CsDropdownDirective,
-  CsDropdownMenuComponent,
-  CsMenuDirective,
-  CsMenuItemComponent,
-  CsTooltipDirective,
-} from '@cses/ui'
-import { Subscription } from 'rxjs'
-import { ColorPickerComponent } from '../../../components/color-picker/color-picker'
+import { Subject, Subscription } from 'rxjs'
+import {OverlayRef} from '@angular/cdk/overlay'
+import {CsIconComponent, CsTooltipDirective} from '@cses/ui'
+import {getPositionWithOffset} from '../../../framework'
+import {TableStructureSubmenuComponent} from './table-structure-submenu.component'
+import { BUILTIN_BG_COLOR_LIST, BUILTIN_COLOR_LIST } from '../../../components/color-picker/const'
 import type { ColorGroup } from '../../../components/color-picker/color-picker'
 import { nextTick } from '../../../global'
 import { TableCellBlockModel } from '../index'
@@ -50,284 +47,14 @@ export type TableSelectionKind = 'cell' | 'cells' | 'row' | 'col'
 @Component({
   selector: 'table-structure-toolbar',
   standalone: true,
-  imports: [
-    NgForOf,
-    NgIf,
-    CsTooltipDirective,
-    CsDropdownDirective,
-    CsDropdownMenuComponent,
-    CsMenuDirective,
-    CsMenuItemComponent,
-    ColorPickerComponent,
-  ],
+  imports: [CsIconComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    'contenteditable': 'false',
+    'contenteditable': 'false', 'data-bc-native-input': 'true',
+    '(pointerover)': 'onMenuHover($event)', '(mouseleave)': 'deferSubmenuClose()', '(scroll)': 'closeSubmenu()',
   },
-  template: `
-    <div class="table-structure-toolbar">
-      <ng-container *ngIf="showRowOps">
-        <button type="button"
-                class="table-structure-toolbar__item"
-                csTooltip="在上方插入行"
-                (click)="insertRowBefore($event)">
-          <i class="bc_icon bc_shangjiantou-jia"></i>
-        </button>
-        <button type="button"
-                class="table-structure-toolbar__item"
-                csTooltip="在下方插入行"
-                (click)="insertRowAfter($event)">
-          <i class="bc_icon bc_xiajiantou-jia"></i>
-        </button>
-        <button type="button"
-                class="table-structure-toolbar__item table-structure-toolbar__item--danger"
-                csTooltip="删除当前行"
-                (click)="deleteRow($event)">
-          <i class="bc_icon bc_shanchu-2"></i>
-        </button>
-      </ng-container>
-      <span class="table-structure-toolbar__divider" *ngIf="showRowOps && showColOps"></span>
-      <ng-container *ngIf="showColOps">
-        <button type="button"
-                class="table-structure-toolbar__item"
-                csTooltip="在左侧插入列"
-                (click)="insertColBefore($event)">
-          <i class="bc_icon bc_zuojiantou-jia"></i>
-        </button>
-        <button type="button"
-                class="table-structure-toolbar__item"
-                csTooltip="在右侧插入列"
-                (click)="insertColAfter($event)">
-          <i class="bc_icon bc_youjiantou-jia"></i>
-        </button>
-        <button type="button"
-                class="table-structure-toolbar__item table-structure-toolbar__item--danger"
-                csTooltip="删除当前列"
-                (click)="deleteCol($event)">
-          <i class="bc_icon bc_shanchu-2"></i>
-        </button>
-      </ng-container>
-
-      <ng-container *ngIf="showHeaderRowToggle || showHeaderColToggle">
-        <span class="table-structure-toolbar__divider"></span>
-        <button *ngIf="showHeaderRowToggle"
-                type="button"
-                class="table-structure-toolbar__item"
-                [class.active]="!!table.props.rowHead"
-                [csTooltip]="table.props.rowHead ? '取消标题行' : '设为标题行'"
-                (click)="toggleHeaderRow($event)">
-          <i class="bc_icon bc_biaotihang"></i>
-        </button>
-        <button *ngIf="showHeaderColToggle"
-                type="button"
-                class="table-structure-toolbar__item"
-                [class.active]="!!table.props.colHead"
-                [csTooltip]="table.props.colHead ? '取消标题列' : '设为标题列'"
-                (click)="toggleHeaderColumn($event)">
-          <i class="bc_icon bc_biaotilie"></i>
-        </button>
-      </ng-container>
-
-      <ng-container *ngIf="canToggleMerge">
-        <span class="table-structure-toolbar__divider"></span>
-        <button type="button"
-                class="table-structure-toolbar__item"
-                [class.active]="isMerged"
-                [csTooltip]="isMerged ? '解除合并' : '合并单元格'"
-                (click)="toggleMerge($event)">
-          <i class="bc_icon bc_hebingdanyuange1"></i>
-        </button>
-      </ng-container>
-
-      <span class="table-structure-toolbar__divider"></span>
-      <button type="button"
-              class="table-structure-toolbar__item table-structure-toolbar__item--expandable"
-              csDropdown
-              [csDropdownMenu]="alignMenu"
-              csPlacement="bottom"
-              [(csOpen)]="dropdownVisibleMap.align"
-              [class.active]="dropdownVisibleMap.align"
-              csTooltip="对齐方式"
-              (click)="$event.preventDefault(); $event.stopPropagation()">
-        <i class="bc_icon bc_zuoduiqi"></i>
-        <i class="bc_icon bc_xiajaintou table-structure-toolbar__caret"></i>
-      </button>
-      <button type="button"
-              class="table-structure-toolbar__item table-structure-toolbar__item--expandable"
-              csDropdown
-              [csDropdownMenu]="colorMenu"
-              csPlacement="bottom"
-              [(csOpen)]="dropdownVisibleMap.color"
-              [class.active]="dropdownVisibleMap.color"
-              csTooltip="颜色"
-              (click)="$event.preventDefault(); $event.stopPropagation()">
-        <i class="bc_icon bc_sepan"></i>
-        <i class="bc_icon bc_xiajaintou table-structure-toolbar__caret"></i>
-      </button>
-
-      <span class="table-structure-toolbar__divider"></span>
-      <button type="button"
-              class="table-structure-toolbar__item"
-              aria-label="适应宽度"
-              csTooltip="适应宽度"
-              (click)="fitColumnWidths($event)">
-        <i class="bc_icon bc_liekuan"></i>
-      </button>
-      <button type="button"
-              class="table-structure-toolbar__item table-structure-toolbar__item--expandable"
-              aria-label="列宽调整"
-              aria-haspopup="menu"
-              [attr.aria-expanded]="dropdownVisibleMap.width"
-              csDropdown
-              [csDropdownMenu]="widthMenu"
-              csTrigger="hover"
-              csPlacement="bottom"
-              [(csOpen)]="dropdownVisibleMap.width"
-              [class.active]="dropdownVisibleMap.width"
-              csTooltip="列宽调整（整表）"
-              [csTooltipDisabled]="dropdownVisibleMap.width"
-              (click)="$event.preventDefault(); $event.stopPropagation()">
-        <i class="bc_icon bc_zidongliekuan"></i>
-        <i class="bc_icon bc_xiajaintou table-structure-toolbar__caret"></i>
-      </button>
-      <button type="button"
-              class="table-structure-toolbar__item"
-              aria-label="自动列宽"
-              [attr.aria-pressed]="table.isAutoColumnWidth"
-              [class.active]="table.isAutoColumnWidth"
-              [csTooltip]="table.isAutoColumnWidth ? '关闭自动列宽并固定当前宽度' : '自动列宽（随内容和容器调整）'"
-              (click)="toggleAutoColumnWidths($event)">
-        <i class="bc_icon bc_zidongliekuan1"></i>
-      </button>
-      <button type="button"
-              class="table-structure-toolbar__item"
-              [class.active]="isFullscreen"
-              [csTooltip]="isFullscreen ? '退出全屏' : '全屏'"
-              (click)="toggleFullscreen($event)">
-        <i class="bc_icon"
-           [class.bc_arrow-expand]="!isFullscreen"
-           [class.bc_x-circle-contained]="isFullscreen"></i>
-      </button>
-    </div>
-
-    <cs-dropdown-menu #widthMenu="csDropdownMenu">
-      <div csMenu csMode="vertical" [csSelectable]="false"
-           class="table-structure-toolbar__width-menu" (mousedown)="$event.preventDefault()">
-        <button csMenuItem type="button" (click)="equalColumnWidths($event)">均分列宽</button>
-        <button csMenuItem type="button" (click)="optimizeColumnWidths($event)">智能调整列宽</button>
-      </div>
-    </cs-dropdown-menu>
-
-    <cs-dropdown-menu #alignMenu="csDropdownMenu">
-      <div csMenu csMode="horizontal" [csSelectable]="false" class="table-structure-toolbar__menu" (mousedown)="$event.preventDefault()">
-        <button csMenuItem *ngFor="let item of HORIZON_ALIGN_LIST"
-                type="button"
-                class="table-structure-toolbar__item"
-                [class.active]="textAlign === item.value"
-                [csTooltip]="item.text"
-                (click)="onAlignPicked($event, item)">
-          <i [class]="'bc_icon ' + item.icon"></i>
-        </button>
-        <span class="table-structure-toolbar__divider"></span>
-        <button csMenuItem *ngFor="let item of VERTICAL_ALIGN_LIST"
-                type="button"
-                class="table-structure-toolbar__item"
-                [class.active]="verticalAlign === item.value"
-                [csTooltip]="item.text"
-                (click)="onAlignPicked($event, item)">
-          <i [class]="'bc_icon ' + item.icon"></i>
-        </button>
-      </div>
-    </cs-dropdown-menu>
-
-    <cs-dropdown-menu #colorMenu="csDropdownMenu">
-      <div csMenu [csSelectable]="false" (mousedown)="$event.preventDefault()">
-        <bc-color-picker [activeColors]="activeColors"
-                         (colorPicked)="onColorPicked($event)"></bc-color-picker>
-      </div>
-    </cs-dropdown-menu>
-  `,
-  styles: [`
-    :host {
-      display: block;
-    }
-
-    .table-structure-toolbar {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px;
-      border: 1px solid var(--bc-float-toolbar-divider-color);
-      border-radius: 12px;
-      background: var(--bc-float-toolbar-bg);
-      box-shadow: var(--bc-float-toolbar-shadow);
-    }
-
-    .table-structure-toolbar__item {
-      border: 0;
-      background: transparent;
-      border-radius: 8px;
-      color: inherit;
-      cursor: pointer;
-      display: inline-grid;
-      grid-auto-flow: column;
-      place-items: center;
-      align-items: center;
-      height: 32px;
-      padding: 0 6px;
-      min-width: 32px;
-      gap: 2px;
-    }
-
-    .table-structure-toolbar__item > .bc_icon {
-      font-size: 15px;
-    }
-
-    .table-structure-toolbar__item:hover,
-    .table-structure-toolbar__item.active {
-      background: var(--bc-float-toolbar-item-active-bg);
-    }
-
-    .table-structure-toolbar__item--danger:hover {
-      color: var(--bc-error-color);
-      background: var(--bc-error-background-color);
-    }
-
-    .table-structure-toolbar__item--expandable .table-structure-toolbar__caret {
-      font-size: 10px;
-      opacity: 0.7;
-    }
-
-    .table-structure-toolbar__divider {
-      width: 1px;
-      align-self: stretch;
-      background: var(--bc-float-toolbar-divider-color);
-    }
-
-    .table-structure-toolbar__menu {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px;
-      border: 1px solid var(--bc-float-toolbar-divider-color);
-      border-radius: 12px;
-      background: var(--bc-float-toolbar-bg);
-      box-shadow: var(--bc-float-toolbar-shadow);
-    }
-
-    .table-structure-toolbar__width-menu > button {
-      border: 0;
-      background: transparent;
-      color: inherit;
-      font: inherit;
-      text-align: left;
-    }
-
-    .table-structure-toolbar__width-menu > button:hover,
-    .table-structure-toolbar__width-menu > button:focus-visible {
-      background: var(--bc-float-toolbar-item-active-bg);
-    }
-  `],
+  templateUrl: './table-structure-toolbar.component.html',
+  styleUrl: './table-structure-toolbar.component.scss',
 })
 export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDestroy {
   @Input({ required: true }) table!: BlockCraft.IBlockComponents['table']
@@ -337,21 +64,30 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   @Input() colCount = 1
   @Input() selectionKind: TableSelectionKind = 'cell'
 
-  protected readonly HORIZON_ALIGN_LIST = HORIZON_ALIGN_LIST
-  protected readonly VERTICAL_ALIGN_LIST = VERTICAL_ALIGN_LIST
+  readonly HORIZON_ALIGN_LIST = HORIZON_ALIGN_LIST
+  readonly VERTICAL_ALIGN_LIST = VERTICAL_ALIGN_LIST
 
-  protected dropdownVisibleMap = { align: false, color: false, width: false }
-  protected activeColors: Record<string, string | null> = {}
-  protected textAlign: string | undefined = undefined
-  protected verticalAlign: string | null = null
+  readonly colorGroups: ColorGroup[] = [
+    {title: '字体颜色', type: 'color', list: BUILTIN_COLOR_LIST, templateUse: 'font'},
+    {title: '背景颜色', type: 'backColor', list: BUILTIN_BG_COLOR_LIST, templateUse: 'fill'},
+  ]
+  protected panel: 'main' | 'align' | 'color' | 'table' = 'main'
+  activeColors: Record<string, string | null> = {}
+  textAlign: string | undefined = undefined
+  verticalAlign: string | null = null
   protected isMerged = false
   protected canToggleMerge = false
-  protected showRowOps = true
-  protected showColOps = true
-  protected showHeaderRowToggle = false
-  protected showHeaderColToggle = false
-  protected isFullscreen = false
+  showHeaderRowToggle = false
+  showHeaderColToggle = false
+  isFullscreen = false
 
+  private _submenuRef?: ComponentRef<TableStructureSubmenuComponent>
+  private _submenuOverlay?: OverlayRef
+  private readonly _closeSubmenu$ = new Subject<void>()
+  private _submenuOrigin?: HTMLElement
+  private _submenuTimer?: ReturnType<typeof setTimeout>
+  private _destroyed = false
+  @ViewChildren(CsTooltipDirective) private tooltips?: QueryList<CsTooltipDirective>
   private _selectedCells: TableCell[] = []
   private _fullscreenSub?: Subscription
   private _columnSizingSub?: Subscription
@@ -360,13 +96,34 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   @HostListener('mousedown', ['$event'])
   onHostMouseDown(event: MouseEvent) {
-    event.preventDefault()
+    if (!(event.target as Element | null)?.closest('input, select, textarea')) event.preventDefault()
+  }
+
+  @HostListener('keydown', ['$event'])
+  onMenuKeyDown(event: KeyboardEvent) {
+    const trigger = (event.target as HTMLElement).closest<HTMLElement>('[data-submenu]')
+    const inPanel = (event.currentTarget as Element).matches('table-structure-submenu')
+    if (event.key === 'ArrowDown' && trigger && !inPanel) {
+      this.openSubmenu(event, trigger.dataset['submenu'] as 'color' | 'align' | 'table', true, trigger)
+      return
+    }
+    if (event.key === 'ArrowLeft' && inPanel) {
+      event.preventDefault(); event.stopPropagation(); this.closeSubmenuFromEscape(); return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || (event.target as Element).matches('input,textarea')) return
+    const root = (event.currentTarget as HTMLElement)
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+    const index = buttons.indexOf(event.target as HTMLButtonElement)
+    if (!buttons.length) return
+    event.preventDefault(); event.stopPropagation()
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length-1 : (index + (['ArrowDown','ArrowRight'].includes(event.key) ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next].focus({preventScroll: true})
   }
 
   ngOnInit() {
     this._syncCellState()
     this._columnSizingSub = this.table.onPropsChange?.subscribe(changes => {
-      if (changes.has('columnSizing')) this.cdr.markForCheck()
+      if (changes.has('columnSizing')) {this.cdr.markForCheck(); this._submenuRef?.changeDetectorRef.markForCheck()}
     })
     // OnPush 下需要订阅状态流并 markForCheck，否则全屏切换后图标不会更新
     const stream$ = this.table?.isFullscreen$
@@ -379,6 +136,9 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   }
 
   ngOnDestroy() {
+    this._destroyed = true
+    this.closeSubmenu()
+    this._closeSubmenu$.complete()
     this._fullscreenSub?.unsubscribe()
     this._columnSizingSub?.unsubscribe()
   }
@@ -405,7 +165,6 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   optimizeColumnWidths(event: MouseEvent) {
     this._consume(event)
-    this.dropdownVisibleMap.width = false
     void this.table.optimizeColumnWidths()
   }
 
@@ -416,20 +175,20 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   equalColumnWidths(event: MouseEvent) {
     this._consume(event)
-    this.dropdownVisibleMap.width = false
     this.table.setEqualColumnWidths()
   }
 
   private _syncCellState() {
-    this.showRowOps = this.selectionKind !== 'col'
-    this.showColOps = this.selectionKind !== 'row'
 
     const startRow = this.rowIndex
     const endRow = this.rowIndex + this.rowCount - 1
     const startCol = this.colIndex
     const endCol = this.colIndex + this.colCount - 1
-    this.showHeaderRowToggle = startRow === 0
-    this.showHeaderColToggle = startCol === 0
+    const explicitRange = this.selectionKind !== 'cell'
+    this.showHeaderRowToggle = explicitRange && this.selectionKind !== 'col' && startRow === 0 && this.rowCount === 1
+      && startCol === 0 && this.colCount === this.table.colLength
+    this.showHeaderColToggle = explicitRange && this.selectionKind !== 'row' && startCol === 0 && this.colCount === 1
+      && startRow === 0 && this.rowCount === this.table.rowLength
     const matrix = this.table.getCellsMatrixByCoordinates([startRow, startCol], [endRow, endCol])
     const cells = matrix.flat(1) as TableCell[]
     this._selectedCells = cells
@@ -473,6 +232,65 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     this.cdr.markForCheck()
   }
 
+  onMenuHover(event: MouseEvent) {
+    if (!(event.target as Element).closest('[data-submenu]')) this.deferSubmenuClose()
+  }
+  keepSubmenu() {clearTimeout(this._submenuTimer); this._submenuTimer = undefined}
+  deferSubmenuClose() {
+    if (this.panel === 'main') return
+    this.keepSubmenu()
+    this._submenuTimer = setTimeout(() => this.closeSubmenu(),160)
+  }
+  openSubmenu(event: MouseEvent | KeyboardEvent, kind: 'align' | 'color' | 'table', keyboard = false, trigger?: HTMLElement) {
+    this.keepSubmenu()
+    this.tooltips?.forEach(tooltip => tooltip.hide())
+    if (event.type === 'click' || keyboard) this._consume(event)
+    const origin = trigger ?? event.currentTarget as HTMLElement
+    if (this.panel !== kind || !this._submenuRef) {
+      this.closeSubmenu()
+      this.panel = kind
+      this._submenuOrigin = origin
+      const bound = (this.table.isFullscreen ? this.table.hostElement : this.table.doc.scrollContainer) ?? this.table.hostElement
+      const positions = [getPositionWithOffset('bottom-left', 0, 6), getPositionWithOffset('top-left', 0, 6),
+        getPositionWithOffset('bottom-right', 0, 6), getPositionWithOffset('top-right', 0, 6)]
+      const {componentRef,overlayRef} = this.table.doc.overlayService.createConnectedOverlay<TableStructureSubmenuComponent>({
+        target: this.table, origin, component: TableStructureSubmenuComponent,
+        positions, flexibleDimensions: false, fitToAvailableSpace: true, clampTo: bound, backdrop: false,
+      }, this._closeSubmenu$, () => {
+        this._submenuRef = undefined; this._submenuOverlay = undefined; this.panel = 'main'
+        if (!this._destroyed) this.cdr.markForCheck()
+      })
+      this._submenuRef = componentRef; this._submenuOverlay = overlayRef
+      componentRef.setInput('controller', this); componentRef.setInput('kind', kind)
+      componentRef.changeDetectorRef.detectChanges()
+      this.cdr.markForCheck()
+    }
+    if (keyboard) this._submenuRef?.location.nativeElement.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
+  }
+  closeSubmenu() {
+    this.keepSubmenu()
+    this._closeSubmenu$.next()
+    this._submenuOverlay?.dispose()
+    this._submenuRef = undefined; this._submenuOverlay = undefined; this.panel = 'main'
+  }
+  closeSubmenuFromEscape(): boolean {
+    if (this.panel === 'main') return false
+    const origin = this._submenuOrigin
+    this.closeSubmenu()
+    origin?.focus({preventScroll:true})
+    return true
+  }
+  refreshSubmenuPosition() {
+    this._submenuRef?.changeDetectorRef.detectChanges()
+    this._submenuOverlay?.updatePosition()
+  }
+  duplicate(event: Event) {
+    this._consume(event); this.table.menuDuplicate(this.selectionKind === 'col' ? 'col' : 'row')
+  }
+  move(event: Event, direction: -1 | 1) {
+    this._consume(event); this.table.menuMove(this.selectionKind === 'col' ? 'col' : 'row', direction)
+  }
+
   private _consume(event: Event) {
     event.preventDefault()
     event.stopPropagation()
@@ -496,8 +314,10 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   deleteRow(event: MouseEvent) {
     this._consume(event)
+    const region = this.selectionKind === 'cells'
     const liveIndex = this.table.menuDeleteRows()
     if (liveIndex === null) return
+    if (region) {this.table.finishEdgeCellAction(); return}
     nextTick().then(() => {
       if (!this.table.rowLength) return
       const nextIndex = Math.min(liveIndex, this.table.rowLength - 1)
@@ -519,8 +339,10 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   deleteCol(event: MouseEvent) {
     this._consume(event)
+    const region = this.selectionKind === 'cells'
     const liveIndex = this.table.menuDeleteColumns()
     if (liveIndex === null) return
+    if (region) {this.table.finishEdgeCellAction(); return}
     nextTick().then(() => {
       if (!this.table.colLength) return
       const nextIndex = Math.min(liveIndex, this.table.colLength - 1)
@@ -544,17 +366,23 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   toggleMerge(event: MouseEvent) {
     this._consume(event)
+    const live = this.table.resolveEdgeMenuTarget()
+    if (!live || live.cells.some(cell => cell.isReadonly)) return
+    this._selectedCells = live.cells
+    this._syncCellState()
     if (!this.canToggleMerge) return
     if (this.isMerged) {
       const source = this._selectedCells.find(cell => cell.props.display !== 'none')
       if (source) unMergeTableCell.call(this.table, source)
     } else {
-      const start = [this.rowIndex, this.colIndex]
-      const end = [this.rowIndex + this.rowCount - 1, this.colIndex + this.colCount - 1]
+      const target = this.table.resolveEdgeMenuTarget()
+      if (!target) return
+      const start = target.start
+      const end = target.end
       mergeTableCells.call(this.table, start, end)
     }
     this._syncCellState()
-    nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
+    this.table.finishEdgeCellAction()
   }
 
   onAlignPicked(event: MouseEvent, item: AlignItem) {
@@ -562,19 +390,22 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     this._setCellsProp(item.name, item.value)
     if (item.name === 'textAlign') this.textAlign = item.value
     else this.verticalAlign = item.value ?? null
-    this.dropdownVisibleMap.align = false
+    this._submenuRef?.changeDetectorRef.markForCheck()
     this.cdr.markForCheck()
   }
 
   onColorPicked(obj: { type: string, color: string | null, group: ColorGroup }) {
     this._setCellsProp(obj.type as keyof TableCellBlockModel['props'], obj.color)
     this.activeColors = { ...this.activeColors, [obj.type]: obj.color }
+    this._submenuRef?.changeDetectorRef.markForCheck()
     this.cdr.markForCheck()
   }
 
   private _setCellsProp(prop: keyof TableCellBlockModel['props'] | string, value: unknown) {
-    this._selectedCells.forEach(cell => {
+    const live = this.table.resolveEdgeMenuTarget()
+    if (!live || live.cells.some(cell => cell.isReadonly)) return
+    this.table.doc.crud.transact(() => live.cells.forEach(cell => {
       cell.updateProps({ [prop]: value } as Partial<TableCellBlockModel['props']>)
-    })
+    }))
   }
 }

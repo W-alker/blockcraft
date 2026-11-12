@@ -1,0 +1,42 @@
+<div class="table-structure-toolbar" role="dialog" aria-modal="false" [attr.aria-label]="kind === 'color' ? '单元格颜色' : kind === 'align' ? '单元格对齐' : '表格设置'">
+  @if (kind === 'align') {
+<div class="align-items">
+      @for (item of controller.HORIZON_ALIGN_LIST; track item.text) {
+        <button type="button" [attr.aria-label]="item.text" [csTooltip]="item.text" csTooltipPlacement="top" [class.active]="controller.textAlign === item.value" (click)="controller.onAlignPicked($event, item)"><i aria-hidden="true" [class]="'bc_icon '+item.icon"></i></button>
+      }
+      <div class="divider"></div>
+      @for (item of controller.VERTICAL_ALIGN_LIST; track item.text) {
+        <button type="button" [attr.aria-label]="item.text" [csTooltip]="item.text" csTooltipPlacement="top" [class.active]="controller.verticalAlign === item.value" (click)="controller.onAlignPicked($event, item)"><i aria-hidden="true" [class]="'bc_icon '+item.icon"></i></button>
+      }
+    </div>
+  }
+  @if (kind === 'color') {
+<div class="color-panel" aria-label="单元格颜色">
+      @for (group of controller.colorGroups; track group.type) {
+        <div class="color-group" role="group" [attr.aria-label]="group.title">
+          <div class="color-heading">{{group.title}}</div>
+          <div class="color-items">
+            @for (item of group.list; track item.value) {
+              <button type="button" [attr.aria-label]="group.title + '：' + item.name" [attr.title]="item.name"
+                [class.active]="controller.activeColors[group.type] === item.value" [attr.aria-pressed]="controller.activeColors[group.type] === item.value"
+                (click)="controller.onColorPicked({type: group.type, color: item.value, group: group})">
+                @if (group.templateUse === 'font') {<span class="text-color" [style.color]="item.value" aria-hidden="true">A</span>}
+                @else {<span class="fill-color" [class.no-color]="item.value === 'transparent'" [style.background-color]="item.value" aria-hidden="true"></span>}
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  }
+  @if (kind === 'table') {
+@if (controller.showHeaderRowToggle) {<button type="button" (click)="controller.toggleHeaderRow($event)"><i aria-hidden="true" class="bc_icon bc_biaotihang"></i>{{controller.table.props.rowHead ? '取消标题行' : '设为标题行'}}</button>}
+    @if (controller.showHeaderColToggle) {<button type="button" (click)="controller.toggleHeaderColumn($event)"><i aria-hidden="true" class="bc_icon bc_biaotilie"></i>{{controller.table.props.colHead ? '取消标题列' : '设为标题列'}}</button>}
+    <button type="button" (click)="controller.fitColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_liekuan"></i>适应宽度</button>
+    <button type="button" (click)="controller.equalColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_liekuan"></i>均分列宽</button>
+    <button type="button" (click)="controller.optimizeColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_zidongliekuan"></i>智能调整列宽</button>
+    <button type="button" [attr.aria-pressed]="controller.table.isAutoColumnWidth" (click)="controller.toggleAutoColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_zidongliekuan1"></i>{{controller.table.isAutoColumnWidth ? '关闭自动列宽' : '启用自动列宽'}}</button>
+    <div class="divider"></div>
+    <button type="button" (click)="controller.toggleFullscreen($event)"><i aria-hidden="true" class="bc_icon bc_arrow-expand"></i>{{controller.isFullscreen ? '退出全屏' : '全屏'}}</button>
+  }
+</div>

@@ -484,6 +484,18 @@ describe('DocOverlayService', () => {
     })
   }
 
+  it('caller-owned template overlays use the intersection of the editor and browser viewport', () => {
+    const h=createOverlayHarness()
+    spyOn(h.scrollContainer,'getBoundingClientRect').and.returnValue(new DOMRect(-100,-100,300,300))
+    spyOn(h.targetElement,'getBoundingClientRect').and.returnValue(new DOMRect(20,20,20,20))
+    spyOn(h.overlayElement,'getBoundingClientRect').and.returnValue(new DOMRect(-50,-50,100,100))
+    h.service.constrainConnectedOverlay(h.overlayRef as any,h.targetElement,h.flexiblePosition as any)
+    expect(h.overlayRef.updateSize).toHaveBeenCalledWith({maxWidth:'184px',maxHeight:'184px'})
+    expect(h.overlayHost.style.transform).toBe('translate(58px, 58px)')
+    expect(h.overlayRef.dispose).not.toHaveBeenCalled()
+    h.cleanup()
+  })
+
   it('所有候选均放不下时保留平移兜底，不反复重定位', () => {
     const h = createOverlayHarness()
     const preferred = ['top-center', 'bottom-center'].map(name => getPositionWithOffset(name as OverlayPosition, 0, 8))

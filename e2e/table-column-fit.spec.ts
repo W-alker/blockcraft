@@ -67,9 +67,9 @@ test('菜单选中多列、长文本上限、富文本、全屏一致性和快�
   await setup(page)
   await page.evaluate(() => {
     const {doc, tableId} = (window as any).__columnFit
-    doc.getBlockById(tableId).onColBarSelected([0, 1])
+    doc.getBlockById(tableId).onEdgeColSelected([0, 1])
   })
-  await page.getByRole('button', {name: '适应宽度', exact: true}).click()
+  await page.evaluate(() => {const p=(window as any).__columnFit;return p.doc.getBlockById(p.tableId).menuFitColumnWidths()})
   await expect.poll(async () => (await widths(page))[1]).toBeGreaterThan(300)
   const fit = await widths(page)
   expect(fit[0]).toBeLessThan(90)
@@ -110,24 +110,13 @@ test('智能调整收紧编号和金额，将正文宽度留给说明并降低�
   await page.evaluate(() => {
     const {doc, tableId} = (window as any).__columnFit
     const table = doc.getBlockById(tableId)
-    table.onColBarSelected([0, 0])
+    table.onEdgeColSelected([0, 0])
   })
-  const widthTrigger = page.getByRole('button', {name: '列宽调整', exact: true})
-  const widthMenu = page.locator('.table-structure-toolbar__width-menu')
-  await expect(widthTrigger.locator('.bc_zidongliekuan')).toHaveCount(1)
-  await expect(page.getByRole('button', {name: '自动列宽', exact: true})
-    .locator('.bc_zidongliekuan1')).toHaveCount(1)
-  await widthTrigger.hover()
-  await expect(widthTrigger).toHaveAttribute('aria-expanded', 'true')
-  await expect(widthMenu.locator('.bc_icon')).toHaveCount(0)
-  await page.getByRole('menuitem', {name: '均分列宽', exact: true}).click()
-  await expect(widthMenu).toBeHidden()
+  await page.evaluate(() => {const p=(window as any).__columnFit;p.doc.getBlockById(p.tableId).setEqualColumnWidths()})
   const before = await widths(page)
   const tableElement = page.locator('[data-block-id="column-fit-test"] table').first()
   const initialHeight = (await tableElement.boundingBox())!.height
-  await widthTrigger.hover()
-  await page.getByRole('menuitem', {name: '智能调整列宽', exact: true}).click()
-  await expect(widthMenu).toBeHidden()
+  await page.getByRole('button', {name: '智能调整列宽', exact: true}).click()
   await expect.poll(async () => (await widths(page))[3]).toBeGreaterThan(250)
   const fit = await widths(page)
   expect(fit[0]).toBeLessThan(90)
@@ -229,7 +218,7 @@ test('多列选区双击保持范围，分页文字占位不改变测量结果',
   await setup(page)
   await page.evaluate(() => {
     const {doc, tableId} = (window as any).__columnFit
-    doc.getBlockById(tableId).onColBarSelected([0, 1])
+    doc.getBlockById(tableId).onEdgeColSelected([0, 1])
   })
   const cell = page.locator('[data-block-id="column-fit-test"] td').first()
   const box = (await cell.boundingBox())!

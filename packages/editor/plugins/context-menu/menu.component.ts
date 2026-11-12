@@ -1,9 +1,11 @@
 import {CdkMenu, CdkMenuItem} from '@angular/cdk/menu';
 import {CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition} from '@angular/cdk/overlay';
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, inject, input, output, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, inject, input, output, computed, QueryList, ViewChild, ViewChildren} from '@angular/core';
 import {CsIconComponent} from '@cses/ui';
 import {generateId} from '../../framework/utils';
 import type {ObjectContextMenuAction, ObjectContextMenuItem} from './object-menu';
+import type {TableContextMenuAction, TableContextMenuItem} from './table-menu';
+type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
 
 @Component({
   selector: 'bc-editor-context-menu',
@@ -38,15 +40,16 @@ import type {ObjectContextMenuAction, ObjectContextMenuItem} from './object-menu
         </button>
         <div class="separator" role="separator"></div>
       }
-      @for (item of objectItems(); track item.id) {
+      @for (item of menuItems(); track item.id) {
         @if (item.separatorBefore) { <div class="separator" role="separator"></div> }
         <button #objectButton cdkMenuItem cdkOverlayOrigin #objectOrigin="cdkOverlayOrigin"
-          [cdkMenuItemDisabled]="!!item.disabled" [disabled]="!!item.disabled" [class.danger]="item.danger"
+          [cdkMenuItemDisabled]="!!item.disabled" [disabled]="!!item.disabled" [class.danger]="item.danger" [class.active]="item.active"
           [attr.aria-haspopup]="item.children ? 'menu' : null"
           [attr.aria-expanded]="item.children ? objectMenuId === item.id : null"
           (mouseenter)="showObjectMenu(item)" (keydown.arrowright)="enterObjectMenu($event, item, objectButton)"
           (cdkMenuItemTriggered)="triggerObjectItem(item)">
-          <i class="bc_icon menu-icon" [class]="'bc_icon menu-icon ' + (item.icon ?? '')" aria-hidden="true"></i>
+          @if (csIconFor(item); as icon) { <cs-icon [csType]="icon" aria-hidden="true" /> }
+          @else { <i [class]="'bc_icon menu-icon ' + (item.icon ?? '')" aria-hidden="true"></i> }
           <span>{{ item.label }}</span>
           @if (item.shortcut) { <small>{{ shortcut() }}{{ item.shortcut }}</small> }
           @if (item.children) { <cs-icon csType="arrow-right" aria-hidden="true" /> }
@@ -65,7 +68,8 @@ import type {ObjectContextMenuAction, ObjectContextMenuItem} from './object-menu
                 <button cdkMenuItem [cdkMenuItemDisabled]="!!child.disabled" [disabled]="!!child.disabled"
                   [class.active]="child.active" [attr.aria-current]="child.active ? 'true' : null"
                   (cdkMenuItemTriggered)="triggerObjectItem(child)">
-                  <i [class]="'bc_icon menu-icon ' + (child.icon ?? '')" aria-hidden="true"></i><span>{{ child.label }}</span>
+                  @if (csIconFor(child); as icon) { <cs-icon [csType]="icon" aria-hidden="true" /> }
+                  @else { <i [class]="'bc_icon menu-icon ' + (child.icon ?? '')" aria-hidden="true"></i> }<span>{{ child.label }}</span>
                   @if (child.active) { <i class="bc_icon bc_xuanzhong menu-check" aria-hidden="true"></i> }
                 </button>
               }
@@ -73,7 +77,7 @@ import type {ObjectContextMenuAction, ObjectContextMenuItem} from './object-menu
           </ng-template>
         }
       }
-      @if (objectItems().length) { <div class="separator" role="separator"></div> }
+      @if (menuItems().length) { <div class="separator" role="separator"></div> }
       <button cdkMenuItem (mouseenter)="showFormats(false)" (cdkMenuItemTriggered)="action.emit('select-all')">
         <cs-icon csType="select-all" aria-hidden="true" /><span>全选</span> <small>{{ shortcut() }}A</small></button>
     </div>
@@ -131,9 +135,11 @@ export class EditorContextMenuComponent {
   readonly shapePointsEnabled = input(false);
   readonly shapePointsEditing = input(false);
   readonly objectItems = input<readonly ObjectContextMenuItem[]>([]);
+  readonly tableItems = input<readonly TableContextMenuItem[]>([]);
+  readonly menuItems = computed<readonly ContextMenuItem[]>(() => [...this.objectItems(), ...this.tableItems()]);
   readonly objectSelection = input(false);
   readonly shortcut = input('Ctrl+');
-  readonly action = output<'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction>();
+  readonly action = output<'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction | TableContextMenuAction>();
   readonly dismiss = output<void>();
   readonly menuId = generateId();
   readonly positions: ConnectedPosition[] = [
@@ -153,6 +159,8 @@ export class EditorContextMenuComponent {
 
   constructor(private readonly element: ElementRef<HTMLElement>, private readonly cdr: ChangeDetectorRef) {}
 
+  csIconFor(item: ContextMenuItem): string | undefined {return 'csIcon' in item ? item.csIcon : undefined;}
+
   showFormats(value: boolean) {
     this.objectMenuId = null;
     this.keyboardObjectMenu = false;
@@ -164,20 +172,20 @@ export class EditorContextMenuComponent {
     this.cdr.markForCheck();
   }
 
-  showObjectMenu(item?: ObjectContextMenuItem) {
+  showObjectMenu(item?: ContextMenuItem) {
     this.formats = false;
     this.keyboardFormats = false;
     this.objectMenuId = item?.children?.length ? item.id : null;
     this.cdr.markForCheck();
   }
 
-  triggerObjectItem(item: ObjectContextMenuItem) {
+  triggerObjectItem(item: ContextMenuItem) {
     if (item.disabled) return;
     if (item.action) this.action.emit(item.action);
     else this.showObjectMenu(item);
   }
 
-  enterObjectMenu(event: Event, item: ObjectContextMenuItem, button: HTMLElement) {
+  enterObjectMenu(event: Event, item: ContextMenuItem, button: HTMLElement) {
     if (!item.children?.length || item.disabled) return;
     event.preventDefault();
     event.stopPropagation();

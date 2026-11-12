@@ -2,7 +2,15 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-12
+
+## 块自有抓手与表格菜单（未发布）
+
+`BlockControllerPlugin.createBlockHandle(block, container: ViewContainerRef): ComponentRef<unknown>` 在调用方容器中创建完整抓手，复用内置菜单、customTools、resolver/actionHandler、只读/锁定校验、整块选择及流式拖拽。调用方管理容器定位，并通过容器销毁或引用 `destroy()` 释放；不要访问私有实例字段或复制菜单命令。自有抓手不读取正文根几何，适合 CDK 装饰层。
+
+表格使用该能力在 hover/内部聚焦时提供整表入口；通用自动抓手跳过表格本体，内部段落/图片等仍使用普通抓手。表格菜单只匹配 `activeBlock.flavour === 'table'`，列宽、全屏、修复、标题行列不会出现在后代菜单中。原构造选项、自定义扩展与其他块的菜单语义保持。
+
+共享菜单主/子级使用180px宽、14px文字、30px行高和统一图标列，基础按钮五列；设置卡保留自己的宽度。hover 子菜单和160ms入场动画保留，支持减少动态效果。
 
 ## 编辑模式下的块抓手（未发布）
 
@@ -32,19 +40,17 @@ mixed/design 保持原正文拾取与块抓手行为；design 仅增强聚焦对
 
 ## 表格列宽入口
 
-抓手菜单新增 `table-auto-width` 开关，表格结构工具栏提供同名“自动列宽”切换按钮。
-二者调用 `setAutoColumnWidths(!isAutoColumnWidth)`；开启后持续随内容和容器排版，
-关闭时固定当前宽度，模式切换支持撤销。按钮活动状态随远端属性/Undo 更新，图标为 `bc_zidongliekuan1`。
+列宽设置归入整表 controller 与整表右键菜单；单格、区域和行列图标条不再承载列宽设置。
+“自动列宽”（controller action 为 `table-auto-width`）调用 `setAutoColumnWidths(!isAutoColumnWidth)`；
+开启后持续随内容和容器排版，关闭时固定当前宽度，模式切换支持撤销。活动状态随远端属性/Undo 更新。
 
-表格结构工具栏的“适应宽度”（`bc_liekuan`）调用 `menuFitColumnWidths()`，
-仅调整当前菜单锚定的列范围；全屏和普通模式复用这一入口。抓手菜单不提供该项。
-浮动工具栏悬停“列宽调整”按钮（`bc_zidongliekuan`）时展开纯文字二级菜单，提供“均分列宽”和
-“智能调整列宽”；选择后关闭菜单，普通态与全屏共用。抓手菜单继续保留独立菜单项。
-“均分列宽”调用 `setEqualColumnWidths()` 调整整表，抓手菜单 action 为 `table-equal-width`。
-测量、只读/IME 防护和撤销由表格组件负责，插件不直接修改 Yjs。
-另有 `table-smart-width`（“智能调整列宽”）及结构工具栏同名二级菜单项，均调用
-`optimizeColumnWidths()` 按正文宽度预算优化整表，不使用当前列选区限制范围。
-列宽规则及异步取消契约见 `blockcraft-block.md` 的“表格：一次性适应宽度”。
+悬停“列宽调整”展开纯文字二级菜单：
+- “适应宽度”调用 `fitColumnWidths()`，调整整表；controller action 为 `table-fit-width`。
+- “均分列宽”调用 `setEqualColumnWidths()`；controller action 为 `table-equal-width`。
+- “智能调整列宽”调用 `optimizeColumnWidths()`，按正文宽度预算优化整表；controller action 为 `table-smart-width`。
+
+全屏时隐藏整表 controller，现有列宽模型/API保持不变。测量、只读/IME防护与撤销由表格组件负责，
+插件不直接修改Yjs。列宽规则及异步取消契约见 `blockcraft-block.md` 的“表格：一次性适应宽度”。
 
 ## ObjectDragPlugin
 
@@ -124,6 +130,8 @@ metadata: {
 宿主升级应删除自有重复入口；bundled 装配已经包含本插件，无需再次注册。
 
 ## BlockControllerPlugin
+
+表格整表菜单常驻标题行/列开关。`BlockMenuSwitchItem.control?: 'switch'` 可选择 CSES 小开关呈现；未配置时保留原勾选样式。整行点击与直接开关操作共用一个 `source: switch` 命令，禁用状态沿用原权限检查。
 
 > `plugins/block-controller/` — Drag handle, context menu, and block-level operations.
 

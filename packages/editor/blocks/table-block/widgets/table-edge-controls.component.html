@@ -1,0 +1,32 @@
+<span class="table-controller-slot" [style.display]="view.controller ? '' : 'none'"
+  [style.left.px]="view.controller?.x" [style.top.px]="view.controller?.y"
+  (pointerdown)="table.closeEdgeToolbar()">
+  <ng-container #controller />
+</span>
+<table-row-bar [class.menu-open]="view.menuKind === 'row'" [visibleHandleIndex]="view.rowIndex"
+  [selectedRange]="view.rowRange" [style.display]="view.row ? '' : 'none'"
+  [style.left.px]="view.row?.x" [style.top.px]="view.row?.y"
+  (selectedRangeChange)="table.onEdgeRowSelected($event)" (menuKeyboardFocus)="table.requestEdgeMenuFocus()"
+  (reorderStart)="table.onRowReorderStart($event)" (reorderMove)="table.onRowReorderMove($event)"
+  (reorderEnd)="table.onRowReorderEnd($event)" />
+<table-col-bar [class.menu-open]="view.menuKind === 'col'" [visibleHandleIndex]="view.colIndex"
+  [selectedRange]="view.colRange" [style.display]="view.col ? '' : 'none'"
+  [style.left.px]="view.col?.x" [style.top.px]="view.col?.y"
+  (selectedRangeChange)="table.onEdgeColSelected($event)" (menuKeyboardFocus)="table.requestEdgeMenuFocus()"
+  (reorderStart)="table.onColReorderStart($event)" (reorderMove)="table.onColReorderMove($event)"
+  (reorderEnd)="table.onColReorderEnd($event)" />
+@if (view.cell) {
+  <button class="cell-dot" type="button" aria-label="单元格选区操作" aria-haspopup="dialog" [attr.aria-expanded]="view.menuOpen"
+    [style.left.px]="view.cell.x" [style.top.px]="view.cell.y"
+    (mousedown)="$event.preventDefault()" (click)="table.openEdgeCellMenu($event)">
+    <i aria-hidden="true" class="bc_icon bc_gengduo"></i>
+  </button>
+}
+@if (view.addRow) {
+  <button class="extend" type="button" aria-label="表格末尾添加一行" title="添加一行" [style.left.px]="view.addRow.x" [style.top.px]="view.addRow.y"
+    (mousedown)="$event.preventDefault()" (click)="table.appendEdgeRow($event)"><i aria-hidden="true" class="bc_icon bc_plus"></i></button>
+}
+@if (view.addCol) {
+  <button class="extend" type="button" aria-label="表格末尾添加一列" title="添加一列" [style.left.px]="view.addCol.x" [style.top.px]="view.addCol.y"
+    (mousedown)="$event.preventDefault()" (click)="table.appendEdgeColumn($event)"><i aria-hidden="true" class="bc_icon bc_plus"></i></button>
+}

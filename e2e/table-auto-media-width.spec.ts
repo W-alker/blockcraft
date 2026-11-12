@@ -80,8 +80,7 @@ async function state(page: Page) {
     const mediaBox = surface.getBoundingClientRect()
     const widths = table.getChildrenByIndex(2).getChildrenBlocks()
       .map((block: any) => block.hostElement.getBoundingClientRect().width)
-    const bars = Array.from(table.hostElement.querySelectorAll('table-col-bar > .handle'))
-      .map((element: any) => element.getBoundingClientRect().width)
+    const bars = table._readLayoutColumnWidths()
     return {width: mediaBox.width, cell: cellBox.width, right: mediaBox.right, cellRight: cellBox.right,
       widths, bars, stored: [...table.props.colWidths], auto: table.props.columnSizing === 'auto',
       layout: getComputedStyle(table.hostElement.querySelector('table')).tableLayout,
@@ -98,7 +97,7 @@ async function beginDrag(page: Page, delta: number) {
   const surface = page.locator(`${fixture} ${kind === 'image' ? '.img-wrapper'
     : kind === 'video' ? '.video-block__wrapper' : 'embed-frame-card'}`).first()
   await surface.hover()
-  const handle = surface.locator(kind === 'video' ? '.block-resizer__bar--right' : '[data-handle="east"]')
+  const handle = surface.locator('[data-handle="east"]')
   await expect(handle).toBeVisible()
   const box = (await handle.boundingBox())!
   const x = box.x + box.width / 2, y = box.y + box.height / 2
@@ -106,12 +105,12 @@ async function beginDrag(page: Page, delta: number) {
   const hit = await page.evaluate(({x, y}) => {
     const element = document.elementFromPoint(x, y)
     return {handle: element?.closest('[data-handle]')?.getAttribute('data-handle'),
-      video: !!element?.closest('.block-resizer__bar--right'), target: element?.outerHTML.slice(0, 250)}
+      target: element?.outerHTML.slice(0, 250)}
   }, {x, y})
-  if (!(kind === 'video' ? hit.video : hit.handle === 'east')) {
+  if (hit.handle !== 'east') {
     await page.screenshot({path: test.info().outputPath('media-handle-hit.png')})
   }
-  expect(kind === 'video' ? hit.video : hit.handle === 'east', JSON.stringify(hit)).toBe(true)
+  expect(hit.handle, JSON.stringify(hit)).toBe('east')
   await page.mouse.down()
   await page.mouse.move(x + delta, y, {steps: 8})
   await frames(page)

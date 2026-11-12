@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-12
 
 ## Inline Extensions
 
@@ -252,11 +252,11 @@ where a painted absolute handle may still be reported as its `td` or content.
 #### Configuration
 
 构造参数保持不变。插件声明并导出 `TABLE_TOOLBAR_INTERACTION`（namespace `tableToolbar`）：
-`enabled` 控制结构浮动工具栏，默认 true，immersive 为 false；`textFocus` 控制单元格内文字编辑时自动显示，默认 true。
-官方轻量档通过 experiences 声明 `textFocus: false`，仍在明确选中行、列或单元格区域时显示。
-工具栏开关不影响键盘、剪贴板、行列选择、列宽拖动、文档数据或权限；顶部固定工具栏不变。
-表格组件消费声明的有效策略，普通态和全屏一致；未安装此插件时保留原有显示行为。
-切换相关配置取消待创建的工具栏，再按当前选区同步；无关插件配置不触发刷新。
+`enabled` 控制表格行列抓手、圆点及格式图标条，默认 true，immersive 为 false；`textFocus` 控制单格文字光标的操作圆点，默认 true。
+官方轻量档声明 `textFocus: false`，仍可悬停内部线型行列抓手打开图标条，明确选择单元格区域后直接显示图标条。
+颜色、对齐 hover 显示独立面板，对齐为两排图标。整表菜单独立由 BlockControllerPlugin 的自有抓手承载。普通文字聚焦只显示圆点；区域拖选完成或 Shift 扩选后直接显示图标工具栏；非折叠文字选区继续由文字工具栏处理，结构菜单互斥。
+普通态和全屏使用同一 CDK 菜单，开关不影响键盘、剪贴板、列宽拖动、文档数据或权限；顶部固定工具栏不变。
+切换相关配置关闭已打开菜单，再按当前选区同步入口；无关插件配置不触发刷新。未安装此插件的表格使用默认策略。
 
 ```typescript
 new TableBlockBinding()

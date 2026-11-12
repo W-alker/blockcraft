@@ -27,7 +27,7 @@ describe("BlockControllerPlugin selection range handling", () => {
       dragController,
     };
     (plugin as any)._activeBlock = block;
-    (plugin as any)._cpr = {location: {nativeElement: host}, instance: trigger};
+    (plugin as any)._cpr = {location: {nativeElement: host}, instance: trigger, setInput: jasmine.createSpy('setInput')};
     plugin.addDraggable();
     return {plugin, host, trigger, state$, dragController, block, doc: (plugin as any).doc};
   };
@@ -42,6 +42,19 @@ describe("BlockControllerPlugin selection range handling", () => {
     expect(trigger.menuDisabled).toBeFalse();
     expect(trigger.cdr.detectChanges).not.toHaveBeenCalled();
     (plugin as any)._sub.unsubscribe();
+  });
+
+  it('skips the table-owned handle without arming a generic drag or click selection', () => {
+    const {plugin, host, block, doc, dragController} = makeDragHarness();
+    (block as any).flavour = 'table';
+    document.body.appendChild(host);
+    host.dispatchEvent(new PointerEvent('pointerdown', {button: 0, pointerId: 1, bubbles: true}));
+    host.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, bubbles: true}));
+    expect(dragController.startDrag).not.toHaveBeenCalled();
+    expect(doc.selection.selectBlock).not.toHaveBeenCalled();
+    expect((plugin as any)._activeBlock).toBeNull();
+    (plugin as any)._sub.unsubscribe();
+    host.remove();
   });
 
   it("disables the menu only during a real drag and restores it on cancel", () => {

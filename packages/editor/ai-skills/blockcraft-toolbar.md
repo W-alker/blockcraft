@@ -2,7 +2,16 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-12
+
+## 在块自有装饰层中复用块抓手（未发布）
+
+已安装的 `BlockControllerPlugin` 提供 `createBlockHandle(block, container: ViewContainerRef): ComponentRef<unknown>`。容器负责抓手的外部定位；插件负责完整块菜单、自定义菜单扩展、权限、点击选择与拖拽。抓手与调用方容器同生命周期，容器清空或返回引用销毁均会清理事件和菜单；不要重写其内部 DOM。
+
+内置表格使用该入口，并把装饰层放在普通CDK菜单/Tooltip之下。单元格格式工具栏继续拥有独立 CDK 面板；两者共享定位体系，不共享文档数据或选区身份。
+全屏表格隐藏整表 controller 抓手并关闭其菜单，退出后按 hover/内部聚焦恢复；行列与单元格操作入口保持可用。
+
+BlockController 主菜单优先放在抓手左侧，依次尝试右侧、下方、上方；菜单打开时不通过额外 padding 改变抓手尺寸。文档只读时继续隐藏编辑抓手，表格保留原有独立的全屏阅读入口。
 
 ## 浮层自动展开与显式打开
 
@@ -90,8 +99,17 @@ const overlay = doc.overlayService.createConnectedOverlay({
 点击外部、Escape、窗口失焦、禁用、`closePanel()` 或指令销毁会关闭并清理临时监听。
 默认 `openOverlay()` 和模板悬停入口的延时及离开关闭行为保持不变。
 模板浮层监听根触发器和当前触发器的祖先滚动，不要求容器注册 `CdkScrollable`。
+触发器本身位于 CDK 浮层时，通过可选 `[bcOverlayScrollOrigin]="block.hostElement"` 指定内容归属；
+同一 binding family 的子菜单继承该来源，响应来源的祖先和内部滚动。未指定时沿用原 DOM 祖先判断。
 定位在 Angular 区域外按动画帧合并，子菜单跟随父菜单同步移动；忽略无关区域滚动，
 关闭时移除监听并取消待执行帧。
+
+BlockController 根模板通过可选 `[bcOverlayDoc]="doc"` 接入编辑区边界，同一 binding family 的子菜单继承。
+菜单优先在 scrollContainer 与浏览器视口交集内按候选侧定位，侧边可沿纵向平移，保留抓手间隙；放不下时限制菜单正文尺寸并内部滚动，外层保留阴影；
+初始定位、编辑区/面板尺寸变化与滚动都沿用合并帧更新，关闭时释放观察器。
+其他未传入该输入的模板浮层保持原行为。已有自管模板浮层可在定位后调用
+`doc.overlayService.constrainConnectedOverlay(overlayRef, origin, strategy)` 复用相同约束；
+该方法只调整位置/尺寸，调用方继续负责滚动监听与生命周期。
 
 BlockController 点击完成整块/多段选择后使用此模式，并锁定当前抓手定位。
 菜单关闭、目标失效、文档只读或真正开始拖拽时解除固定；仅按下抓手不关闭菜单。

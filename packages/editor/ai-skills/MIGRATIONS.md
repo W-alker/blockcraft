@@ -4,6 +4,20 @@
 >
 > Last updated: 2026-11-12 | Tracks `@ccc/blockcraft` npm releases.
 
+## 0.12.11 — 表格图标工具栏与块菜单复用（2026-11-12）
+
+- Severity: patch（按本次发布要求；新增可选抓手创建入口，既有 API 与表格数据保持兼容）。
+- What changed / Why: 表格改为内部行列细线入口、单格右侧圆点与区域选中后直接出现的图标条，消除逐行镜像高度同步和 overflow 裁剪。hover 行列入口显示旧式白底六点抓手，加号为白底圆角矩形与轻阴影。
+- New APIs: `BlockControllerPlugin.createBlockHandle(block, container: ViewContainerRef): ComponentRef<unknown>`，为块自有 UI 创建完整的块菜单/选择/拖拽抓手；调用方通过容器或返回引用销毁。`BcOverlayTriggerDirective` 可选 `[bcOverlayScrollOrigin]` 指定浮层触发器的内容归属，同一 binding family 子菜单继承，未指定时沿用 DOM 祖先滚动监听。现有构造参数及注册方式不变。
+- Behavior Changes: 单格文字聚焦无底色，区域拖选完成或 Shift 扩选后直接显示图标条；颜色/对齐 hover 展开，对齐面板为两排图标。无顶部标题行、清空内容项。普通态与全屏共用 CDK UI；ID 锚点、合并、重排和 Undo 保持原模型路径。
+- Menus: 表格 hover 或内部聚焦时显示专属整表抓手，复用 BlockController 完整菜单和扩展回调；列宽、全屏归入该菜单。通用自动抓手跳过表格本体；表格专属菜单只匹配表格，内部段落/图片等不再混入整表设置。共享块菜单主/子级统一180px、14px文字、30px行高、16px图标占位和8px间距，基础按钮五列排布；设置卡保留专属尺寸。入场160ms，支持 reduced-motion。
+- Positioning: controller 主菜单优先左侧，其次右侧、下方、上方；独立抓手和菜单随所属块的编辑滚动区及内部滚动同步定位。全屏表格隐藏整表 controller 抓手并关闭其菜单，退出后恢复；行列和单元格工具保留。文档只读时保留原有表格全屏阅读入口，编辑抓手仍隐藏。
+- Follow-up APIs / behavior: 可选 `[bcOverlayDoc]` 使模板菜单及其 family 子菜单限制在 scrollContainer/浏览器视口交集；`DocOverlayService.constrainConnectedOverlay(overlayRef, origin, strategy)` 复用已有约束，不接管调用方生命周期。BlockController 默认接入，左侧优先并允许沿纵向移动，保留触发抓手间隙；菜单内部滚动，外层阴影不裁切。长“在下方添加”子菜单采用右上/左上候选并与触发行保持相交。完整单一首行/首列选区提供对应标题动作；整表 controller 常驻标题行/列 CSES 开关（`BlockMenuSwitchItem.control?: 'switch'`，其他 switch 项缺省仍为勾选样式）；颜色/对齐二级面板离开按钮与面板后收起。列拖排装饰独立裁切，不再扩大真实表格滚动宽度。
+- Table context / selection: ContextMenuPlugin 为显式整表和模型单元格区域提供直接命令，执行时重解稳定ID与权限；普通文字不混入表格结构项，关闭浮动条后右键仍可操作。区域浮动条提供CSES专用删除行/列按钮，合并状态持续高亮；新模型区域覆盖旧菜单书签，全表区域与部分滚出视窗区域保留图标条。
+- Policy: `tableToolbar.enabled/textFocus` 名称与默认值不变，控制行列/单元格入口和文字光标圆点。整表抓手遵守 `blockController`、layoutControls 与原只读/锁定规则；没有安装 BlockControllerPlugin 时不创建该抓手。文字选区与结构图标条互斥保持。
+- Migration Recipe: 无数据迁移。依赖旧镜像栏、底部自动面板、全屏内联菜单或依赖内部段落携带表格菜单的宿主，应改用明确的区域操作或整表入口；不要依赖私有 DOM。公共表格模型、选区、快捷键及列宽 API 保持兼容。
+- Affected ai-skills files: `blockcraft.md`, `blockcraft-block.md`, `blockcraft-plugins-inline.md`, `blockcraft-plugins-block.md`, `blockcraft-toolbar.md`, `blockcraft-theme.md`, `blockcraft-plugins-util.md`。
+
 ## 未发布 — 文字工具栏响应与入场动效（2026-11-12）
 
 - Severity: patch（预设体验调整，版本号待发布时确定）。

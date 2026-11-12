@@ -8,11 +8,12 @@ import {BlockControllerPlugin} from '../index';
 describe('BlockMenuComponent svg icons', () => {
   it('opens table width actions on hover and dispatches the existing commands', fakeAsync(() => {
     TestBed.configureTestingModule({imports: [BlockMenuComponent]});
-    const table = {props: {}, isAutoColumnWidth: true,
+    const table = {flavour: 'table', props: {}, isAutoColumnWidth: true,
+      fitColumnWidths: jasmine.createSpy('fit'),
       setEqualColumnWidths: jasmine.createSpy('equal'),
       optimizeColumnWidths: jasmine.createSpy('smart'),
     };
-    const context = {findClosestBlock: () => table};
+    const context = {activeBlock: table, findClosestBlock: () => table};
     const plugin = new BlockControllerPlugin();
     const items = (plugin as any).resolveTableMenu(context)[0].items;
     const fixture = TestBed.createComponent(BlockMenuComponent);
@@ -33,7 +34,7 @@ describe('BlockMenuComponent svg icons', () => {
     tick();
     fixture.detectChanges();
     const actions = Array.from(overlay.querySelectorAll('bc-float-toolbar-item'));
-    expect(actions.map(item => item.textContent?.trim())).toEqual(['均分列宽', '智能调整列宽']);
+    expect(actions.map(item => item.textContent?.trim())).toEqual(['适应宽度', '均分列宽', '智能调整列宽']);
     expect(overlay.querySelector('.bc_icon, mat-icon')).toBeNull();
     expect(getComputedStyle(actions[0]).display).not.toBe('none');
     expect(getComputedStyle(overlay.querySelector('.bc-float-toolbar__wrapper')!).width).toBe('200px');
@@ -44,11 +45,22 @@ describe('BlockMenuComponent svg icons', () => {
     }
     actions[0].dispatchEvent(new MouseEvent('mousedown', {bubbles: true}));
     actions[1].dispatchEvent(new MouseEvent('mousedown', {bubbles: true}));
+    actions[2].dispatchEvent(new MouseEvent('mousedown', {bubbles: true}));
+    expect(table.fitColumnWidths).toHaveBeenCalledTimes(1);
     expect(table.setEqualColumnWidths).toHaveBeenCalledTimes(1);
     expect(table.optimizeColumnWidths).toHaveBeenCalledTimes(1);
     fixture.destroy();
     tick();
   }));
+
+  it('does not add or dispatch table tools for a descendant block', () => {
+    const table = {flavour:'table', setAutoColumnWidths:jasmine.createSpy('setAutoColumnWidths')};
+    const context = {activeBlock:{flavour:'paragraph'}, findClosestBlock:() => table};
+    const plugin = new BlockControllerPlugin();
+    expect((plugin as any).resolveTableMenu(context)).toEqual([]);
+    expect((plugin as any).handleTableMenuAction({item:{name:'table-auto-width'}},context)).toBeFalse();
+    expect(table.setAutoColumnWidths).not.toHaveBeenCalled();
+  });
 
   it('renders sort action svgIcon through MatIconRegistry', async () => {
     await TestBed.configureTestingModule({

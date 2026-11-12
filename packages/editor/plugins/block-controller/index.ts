@@ -1,4 +1,4 @@
-import {fromEvent, Subscription, takeUntil, takeWhile} from "rxjs";
+import {fromEvent, merge, Subscription, takeUntil, takeWhile} from "rxjs";
 import {ComponentRef, ViewContainerRef} from "@angular/core";
 import {TriggerBtn} from "./widgets/trigger-btn";
 import {
@@ -34,6 +34,8 @@ const TABLE_MENU_NAMES = {
   rowHead: "table-row-head",
   colHead: "table-col-head",
   fix: 'table-fix',
+  fitWidth: 'table-fit-width',
+  fullscreen: 'table-fullscreen',
 } as const;
 
 const PLACEMENT_MENU_NAMES = {
@@ -59,6 +61,7 @@ export class BlockControllerPlugin extends DocPlugin {
   private _cpr!: ComponentRef<TriggerBtn>
 
   private _activeBlock: BlockCraft.BlockComponent | null = null
+  private readonly ownedHandles = new Set<ComponentRef<TriggerBtn>>()
 
   private isHidden = false
 
@@ -120,7 +123,7 @@ export class BlockControllerPlugin extends DocPlugin {
       fromEvent<MouseEvent>(this.doc.root.hostElement, 'mouseover')
         .pipe(takeUntil(this.doc.onDestroy$))
         .subscribe(e => {
-          if (this.doc.isReadonly || !this.controllerEnabled || this.isHidden || this._cpr.instance.menuPinned) return
+          if (this.doc.isReadonly || !this.controllerEnabled || this.isHidden || this._cpr.instance.menuPinned || [...this.ownedHandles].some(ref => ref.instance.menuPinned)) return
           this.clearTimer()
 
           const target = e.target as HTMLElement
@@ -172,7 +175,7 @@ export class BlockControllerPlugin extends DocPlugin {
           ) {
             this.clearActiveBlock()
           }
-          if (this._cpr.instance.menuPinned) return
+          if (this._cpr.instance.menuPinned || [...this.ownedHandles].some(ref => ref.instance.menuPinned)) return
           // Cross-block selection: anchor the handle on the first selected block so the
           // user can drag the whole range immediately without re-hovering. Single-block
           // selections still rely on hover to pick the active block.
@@ -190,11 +193,20 @@ export class BlockControllerPlugin extends DocPlugin {
     )
     const syncInteraction = () => {
       this._cpr.setInput('hoverMenu', this.doc.interaction?.get(BLOCK_CONTROLLER_INTERACTION).hoverMenu !== false)
+      for (const ref of this.ownedHandles) ref.setInput('hoverMenu', this.doc.interaction?.get(BLOCK_CONTROLLER_INTERACTION).hoverMenu !== false)
       this.syncHidden()
     }
     if (this.doc.interaction) this._sub.add(this.doc.interaction.policyChanges$.subscribe(syncInteraction))
     syncInteraction()
     this.addDraggable()
+    // Table capture gestures can consume the compatibility mouseup before the
+    // routed selectEnd event. A native release still ends handle hit shielding.
+    const ownerWindow = this.doc.root.hostElement.ownerDocument.defaultView!
+    this._sub.add(merge(
+      fromEvent(ownerWindow, 'pointerup', {capture:true}),
+      fromEvent(ownerWindow, 'pointercancel', {capture:true}),
+      fromEvent(ownerWindow, 'blur'),
+    ).subscribe(() => this.onSelectEnd()))
   }
 
   private get controllerEnabled(): boolean {
@@ -206,6 +218,7 @@ export class BlockControllerPlugin extends DocPlugin {
     const objectSelected = !!this.doc.placement?.isAbsoluteObjectSelection?.(selection)
     const hidden = this.doc.isReadonly || !this.controllerEnabled || objectSelected
     if (hidden !== this.isHidden) this._cpr.setInput('hidden', this.isHidden = hidden)
+    for (const ref of this.ownedHandles) ref.setInput('hidden', hidden)
     if (hidden) {
       this.clearTimer()
       this._handleClick?.unsubscribe()
@@ -250,6 +263,12 @@ export class BlockControllerPlugin extends DocPlugin {
   }
 
   private isControllerEligible(block: BlockCraft.BlockComponent): boolean {
+    // Tables own their persistent table-level settings handle. Descendant
+    // content blocks keep the ordinary controller and its drag semantics.
+    return block.flavour !== 'table' && this.isFlowControllerEligible(block)
+  }
+
+  private isFlowControllerEligible(block: BlockCraft.BlockComponent): boolean {
     const placement = this.doc.placement
     if (!placement) return true
     return !placement.isPlacementLayout?.(block) &&
@@ -274,21 +293,55 @@ export class BlockControllerPlugin extends DocPlugin {
 
   // drag handle 拖拽响应
   addDraggable() {
-    this._sub.add(
-      fromEvent<PointerEvent>(this._cpr.location.nativeElement, 'pointerdown')
+    this._sub.add(this.bindHandleDrag(this._cpr, () => this._activeBlock, block => this.isControllerEligible(block)))
+  }
+
+  /** Reuse the complete block menu and drag gesture on a block-owned UI surface. */
+  createBlockHandle(block: BlockCraft.BlockComponent, container: ViewContainerRef): ComponentRef<unknown> {
+    const ref = container.createComponent(TriggerBtn, {injector: this.doc.injector})
+    ref.setInput('doc', this.doc)
+    ref.setInput('ownedHandle', true)
+    ref.setInput('customTools', this.customTools)
+    ref.setInput('customToolHandler', this.customToolHandler)
+    ref.setInput('blockMenuResolver', this.resolveBlockMenus)
+    ref.setInput('blockMenuActionHandler', this.handleBlockMenuAction)
+    ref.setInput('hoverMenu', this.doc.interaction?.get(BLOCK_CONTROLLER_INTERACTION).hoverMenu !== false)
+    ref.setInput('hidden', this.isHidden)
+    ref.setInput('activeBlock', block)
+    ref.location.nativeElement.setAttribute('data-bc-owned-block-handle', block.id)
+    this.ownedHandles.add(ref)
+    const lifetime = this.bindHandleDrag(ref, () => ref.instance.activeBlock, value => this.isFlowControllerEligible(value))
+    lifetime.add(fromEvent(ref.location.nativeElement, 'mouseenter').subscribe(() => this.clearActiveBlock()))
+    lifetime.add(ref.instance.closed.subscribe(() => ref.setInput('activeBlock', null)))
+    lifetime.add(fromEvent<KeyboardEvent>(ref.location.nativeElement, 'keydown').subscribe(event => {
+      if (!['Enter', ' '].includes(event.key) || event.target !== ref.location.nativeElement) return
+      event.preventDefault(); event.stopPropagation()
+      if (!this.controllerEnabled || this.doc.isReadonly || !this.isBlockAlive(block)) return
+      ref.instance.openPinnedMenu(() => this.doc.selection.selectBlock(block))
+    }))
+    ref.onDestroy(() => {lifetime.unsubscribe(); this.ownedHandles.delete(ref)})
+    ref.changeDetectorRef.detectChanges()
+    return ref
+  }
+
+  private bindHandleDrag(ref: ComponentRef<TriggerBtn>, resolveBlock: () => BlockCraft.BlockComponent | null,
+                         eligible: (block: BlockCraft.BlockComponent) => boolean): Subscription {
+    const lifetime = new Subscription()
+    lifetime.add(
+      fromEvent<PointerEvent>(ref.location.nativeElement, 'pointerdown')
         .pipe(takeUntil(this.doc.onDestroy$))
         .subscribe(evt => {
           this._handleClick?.unsubscribe()
-          const activeBlock = this._activeBlock
+          const activeBlock = resolveBlock()
           if (!activeBlock) return
           if (evt.button !== 0) return
           if (this.doc.isReadonly || !this.controllerEnabled) return
           if (!this.isBlockAlive(activeBlock)) {
-            this.clearActiveBlock()
+            ref === this._cpr ? this.clearActiveBlock() : ref.setInput('activeBlock', null)
             return
           }
-          if (!this.isControllerEligible(activeBlock)) {
-            this.clearActiveBlock()
+          if (!eligible(activeBlock)) {
+            ref === this._cpr ? this.clearActiveBlock() : ref.setInput('activeBlock', null)
             return
           }
           const dragController = this.doc.dragController
@@ -302,7 +355,7 @@ export class BlockControllerPlugin extends DocPlugin {
           if (!this.isBlockProtected(activeBlock)) {
             dragController.startDrag(evt, this.resolveDragData(activeBlock, selectedIds))
           }
-          this.confirmHandleClick(evt, activeBlock, clickIds)
+          this.confirmHandleClick(evt, activeBlock, clickIds, ref, eligible, lifetime)
           if (dragController.state !== 'armed') return
 
           // A press only arms the gesture. Keep the hovered menu open until
@@ -314,23 +367,27 @@ export class BlockControllerPlugin extends DocPlugin {
             )
             .subscribe(state => {
               const disabled = state === 'dragging' || state === 'dropping'
-              if (this._cpr.instance.menuDisabled === disabled) return
-              this._cpr.instance.menuDisabled = disabled
-              this._cpr.instance.cdr.detectChanges()
+              if (ref.instance.menuDisabled === disabled) return
+              ref.instance.menuDisabled = disabled
+              ref.instance.cdr.detectChanges()
             })
-          this._sub.add(sub)
+          lifetime.add(sub)
         })
     )
+    return lifetime
   }
 
   private confirmHandleClick(
     startEvent: PointerEvent,
     activeBlock: BlockCraft.BlockComponent,
     blockIds: string[],
+    ref: ComponentRef<TriggerBtn> = this._cpr,
+    eligible: (block: BlockCraft.BlockComponent) => boolean = block => this.isControllerEligible(block),
+    lifetime: Subscription = this._sub,
   ): void {
     const gesture = this._handleClick = new Subscription()
-    this._sub.add(gesture)
-    const host = this._cpr.location.nativeElement as HTMLElement
+    lifetime.add(gesture)
+    const host = ref.location.nativeElement as HTMLElement
     const view = host.ownerDocument.defaultView!
     const cancel = () => gesture.unsubscribe()
     gesture.add(() => {
@@ -346,7 +403,7 @@ export class BlockControllerPlugin extends DocPlugin {
       if (
         this.doc.isReadonly || !this.controllerEnabled ||
         !this.isBlockAlive(activeBlock) ||
-        !this.isControllerEligible(activeBlock) ||
+        !eligible(activeBlock) ||
         !(event.target instanceof view.Node) || !host.contains(event.target)
       ) return
       // 协作删除/换父级时不把旧范围扩展到其它内容。
@@ -357,7 +414,7 @@ export class BlockControllerPlugin extends DocPlugin {
         currentIds.some((id, index) => id !== blockIds[index])
       )) return
       this.clearTimer()
-      this._cpr.instance.openPinnedMenu(() => {
+      ref.instance.openPinnedMenu(() => {
         if (blockIds.length === 1) {
           this.doc.selection.selectBlock(activeBlock)
         } else if (current?.start.type === 'text' && current.end.type === 'text' &&
@@ -389,11 +446,13 @@ export class BlockControllerPlugin extends DocPlugin {
   @EventListen('selectStart', {flavour: "root"})
   onSelectStart() {
     this._cpr.location.nativeElement.style.pointerEvents = 'none'
+    for (const ref of this.ownedHandles) ref.location.nativeElement.style.pointerEvents = 'none'
   }
 
   @EventListen('selectEnd', {flavour: "root"})
   onSelectEnd() {
     this._cpr.location.nativeElement.style.pointerEvents = 'auto'
+    for (const ref of this.ownedHandles) ref.location.nativeElement.style.pointerEvents = 'auto'
   }
 
   clearTimer() {
@@ -539,12 +598,11 @@ export class BlockControllerPlugin extends DocPlugin {
   }
 
   private resolveTableMenu(ctx: BlockMenuContext): BlockMenuSection[] {
-    const table = ctx.findClosestBlock('table') as BlockCraft.IBlockComponents['table'] | null
-    if (!table) return []
+    if (ctx.activeBlock.flavour !== 'table') return []
+    const table = ctx.activeBlock as BlockCraft.IBlockComponents['table']
     return [
       {
         key: 'table-tools',
-        title: '表格',
         items: [
           {
             type: 'simple',
@@ -558,6 +616,7 @@ export class BlockControllerPlugin extends DocPlugin {
             name: 'table-column-width',
             label: '列宽调整',
             items: [
+              {type: 'simple', name: TABLE_MENU_NAMES.fitWidth, label: '适应宽度'},
               {
                 type: 'simple',
                 name: TABLE_MENU_NAMES.equalWidth,
@@ -580,6 +639,7 @@ export class BlockControllerPlugin extends DocPlugin {
           {
             type: 'switch',
             name: TABLE_MENU_NAMES.rowHead,
+            control: 'switch',
             icon: 'bc_biaotihang',
             label: '标题行',
             checked: !!table.props.rowHead
@@ -587,19 +647,25 @@ export class BlockControllerPlugin extends DocPlugin {
           {
             type: 'switch',
             name: TABLE_MENU_NAMES.colHead,
+            control: 'switch',
             icon: 'bc_biaotilie',
             label: '标题列',
             checked: !!table.props.colHead
-          }
+          },
+          {type: 'simple', name: TABLE_MENU_NAMES.fullscreen, icon: 'bc_arrow-expand', label: table.isFullscreen ? '退出全屏' : '全屏', readonlyBehavior: 'allow'}
         ]
       }
     ]
   }
 
   private handleTableMenuAction(event: BlockMenuActionEvent, ctx: BlockMenuContext) {
-    const table = ctx.findClosestBlock('table') as BlockCraft.IBlockComponents['table'] | null
-    if (!table) return false
+    if (ctx.activeBlock.flavour !== 'table') return false
+    const table = ctx.activeBlock as BlockCraft.IBlockComponents['table']
     switch (event.item.name) {
+      case TABLE_MENU_NAMES.fitWidth:
+        void table.fitColumnWidths(); return true
+      case TABLE_MENU_NAMES.fullscreen:
+        table.toggleFullscreen(); return true
       case TABLE_MENU_NAMES.autoWidth:
         table.setAutoColumnWidths(!table.isAutoColumnWidth)
         return true
@@ -626,6 +692,7 @@ export class BlockControllerPlugin extends DocPlugin {
   destroy() {
     this.clearTimer()
     this._sub.unsubscribe()
+    for (const ref of [...this.ownedHandles]) ref.destroy()
     this._cpr.destroy()
   }
 

@@ -186,4 +186,36 @@ describe("BcOverlayTriggerDirective lifecycle", () => {
     scroller.remove();
     host.remove();
   }));
+
+  it('tracks content ancestry for a portaled trigger and cancels queued work on destroy', fakeAsync(() => {
+    const {directive, host, overlayRef} = makeOpenDirective();
+    const scroller=document.createElement('div'), content=document.createElement('div'), inner=document.createElement('div');
+    scroller.appendChild(content);content.appendChild(inner);document.body.appendChild(scroller);
+    directive.scrollOrigin=content;
+    (directive as any).observeScroll();
+    scroller.dispatchEvent(new Event('scroll'));scroller.dispatchEvent(new Event('scroll'));tick(20);
+    expect(overlayRef.updatePosition).toHaveBeenCalledTimes(1);
+    inner.dispatchEvent(new Event('scroll'));tick(20);
+    expect(overlayRef.updatePosition).toHaveBeenCalledTimes(2);
+    scroller.dispatchEvent(new Event('scroll'));directive.ngOnDestroy();tick(20);
+    expect(overlayRef.updatePosition).toHaveBeenCalledTimes(2);
+    scroller.remove();host.remove();
+  }));
+
+  it('inherits the content scroll origin through a menu family and updates the parent first', fakeAsync(() => {
+    const root=makeOpenDirective(),child=makeOpenDirective();
+    const scroller=document.createElement('div'),content=document.createElement('div');
+    scroller.appendChild(content);document.body.appendChild(scroller);
+    root.directive.scrollOrigin=content;
+    (child.directive as any)._dataFloatBindingId=root.host.getAttribute('data-float-id');
+    const calls:string[]=[];
+    root.overlayRef.updatePosition.and.callFake(()=>calls.push('root'));
+    child.overlayRef.updatePosition.and.callFake(()=>calls.push('child'));
+    (root.directive as any).observeScroll();(child.directive as any).observeScroll();
+    scroller.dispatchEvent(new Event('scroll'));tick(20);
+    expect(calls).toEqual(['root','child']);
+    root.directive.ngOnDestroy();child.directive.ngOnDestroy();
+    scroller.remove();root.host.remove();child.host.remove();
+  }));
+
 });

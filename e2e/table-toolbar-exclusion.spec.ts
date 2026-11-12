@@ -43,14 +43,15 @@ for (const kind of ['cells', 'row', 'col'] as const) {
   test(`${kind}: text formatting and table structure tools switch exclusively without changing targets`, async ({page}) => {
     const table = await setup(page)
     await table.locator('.paragraph-block').first().click()
+    await page.getByRole('button', {name:'单元格选区操作'}).click()
     await expect(structure(page)).toBeVisible()
     await textRange(page)
     await expect(structure(page)).toHaveCount(0)
     await expect(textToolbar(page)).toBeVisible()
     await page.evaluate(kind => {
       const {doc, table} = (window as any).__tableExclusion
-      if (kind === 'row') table.onRowBarSelected([0, 0])
-      else if (kind === 'col') table.onColBarSelected([0, 0])
+      if (kind === 'row') table.onEdgeRowSelected([0, 0])
+      else if (kind === 'col') table.onEdgeColSelected([0, 0])
       else doc.selection.setTableCellSelection(table, table.getCellByCoordinate(0, 0), table.getCellByCoordinate(1, 1))
     }, kind)
     await expect(textToolbar(page)).toHaveCount(0)
@@ -69,7 +70,7 @@ for (const kind of ['cells', 'row', 'col'] as const) {
   })
 }
 
-test('native word selection hides the structure menu; returning to a caret restores it', async ({page}) => {
+test('native word selection owns text tools; returning to a caret restores the explicit cell entry', async ({page}) => {
   const table = await setup(page)
   const paragraph = table.locator('.paragraph-block').first()
   await paragraph.dblclick({position: {x: 22, y: 12}})
@@ -78,6 +79,8 @@ test('native word selection hides the structure menu; returning to a caret resto
   await expect(textToolbar(page)).toBeVisible()
   await paragraph.click({position: {x: 22, y: 12}})
   await expect(textToolbar(page)).toHaveCount(0)
+  await expect(structure(page)).toHaveCount(0)
+  await page.getByRole('button', {name:'单元格选区操作'}).click()
   await expect(structure(page)).toBeVisible()
 })
 
@@ -99,7 +102,7 @@ test('range formatting stays undoable and a pending text toolbar cannot reappear
   await textRange(page)
   await page.evaluate(() => {
     const {table} = (window as any).__tableExclusion
-    table.onRowBarSelected([0, 0])
+    table.onEdgeRowSelected([0, 0])
   })
   await expect(structure(page)).toBeVisible()
   await expect(textToolbar(page)).toHaveCount(0)
@@ -110,4 +113,98 @@ test('range formatting stays undoable and a pending text toolbar cannot reappear
   await expect.poll(() => page.evaluate(() => (window as any).__tableExclusion.table.rowLength)).toBe(4)
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => page.evaluate(() => (window as any).__tableExclusion.table.rowLength)).toBe(3)
+})
+
+test('打开行菜单后移到 block-controller，菜单保持同一实例且不重播入场动画', async ({page}) => {
+  const table=await setup(page)
+  const paragraph=table.locator('.paragraph-block').first()
+  await page.evaluate(()=>{const {table,doc}=(window as any).__tableExclusion;const p=table.getCellByCoordinate(0,1).firstChildren;doc.crud.transact(()=>p.insertText(p.textLength,'\n较高行里的说明内容'.repeat(26)))})
+  await paragraph.hover()
+  await page.waitForFunction(() => {
+    const host=document.querySelector('bc-drag-handle')
+    return !!host && !!(window as any).ng.getComponent(host).activeBlock
+  })
+  await page.getByRole('button',{name:'行操作，拖动可移动行'}).click()
+  await expect(structure(page)).toBeVisible()
+  await page.waitForTimeout(200)
+  await structure(page).evaluate(el => {
+    ;(window as any).__tableMenuNode=el
+    ;(window as any).__tableMenuAnimations=0
+    el.addEventListener('animationstart',()=> (window as any).__tableMenuAnimations++)
+  })
+  const handle=page.locator('bc-drag-handle:not([data-bc-owned-block-handle]) .btn')
+  const a=(await structure(page).boundingBox())!, b=(await handle.boundingBox())!
+  console.log('MENU_CONTROLLER_GEOMETRY',{menu:a,controller:b,overlap:a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y})
+  expect(a.x>=b.x+b.width || a.x+a.width<=b.x || a.y>=b.y+b.height || a.y+a.height<=b.y).toBe(true)
+  await handle.hover()
+  await page.waitForTimeout(650)
+  await expect(structure(page)).toBeVisible()
+  expect(await structure(page).evaluate(el => el===(window as any).__tableMenuNode)).toBe(true)
+  expect(await page.evaluate(()=> (window as any).__tableMenuAnimations)).toBe(0)
+})
+
+
+test('通用块抓手跳过表格本体，单元格内段落仍保留原抓手', async ({page}) => {
+  const table = await setup(page)
+  await page.evaluate(() => {
+    const {doc, table} = (window as any).__tableExclusion
+    const plugin = doc.plugins.find((p:any) => p.name === 'block-controller')
+    plugin.clearActiveBlock()
+    table.hostElement.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))
+  })
+  await page.waitForTimeout(50)
+  expect(await page.evaluate(() => (window as any).__tableExclusion.doc.plugins.find((p:any)=>p.name==='block-controller')._activeBlock?.flavour ?? null)).toBeNull()
+  await table.locator('.paragraph-block').first().hover()
+  await expect.poll(() => page.evaluate(() => (window as any).__tableExclusion.doc.plugins.find((p:any)=>p.name==='block-controller')._activeBlock?.flavour)).toBe('paragraph')
+  await expect(page.getByRole('button',{name:'表格操作',exact:true})).toBeVisible()
+  await page.locator('bc-drag-handle:not([data-bc-owned-block-handle]) .drag-handle').hover()
+  await expect(page.locator('.cdk-overlay-pane').getByText('复制',{exact:true}).last()).toBeVisible()
+  await expect(page.locator('.cdk-overlay-pane').getByText('修复表格',{exact:true})).toHaveCount(0)
+  await expect(page.locator('.cdk-overlay-pane').getByText('列宽调整',{exact:true})).toHaveCount(0)
+  const menuBounds=(await page.locator('.cdk-overlay-pane .bc-block-menu-surface').first().boundingBox())!
+  const handleBounds=(await page.locator('bc-drag-handle:not([data-bc-owned-block-handle]) .btn').boundingBox())!
+  const boundary=await page.evaluate(()=>{
+    const r=(window as any).__tableExclusion.doc.scrollContainer.getBoundingClientRect()
+    return {left:Math.max(0,r.left)+8,right:Math.min(innerWidth,r.right)-8}
+  })
+  expect(menuBounds.x).toBeGreaterThanOrEqual(boundary.left)
+  expect(menuBounds.x+menuBounds.width).toBeLessThanOrEqual(boundary.right)
+  if(handleBounds.x-menuBounds.width-6>=boundary.left) expect(menuBounds.x+menuBounds.width).toBeLessThanOrEqual(handleBounds.x)
+  const copy = page.locator('.cdk-overlay-pane bc-float-toolbar-item').filter({hasText:/^复制$/}).last()
+  await expect(copy).toHaveCSS('height','30px')
+  await expect(copy.locator('span')).toHaveCSS('font-size','14px')
+  await expect(copy).toHaveCSS('column-gap','8px')
+  await page.screenshot({path:test.info().outputPath('block-controller-paragraph.png')})
+})
+
+test('普通块菜单在受限 scrollContainer 内避让自己的抓手',async({page})=>{
+  const table=await setup(page)
+  await page.evaluate(()=>{
+    const el=(window as any).__tableExclusion.doc.scrollContainer
+    el.style.height='330px';el.style.maxHeight='330px';el.style.overflow='auto'
+  })
+  await table.locator('.paragraph-block').first().hover()
+  const handle=page.locator('bc-drag-handle:not([data-bc-owned-block-handle]) .drag-handle')
+  await handle.hover()
+  const menu=page.locator('.cdk-overlay-pane .bc-block-menu-surface').first()
+  await expect(menu).toBeVisible()
+  await expect(menu.locator('.bc-float-toolbar__wrapper').first()).not.toHaveCSS('box-shadow','none')
+  await expect(menu.locator('xpath=ancestor::*[contains(@class,"cdk-overlay-pane")]')).toHaveCSS('overflow-y','visible')
+  await expect.poll(async()=>{
+    const m=(await menu.boundingBox())!,h=(await handle.boundingBox())!
+    return m.x+m.width<=h.x+1 || m.x>=h.x+h.width-1 || m.y+m.height<=h.y+1 || m.y>=h.y+h.height-1
+  }).toBe(true)
+  const h=(await handle.boundingBox())!
+  expect(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('bc-drag-handle'),{x:h.x+h.width/2,y:h.y+h.height/2})).toBe(true)
+  const add=menu.locator('.append-more-btn')
+  await add.scrollIntoViewIfNeeded();await add.hover()
+  const child=page.locator('.cdk-overlay-pane .bc-block-menu-surface').filter({hasText:'高亮块'}).last()
+  await expect(child).toBeVisible()
+  const anchor=(await add.boundingBox())!,sub=(await child.boundingBox())!
+  expect(sub.y).toBeLessThan(anchor.y+anchor.height)
+  expect(sub.y+sub.height).toBeGreaterThan(anchor.y)
+  await expect(child.locator('xpath=ancestor::*[contains(@class,"cdk-overlay-pane")]')).toHaveCSS('overflow-y','visible')
+  await page.mouse.move(sub.x+Math.min(20,sub.width/2),Math.max(sub.y+8,Math.min(anchor.y+anchor.height/2,sub.y+sub.height-8)))
+  await expect(child).toBeVisible()
+  await page.screenshot({path:test.info().outputPath('paragraph-menu-preserves-handle.png')})
 })

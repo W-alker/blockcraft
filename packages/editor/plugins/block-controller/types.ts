@@ -39,6 +39,8 @@ export interface BlockMenuSimpleItem extends BlockMenuItemBase {
 export interface BlockMenuSwitchItem extends BlockMenuItemBase {
   type: 'switch'
   checked: boolean
+  /** Opt in to a CSES switch; the existing checkmark presentation remains the default. */
+  control?: 'switch'
 }
 
 export interface BlockMenuSortAction {

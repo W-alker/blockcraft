@@ -16,6 +16,10 @@ describe('TableBlockComponent interaction policy', () => {
     table._hideTableMenu = jasmine.createSpy('hide');
     table._disposeToolbar = jasmine.createSpy('dispose');
     table.tableWrapper = {nativeElement: {querySelector: jasmine.createSpy('measureTarget').and.returnValue(null)}};
+    Object.defineProperty(table, 'childrenIds', {value: ['row-1']});
+    Object.defineProperty(table, 'firstChildren', {value: {childrenIds: ['cell-1']}});
+    table.hostElement = document.createElement('div');
+    table._scheduleEdgeControls = jasmine.createSpy('schedule');
     return table;
   }
 
@@ -27,7 +31,8 @@ describe('TableBlockComponent interaction policy', () => {
     for (const selectionKind of ['cells', 'row', 'col']) {
       table._showTableMenu({rowIndex: 0, colIndex: 0, selectionKind});
     }
-    expect(table.tableWrapper.nativeElement.querySelector).toHaveBeenCalledTimes(3);
+    expect(table.tableWrapper.nativeElement.querySelector).not.toHaveBeenCalled();
+    expect(table._scheduleEdgeControls).toHaveBeenCalledTimes(3);
   });
 
   for (const readonly of [false, true]) {
@@ -455,52 +460,27 @@ describe("TableBlockComponent selection UI sync", () => {
   });
 });
 
-describe("TableBlockComponent toolbar scale lifecycle", () => {
-  for (const closeBy of ["close", "detach"] as const) {
-    it(`coalesces scale refreshes and unsubscribes on ${closeBy}`, () => {
-      const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-      const scaleChanges = new BehaviorSubject({scale: 1, source: "api"});
-      const detached = new Subject<void>();
-      const overlayRef = {detachments: () => detached};
-      const componentRef = {};
-      table._closeToolbar$ = new Subject<void>();
-      table._tableMenu = {visible: true};
-      table.tableMenuAnchor = {nativeElement: document.createElement("div")};
-      Object.defineProperties(table, {
-        isReadonly: {value: false},
-        isFullscreen: {value: false},
-      });
-      table._isTableUiLive = () => true;
-      table._resolveToolbarPositions = () => [];
-      table._applyToolbarInputs = () => {};
-      table.refreshTableMenuFromSelection = jasmine.createSpy("refreshTableMenuFromSelection");
-      let pending: (() => void) | undefined;
-      table._cancelTableMenuFrames = () => { pending = undefined; };
-      table._scheduleTableMenuFrame = (callback: () => void) => { pending = callback; };
-      table.doc = {
-        viewScale: {change$: scaleChanges},
-        overlayService: {createConnectedOverlay: () => ({componentRef, overlayRef})},
-      };
-
-      table._showTableMenuOverlay();
-      expect(pending).toBeUndefined();
-      scaleChanges.next({scale: 0.75, source: "api"});
-      scaleChanges.next({scale: 1.25, source: "api"});
-      expect(table.refreshTableMenuFromSelection).not.toHaveBeenCalled();
-      pending!();
-      pending = undefined;
-      expect(table.refreshTableMenuFromSelection).toHaveBeenCalledTimes(1);
-
-      if (closeBy === "close") table._closeToolbar$.next();
-      else detached.next();
-      scaleChanges.next({scale: 1, source: "api"});
-      expect(pending).toBeUndefined();
-      expect(table.refreshTableMenuFromSelection).toHaveBeenCalledTimes(1);
-      scaleChanges.complete();
-      detached.complete();
-      table._closeToolbar$.complete();
-    });
-  }
+describe("TableBlockComponent edge UI frame lifecycle", () => {
+  it('coalesces geometry refreshes and cancels pending work on disposal', () => {
+    const table = Object.create(TableBlockComponent.prototype) as any;
+    table.doc = {overlayService: {}};
+    table._isGone = () => false;
+    table._edgeFrame = null;
+    table._closeEdges$ = new Subject<void>();
+    table._refreshEdgeControls = jasmine.createSpy('refresh');
+    const request = spyOn(window, 'requestAnimationFrame').and.returnValue(42);
+    const cancel = spyOn(window, 'cancelAnimationFrame');
+    table._scheduleEdgeControls();
+    table._scheduleEdgeControls();
+    expect(request).toHaveBeenCalledTimes(1);
+    const callback = request.calls.mostRecent().args[0];
+    callback(1);
+    expect(table._refreshEdgeControls).toHaveBeenCalledTimes(1);
+    table._scheduleEdgeControls();
+    table._disposeEdges();
+    expect(cancel).toHaveBeenCalledOnceWith(42);
+    expect(table._edgeFrame).toBeNull();
+  });
 });
 
 describe("TableBlockComponent column resize", () => {

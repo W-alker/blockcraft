@@ -1,38 +1,5 @@
 <div class="table-scrollable bc-scrollable-container" #tableScrollable (scroll)="onScroll($event)">
   <div class="table-wrapper" #tableWrapper>
-    <!--
-      table-row-bar 跟 table-col-bar 一样放在 .table-wrapper 内部。
-      containing block = .table-wrapper：自动跟随 wrapper 居中浮动 / CSS zoom 缩放 /
-      水平滚动（horizontal scroll on .table-scrollable 移动 wrapper，row-bar 跟着移动）。
-      不需要任何 JS 计算或同步。
-    -->
-    <table-row-bar [rowIds]="_childrenIds" [rowHeightsRecord]="_rowHeightsRecord"
-                   [pageBreakGaps]="_pageBreakGaps"
-                   [visibleHandleIndex]="_visibleRowHandle"
-                   [selectedRange]="_activeRowRange"
-                   (hoveredHandleChange)="onRowHandleHovered($event)"
-                   (selectedRangeChange)="onRowBarSelected($event)"
-                   (reorderStart)="onRowReorderStart($event)"
-                   (reorderMove)="onRowReorderMove($event)"
-                   (reorderEnd)="onRowReorderEnd($event)"
-                   #rowBarComponent></table-row-bar>
-
-    <div class="table-menu-anchor"
-         #tableMenuAnchor
-         [style.left.px]="_tableMenu.left + _tableMenu.width / 2"
-         [style.top.px]="_tableMenu.top"
-         [style.height.px]="_tableMenu.height"></div>
-
-    <table-col-bar [colWidths]="layoutColumnWidths"
-                   [visibleHandleIndex]="_visibleColHandle"
-                   [selectedRange]="_activeColRange"
-                   (hoveredHandleChange)="onColHandleHovered($event)"
-                   (selectedRangeChange)="onColBarSelected($event)"
-                   (reorderStart)="onColReorderStart($event)"
-                   (reorderMove)="onColReorderMove($event)"
-                   (reorderEnd)="onColReorderEnd($event)"
-                   #colBarComponent />
-
     <table>
       <colgroup>
         @for (w of props.colWidths; track $index) {
@@ -78,25 +45,23 @@
     }
 
     @if (_colReorder) {
-      <div class="table-col-drop-line"
-           [style.left.px]="_colReorder.dropLineLeft"></div>
-      <div class="table-col-drop-preview"
-           [style.left.px]="_colReorder.previewLeft"
-           [style.width.px]="_colReorder.previewWidth"
-           [style.height.px]="_colReorder.previewHeight"></div>
+      <div class="table-col-drop-feedback" aria-hidden="true">
+        <div class="table-col-drop-line"
+             [style.left.px]="_colReorder.dropLineLeft"></div>
+        <div class="table-col-drop-preview"
+             [style.left.px]="_colReorder.previewLeft"
+             [style.width.px]="_colReorder.previewWidth"
+             [style.height.px]="_colReorder.previewHeight"></div>
+      </div>
     }
   </div>
 </div>
 
-@if (!isFullscreen) {
-  <button class="bc-table-fullscreen-btn"
-          type="button"
-          contenteditable="false"
-          aria-label="全屏"
-          title="全屏"
-          (mousedown)="$event.preventDefault()"
-          (click)="toggleFullscreen(); $event.stopPropagation()">
-    <i class="bc_icon bc_arrow-expand"></i>
+@if (doc.isReadonly && !isFullscreen) {
+  <button class="bc-table-fullscreen-btn" type="button" contenteditable="false"
+    aria-label="全屏阅读表格" title="全屏阅读表格"
+    (mousedown)="$event.preventDefault()" (click)="toggleFullscreen(); $event.stopPropagation()">
+    <i aria-hidden="true" class="bc_icon bc_arrow-expand"></i>
   </button>
 }
 
@@ -131,17 +96,4 @@
             (click)="toggleFullscreen(); $event.stopPropagation()">退出</button>
   </div>
 
-  <div class="bc-table-fullscreen-menu"
-       [class.is-visible]="_tableMenu.visible"
-       contenteditable="false"
-       (mousedown)="$event.preventDefault()">
-    <table-structure-toolbar
-      [table]="this"
-      [rowIndex]="_tableMenu.rowIndex"
-      [rowCount]="_tableMenu.rowCount"
-      [colIndex]="_tableMenu.colIndex"
-      [colCount]="_tableMenu.colCount"
-      [selectionKind]="_tableMenu.selectionKind"
-    />
-  </div>
 }

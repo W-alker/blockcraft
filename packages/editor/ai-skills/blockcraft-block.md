@@ -5,15 +5,19 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-12
 
-## 表格结构工具栏交互策略（未发布）
+## 表格边缘操作与交互策略（未发布）
 
-`TableBlockBinding` 注册 `TABLE_TOOLBAR_INTERACTION`，`TableBlockComponent` 消费 `plugins.tableToolbar.enabled/textFocus`。
-`enabled` 默认 true、immersive 为 false；`textFocus` 默认 true，官方轻量档通过 experiences 声明 false，
-因此轻量仅在行、列、单元格区域选择时显示结构工具栏。未安装该插件的表格保留原有行为。
-普通态 CDK 与全屏内联工具栏共用门控；关闭时取消延迟帧，在测量几何前返回；最终创建 Overlay 前再次检查。
-配置变化只刷新当前表格 UI，保持模型选区、数据、行列抓手与列宽拖动；只读始终优先。
+表格使用贴近目标的紧凑图标工具栏，普通文字聚焦只提供圆点入口，区域拖选完成或 Shift 扩选后直接显示图标条。行、列抓手仅渲染当前悬停目标，点击打开对应菜单，拖动继续使用原有合并闭包、协作 ID 锚点和一次 Undo 的行列重排。
+单格文字焦点保留细边框，不加选区底色；矩形拖选保持区域高亮，已有单元格选区可用 Shift 点击扩展。悬停抓手和文字焦点/单元格选区独立。
+单格右边缘的圆点显式打开图标工具栏，区域选中后自动显示：合并/拆分、颜色、对齐；行列菜单另含插入、复制、移动和删除。颜色、对齐 hover 展开独立面板，对齐为两排图标。整表入口在 hover 或内部聚焦时出现，通过 BlockControllerPlugin 复用完整块菜单、选择和拖拽，列宽/全屏/标题行列归入该入口。通用自动抓手跳过表格，内部内容菜单不携带整表项。图标提供 Tooltip，面板展开时禁用提示；不带顶部标题行，不提供清空内容项。
+
+表格边缘入口和格式面板通过文档所属 CDK Overlay 创建，使用可见视口坐标，避免表格 overflow 裁剪；只测当前悬停与选区边界，按 rAF 合并。滚动暂隐悬停入口，菜单跟随有效目标；目标不可见或 ID 锚点失效时关闭。菜单会话冻结目标，操作前按 ID 重新解析，不能按缓存索引写入。
+普通态与全屏共用同一菜单。支持键盘打开、方向键/Home/End 导航、设置图标 ArrowDown 打开面板和 Escape 关闭，以及 `prefers-reduced-motion`。
+
+`TableBlockBinding` 注册 `TABLE_TOOLBAR_INTERACTION`，表格消费 `plugins.tableToolbar.enabled/textFocus`。
+`enabled` 默认 true、immersive 为 false，控制行列/单元格入口及图标条；`textFocus` 默认 true，控制普通文字光标的右侧圆点，轻量档为 false。显式行列/单元格区域操作保持可用。未安装该插件时使用默认策略。只读始终优先，配置切换不改变数据、选区、键盘/剪贴板或列宽拖动。
 
 ## 媒体块选中边框与八向抓手（0.12.3）
 

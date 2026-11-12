@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, ComponentRef, Component, ElementRef, QueryList, ViewChild, ViewChildren, inject } from "@angular/core";
 import {
   BaseBlockComponent, EditableBlockComponent, getPositionWithOffset,
-  resolveBlockPolicy,
+  resolveBlockPolicy, replaceSnapshotsIdDeeply,
 } from "../../framework";
 import {
   planTableCellFlow, TableCellFlowAnchor, TableCellFlowInput,
@@ -29,13 +29,13 @@ import { TableCellBlockComponent } from "./table-cell.block";
 import { BehaviorSubject, filter, fromEvent, merge, skip, Subject, Subscription, take, takeUntil } from "rxjs";
 import { ColReorderEndEvent, ColReorderMoveEvent, ColReorderStartEvent, TableColBarComponent } from "./widgets/table-col-bar.component";
 import { RowReorderEndEvent, RowReorderMoveEvent, RowReorderStartEvent, TableRowBarComponent } from "./widgets/table-row-bar.component";
+import {TableEdgeControlsComponent, TableEdgeView} from './widgets/table-edge-controls.component';
 import { TableStructureToolbarComponent } from "./widgets/table-structure-toolbar.component";
-import { preferTableToolbarAbove, resolveTableStructureAnchor } from "./widgets/table-structure-anchor";
 import { adjustSelection, RectangleSelection } from "./utils";
 import { debounce, nextTick, throttle } from "../../global";
 import { addTableCol, addTableRow, buildCellMatrix, CellMatrixEntry, deleteTableCols, deleteTableRows } from "./callback";
 import { attachTableNormalizer } from "./table-normalize";
-import { ConnectedPosition, FlexibleConnectedPositionStrategy, OverlayRef } from "@angular/cdk/overlay";
+import { OverlayRef } from "@angular/cdk/overlay";
 import { TableCellsSelection } from "./types";
 import { BlockSelection } from "../../framework/modules/selection/blockSelection";
 import { TableFullscreenController } from "./table-fullscreen-controller";
@@ -368,7 +368,7 @@ function styleSizeAppliesZoomInZoomedParent(): boolean {
   selector: 'div.table-block',
   templateUrl: './table.block.html',
   standalone: true,
-  imports: [TableColBarComponent, TableRowBarComponent, TableStructureToolbarComponent],
+  imports: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.row-head]': 'props.rowHead',
@@ -472,18 +472,29 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   private toolbarOvr?: OverlayRef
   private toolbarRef?: ComponentRef<TableStructureToolbarComponent>
   private _closeToolbar$ = new Subject()
-  private readonly _tableMenuFrameIds = new Set<number>()
 
   private tableBody!: HTMLElement
 
   @ViewChild('tableScrollable', { read: ElementRef }) tableScrollable!: ElementRef<HTMLElement>
   @ViewChild('tableWrapper', { read: ElementRef }) tableWrapper!: ElementRef<HTMLElement>
-  @ViewChild('tableMenuAnchor', { read: ElementRef }) tableMenuAnchor!: ElementRef<HTMLElement>
   @ViewChild('colResizeBar', { read: ElementRef }) colResizeBar!: ElementRef<HTMLElement>
-  @ViewChild('colBarComponent') colBarComponent!: TableColBarComponent
-  @ViewChild('rowBarComponent') rowBarComponent!: TableRowBarComponent
+  colBarComponent?: TableColBarComponent
+  rowBarComponent?: TableRowBarComponent
+  private _edgeRef?: ComponentRef<TableEdgeControlsComponent>
+  private _edgeOverlay?: OverlayRef
+  private _closeEdges$ = new Subject<void>()
+  private _edgeFrame: number | null = null
+  private _edgeFocusedElement: HTMLElement | null = null
+  private _edgeHoverElement: HTMLElement | null = null
+  private _edgeActionTimer?: ReturnType<typeof setTimeout>
+  private _edgeLeaveTimer?: ReturnType<typeof setTimeout>
+  private _edgeHasFocus = false
+  private _edgeTableHovered = false
+  private _edgeHoverVisible = false
+  private _edgeMenuOpen = false
+  private _edgeKeyboardOpen = false
+  private _edgeMenuOriginRect: DOMRect | null = null
 
-  protected _rowHeightsRecord: Record<string, number> = {}
 
   protected _activeColRange: [number, number] = [-1, -1]
   protected _activeRowRange: [number, number] = [-1, -1]
@@ -508,7 +519,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
    *  行/列 span（indexOf + 连续性校验），远端增删让快照索引漂移时仍命中正确
    *  目标，锚点失效则安全放弃——绝不按错位索引执行破坏性操作。
    *  与 _tableMenu 一样在 hide 时保留（keep-alive 内联工具栏），每次 show 重抓。 */
-  private _tableMenuAnchor: { rowIds: string[], colCellIds: string[] } | null = null
+  private _tableMenuAnchor: { rowIds: string[], colCellIds: string[], colAnchorRowId?: string } | null = null
 
   private _prevAdjustedSelection: TableCellsSelection | null = null
   private _activeCellsRange: { start: [number, number], end: [number, number], anchorId: string } | null = null
@@ -557,44 +568,13 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     anchorCellIdsByRow: string[][]
   } | null = null
 
-  private resizeObserver = new ResizeObserver(entries => {
-    let rowsChanged = false
-    for (const entry of entries) {
-      // 分页占位行无 data-block-id，不进高度记录、不参与行栏对齐。
-      if (isPaginationViewRow(entry.target)) continue
-      const id = entry.target.getAttribute('data-block-id')
-      if (!id) continue
-      this._rowHeightsRecord[id] = entry.borderBoxSize[0].blockSize
-      rowsChanged = true
-      if (this._columnResizeHandleAnchor?.boundaryCell.closest('tr') === entry.target) {
-        this._invalidateColumnResizeHandle()
-      }
-    }
-    // A column insertion can resize every row in one observer delivery. One
-    // OnPush invalidation covers the whole row bar; repeating it per entry only
-    // amplifies large-table structural edits.
-    if (rowsChanged) this.rowBarComponent.changeDetectionRef.markForCheck()
+  private resizeObserver = new ResizeObserver(() => {
+    this._invalidateColumnResizeHandle()
+    this._scheduleEdgeControls()
   })
-
-  private mutationObserver = new MutationObserver(records => {
-    for (const record of records) {
-      if (record.addedNodes.length) {
-        record.addedNodes.forEach(row => {
-          if (isPaginationViewRow(row)) return // 占位行/表头克隆不观测（高度由分页层管理）
-          this.resizeObserver.observe(row as HTMLElement, { box: "border-box" })
-        })
-      }
-      if (record.removedNodes.length) {
-        record.removedNodes.forEach(row => {
-          if (isPaginationViewRow(row)) return
-          this.resizeObserver.unobserve(row as HTMLElement)
-        })
-      }
-    }
-    if (this._columnResizeHandleAnchor?.boundaryCell.isConnected === false) {
-      this._invalidateColumnResizeHandle()
-    }
-    this.rowBarComponent.changeDetectionRef.markForCheck()
+  private mutationObserver = new MutationObserver(() => {
+    if (this._columnResizeHandleAnchor?.boundaryCell.isConnected === false) this._invalidateColumnResizeHandle()
+    this._scheduleEdgeControls()
   })
 
   /** 视图层分页断点：rowId → 该行上方需插入的页缝高度（px）。不写 Yjs、不进 Undo。 */
@@ -691,6 +671,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
           this.tableWrapper.nativeElement.style.zoom = String(z)
         }
         this._invalidateColumnResizeHandle()
+        this._scheduleEdgeControls()
         this.cdrLocal.markForCheck()
       })
     // 全屏期间 viewport 尺寸变化也需要重新对齐
@@ -702,12 +683,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
         }
       })
     this.tableBody = this.tableScrollable.nativeElement.querySelector('tbody')!
-    // 刚初始化的时候对row进行高度记录
-    const rows = this.tableBody.querySelectorAll('tr')
-    rows.forEach(row => {
-      this.resizeObserver.observe(row as HTMLElement, { box: "border-box" })
-    })
-    this.mutationObserver.observe(this.tableBody, { childList: true })
+    this.resizeObserver.observe(this.tableBody, {box: 'border-box'})
+    this.mutationObserver.observe(this.tableBody, { childList: true, subtree: true })
     this._columnMetricCells.changes.pipe(takeUntil(this.onDestroy$))
       .subscribe(() => this._syncColumnWidthObserver())
     this.onDetach$.pipe(takeUntil(this.onDestroy$))
@@ -715,8 +692,19 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     this.onReattach$.pipe(takeUntil(this.onDestroy$))
       .subscribe(() => this._syncColumnWidthObserver())
     this._syncColumnWidthObserver()
+    this.doc.ngZone.runOutsideAngular(() => {
+      fromEvent(this.hostElement, 'mouseenter').pipe(takeUntil(this.onDestroy$)).subscribe(() => {
+        this._edgeTableHovered = true; this.keepEdgeHover(); this._scheduleEdgeControls()
+      })
+      fromEvent<MouseEvent>(this.hostElement, 'mouseleave').pipe(takeUntil(this.onDestroy$)).subscribe(event => {
+        if ((event.relatedTarget as Element | null)?.closest?.('bc-table-edge-controls,table-structure-toolbar')) return
+        this.releaseEdgeHover()
+      })
+    })
+    this.doc.viewScale.change$.pipe(skip(1), takeUntil(this.onDestroy$)).subscribe(() => this._scheduleEdgeControls())
+    this.onDetach$.pipe(takeUntil(this.onDestroy$)).subscribe(() => this._disposeEdges())
     nextTick().then(() => {
-      this.rowBarComponent.changeDetectionRef.markForCheck()
+      this.rowBarComponent?.changeDetectionRef.markForCheck()
     })
 
     // Attach native DOM listeners directly to the table host so routing
@@ -759,6 +747,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this.refreshTableMenuFromSelection()
     })
     this.doc.readonlyManager.stateChange$.pipe(takeUntil(this.onDestroy$)).subscribe(() => {
+      this.cdrLocal.markForCheck()
+      this._scheduleEdgeControls()
       if (this._tableMenu.visible && !this._isGone() && this.isReadonly) this._hideTableMenu()
     })
 
@@ -790,13 +780,14 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
 
   override ngOnDestroy() {
     this._columnFitSequence++
+    clearTimeout(this._edgeActionTimer)
+    this._disposeEdges()
     this._columnWidthObserver?.destroy()
     super.ngOnDestroy();
     this._finishColumnResize(false)
     this._cancelPendingDragSelection()
     this._releaseTablePaginationAccess()
     this._releaseTablePaginationAccess = () => undefined
-    this._cancelTableMenuFrames()
     this._clearCellFlowProjection()
     this._clearNestedAtomicLocks()
     this.tableBody?.querySelectorAll(':scope > tr.bc-pagination-spacer, :scope > tr.bc-pagination-header-clone').forEach(el => el.remove())
@@ -949,7 +940,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   // 调用栈内完成（远端更新只能以宏任务到达），无需再进事务内二次校验。
 
   /** 用锚点重算 span；锚点被远端删除/打散返回 null */
-  private _resolveAnchoredSpan(anchorIds: string[], liveIds: string[]): { index: number, count: number } | null {
+  private _resolveAnchoredSpan(anchorIds: readonly string[], liveIds: readonly string[]): { index: number, count: number } | null {
     if (!anchorIds.length) return null
     const index = liveIds.indexOf(anchorIds[0])
     if (index < 0) return null
@@ -966,11 +957,11 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
 
   private _resolveMenuColSpan() {
     const anchor = this._tableMenuAnchor
-    const firstRowCellIds = this.firstChildren?.childrenIds
-    // 注：列锚点以「抓拍时的首行 cell」为基准。若远端在首行上方插入了新行，
-    // 首行身份改变，列锚点会失配并放弃操作（假阳性 abort）——保守设计，
-    // 用户重新唤起菜单即可刷新锚点；绝不冒按错位列索引删错列的风险。
-    return anchor && firstRowCellIds ? this._resolveAnchoredSpan(anchor.colCellIds, firstRowCellIds) : null
+    const rowId = anchor?.colAnchorRowId
+    const cellIds = rowId
+      ? (this.doc.model.exists(rowId) ? this.doc.model.getChildrenIds(rowId) : null)
+      : this.firstChildren?.childrenIds
+    return anchor && cellIds ? this._resolveAnchoredSpan(anchor.colCellIds, cellIds) : null
   }
 
   private _abortMenuAction(kind: 'row' | 'col') {
@@ -1247,6 +1238,18 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     const cell = this.doc.getBlockById(id) as TableCellBlockComponent
     if (!cell) return
 
+    // Shift-click extends an existing cell rectangle; ordinary text Shift-click
+    // remains native text selection until the user has made a cell selection.
+    const anchor = this.doc.selection?.value?.anchor
+    if (evt.shiftKey && anchor?.type === 'table-cell') {
+      const start = this._getLiveBlockById<TableCellBlockComponent>(anchor.blockId)
+      if (start && this._getCellCoordinate(start)) {
+        evt.preventDefault(); evt.stopImmediatePropagation()
+        this.doc.selection.setTableCellSelection(this, start, cell)
+        return
+      }
+    }
+
     // 续页片段没有独立的可编辑模型内容，只是 master cell 的视觉接续。
     // 让它参与 hit-test，并在 table capture 阶段阻止事件进入占位 cell 的
     // contenteditable 子树；否则 pointer-events:none 会让 mousedown 落到 tr/table，
@@ -1395,6 +1398,13 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   private _handleIdleCellMouseMove(evt: MouseEvent): void {
+    if ((!this._edgeMenuOpen || this._tableMenu.selectionKind === 'cells') && !this._startSelectingCell && (evt.buttons & 1) === 0) {
+      const element = this._closestCellElement(evt)
+      if (element) this.keepEdgeHover()
+      if (element && (element !== this._edgeHoverElement || !this._edgeHoverVisible)) {
+        this._edgeHoverElement = element; this._edgeHoverVisible = true; this._scheduleEdgeControls()
+      }
+    }
     // Active primary-button gestures have their own document-level move path:
     // resize updates the guide, rectangle selection updates its model head.
     if ((evt.buttons & 1) === 1 || this.resizingCol$.value) return
@@ -2038,12 +2048,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       const colRange: [number, number] = [adjusted.start[1], adjusted.end[1]]
       const rowRange: [number, number] = [adjusted.start[0], adjusted.end[0]]
       if (this.colBarComponent) {
-        this.colBarComponent.selectedRange = colRange
-        this.colBarComponent.changeDetectionRef.markForCheck()
+        if (this.colBarComponent) this.colBarComponent.selectedRange = colRange
+        this.colBarComponent?.changeDetectionRef.markForCheck()
       }
       if (this.rowBarComponent) {
-        this.rowBarComponent.selectedRange = rowRange
-        this.rowBarComponent.changeDetectionRef.markForCheck()
+        if (this.rowBarComponent) this.rowBarComponent.selectedRange = rowRange
+        this.rowBarComponent?.changeDetectionRef.markForCheck()
       }
 
       this._showTableMenu({
@@ -2086,12 +2096,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     const colRange: [number, number] = [adjusted.start[1], adjusted.end[1]]
     const rowRange: [number, number] = [adjusted.start[0], adjusted.end[0]]
     if (this.colBarComponent) {
-      this.colBarComponent.selectedRange = colRange
-      this.colBarComponent.changeDetectionRef.markForCheck()
+      if (this.colBarComponent) this.colBarComponent.selectedRange = colRange
+      this.colBarComponent?.changeDetectionRef.markForCheck()
     }
     if (this.rowBarComponent) {
-      this.rowBarComponent.selectedRange = rowRange
-      this.rowBarComponent.changeDetectionRef.markForCheck()
+      if (this.rowBarComponent) this.rowBarComponent.selectedRange = rowRange
+      this.rowBarComponent?.changeDetectionRef.markForCheck()
     }
 
     this._showTableMenu({
@@ -2125,67 +2135,29 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       return
     }
 
-    const tableRect = this.tableWrapper.nativeElement.querySelector('table')?.getBoundingClientRect()
-    if (!tableRect) {
-      this._hideTableMenu()
-      return
-    }
-
-    const scrollableRect = this.tableScrollable.nativeElement.getBoundingClientRect()
-    // 全屏态下整个 viewport 都属于表格，不要跟 editor root 取交集（root 在遮罩底下、
-    // 实际不可见），否则会把工具栏 anchor clamp 到一个用户看不见的小矩形里。
-    const viewportRect = this.isFullscreen
-      ? scrollableRect
-      : (() => {
-          const rootRect = this.doc.root.hostElement.getBoundingClientRect()
-          return {
-            left: Math.max(scrollableRect.left, rootRect.left),
-            right: Math.min(scrollableRect.right, rootRect.right),
-            top: Math.max(scrollableRect.top, rootRect.top),
-            bottom: Math.min(scrollableRect.bottom, rootRect.bottom),
-          }
-        })()
-
-    const anchor = resolveTableStructureAnchor({
-      wrapperRect: this.tableWrapper.nativeElement.getBoundingClientRect(),
-      selectionRect: tableRect,
-      viewportRect,
-    })
-
+    if (this._edgeMenuOpen) { this._scheduleEdgeControls(); return }
     const liveRowIds = this.childrenIds
     const liveFirstRowCellIds = this.firstChildren?.childrenIds ?? []
     this._tableMenuAnchor = {
+      colAnchorRowId: liveRowIds[0],
       rowIds: liveRowIds.slice(options.rowIndex, options.rowIndex + (options.rowCount ?? 1)),
       colCellIds: liveFirstRowCellIds.slice(options.colIndex, options.colIndex + (options.colCount ?? 1)),
     }
-
-    this._tableMenu = {
-      visible: true,
-      // BCR 是屏幕坐标，锚点 style 属于缩放后的 wrapper；位置和尺寸分别
-      // 使用已有的浏览器能力换算，避免锚点被 CSS zoom 再缩放一次。
-      left: this._stylePositionFromBcrDistance(anchor.left),
-      top: this._stylePositionFromBcrDistance(anchor.top),
-      // width 只用于模板计算中心点偏移，因此按 position 而非 size 换算。
-      width: this._stylePositionFromBcrDistance(anchor.width),
-      height: this._styleSizeFromBcrDistance(anchor.height),
-      rowIndex: options.rowIndex,
-      rowCount: options.rowCount ?? 1,
-      colIndex: options.colIndex,
-      colCount: options.colCount ?? 1,
-      selectionKind: options.selectionKind ?? 'cell',
-    }
+    this._tableMenu = {...this._tableMenu, visible: true, rowIndex: options.rowIndex,
+      rowCount: options.rowCount ?? 1, colIndex: options.colIndex, colCount: options.colCount ?? 1,
+      selectionKind: options.selectionKind ?? 'cell'}
+    if (options.selectionKind === 'cells' && !this._startSelectingCell
+      && ((options.rowCount ?? 1) > 1 || (options.colCount ?? 1) > 1)) this._edgeMenuOpen = true
     this.hostElement.classList.add('active')
-    this.changeDetectorRef.markForCheck()
-    this._cancelTableMenuFrames()
-    this._scheduleTableMenuFrame(() => {
-      this._scheduleTableMenuFrame(() => {
-        this._showTableMenuOverlay()
-      })
-    })
+    this._scheduleEdgeControls()
   }
 
   private _hideTableMenu() {
-    this._cancelTableMenuFrames()
+    this._edgeMenuOpen = false
+    this._edgeKeyboardOpen = false
+    this._edgeFocusedElement?.classList.remove('bc-table-cell-focused')
+    this._edgeFocusedElement = null
+    this._scheduleEdgeControls()
     // 用户离开表格或当前策略不允许显示时：销毁 CDK overlay + 隐藏内联 toolbar。
     // 切换单元格不再触发这里（_clearSelectionUiState 不再 hide），
     // 因此 selection 切换时工具栏只更新位置/内容，不会重建。
@@ -2193,10 +2165,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     // rowIndex / colIndex 等业务数据保留：全屏内联工具栏 keep-alive 的子组件
     // 如果反复收到 input 变化会走多次无用的 ngOnChanges 流程；只翻 visible 标志。
     this._disposeToolbar()
-    this._tableMenu = {
-      ...this._tableMenu,
-      visible: false,
-    }
+    this._tableMenu = {...this._tableMenu, visible: false}
     this.hostElement.classList.remove('active')
     this.changeDetectorRef.markForCheck()
   }
@@ -2216,31 +2185,34 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     this._resetHandleBars()
   }
 
-  private _syncHandleVisibility(cell: TableCellBlockComponent | null) {
-    if (!cell) {
-      this._visibleRowHandle = null
-      this._visibleColHandle = null
-      this._resetHandleBars()
-      this.changeDetectorRef.markForCheck()
-      return
-    }
-
-    const coordinate = this._getCellCoordinate(cell)
-    if (!coordinate) return
-    this._visibleRowHandle = this._activeRowRange[0] > -1 ? this._activeRowRange[0] : coordinate.rowIdx
-    this._visibleColHandle = this._activeColRange[0] > -1 ? this._activeColRange[0] : coordinate.colIdx
-    if (this.rowBarComponent) {
-      this.rowBarComponent.visibleHandleIndex = this._visibleRowHandle
-      this.rowBarComponent.changeDetectionRef.markForCheck()
-    }
-    if (this.colBarComponent) {
-      this.colBarComponent.visibleHandleIndex = this._visibleColHandle
-      this.colBarComponent.changeDetectionRef.markForCheck()
-    }
-    this.changeDetectorRef.markForCheck()
+  private _syncHandleVisibility(_cell: TableCellBlockComponent | null) {
+    this._scheduleEdgeControls()
   }
 
   private _syncTableFocusUi(selection: BlockSelection | null) {
+    this._edgeHasFocus = selection?.anchor?.blockId === this.id || !!this._resolveCellFromSelection(selection)
+    const nativeTextRange = selection && !selection.collapsed && selection.start.type === 'text' && selection.end.type === 'text'
+    if (nativeTextRange && this._edgeMenuOpen) {this._edgeMenuOpen = false; this._disposeToolbar()}
+    const intent = selection?.getTableCellSelection()
+    if (this._edgeMenuOpen && intent?.tableId === this.id) {
+      const grid = this._getTableModelGrid()
+      const anchor = grid?.getCellCoordinate(intent.anchorCellId), head = grid?.getCellCoordinate(intent.headCellId)
+      const next = anchor && head ? grid?.adjustSelection(anchor, head) : null
+      const current = this._resolveEdgeMenuSpan()
+      // Keep popup focus/null projections stable, but a new model rectangle
+      // supersedes the old menu bookmark and its selection-dependent actions.
+      if (next && (!current || this._tableMenu.selectionKind !== 'cells' ||
+        next.start[0] !== current.start[0] || next.start[1] !== current.start[1] ||
+        next.end[0] !== current.end[0] || next.end[1] !== current.end[1])) {
+        this._edgeMenuOpen = false
+        this.toolbarRef?.instance.closeSubmenu()
+      }
+    }
+    if (this._edgeMenuOpen && !this.isReadonly) {
+      if (!this._resolveEdgeMenuSpan()) this._hideTableMenu()
+      else this._scheduleEdgeControls()
+      return
+    }
     if (this.isReadonly) {
       this._hideTableMenu()
     }
@@ -2281,14 +2253,14 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._visibleColHandle = this._activeColRange[0]
       this._visibleRowHandle = null
       if (this.colBarComponent) {
-        this.colBarComponent.visibleHandleIndex = this._visibleColHandle
-        this.colBarComponent.selectedRange = this._activeColRange
-        this.colBarComponent.changeDetectionRef.markForCheck()
+        if (this.colBarComponent) this.colBarComponent.visibleHandleIndex = this._visibleColHandle
+        if (this.colBarComponent) this.colBarComponent.selectedRange = this._activeColRange
+        this.colBarComponent?.changeDetectionRef.markForCheck()
       }
       if (this.rowBarComponent) {
-        this.rowBarComponent.visibleHandleIndex = null
-        this.rowBarComponent.selectedRange = [-1, -1]
-        this.rowBarComponent.changeDetectionRef.markForCheck()
+        if (this.rowBarComponent) this.rowBarComponent.visibleHandleIndex = null
+        if (this.rowBarComponent) this.rowBarComponent.selectedRange = [-1, -1]
+        this.rowBarComponent?.changeDetectionRef.markForCheck()
       }
       this.changeDetectorRef.markForCheck()
       this._showTableMenu({
@@ -2307,14 +2279,14 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._visibleRowHandle = this._activeRowRange[0]
       this._visibleColHandle = null
       if (this.rowBarComponent) {
-        this.rowBarComponent.visibleHandleIndex = this._visibleRowHandle
-        this.rowBarComponent.selectedRange = this._activeRowRange
-        this.rowBarComponent.changeDetectionRef.markForCheck()
+        if (this.rowBarComponent) this.rowBarComponent.visibleHandleIndex = this._visibleRowHandle
+        if (this.rowBarComponent) this.rowBarComponent.selectedRange = this._activeRowRange
+        this.rowBarComponent?.changeDetectionRef.markForCheck()
       }
       if (this.colBarComponent) {
-        this.colBarComponent.visibleHandleIndex = null
-        this.colBarComponent.selectedRange = [-1, -1]
-        this.colBarComponent.changeDetectionRef.markForCheck()
+        if (this.colBarComponent) this.colBarComponent.visibleHandleIndex = null
+        if (this.colBarComponent) this.colBarComponent.selectedRange = [-1, -1]
+        this.colBarComponent?.changeDetectionRef.markForCheck()
       }
       this.changeDetectorRef.markForCheck()
       this._showTableMenu({
@@ -2360,127 +2332,454 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     }
   }
 
-  /**
-   * Order the structure toolbar's connect positions (below-first vs above-first).
-   *
-   * CDK's own flip uses the browser window as its viewport, but the toolbar is
-   * clamped to the editor's scroll container, which can be shorter than the
-   * window. When the table sits near the bottom of that scroll viewport there is
-   * no room below it *inside the editor*, so we must flip above the table — else
-   * `_clampConnectedOverlay` drags the toolbar back up over the last rows.
-   * Measuring against the scroll viewport keeps this decision in sync with the
-   * clamp (which also clamps to the scroll container now that `clampTo` is unset).
-   */
-  private _resolveToolbarPositions(): ConnectedPosition[] {
-    const gap = 8
-    const below = getPositionWithOffset('bottom-center', 0, gap)
-    const above = getPositionWithOffset('top-center', 0, gap)
-    const scroller = this.doc.scrollContainer
-    const tableEl = this.tableWrapper?.nativeElement.querySelector('table')
-    if (!scroller || !tableEl) return [below, above]
-    const flipAbove = preferTableToolbarAbove({
-      tableRect: tableEl.getBoundingClientRect(),
-      viewportRect: scroller.getBoundingClientRect(),
-      gap,
-    })
-    return flipAbove ? [above, below] : [below, above]
-  }
-
   private _showTableMenuOverlay() {
-    if (!this._isTableUiLive()) {
-      this._disposeToolbar()
-      return
+    if (!this._isTableUiLive() || !this._edgeMenuOpen || !this._canShowTableToolbar(this._tableMenu.selectionKind)
+      || !this._tableMenu.visible || !this._edgeMenuOriginRect) {
+      this._disposeToolbar();
+      return;
     }
-    if (!this._canShowTableToolbar(this._tableMenu.selectionKind) || !this._tableMenu.visible || !this.tableMenuAnchor) {
-      this._disposeToolbar()
-      return
+    if (this.toolbarRef && this.toolbarOvr) {
+      this._applyToolbarInputs(this.toolbarRef);
+      this.toolbarOvr.updatePosition();
+      this.toolbarRef.instance.refreshSubmenuPosition();
+      return;
     }
-
-    // 全屏态下结构工具栏改为「固定」渲染到 .table-block.is-fullscreen 顶部居中
-    // （由 table.block.html 的 @if 块负责），绕开 CDK Overlay 在 zoom + fullscreen
-    // 下 clampTo / scrollContainer 引用错位的一系列问题。这里只负责销毁可能残存的 CDK 实例。
-    if (this.isFullscreen) {
-      this._disposeToolbar()
-      return
-    }
-
-    // Reuse the existing overlay when possible — we only update inputs and
-    // ask CDK to recompute the position against the (already-moved) anchor,
-    // instead of tearing down and rebuilding the Angular component tree.
-    if (this.toolbarOvr && this.toolbarRef) {
-      this._applyToolbarInputs(this.toolbarRef)
-      // Flush Angular so the overlay's content reflects the new inputs, then
-      // wait one frame for the browser to reflow before asking CDK to
-      // reposition.
-      this.toolbarRef.changeDetectorRef.detectChanges()
-      const overlay = this.toolbarOvr
-      this._scheduleTableMenuFrame(() => {
-        if (this.toolbarOvr !== overlay) return
-        const strategy = overlay.getConfig().positionStrategy as FlexibleConnectedPositionStrategy | undefined
-        if (strategy) {
-          // Re-decide below/above against the (possibly scrolled) table so the
-          // toolbar flips sides when the table nears the scroll-viewport edge,
-          // instead of being clamped over its own rows.
-          strategy.withPositions(this._resolveToolbarPositions())
-          overlay.updatePosition()
-        }
-      })
-      return
-    }
-
-    const closeCb = () => {
-      this.toolbarOvr = undefined
-      this.toolbarRef = undefined
-    }
-
-    // No `clampTo: root` — the root block wraps the content, so when the table
-    // is the last/only block root.bottom ≈ table.bottom and the clamp would drag
-    // the toolbar up over the table. Clamping to the scroll viewport (default)
-    // gives the toolbar the editor's full visible height to sit in.
-    //
-    // `flexibleDimensions: false` — with flexible dimensions CDK builds a wide
-    // flex bounding box and left-aligns the toolbar in it (it drifts off-center
-    // on scroll). This toolbar is fixed-size and must stay centered on the
-    // anchor, so force CDK's exact-position path instead.
+    const close = () => { this.toolbarOvr = undefined; this.toolbarRef = undefined; this._edgeMenuOpen = false; this._scheduleEdgeControls(); };
     const { componentRef, overlayRef } = this.doc.overlayService.createConnectedOverlay<TableStructureToolbarComponent>({
-      target: this.tableMenuAnchor.nativeElement,
-      component: TableStructureToolbarComponent,
-      positions: this._resolveToolbarPositions(),
-      flexibleDimensions: false,
-      backdrop: false,
-    }, this._closeToolbar$, closeCb)
-
-    this.toolbarOvr = overlayRef
-    this.toolbarRef = componentRef
-    this._applyToolbarInputs(componentRef)
-
-    // 仅在工具栏存活时订阅。change$ 先于缩放样式写入发出，下一帧再测量，
-    // 连续缩放合并为一次刷新，关闭/销毁后不再触发定位。
-    this.doc.viewScale.change$
-      .pipe(skip(1), takeUntil(merge(this._closeToolbar$, overlayRef.detachments())))
-      .subscribe(() => {
-        this._cancelTableMenuFrames()
-        this._scheduleTableMenuFrame(() => {
-          if (this.toolbarOvr === overlayRef) this.refreshTableMenuFromSelection()
-        })
-      })
+      target: this, getOriginRect: () => this._edgeMenuOriginRect,
+      component: TableStructureToolbarComponent, flexibleDimensions: false, fitToAvailableSpace: true,
+      clampTo: (this.isFullscreen ? this.hostElement : this.doc.scrollContainer) ?? this.hostElement,
+      // Open into the table first. Above/right-aligned menus can cover the
+      // external block-controller when a tall row moves the origin down.
+      positions: this._tableMenu.selectionKind === 'cells'
+        ? [getPositionWithOffset('top-left', 0, 7), getPositionWithOffset('bottom-left', 0, 7),
+          getPositionWithOffset('right-top', 7, 0), getPositionWithOffset('left-top', 7, 0)]
+        : this._tableMenu.selectionKind === 'col'
+        ? [getPositionWithOffset('bottom-left', 0, 7), getPositionWithOffset('top-left', 0, 7),
+          getPositionWithOffset('right-top', 7, 0), getPositionWithOffset('left-top', 7, 0)]
+        : [getPositionWithOffset('right-top', 7, 0), getPositionWithOffset('left-top', 7, 0),
+          getPositionWithOffset('bottom-right', 0, 7), getPositionWithOffset('top-right', 0, 7)], backdrop: false,
+    }, this._closeToolbar$, close);
+    this.toolbarOvr = overlayRef;
+    this.toolbarRef = componentRef;
+    this._applyToolbarInputs(componentRef);
+    componentRef.changeDetectorRef.detectChanges();
+    if (this._edgeKeyboardOpen) {
+      componentRef.location.nativeElement.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      this._edgeKeyboardOpen = false;
+    }
   }
 
   private _isTableUiLive(): boolean {
-    return this.hostElement.isConnected && this.doc.model.exists(this.id)
+    return this.hostElement.isConnected && this.doc.model.exists(this.id);
   }
 
-  private _scheduleTableMenuFrame(callback: () => void): void {
-    const frameId = requestAnimationFrame(() => {
-      this._tableMenuFrameIds.delete(frameId)
-      callback()
-    })
-    this._tableMenuFrameIds.add(frameId)
+  private _scheduleEdgeControls() {
+    if (!this.doc?.overlayService || this._edgeFrame != null || this._isGone())
+      return;
+    this._edgeFrame = requestAnimationFrame(() => { this._edgeFrame = null; this._refreshEdgeControls(); });
   }
 
-  private _cancelTableMenuFrames(): void {
-    this._tableMenuFrameIds.forEach(frameId => cancelAnimationFrame(frameId))
-    this._tableMenuFrameIds.clear()
+  private _disposeEdges() {
+    this._edgeMenuOpen = false;
+    this._disposeToolbar();
+    if (this._rowReorder)
+      this.onRowReorderEnd({ commit: false });
+    if (this._colReorder)
+      this.onColReorderEnd({ commit: false });
+    if (this._edgeFrame != null)
+      cancelAnimationFrame(this._edgeFrame);
+    this._edgeFrame = null;
+    this.keepEdgeHover();
+    this._closeEdges$.next();
+    this._edgeOverlay?.dispose();
+    this._edgeOverlay = undefined;
+    this._edgeRef = undefined;
+    this.rowBarComponent = undefined;
+    this.colBarComponent = undefined;
+  }
+
+  private _ensureEdges() {
+    if (this._edgeRef)
+      return this._edgeRef;
+    const { componentRef, overlayRef } = this.doc.overlayService.createGlobalOverlay<TableEdgeControlsComponent>({ component: TableEdgeControlsComponent, top: '0px', left: '0px', backdrop: false }, this._closeEdges$, () => { this._edgeRef = undefined; this._edgeOverlay = undefined; });
+    this._edgeRef = componentRef;
+    this._edgeOverlay = overlayRef;
+    // Decoration belongs below ordinary CDK menus and tooltips. Establish the
+    // stacking context on the wrapper so a grip's own z-index cannot escape it.
+    overlayRef.hostElement.style.zIndex = '0';
+    overlayRef.overlayElement.style.cssText += ';width:0;height:0;pointer-events:none;overflow:visible;';
+    componentRef.setInput('table', this);
+    componentRef.changeDetectorRef.detectChanges();
+    this.rowBarComponent = componentRef.instance.rowBar;
+    this.colBarComponent = componentRef.instance.colBar;
+    this.doc.ngZone.runOutsideAngular(() => {
+      fromEvent(this.hostElement.ownerDocument, 'scroll', { capture: true })
+        .pipe(takeUntil(merge(this._closeEdges$, this.onDestroy$))).subscribe(event => {
+        const target = event.target;
+        if (!(target instanceof Node) || !(target === this.hostElement.ownerDocument || target.contains(this.hostElement) || this.hostElement.contains(target)))
+          return;
+        this._edgeHoverVisible = false;
+        this._scheduleEdgeControls();
+      });
+      fromEvent(this.hostElement.ownerDocument.defaultView!, 'resize').pipe(takeUntil(merge(this._closeEdges$, this.onDestroy$))).subscribe(() => this._scheduleEdgeControls());
+      fromEvent<MouseEvent>(this.hostElement.ownerDocument, 'mousedown', { capture: true }).pipe(takeUntil(merge(this._closeEdges$, this.onDestroy$))).subscribe(event => {
+        const target = event.target as Element | null;
+        if (!this._edgeMenuOpen || target?.closest?.('bc-table-edge-controls,table-structure-toolbar,table-structure-submenu,bc-color-picker,.cs-dropdown-menu,.cs-color-picker-panel'))
+          return;
+        this._edgeMenuOpen = false;
+        this._disposeToolbar();
+        this._scheduleEdgeControls();
+      });
+      fromEvent<KeyboardEvent>(this.hostElement.ownerDocument, 'keydown', { capture: true }).pipe(takeUntil(merge(this._closeEdges$, this.onDestroy$))).subscribe(event => {
+        if (event.key === 'Escape' && this._edgeMenuOpen) {
+          if (this.toolbarRef?.instance.closeSubmenuFromEscape()) {event.preventDefault(); event.stopPropagation(); return}
+          event.preventDefault();
+          event.stopPropagation();
+          this._edgeMenuOpen = false;
+          this._disposeToolbar();
+          this._scheduleEdgeControls();
+          this._edgeRef?.location.nativeElement.querySelector('.cell-dot')?.focus({ preventScroll: true });
+        }
+      });
+    });
+    return componentRef;
+  }
+
+  private _edgeViewport(table: DOMRect) {
+    const win = this.hostElement.ownerDocument.defaultView!;
+    const editor = ((this.isFullscreen ? this.hostElement : this.doc.scrollContainer) ?? this.hostElement).getBoundingClientRect();
+    const scroll = this.tableScrollable.nativeElement.getBoundingClientRect();
+    return { left: Math.max(8, editor.left), right: Math.min(win.innerWidth - 8, editor.right),
+      top: Math.max(8, editor.top), bottom: Math.min(win.innerHeight - 8, editor.bottom),
+      tableLeft: Math.max(table.left, scroll.left, editor.left, 8), tableRight: Math.min(table.right, scroll.right, editor.right, win.innerWidth - 8) };
+  }
+
+  /** At most four model boundary cells; continuation DOM remains a view detail. */
+  private _edgeCellRectangle(): {
+    bounds: DOMRect;
+    fragments: DOMRect[];
+  } | null {
+    if (!this._tableMenu.visible)
+      return null;
+    const m = this._tableMenu, grid = this._getTableModelGrid();
+    const points = [[m.rowIndex, m.colIndex], [m.rowIndex, m.colIndex + m.colCount - 1],
+      [m.rowIndex + m.rowCount - 1, m.colIndex], [m.rowIndex + m.rowCount - 1, m.colIndex + m.colCount - 1]];
+    const rects: DOMRect[] = [], seen = new Set<string>();
+    for (const [r, c] of points) {
+      const id = grid?.getMasterCellIdAt(r, c) ?? this.getCellByCoordinate(r, c)?.id;
+      if (!id || seen.has(id))
+        continue;
+      seen.add(id);
+      const cell = this._getLiveBlockById<TableCellBlockComponent>(id);
+      const element = cell?.hostElement;
+      if (!element?.isConnected)
+        continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0)
+        rects.push(rect);
+      // Pagination owns a bounded set of split projections. Match their source
+      // ID rather than scanning/mounting every table row to find continuations.
+      for (const split of (cell ? this._continuationsOf.get(cell) : null) ?? []) {
+        const projection = split.hostElement;
+        if (!projection.isConnected)
+          continue;
+        const fragment = projection.getBoundingClientRect();
+        if (fragment.width > 0 && fragment.height > 0)
+          rects.push(fragment);
+      }
+    }
+    if (!rects.length)
+      return null;
+    const left = Math.min(...rects.map(r => r.left)), right = Math.max(...rects.map(r => r.right));
+    const top = Math.min(...rects.map(r => r.top)), bottom = Math.max(...rects.map(r => r.bottom));
+    return { bounds: new DOMRect(left, top, right - left, bottom - top), fragments: rects };
+  }
+
+  private _emptyEdgeView(): TableEdgeView {
+    return { row: null, col: null, cell: null, addRow: null, addCol: null, controller: null,
+      rowIndex: null, colIndex: null, rowRange: this._activeRowRange,
+      colRange: this._activeColRange, menuKind: this._edgeMenuOpen ? this._tableMenu.selectionKind : null, menuOpen: this._edgeMenuOpen };
+  }
+
+  private _refreshEdgeControls() {
+    if (!this._isTableUiLive() || this.doc.isReadonly) {
+      this._disposeEdges();
+      return;
+    }
+    const canEditCells = this._canShowTableToolbar('cells');
+    if (!canEditCells && this._tableMenu.visible) this._hideTableMenu();
+    const hover = this._edgeHoverElement?.isConnected ? this._edgeHoverElement : null;
+    if (!hover && !this._tableMenu.visible && !this._edgeHasFocus && !this._edgeTableHovered && !this._edgeRef)
+      return;
+    if (this._tableMenu.visible) {
+      const target = this._resolveEdgeMenuSpan();
+      if (!target) {
+        this._hideTableMenu();
+        return;
+      }
+      this._tableMenu = { ...this._tableMenu, rowIndex: target.start[0], colIndex: target.start[1],
+        rowCount: target.end[0] - target.start[0] + 1, colCount: target.end[1] - target.start[1] + 1 };
+    }
+    const focused = this._tableMenu.visible && this._tableMenu.selectionKind === 'cell'
+      ? this.getCellByCoordinate(this._tableMenu.rowIndex, this._tableMenu.colIndex)?.hostElement ?? null : null;
+    if (focused !== this._edgeFocusedElement) {
+      this._edgeFocusedElement?.classList.remove('bc-table-cell-focused');
+      this._edgeFocusedElement = focused;
+      focused?.classList.add('bc-table-cell-focused');
+    }
+    const table = this.tableScrollable.nativeElement.querySelector('table')!.getBoundingClientRect();
+    const v = this._edgeViewport(table);
+    if (v.right <= v.left || v.bottom <= v.top) {
+      this._edgeMenuOpen = false;
+      this._disposeToolbar();
+      if (this._tableMenu.visible) {
+        const ref = this._ensureEdges();
+        ref.instance.update(this._emptyEdgeView());
+        ref.changeDetectorRef.detectChanges();
+      }
+      else
+        this._disposeEdges();
+      return;
+    }
+    const view = this._emptyEdgeView();
+    if (!this.isFullscreen && (this._edgeTableHovered || this._edgeHasFocus || this._edgeMenuOpen)) {
+      view.controller = {x: Math.max(v.left + 2, v.tableLeft - 42), y: Math.max(v.top + 2, table.top - 24)};
+    }
+    const wholeBlockSelected = this.hostElement.classList.contains('selected') && !this.doc.selection.value?.getTableCellSelection();
+    const dragging = !!(!canEditCells || wholeBlockSelected || this._rowReorder || this._colReorder || this._startSelectingCell || this.resizingCol$.value);
+    if (!dragging && hover && this._edgeHoverVisible && (!this._edgeMenuOpen || this._tableMenu.selectionKind === 'cells')) {
+      const id = this._modelCellIdFromElement(hover), cell = id ? this._getLiveBlockById<TableCellBlockComponent>(id) : null;
+      const physical = this._getTableModelGrid()?.getCellCoordinate(hover.getAttribute('data-block-id') ?? '');
+      const coordinate = physical ? { rowIdx: physical[0], colIdx: physical[1] } : this._getCellCoordinate(cell);
+      const rect = hover.getBoundingClientRect();
+      const row = hover.closest('tr')?.getBoundingClientRect() ?? rect;
+      if (coordinate && row.bottom > v.top && row.top < v.bottom && rect.right > v.tableLeft && rect.left < v.tableRight) {
+        view.rowIndex = coordinate.rowIdx;
+        view.colIndex = coordinate.colIdx;
+        view.row = { x: v.tableLeft + 1, y: (Math.max(row.top, v.top) + Math.min(row.bottom, v.bottom)) / 2 - 12 };
+        if (table.top >= v.top && table.top < v.bottom)
+          view.col = { x: Math.max(v.tableLeft, Math.min((Math.max(rect.left, v.tableLeft) + Math.min(rect.right, v.tableRight)) / 2 - 12, v.tableRight - 24)), y: table.top + 1 };
+        if (coordinate.rowIdx + ((hover as HTMLTableCellElement).rowSpan || 1) >= this.rowLength && table.bottom + 24 < v.bottom)
+          view.addRow = { x: (v.tableLeft + v.tableRight) / 2 - 11, y: table.bottom + 2 };
+        if (coordinate.colIdx + ((hover as HTMLTableCellElement).colSpan || 1) >= this.colLength && table.right + 24 < v.right)
+          view.addCol = { x: table.right + 2, y: (Math.max(row.top, v.top) + Math.min(row.bottom, v.bottom)) / 2 - 11 };
+      }
+    }
+    const geometry = !dragging ? this._edgeCellRectangle() : null;
+    const rect = geometry?.bounds ?? null;
+    if (rect && rect.right <= v.tableRight + 1 && rect.right > v.tableLeft && rect.bottom > v.top && rect.top < v.bottom) {
+      let y = (Math.max(rect.top, v.top) + Math.min(rect.bottom, v.bottom)) / 2;
+      // Avoid anchoring the cell menu in a projected page gap.
+      if (this._isInsideCellFlowMask(rect.right - 2, y)
+        || (Object.keys(this._pageBreakGaps).length > 0 && !geometry?.fragments.some(r => y >= r.top && y <= r.bottom))) {
+        const fragment = geometry?.fragments.find(r => Math.abs(r.right - rect.right) < 2
+          && r.bottom > v.top && r.top < v.bottom
+          && !this._isInsideCellFlowMask(r.right - 2, (Math.max(r.top, v.top) + Math.min(r.bottom, v.bottom)) / 2));
+        if (fragment)
+          y = (Math.max(fragment.top, v.top) + Math.min(fragment.bottom, v.bottom)) / 2;
+      }
+      if (!this._edgeMenuOpen || this._tableMenu.selectionKind === 'cell' || this._tableMenu.selectionKind === 'cells') {
+        view.cell = { x: rect.right - 11, y: y - 11 };
+        if (!this._edgeMenuOpen && this._tableMenu.colIndex + this._tableMenu.colCount === this.colLength && table.right + 29 < v.right)
+          view.addCol = { x: table.right + 10, y: y - 11 };
+      }
+    }
+    if (this._edgeMenuOpen) {
+      const kind = this._tableMenu.selectionKind;
+      let origin: DOMRect | null = view.cell ? new DOMRect(view.cell.x, view.cell.y, 22, 22) : null;
+      if (kind === 'cells' && rect && rect.right > v.tableLeft && rect.left < v.tableRight && rect.bottom > v.top && rect.top < v.bottom) {
+        origin = new DOMRect(Math.max(rect.left, v.tableLeft), Math.max(rect.top, v.top),
+          Math.min(rect.right, v.tableRight) - Math.max(rect.left, v.tableLeft),
+          Math.min(rect.bottom, v.bottom) - Math.max(rect.top, v.top));
+        view.cell = null;
+      }
+      if (kind === 'row' && rect && rect.bottom > v.top && rect.top < v.bottom) {
+        origin = new DOMRect(v.tableLeft + 1, (Math.max(rect.top, v.top) + Math.min(rect.bottom, v.bottom)) / 2 - 12, 8, 24);
+        view.row = { x: origin.x, y: origin.y };
+        view.rowIndex = this._tableMenu.rowIndex;
+      }
+      if (kind === 'col' && rect && rect.right > v.tableLeft && rect.left < v.tableRight && table.top >= v.top && table.top < v.bottom) {
+        origin = new DOMRect(Math.max(v.tableLeft, Math.min(rect.left + rect.width / 2 - 12, v.tableRight - 24)), table.top + 1, 24, 8);
+        view.col = { x: origin.x, y: origin.y };
+        view.colIndex = this._tableMenu.colIndex;
+      }
+      if (!origin) {
+        this._edgeMenuOpen = false;
+        this._disposeToolbar();
+        this._scheduleEdgeControls();
+      }
+      else {
+        this._edgeMenuOriginRect = origin;
+        this._showTableMenuOverlay();
+      }
+    }
+    if (!view.controller && !view.row && !view.col && !view.cell && !this._edgeMenuOpen && !dragging && !this._tableMenu.visible) {
+      this._disposeEdges();
+      return;
+    }
+    const ref = this._ensureEdges();
+    ref.instance.update(view);
+    ref.changeDetectorRef.detectChanges();
+  }
+
+  keepEdgeHover() { clearTimeout(this._edgeLeaveTimer); this._edgeLeaveTimer = undefined; }
+
+  releaseEdgeHover() {
+    this.keepEdgeHover();
+    this._edgeLeaveTimer = setTimeout(() => { this._edgeTableHovered = false; this._edgeHoverVisible = false; this._scheduleEdgeControls(); }, 140);
+  }
+
+  onEdgeRowSelected(range: [
+    number,
+    number
+  ]) { this._openEdgeRange('row', range); }
+
+  onEdgeColSelected(range: [
+    number,
+    number
+  ]) { this._openEdgeRange('col', range); }
+
+  private _openEdgeRange(kind: 'row' | 'col', range: [
+    number,
+    number
+  ]) {
+    const m = this._tableMenu;
+    const same = this._edgeMenuOpen && m.selectionKind === kind
+      && (kind === 'row' ? m.rowIndex === range[0] && m.rowCount === range[1] - range[0] + 1
+        : m.colIndex === range[0] && m.colCount === range[1] - range[0] + 1);
+    this._edgeMenuOpen = false;
+    this._edgeKeyboardOpen = false;
+    this._disposeToolbar();
+    if (!same) {
+      if (kind === 'row')
+        this.onRowBarSelected(range);
+      else
+        this.onColBarSelected(range);
+      this._edgeMenuOpen = true;
+    }
+    this._scheduleEdgeControls();
+  }
+
+  requestEdgeMenuFocus() { this._edgeKeyboardOpen = true; this._scheduleEdgeControls(); }
+
+  closeEdgeToolbar() {
+    this._edgeMenuOpen = false; this._disposeToolbar(); this._scheduleEdgeControls();
+  }
+
+  openEdgeCellMenu(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    this._edgeMenuOpen = !this._edgeMenuOpen;
+    this._edgeKeyboardOpen = this._edgeMenuOpen && event.detail === 0;
+    if (!this._edgeMenuOpen)
+      this._disposeToolbar();
+    this._scheduleEdgeControls();
+  }
+
+  appendEdgeRow(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.isReadonly)
+      this.addRow(this.rowLength);
+  }
+
+  appendEdgeColumn(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.isReadonly)
+      this.addColumn(this.colLength);
+  }
+
+  private _resolveEdgeMenuSpan() {
+    if (this.isReadonly)
+      return null;
+    const rows = this._resolveMenuRowSpan(), cols = this._resolveMenuColSpan();
+    if (!rows || !cols)
+      return null;
+    const start: [
+      number,
+      number
+    ] = [rows.index, cols.index];
+    const end: [
+      number,
+      number
+    ] = [rows.index + rows.count - 1, cols.index + cols.count - 1];
+    return { start, end };
+  }
+
+  /** Resolve the menu's ID bookmark immediately before any cell write. */
+  resolveEdgeMenuTarget() {
+    const span = this._resolveEdgeMenuSpan();
+    return span ? { ...span, cells: this.getCellsMatrixByCoordinates(span.start, span.end).flat(1) } : null;
+  }
+
+  /** @internal Click/keyboard menu commands complete after the pointer release. */
+  finishEdgeCellAction() {
+    clearTimeout(this._edgeActionTimer);
+    // Queue behind the legacy merge helper's zero-delay selection callback.
+    // nextTick may use scheduler.yield(), which can run before that callback.
+    this._edgeActionTimer = setTimeout(() => {
+      this._edgeActionTimer = undefined;
+      if (this._isGone())
+        return;
+      this._startSelectingCell = this._lastSelectingCell = null;
+      this._pendingStart = null;
+      this.hostElement.classList.remove('is-selecting-cell');
+      this.refreshTableMenuFromSelection();
+    }, 0);
+  }
+
+  menuDuplicate(kind: 'row' | 'col') {
+    const span = kind === 'row' ? this._resolveMenuRowSpan() : this._resolveMenuColSpan();
+    if (this.isReadonly || !span)
+      return;
+    const closure = kind === 'row' ? this._computeRowClosure(span.index, span.count) : this._computeColClosure(span.index, span.count);
+    this.doc.crud.transact(() => {
+      if (kind === 'row') {
+        const snapshots = this.getChildrenBlocks().slice(closure.start, closure.start + closure.count).map(row => row.toSnapshot());
+        replaceSnapshotsIdDeeply(snapshots);
+        this.doc.crud.insertBlockSnapshots(this.id, closure.start + closure.count, snapshots);
+      }
+      else {
+        this.getChildrenBlocks().forEach(row => {
+          const snapshots = row.getChildrenBlocks().slice(closure.start, closure.start + closure.count).map(cell => cell.toSnapshot());
+          replaceSnapshotsIdDeeply(snapshots);
+          this.doc.crud.insertBlockSnapshots(row.id, closure.start + closure.count, snapshots);
+        });
+        const widths = [...this.props.colWidths];
+        widths.splice(closure.start + closure.count, 0, ...widths.slice(closure.start, closure.start + closure.count));
+        this.updateProps({ colWidths: widths });
+      }
+    });
+    this._hideTableMenu();
+  }
+
+  menuMove(kind: 'row' | 'col', direction: -1 | 1) {
+    const span = kind === 'row' ? this._resolveMenuRowSpan() : this._resolveMenuColSpan();
+    if (this.isReadonly || !span)
+      return;
+    if (kind === 'row') {
+      const closure = this._computeRowClosure(span.index, span.count), rows = this._getRowElements();
+      const neighbor = rows[direction < 0 ? closure.start - 1 : closure.start + closure.count];
+      if (!neighbor)
+        return;
+      const rect = neighbor.getBoundingClientRect();
+      this.onRowReorderStart({ fromIndex: closure.start, count: closure.count });
+      this.onRowReorderMove({ cursorY: direction < 0 ? rect.top - 1 : rect.bottom + 1 });
+      this.onRowReorderEnd({ commit: true });
+    }
+    else {
+      const closure = this._computeColClosure(span.index, span.count), target = direction < 0 ? closure.start - 1 : closure.start + closure.count;
+      if (target < 0 || target >= this.colLength)
+        return;
+      const widths = this._readLayoutColumnWidths(), rect = this.tableWrapper.nativeElement.getBoundingClientRect();
+      const sum = widths.reduce((a, b) => a + b, 0), scale = sum ? rect.width / sum : 1;
+      const x = rect.left + widths.slice(0, direction < 0 ? target : target + 1).reduce((a, b) => a + b, 0) * scale;
+      this.onColReorderStart({ fromIndex: closure.start, count: closure.count });
+      this.onColReorderMove({ cursorX: x + direction });
+      this.onColReorderEnd({ commit: true });
+    }
   }
 
   private _applyToolbarInputs(ref: ComponentRef<TableStructureToolbarComponent>) {
@@ -2500,12 +2799,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._activeCellsRange = null
       if (this._activeRowRange[0] > -1 || this._activeRowRange[1] > -1) {
         this._activeRowRange = [-1, -1]
-        this.rowBarComponent.selectedRange = [-1, -1]
-        this.rowBarComponent.changeDetectionRef.markForCheck()
+        if (this.rowBarComponent) this.rowBarComponent.selectedRange = [-1, -1]
+        this.rowBarComponent?.changeDetectionRef.markForCheck()
       }
       this._activeColRange = range
-      this.colBarComponent.selectedRange = range
-      this.colBarComponent.changeDetectionRef.markForCheck()
+      if (this.colBarComponent) this.colBarComponent.selectedRange = range
+      this.colBarComponent?.changeDetectionRef.markForCheck()
       const selectedCells = this.getCellsMatrixByCoordinates([0, range[0]], [this.rowLength - 1, range[1]])
         .map(row => row.filter((cell, cellAddIdx) => !cell.props.colspan || cell.props.colspan + cellAddIdx <= len))
         .flat(1)
@@ -2513,8 +2812,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._hoveredRowHandle = null
       this._hoveredColHandle = null
       this._visibleColHandle = range[0]
-      this.colBarComponent.visibleHandleIndex = range[0]
-      this.rowBarComponent.visibleHandleIndex = null
+      if (this.colBarComponent) this.colBarComponent.visibleHandleIndex = range[0]
+      if (this.rowBarComponent) this.rowBarComponent.visibleHandleIndex = null
 
       // TODO 监听过程中col增加或减少了，调整选区
 
@@ -2542,12 +2841,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._activeCellsRange = null
       if (this._activeColRange[0] > -1 || this._activeColRange[1] > -1) {
         this._activeColRange = [-1, -1]
-        this.colBarComponent.selectedRange = [-1, -1]
-        this.colBarComponent.changeDetectionRef.markForCheck()
+        if (this.colBarComponent) this.colBarComponent.selectedRange = [-1, -1]
+        this.colBarComponent?.changeDetectionRef.markForCheck()
       }
       this._activeRowRange = range
-      this.rowBarComponent.selectedRange = range
-      this.rowBarComponent.changeDetectionRef.markForCheck()
+      if (this.rowBarComponent) this.rowBarComponent.selectedRange = range
+      this.rowBarComponent?.changeDetectionRef.markForCheck()
       const selectedCells = this.getCellsMatrixByCoordinates([range[0], 0], [range[1], this.colLength - 1])
         .map(
           (row, rowAddIdx) =>
@@ -2557,8 +2856,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._hoveredRowHandle = null
       this._hoveredColHandle = null
       this._visibleRowHandle = range[0]
-      this.rowBarComponent.visibleHandleIndex = range[0]
-      this.colBarComponent.visibleHandleIndex = null
+      if (this.rowBarComponent) this.rowBarComponent.visibleHandleIndex = range[0]
+      if (this.colBarComponent) this.colBarComponent.visibleHandleIndex = null
 
       // TODO 监听过程中row增加或减少了，调整选区或者关闭
 
@@ -2685,6 +2984,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       anchorIds,
     }
     this._hideTableMenu()
+    this._edgeHoverVisible = false
+    this._scheduleEdgeControls()
     this.changeDetectorRef.markForCheck()
   }
 
@@ -2712,6 +3013,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   onRowReorderEnd(evt: RowReorderEndEvent) {
+    this._scheduleEdgeControls()
     const state = this._rowReorder
     this._rowReorder = null
     this.changeDetectorRef.markForCheck()
@@ -3943,6 +4245,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       anchorCellIdsByRow,
     }
     this._hideTableMenu()
+    this._edgeHoverVisible = false
+    this._scheduleEdgeControls()
     this.changeDetectorRef.markForCheck()
   }
 
@@ -3966,6 +4270,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   onColReorderEnd(evt: ColReorderEndEvent) {
+    this._scheduleEdgeControls()
     const state = this._colReorder
     this._colReorder = null
     this.changeDetectorRef.markForCheck()

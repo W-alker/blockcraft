@@ -22,44 +22,24 @@
 
     position: relative;
 
+    // Read-only documents keep their existing fullscreen reading action;
+    // editable tables use the complete block-controller menu.
+    .bc-table-fullscreen-btn {
+      position:absolute; top:0; right:4px; z-index:12; width:28px; height:28px; padding:0; border:0; border-radius:4px;
+      display:flex; align-items:center; justify-content:center; background:transparent; color:var(--bc-color-light);
+      opacity:0; cursor:pointer; transition:opacity 120ms, background-color 120ms;
+      .bc_icon {font-size:16px}
+      &:hover {background:var(--bc-bg-hover)}
+      &:focus-visible {opacity:1; outline:2px solid var(--bc-active-color); outline-offset:-2px}
+    }
+    &:hover .bc-table-fullscreen-btn {opacity:1}
+
     [data-block-zero-space="true"][data-block-gap-side="before"] {
       left: 0;
     }
 
     [data-block-zero-space="true"][data-block-gap-side="after"] {
       right: 0;
-    }
-
-    .bc-table-fullscreen-btn {
-      position: absolute;
-      top: 0;
-      right: 4px;
-      width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 0;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--bc-color-light, #666);
-      cursor: pointer;
-      opacity: 0;
-      transition: opacity 0.15s ease, background-color 0.15s ease;
-      z-index: 12;
-
-      &:hover {
-        background: var(--bc-bg-hover, rgba(0, 0, 0, 0.06));
-      }
-
-      .bc_icon {
-        font-size: 16px;
-      }
-    }
-
-    &:hover .bc-table-fullscreen-btn,
-    &.is-fullscreen .bc-table-fullscreen-btn {
-      opacity: 1;
     }
 
     &.is-fullscreen {
@@ -95,24 +75,7 @@
       padding-left: var(--bc-table-fullscreen-padding);
       padding-right: var(--bc-table-fullscreen-padding);
 
-      // 全屏态下放大按钮、加底色，提升可见度（普通态保持 hover 才显的轻量风格）
-      .bc-table-fullscreen-btn {
-        top: 12px;
-        right: 12px;
-        width: 40px;
-        height: 40px;
-        z-index: 200;
-        background: var(--bc-bg-hover, rgba(0, 0, 0, 0.06));
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 
-        .bc_icon {
-          font-size: 22px;
-        }
-
-        &:hover {
-          background: var(--bc-bg-gray, rgba(0, 0, 0, 0.12));
-        }
-      }
 
       .table-scrollable {
         // safe center 的 flexbox 兼容替代——见上方 .is-fullscreen display: flex 注释。
@@ -133,32 +96,6 @@
       .table-wrapper {
         margin-left: auto;
         margin-right: auto;
-      }
-
-      .table-menu-anchor {
-        display: none;
-      }
-
-      // row-bar 现在放在 .table-wrapper 内部，containing block 自动是 wrapper，
-      // 跟着 wrapper 居中浮动 / CSS zoom 缩放 / 水平滚动一起走，全屏态无需任何覆盖。
-
-      .bc-table-fullscreen-menu {
-        position: fixed;
-        top: 12px;
-        left: 50%;
-        // 要高过 col-bar (100) / resize-bar (102) / drop-preview (140) / drop-line (150)，
-        // 否则向下滚动时 col-bar 会盖到结构工具栏上面。
-        z-index: 200;
-        max-width: calc(100% - 120px); // 给右上角的 X 按钮让出空间
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.15s ease, transform 0.15s ease;
-
-        &.is-visible {
-          opacity: 1;
-          transform: translateX(-50%) translateY(0);
-          pointer-events: auto;
-        }
       }
 
       // 底部居中浮动 toolbar：缩放控制 + 适合宽度
@@ -310,6 +247,11 @@
     }
 
     &:not(.selected) {
+      td.table-cell-block.bc-table-cell-focused::before {
+        content: ''; position: absolute; inset: 0; pointer-events: none;
+        border: 1px solid var(--bc-active-color); z-index: 3;
+      }
+
       td.table-cell-block.bc-table-cell-selected::after {
         z-index: 200;
         content: '';
@@ -334,25 +276,12 @@
         font-weight: bold;
       }
 
-      table-col-bar > span:first-child {
-        position: sticky;
-        left: 0;
-        z-index: 2;
-      }
+
     }
 
     &.row-head {
       //position: sticky;
       //top: 0;
-
-      > table-row-bar {
-      }
-
-      > table-col-bar {
-        //position: sticky;
-        //top: 0;
-        //z-index: 1;
-      }
 
       // sticky 作用在 <td> 而不是 <tr>。原因：
       //   - Safari 16+ 才完整支持 sticky <tr>；早期 WebKit 对 sticky <tr> 支持不全，
@@ -629,7 +558,6 @@
   }
 
   .table-block {
-    $ctrlBarSize: 16px;
 
     // 手柄是 wrapper 内独立于 table painting layer 的 overlay。只有 hover
     // 已解析到真实模型 cell 后才显示，避免分页重绘时孤立手柄误抢选区。
@@ -684,13 +612,6 @@
       }
     }
 
-    .table-menu-anchor {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      pointer-events: none;
-    }
-
     .table-row-drop-line {
       position: absolute;
       left: 0;
@@ -712,6 +633,15 @@
       opacity: 0.5;
       border-radius: 2px;
       outline: 1px solid var(--bc-active-color);
+    }
+
+    // Only transient column feedback is clipped. It must not enlarge the
+    // table's real horizontal scroll range when the pointer passes an edge.
+    .table-col-drop-feedback {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
     }
 
     .table-col-drop-line {
@@ -773,205 +703,6 @@
       }
     }
 
-    &:hover,
-    &.active,
-    &:has(.bc-table-cell-selected),
-    &:has(.selected),
-    &:has(.focused) {
-
-      table-col-bar,
-      table-row-bar {
-        visibility: visible;
-      }
-    }
-
-    table-col-bar.reordering,
-    table-row-bar.reordering {
-      visibility: visible;
-    }
-
-    table-col-bar,
-    table-row-bar {
-      visibility: hidden;
-      display: flex;
-      z-index: 100;
-      transition: visibility .2s ease;
-
-      &.selecting {
-        .handle {
-          pointer-events: none;
-        }
-      }
-
-      .handle {
-        position: relative;
-        border: 0;
-        padding: 0;
-        background: transparent;
-        appearance: none;
-        -webkit-appearance: none;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 8px;
-        font-size: 0;
-        transition: background-color .16s ease, transform .16s ease;
-        opacity: 0;
-        pointer-events: none;
-        overflow: visible;
-
-        &:hover,
-        &.hover {
-          background: transparent;
-        }
-
-        // Only the .visible handle is shown and interactive — `.active` marks
-        // membership in a multi-row/col selection but doesn't paint its own
-        // handle, so a selection always surfaces exactly one bar handle even
-        // when the underlying range spans many rows/columns.
-        &.visible {
-          background: transparent;
-          opacity: 1;
-          pointer-events: auto;
-        }
-      }
-
-      .handle-line,
-      .handle-grip {
-        display: block;
-        transition: transform .16s ease, opacity .16s ease, background-color .16s ease, box-shadow .16s ease;
-      }
-
-      .handle-line {
-        position: absolute;
-        background: var(--bc-table-bar-pt-color);
-        border-radius: 999px;
-        border: 1px solid #fff;
-        box-sizing: border-box;
-        opacity: .9;
-      }
-
-      .handle-grip {
-        position: absolute;
-        opacity: 0;
-        background-color: #fff;
-        border: 1px solid var(--bc-float-toolbar-divider-color);
-        box-shadow: 0 6px 16px rgba(16, 24, 40, 0.14);
-        border-radius: 4px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .handle-grip > .bc_icon {
-        font-size: 12px;
-        color: #98a2b3;
-      }
-
-      .handle.hover .handle-line,
-      .handle:hover .handle-line {
-        opacity: 0;
-      }
-
-      .handle.hover .handle-grip,
-      .handle:hover .handle-grip {
-        opacity: 1;
-      }
-    }
-
-    table-col-bar {
-      position: absolute;
-      top: -7px;
-      left: 1px;
-      height: 8px;
-
-      .handle {
-        height: 8px;
-        align-items: stretch;
-      }
-
-      .handle-line {
-        left: 50%;
-        // bottom: -5px 而不是 -1px：把 line 整体下移 4px，让它落在 wrapper 内侧
-        // （wrapper 内 y=0~6，即首行 cell padding 区域），不再悬浮在 col-bar 上方外侧。
-        // 这样在 .table-scrollable padding-top: 0 的模式（fullscreen / row-head）下
-        // 也完全可见，不会被 scrollable 的 overflow 沿 wrapper 上边缘裁掉。
-        bottom: -4px;
-        width: 18px;
-        // 非 active 状态下用 6px 替代原来的 4px，跟 row-bar 的 width 保持一致。
-        height: 4px;
-        transform: translateX(-50%);
-      }
-
-      .handle-grip {
-        top: 100%;
-        left: 50%;
-        width: 22px;
-        height: 16px;
-        transform: translateX(-50%) translateY(-42%) scale(.92);
-      }
-
-      .handle-grip > .bc_icon {
-        transform: rotate(90deg);
-      }
-
-      .handle.hover .handle-grip,
-      .handle:hover .handle-grip {
-        transform: translateX(-50%) translateY(-42%) scale(1);
-      }
-    }
-
-    table-row-bar {
-      position: absolute;
-      // top: 1px — row-bar 在 .table-wrapper 内部，containing block = wrapper。
-      // wrapper 内部第一行 td 的 top edge 在 y=0（border-collapse: collapse 下），
-      // 所以 row-bar 顶部往下 1px 就对齐到首行顶部下 1px（视觉上 1px 缓冲）。
-      // 跟 col-bar 的 `top: -7px` 同思路：在 wrapper 局部坐标系里直接定位，
-      // 不依赖任何 padding-top / scrollLeft / zoom 计算。
-      top: 1px;
-      left: -7px;
-      width: 8px;
-      flex-direction: column;
-
-      // 屏幕分页页缝：与表格内 .bc-pagination-spacer 等高的占位，撑开手柄列、保持与被下推行对齐。
-      .handle-page-break {
-        flex: 0 0 auto;
-        width: 100%;
-        pointer-events: none;
-      }
-
-      .handle {
-        width: 8px;
-        justify-content: stretch;
-      }
-
-      .handle-line {
-        // right: -5px 而不是 -1px：把 line 整体右移 4px，让它落在 wrapper 内侧
-        // （wrapper 内 x=0~6，即首列 cell padding 区域），不再悬浮在 row-bar 左侧外侧。
-        // 解决在普通模式 / row-head 模式下 .table-scrollable 无 padding-left 时
-        // 被 overflow 沿 wrapper 左边缘裁掉的问题。
-        right: -4px;
-        top: 50%;
-        // 非 active 状态下用 6px 替代原来的 4px，跟 col-bar handle-line 的 height 一致。
-        width: 4px;
-        height: 18px;
-        transform: translateY(-50%);
-      }
-
-      .handle-grip {
-        top: 50%;
-        left: 100%;
-        width: 16px;
-        height: 22px;
-        transform: translateX(-42%) translateY(-50%) scale(.92);
-      }
-
-      .handle.hover .handle-grip,
-      .handle:hover .handle-grip {
-        transform: translateX(-42%) translateY(-50%) scale(1);
-      }
-    }
 
   }
 }
@@ -1019,4 +750,10 @@ body.bc-table-fullscreen-lock
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blockcraft-root="true"] .table-block {
+    td.bc-table-cell-selected::after, &.selected table::after { animation-duration: 0s; }
+  }
 }

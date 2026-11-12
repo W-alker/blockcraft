@@ -125,8 +125,12 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
   standalone: true,
   template: `
     <div class="drag-handle"
+         [csTooltip]="ownedHandle ? '点击选中' + handleLabel + '，拖拽移动' : ''" [csTooltipDisabled]="!ownedHandle || menuPinned" csTooltipPlacement="top"
+         #handleTooltip="csTooltip" (pointerdown)="handleTooltip.hide()"
          #menuTrigger="bcOverlayTrigger"
-         [bcOverlayTrigger]="contextMenuTpl" [positions]="['bottom-left', 'top-left']"
+         [bcOverlayTrigger]="contextMenuTpl" [positions]="['left-top', 'right-top', 'bottom-left', 'top-left']" [offsetX]="6"
+         [bcOverlayScrollOrigin]="activeBlock?.hostElement"
+         [bcOverlayDoc]="doc"
          [bcOverlayDisabled]="menuDisabled" [bcOverlayHover]="hoverMenu" (open)="setValidBlockList()" [delay]="500"
          (close)="onMenuClosed()"
          [withBackdrop]="false" activeClass="active"
@@ -147,8 +151,8 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
     </ng-template>
 
     <ng-template #contextMenuTpl>
-      <bc-float-toolbar style="display: block; width: 200px; padding-top: 4px;"
-                        styles="max-height: 60vh; overflow-y: auto;"
+      <bc-float-toolbar class="bc-block-menu-surface" data-bc-overlay-scroll-content style="display: block; width: 180px;"
+                        styles="box-sizing: border-box; max-height: min(60vh, calc(100vh - 24px), var(--_bc-overlay-content-max-height, 100vh)); overflow-y: auto; overflow-x: hidden;"
                         direction="column">
         @if (!isMultiSelection && !activeBlockProtected && activeBlock?.nodeType === BlockNodeType.editable) {
           <h4 class="title">基础
@@ -180,7 +184,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
         @if (isEmpty && !activeBlockProtected) {
           <ng-container *ngTemplateOutlet="moreBlocksTpl"></ng-container>
         } @else {
-          <bc-block-menu [items]="primaryToolMenuItems"
+          <bc-block-menu [compact]="true" [menuWidth]="180" [items]="primaryToolMenuItems"
                          [embedded]="true"
                          [menuDisabled]="menuDisabled"
                          (itemAction)="handleMenuAction($event)"></bc-block-menu>
@@ -191,7 +195,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
               @if (section.title) {
                 <h4 class="title">{{ section.title }}</h4>
               }
-              <bc-block-menu [items]="section.items"
+              <bc-block-menu [compact]="true" [menuWidth]="180" [items]="section.items"
                              [embedded]="true"
                              [menuDisabled]="menuDisabled"
                              (itemAction)="handleMenuAction($event)"></bc-block-menu>
@@ -207,7 +211,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
             <bc-float-toolbar-item class="append-more-btn" [expandable]="true" [bcOverlayTrigger]="blockAddList"
                                    [disabled]="menuDisabled"
                                    [bcOverlayDisabled]="menuDisabled"
-                                   [positions]="['right-center']" [offsetX]="2">
+                                   [positions]="['right-top', 'left-top']" [offsetX]="2">
               <i class="bc_icon bc_tianjia"></i>
               <span>在下方添加</span>
             </bc-float-toolbar-item>
@@ -217,7 +221,8 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
     </ng-template>
 
     <ng-template #blockAddList>
-      <bc-float-toolbar direction="column" styles="width: 200px; max-height: 70vh; overflow-y: auto;">
+      <bc-float-toolbar class="bc-block-menu-surface" data-bc-overlay-scroll-content direction="column"
+                        styles="box-sizing: border-box; width: 180px; max-height: min(70vh, var(--_bc-overlay-content-max-height, 100vh)); overflow-x: hidden; overflow-y: auto;">
         @if (activeBlock?.nodeType !== BlockNodeType.editable) {
           <h4 class="title">基础</h4>
           @for (item of HEADING_LIST; track item.value) {
@@ -266,9 +271,16 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
     'data-bc-placement-pick-ignore': '',
     '[attr.contenteditable]': 'false',
     '[style.display]': 'display',
+    '[attr.role]': "ownedHandle ? 'button' : null",
+    '[attr.tabindex]': 'ownedHandle ? 0 : null',
+    '[attr.aria-label]': "ownedHandle ? handleLabel + '操作' : null",
+    '[attr.aria-haspopup]': "ownedHandle ? 'menu' : null",
+    '[attr.aria-expanded]': 'ownedHandle ? menuPinned : null',
   }
 })
 export class TriggerBtn {
+  @Input() ownedHandle = false
+  handleLabel = ''
   @Input() hoverMenu = true
   @Input() doc!: BlockCraft.Doc
 
@@ -318,9 +330,10 @@ export class TriggerBtn {
     this.menuDisabled = false
 
     const schema = this.doc.schemas.get(this._activeBlock.flavour)!
+    this.handleLabel = schema.metadata.label
     if (schema.metadata.isLeaf) return
     const heading = this._activeBlock.props.heading
-    this.activeBlockIcon = {
+    this.activeBlockIcon = this.ownedHandle && this._activeBlock.flavour === 'table' ? {icon:'bc_icon bc_biaotihanglie'} : {
       svgIcon: heading ? undefined : schema.metadata.svgIcon,
       icon: heading ? HEADING_LIST.find(v => v.value === (typeof heading === 'string' ? parseInt(heading) : heading))?.icon : schema.metadata.icon
     }
@@ -352,17 +365,16 @@ export class TriggerBtn {
       }))
     }
 
-    const { top, left } = this.calcPos()
-    const position = this.resolveHandlePosition({
-      activeBlock: this._activeBlock,
-      parentBlock,
-      left,
-      top
-    })
-    const host = this.host.nativeElement
-    host.style.transform = ''
-    host.style.left = `${position.x}px`
-    host.style.top = `${position.y}px`
+    // A block-owned handle is positioned by its UI container, outside the
+    // document's zoom/overflow surface. Ordinary handles retain root geometry.
+    if (!this.ownedHandle) {
+      const {top, left} = this.calcPos()
+      const position = this.resolveHandlePosition({activeBlock:this._activeBlock, parentBlock, left, top})
+      const host = this.host.nativeElement
+      host.style.transform = ''
+      host.style.left = `${position.x}px`
+      host.style.top = `${position.y}px`
+    }
     this.display = this._hidden ? 'none' : 'block'
     this.cdr.markForCheck()
   }

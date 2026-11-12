@@ -7,6 +7,7 @@ import {
 import {EditorContextMenuComponent} from './menu.component';
 import type {ShapeBlockComponent} from '../../blocks/shape-block';
 import {ObjectContextMenuController, type ObjectContextMenuAction, type ObjectMenuContext} from './object-menu';
+import {TableContextMenuController, type TableContextMenuAction, type TableMenuContext} from './table-menu';
 
 /** Editor-owned context menu; native form controls retain their existing handling. */
 export class ContextMenuPlugin extends DocPlugin {
@@ -16,10 +17,13 @@ export class ContextMenuPlugin extends DocPlugin {
   private destroyed = false;
   private busy = false;
   private objects?: ObjectContextMenuController;
+  private tables?: TableContextMenuController;
 
   private get objectMenu() {
     return this.objects ||= new ObjectContextMenuController(this.doc);
   }
+
+  private get tableMenu() {return this.tables ||= new TableContextMenuController(this.doc);}
 
   init() {
     this.destroyed = false;
@@ -55,6 +59,7 @@ export class ContextMenuPlugin extends DocPlugin {
     const id = closetBlockId(target);
     if (!id) return;
     const current = this.doc.selection.value;
+    if (this.tableMenu.resolve(current)) return;
     const block = this.doc.getBlockById(id);
     // Object surfaces own their menu target; existing multi-object/text ranges
     // keep their model scope, and a text range inside the object stays text.
@@ -111,14 +116,17 @@ export class ContextMenuPlugin extends DocPlugin {
     const pointShape = this.resolvePointShape(selection);
     componentRef.setInput('shapePointsEnabled', writable && !!pointShape?.canEditPoints);
     componentRef.setInput('shapePointsEditing', !!pointShape?.isEditingPoints);
-    const objectContext = this.objectMenu.resolve(selection);
+    const tableContext = this.tableMenu.resolve(selection);
+    const objectContext = tableContext ? null : this.objectMenu.resolve(selection);
     componentRef.setInput('objectItems', this.objectMenu.items(objectContext));
-    componentRef.setInput('objectSelection', !!objectContext?.whole);
+    componentRef.setInput('tableItems', this.tableMenu.items(tableContext));
+    componentRef.setInput('objectSelection', !!objectContext?.whole || !!tableContext && !tableContext.cells);
+    componentRef.setInput('hasSelection', !selection.collapsed || !!tableContext);
     const textTarget = selection.start.type === 'text' || selection.start.type === 'gap';
     componentRef.setInput('pasteEnabled', writable && (textTarget || this.doc.placement.isAbsoluteObjectSelection(selection)));
     componentRef.setInput('formatsEnabled', writable && textTarget);
     componentRef.setInput('shortcut', /Mac|iPhone|iPad/.test(owner.defaultView?.navigator.platform ?? '') ? '⌘' : 'Ctrl+');
-    componentRef.instance.action.subscribe(action => { void this.execute(action, bookmark, objectContext); });
+    componentRef.instance.action.subscribe(action => { void this.execute(action, bookmark, objectContext, tableContext); });
     componentRef.instance.dismiss.subscribe(() => {
       this.close();
       this.doc.selection.restoreBookmark(bookmark);
@@ -217,7 +225,7 @@ export class ContextMenuPlugin extends DocPlugin {
     return true;
   }
 
-  private async execute(action: 'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction, bookmark: RelativeSelectionBookmark, objectContext?: ObjectMenuContext | null) {
+  private async execute(action: 'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction | TableContextMenuAction, bookmark: RelativeSelectionBookmark, objectContext?: ObjectMenuContext | null, tableContext?: TableMenuContext | null) {
     if (this.busy || this.destroyed) return;
     this.close();
     if (action === 'select-all') {
@@ -227,9 +235,22 @@ export class ContextMenuPlugin extends DocPlugin {
     const json = resolveRelativeSelectionBookmark(bookmark, this.doc);
     if (!json) {
       if (action.startsWith('object-')) this.doc.messageService.warn('对象已变化，请重新选择后操作');
+      else if (action.startsWith('table-')) this.doc.messageService.warn('表格或选区已变化，请重新选择后操作');
       return;
     }
     this.doc.selection.replay(json);
+    if (action.startsWith('table-')) {
+      this.busy = true;
+      try {
+        if (!tableContext || !await this.tableMenu.execute(action as TableContextMenuAction, tableContext)) {
+          if (!this.destroyed) this.doc.messageService.warn('表格或选区已变化、被锁定，请重新选择后操作');
+        }
+      } catch (error) {
+        this.doc.logger.warn('context-menu table command failed', error);
+        if (!this.destroyed) this.doc.messageService.warn('无法执行表格操作，请检查表格是否可编辑');
+      } finally {this.busy = false;}
+      return;
+    }
     if (action.startsWith('object-')) {
       this.busy = true;
       try {

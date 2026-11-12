@@ -82,8 +82,7 @@ async function state(page: Page, rowIndex = 3) {
     const cells = table.getChildrenByIndex(rowIndex).getChildrenBlocks()
       .filter((cell: any) => cell.props.display !== 'none')
     const widths = cells.map((cell: any) => cell.hostElement.getBoundingClientRect().width / scale)
-    const bars = Array.from(table.hostElement.querySelectorAll('table-col-bar > .handle')) as HTMLElement[]
-    const barWidths = bars.map(bar => bar.getBoundingClientRect().width / scale)
+    const barWidths = table._readLayoutColumnWidths()
     const element = table.hostElement.querySelector('table') as HTMLTableElement
     return {
       auto: table.props.columnSizing === 'auto',
@@ -130,13 +129,13 @@ test('新建表格默认自动列宽，旧文档缺省仍使用固定列宽', as
   expect(storedWidths).toEqual(legacy.stored)
 })
 
-test('自动列宽随输入及父容器变化，控制条对齐且布局不写入协同数据', async ({page}) => {
+test('自动列宽随输入及父容器变化，列轨道对齐且布局不写入协同数据', async ({page}) => {
   await setup(page)
   await page.evaluate(() => {
     const {doc, tableId} = (window as any).__autoWidth
-    doc.getBlockById(tableId).onColBarSelected([0, 0])
+    doc.getBlockById(tableId).onEdgeColSelected([0, 0])
   })
-  await page.getByRole('button', {name: '自动列宽', exact: true}).click()
+  await page.evaluate(() => {const p=(window as any).__autoWidth;p.doc.getBlockById(p.tableId).setAutoColumnWidths(true)})
   await expect.poll(async () => (await state(page)).layout).toBe('auto')
   await expectAligned(page)
   const before = await state(page)
@@ -166,7 +165,7 @@ test('自动列宽随输入及父容器变化，控制条对齐且布局不写�
   expect(await page.evaluate(() => (window as any).__autoWidth.updates)).toBe(0)
 })
 
-test('合并标题和跨行单元格保持自动布局及真实列控制条边界', async ({page}) => {
+test('合并标题和跨行单元格保持自动布局及真实列轨道边界', async ({page}) => {
   await setup(page, {merged: true})
   await enable(page)
   await expectAligned(page)

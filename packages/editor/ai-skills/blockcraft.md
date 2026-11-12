@@ -8,6 +8,12 @@
 
 专注（immersive）默认停用已安装的文字、代码标记、对象、图片、内容区域、贴纸、物料及组合浮动工具栏；独立开关由插件声明，保留输入和格式快捷键，详见 `blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
 
+## 表格边缘操作（0.12.11）
+
+表格改为悬停内部线型行列抓手和单格右侧圆点，点击打开紧凑图标工具栏；矩形区域选择完成后直接显示图标条。颜色/对齐 hover 展开，其中对齐使用两排图标。整表抓手由 BlockControllerPlugin 的完整菜单和拖拽能力承载，列宽/全屏归入其中；通用抓手跳过表格本体，内部内容菜单不再混入整表设置。
+单格光标无选区底色，矩形选择支持拖选及 Shift 点击扩展；行列拖排、合并、协作锚点与撤销继续复用现有模型路径。
+边缘控件置于独立 CDK 层并遵守滚动可见范围，普通态/全屏共用；入口与菜单带轻量动画并支持减少动态效果。策略详见 `blockcraft-block.md` 和 `blockcraft-plugins-inline.md`。
+
 ## 公共五档编辑体验（0.12.6）
 
 `EDITOR_EXPERIENCES` 在 editor 包定义五档稳定 ID、顺序与默认文案；宿主使用 `interaction: {experience: 'light'}` 或 `doc.interaction.setExperience('light')`。
