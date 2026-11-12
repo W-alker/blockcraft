@@ -2,6 +2,7 @@
 @mixin object-corner-controls($path, $selected: '.selected') {
   &:where([data-blockcraft-root]:not([data-bc-interaction-hover-controls='false']) *):hover #{$path},
   &:focus-within #{$path},
+  &[data-bc-object-toolbar-content] #{$path},
   &:where([data-blockcraft-root="true"]:focus-within *):is(.focused, :has(.focused)) #{$path} {
     opacity: 1;
     visibility: visible;

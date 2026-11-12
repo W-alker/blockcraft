@@ -205,6 +205,9 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
 
   close = (): void => {
     this.finishPointEditing();
+    for (const id of this.activeIds) {
+      this.doc.vm.get(id)?.instance?.hostElement.removeAttribute("data-bc-object-toolbar-content");
+    }
     this.activeWordArtHost?.classList.remove("word-art-block--object-selected");
     this.activeWordArtHost = undefined;
     this.editingContents = false;
@@ -300,6 +303,9 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
       .find((block) => block?.hostElement.isConnected);
     if (!anchor) return;
     this.editingContents = editingContents;
+    // The settings own native focus, while Selection retains the content caret's
+    // presentation. Keep only this object's existing light frame visible.
+    if (editingContents) anchor.hostElement.setAttribute("data-bc-object-toolbar-content", "");
     if (anchor.flavour === "word-art" && !editingContents) {
       anchor.hostElement.classList.add("word-art-block--object-selected");
       this.activeWordArtHost = anchor.hostElement;

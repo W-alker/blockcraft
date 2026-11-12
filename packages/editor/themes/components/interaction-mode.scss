@@ -29,11 +29,11 @@
 // than the object's DOM node. Restrict chrome to the nearest text-bearing
 // object; ordinary paragraphs/tables never gain object selection semantics.
 @media screen {
-  [data-blockcraft-root='true'][data-bc-interaction-content-resize-handles='true']:not(.readonly):not(.bc-print-content):focus-within {
-    .text-box-block:has(> .text-box-block__surface > [data-bc-text-box-viewport] > .text-box-block__content > .focused)
+  [data-blockcraft-root='true'][data-bc-interaction-content-resize-handles='true']:not(.readonly):not(.bc-print-content) {
+    .text-box-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]):has(> .text-box-block__surface > [data-bc-text-box-viewport] > .text-box-block__content > .focused)
       > .text-box-block__surface,
-    .word-art-block.focused > .word-art-block__surface,
-    .shape-block:has(> .shape-block__shell > .shape-block__text-frame > .focused) > .shape-block__shell {
+    .word-art-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]).focused > .word-art-block__surface,
+    .shape-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]):has(> .shape-block__shell > .shape-block__text-frame > .focused) > .shape-block__shell {
       > shape-resizer { display: block; }
       > bc-object-corner-controls,
       > bc-object-edge-controls { display: none; }

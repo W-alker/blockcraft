@@ -68,6 +68,7 @@
     .shape-block:not(.selected):not(.bc-drag-source) {
       &:where([data-blockcraft-root]:not([data-bc-interaction-hover-controls='false']) *):hover > .shape-block__shell > bc-object-edge-controls,
       &:focus-within > .shape-block__shell > bc-object-edge-controls,
+      &[data-bc-object-toolbar-content] > .shape-block__shell > bc-object-edge-controls,
       &:where([data-blockcraft-root='true']:focus-within *):has(> .shape-block__shell > .shape-block__text-frame > .focused)
         > .shape-block__shell > bc-object-edge-controls {
         opacity: 1;

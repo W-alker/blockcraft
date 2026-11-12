@@ -42,7 +42,7 @@ async function setup(page: Page, collapsed: boolean, flavour = 'text-box') {
 
 for (const flavour of ['text-box', 'word-art', 'shape']) {
   test(`${flavour}: mini rail supports initial collapse, keyboard expansion and object switching`, async ({page}) => {
-    await setup(page, true, flavour)
+    const {first} = await setup(page, true, flavour)
     const shell = page.locator('bc-object-format-toolbar bc-floating-toolbar')
     const toolbar = page.locator('[data-bc-object-format-toolbar]')
     const expand = shell.getByRole('button', {name: '展开对象工具栏', exact: true})
@@ -66,6 +66,10 @@ for (const flavour of ['text-box', 'word-art', 'shape']) {
     await expect(toolbar.getByRole('button', {name: '布局与排列', exact: true})).toHaveCSS('width', '26px')
     await toolbar.getByRole('button', {name: '文本选项', exact: true}).click()
     await expect(toolbar.locator('.object-format__panel')).toBeVisible()
+    await toolbar.locator('.object-format__panel input').first().focus()
+    const frame = page.locator(`[data-block-id="${first}"] .shape-resizer__frame`)
+    await expect(frame).toBeVisible()
+    await expect(frame).toHaveCSS('outline-style', 'solid')
     const collapse = shell.getByRole('button', {name: '收起对象工具栏', exact: true})
     await collapse.focus()
     await collapse.press('Space')
@@ -418,4 +422,39 @@ for (const nearBottom of [false, true]) {
     expect(Math.abs((await toggle.boundingBox())!.y - top)).toBeLessThan(1)
     expect(await page.locator('bc-object-format-toolbar .floating-toolbar__content').evaluate(element => element.scrollTop)).toBe(0)
   })
+}
+
+for (const flavour of ['text-box', 'word-art', 'shape']) {
+  for (const mode of ['mixed', 'design']) {
+    test(`${flavour} ${mode}: content frame stays visible while secondary settings own focus`, async ({page}) => {
+      const {first} = await setup(page, false, flavour)
+      await page.evaluate(({first, mode}) => {
+        const {doc} = (window as any).__toolbarFixture
+        doc.interaction.configure({preset: mode, overrides: {plugins: {objectToolbar: {contentSelection: true}}}})
+        const leaf = doc.getBlockById(first).flavour === 'word-art' ? first : doc.model.getChildrenIds(first)[0]
+        doc.root.hostElement.focus()
+        doc.selection.setCursorAtBlock(leaf, true, false)
+      }, {first, mode})
+      const block = page.locator(`[data-block-id="${first}"]`)
+      const frame = mode === 'design' ? block.locator('.shape-resizer__frame')
+        : block.locator(flavour === 'shape' ? 'bc-object-edge-controls' : 'bc-object-corner-controls')
+      await page.mouse.move(1400, 950)
+      await expect(frame).toBeVisible()
+      await expect(frame).toHaveCSS('outline-style', 'dashed')
+      await expect(frame).toHaveCSS('opacity', '1')
+      const toolbar = page.locator('bc-object-format-toolbar')
+      await toolbar.getByRole('button', {name: '文本选项', exact: true}).click()
+      const panel = toolbar.locator('.object-format__panel')
+      await expect(panel).toBeVisible()
+      await panel.locator('input').first().focus()
+      await expect(frame).toBeVisible()
+      await expect(frame).toHaveCSS('opacity', '1')
+      await expect(frame).toHaveCSS('outline-style', 'dashed')
+      await page.screenshot({path: `/tmp/blockcraft-object-panel-border-${flavour}-${mode}-${test.info().project.name}.png`})
+      await page.getByRole('button', {name: '初始化', exact: true}).focus()
+      await expect(toolbar).toHaveCount(0)
+      if (mode === 'design') await expect(frame).toBeHidden()
+      else await expect(frame).toHaveCSS('opacity', '0')
+    })
+  }
 }
