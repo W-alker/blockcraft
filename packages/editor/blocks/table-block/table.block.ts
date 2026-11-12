@@ -2273,7 +2273,9 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     const coordinate = this._getCellCoordinate(cell)
     if (!coordinate) return
 
-    if (this._activeColRange[0] > -1 && this._activeColRange[1] > -1
+    const textRange = selection && !selection.collapsed && selection.start.type === 'text' && selection.end.type === 'text'
+
+    if (!textRange && this._activeColRange[0] > -1 && this._activeColRange[1] > -1
       && coordinate.rowIdx === 0
       && coordinate.colIdx === this._activeColRange[0]) {
       this._visibleColHandle = this._activeColRange[0]
@@ -2299,7 +2301,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       return
     }
 
-    if (this._activeRowRange[0] > -1 && this._activeRowRange[1] > -1
+    if (!textRange && this._activeRowRange[0] > -1 && this._activeRowRange[1] > -1
       && coordinate.rowIdx === this._activeRowRange[0]
       && coordinate.colIdx === 0) {
       this._visibleRowHandle = this._activeRowRange[0]
@@ -2329,6 +2331,13 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     this._clearSelected()
     this._clearActiveRanges()
     this._syncHandleVisibility(cell)
+
+    // Text ranges own the text-format toolbar. Keep structure controls out of
+    // the way without changing the model selection or the single-caret menu.
+    if (textRange) {
+      this._hideTableMenu()
+      return
+    }
 
     this._showTableMenu({
       rowIndex: coordinate.rowIdx,
