@@ -4,15 +4,15 @@
 >
 > Last updated: 2026-11-13 | Tracks `@ccc/blockcraft` npm releases.
 
-## 未发布 — 移除衬底对象坐标拾取（2026-11-13）
+## 0.12.12 — 移除衬底对象坐标拾取（2026-11-13）
 
-- Severity: patch（按本次需求停用隐式选择补偿；版本由用户决定）。
+- Severity: patch（按本次发布要求停用隐式选择补偿）。
 - What changed / Why: 删除根节点 pointerdown 对全部已挂载衬底对象的扫描、边界测量、旋转反算与边缘回捞，降低正文点击计算并避免选中被遮挡对象。
 - Behavior Changes: 普通态和展开态中，鼠标/笔/触摸命中覆盖文字时均不再隐式选择底下的对象。真实 DOM 对象入口、显式模型选区及已选中衬底对象的独立抓手保留；正文拖选穿透、拖拽提交、组合、只读、撤销和持久数据不变。
 - Migration Recipe: 自动化若通过点击覆盖文字处的 6/10px 回捞带选择对象，应改用真实可见入口，或调用既有 `doc.selection.selectBlock(id)` 建立选区后操作抓手。本轮尚未新增对象选择模式或选择窗格；完全被覆盖对象没有新的 UI 入口。
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-selection.md`。
 
-## 未发布 — 表格对齐通用展开策略（2026-11-13）
+## 0.12.12 — 表格对齐通用展开策略（2026-11-13）
 
 - Severity: patch（接入已有可选宿主扩展点，保留全屏与缩放 API）。
 - What changed / Why: 表格与 Mermaid 共用 `BLOCK_EXPANSION_HOST`，宿主配置后在同一内容区展开，避免表格单独占据整个应用视口。
@@ -20,7 +20,7 @@
 - Migration Recipe: 已提供 `BLOCK_EXPANSION_HOST` 的宿主无需额外配置，表格自动接入现有控制器；其控制器需支持表格同样的原位编辑与 CDK 弹层。未配置宿主、现有表格方法、持久数据和 Undo 格式无需迁移。
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-block.md`、`blockcraft-toolbar.md`、`blockcraft-plugins-inline.md`、`blockcraft-theme.md`。
 
-## 未发布 — 表格基础操作与专注模式（2026-11-13）
+## 0.12.12 — 表格基础操作与专注模式（2026-11-13）
 
 - Severity: patch（默认 UI 入口调整，既有命令与数据保持兼容）。
 - What changed / Why: 整表 controller 右侧横排全屏和自动列宽两个轻量图标；添加行/列按钮分别扩大为32×22px、22×32px，降低操作成本。
@@ -59,17 +59,17 @@
 - Migration Recipe: 无数据迁移；原 `new MaterialToolbarPlugin()` 可继续使用。需要默认收起时使用 `new MaterialToolbarPlugin({collapsed: true})`。
 - Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
 
-## 未发布 — cses-ui 4.37.7 与分割线设计图标（2026-11-11）
+## 0.12.9 — cses-ui 4.37.7 与分割线设计图标（2026-11-11）
 
-- Severity: patch（UI 依赖补丁升级；BlockCraft 版本号由发布时决定）。
+- Severity: patch（UI 依赖补丁升级）。
 - What changed / Why: 项目依赖与 editor 的 `@cses/ui` peerDependency 对齐到 4.37.7，分割线样式入口采用新增的 `design` 字体图标。
 - Behavior Changes: 使用 `CsIconComponent` 的 `csType="design"` 渲染样式按钮；桌面按钮保持 28px，沿用按体验档位展开的策略。
 - Migration Recipe: 宿主同步安装 `@cses/ui@4.37.7`，并加载该版本的 CSES UI 全局样式和字体资源。无需文档数据迁移。
 - Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
 
-## 未发布 — 分割线样式按钮与按档位展开（2026-11-11）
+## 0.12.9 — 分割线样式按钮与按档位展开（2026-11-11）
 
-- Severity: minor（新增可选交互字段；版本号由发布时决定）。
+- Severity: patch（按本次发布要求；新增可选交互字段，既有 API 保持兼容）。
 - What changed / Why: 分割线样式设置增加单按钮入口，降低轻量/混排/布局中的自动弹出；设计保留直接设置。
 - New APIs: `plugins.dividerToolbar.autoOpen`，默认 false，旧 design preset 为 true，五档 layout 显式为 false。`enabled` 在官方 light 中改为 true；immersive/focus 仍为 false。
 - Behavior Changes: 选中分割线后延迟 200ms：轻量/混排/布局先显示样式按钮，设计同时展开设置。按钮点击切换设置，Escape 收起并返回按钮。切档和重新启用按当前有效选区同步；禁用、只读或选区离开关闭按钮与设置。颜色浮层取焦保留当前交互；设置值和文档格式不变。
@@ -97,9 +97,9 @@
 - Migration Recipe: 无数据迁移。五档 experience 自动继承；若需轻量档保留选中触发，将 `interaction: {experience: 'light'}` 改为 `interaction: {experience: 'light', overrides: {plugins: {bookmarkToolbar: {enabled: true}}}}`。仅已安装 BookmarkBlockExtensionPlugin 的文档可覆盖此命名空间；只读不能被开关绕过。
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-plugins-toolbar.md`。
 
-## 未发布 — 分割线工具栏按档位显示（2026-11-11）
+## 0.12.8 — 分割线工具栏按档位显示（2026-11-11）
 
-- Severity: minor（新增可选插件配置；发布版本号待定）。
+- Severity: patch（按本次发布要求；新增可选插件配置，既有 API 保持兼容）。
 - What changed / Why: 分割线插件自行注册面板开关，让专注和轻量体验不弹出样式面板；混排/布局/设计沿用原来的整块选中触发。
 - New APIs: `DIVIDER_TOOLBAR_INTERACTION`；`plugins.dividerToolbar.enabled`，默认 true，immersive/focus 和官方 light 体验为 false。
 - Behavior Changes: 关闭配置立即收起面板并取消待打开任务，恢复后等待下一次选中；延迟回调重新校验配置、只读、选区与块存活。分割线选中、块间输入、样式数据与顶部固定工具栏保持原行为。
