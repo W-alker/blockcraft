@@ -46,61 +46,52 @@
       position: fixed;
       inset: 0;
       z-index: var(--bc-table-fullscreen-z);
-      background: var(--bc-table-fullscreen-bg);
-      padding: 64px 0;
-      // 横向滚动下放到 .table-scrollable 内部，外层只保留纵向滚动。
-      // 这样 top: 12px / bottom: 16px 的 position:absolute 工具栏始终
-      // 锚定在 viewport 边缘，不会跟着表格内容滚走。
-      overflow-x: hidden;
-      overflow-y: auto;
-      border-radius: 0;
-      box-sizing: border-box;
-      // 分页用内联 margin-top 下推页首块；全屏只临时屏蔽该视图偏移，
-      // 不清除内联值，使退出全屏后最新分页位置自动恢复。
-      margin: 0 !important;
-      width: 100%;
-
-      // 全屏视图下小表格在 viewport 内居中显示。
-      // 不用 `align-items: safe center`：WKWebView (Safari < 16.5 / iOS < 16.5)
-      // 不支持 `safe` 关键字——要么整条规则被当作无效退回 stretch，要么 safe
-      // 被忽略只剩 center。后者情况下放大后表格高度 > viewport，flex 居中把表头
-      // 推到 viewport 上方负坐标；overflow: auto 不允许 scrollTop 为负
-      // → 上方内容永久被裁掉、用户无法滚动到顶部。
-      // 改用子项 `margin: auto`：flex 容器里子项的 auto margin 自带 safe-center
-      // 语义——有剩余空间时吃掉空间居中，无剩余空间时收缩为 0、紧贴容器起点。
-      // Flexbox 一代特性，所有支持 flex 的浏览器都支持，无版本兼容隐患。
-      // 关闭按钮 / 顶部工具栏 / 底部缩放控件都是 position:absolute，
-      // 不参与 flex 布局，因此各自的 top/right/bottom/left 仍按原坐标生效。
       display: flex;
-      padding-left: var(--bc-table-fullscreen-padding);
-      padding-right: var(--bc-table-fullscreen-padding);
+      flex-direction: column;
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      margin: 0 !important;
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0;
+      background: var(--bc-table-fullscreen-bg);
 
-
-
-      .table-scrollable {
-        // safe center 的 flexbox 兼容替代——见上方 .is-fullscreen display: flex 注释。
-        // 内容比 viewport 小：vertical margin auto 吃掉剩余空间 → 自动垂直居中；
-        // 内容比 viewport 大（放大后）：margin 收缩为 0 → 表格顶部紧贴容器顶 padding，
-        // scrollTop=0 即对齐表头，避免老版本 WKWebView 上方被裁。
-        margin: auto;
-        width: 100%;
+      > .table-scrollable {
+        order: 1;
+        flex: 1 1 auto;
+        min-height: 0;
         min-width: 0;
-        max-width: 100%;
-        overflow-y: hidden;
-        padding-top: var(--bc-table-fullscreen-padding-y);
-        padding-bottom: var(--bc-table-fullscreen-padding-y);
-        scroll-padding-top: 60px;
-        scroll-padding-bottom: 64px;
+        width: 100%;
+        box-sizing: border-box;
+        display: flex;
+        overflow: auto;
+        padding: 64px var(--bc-table-fullscreen-padding);
+        scroll-padding: var(--bc-table-fullscreen-padding-y);
       }
 
       .table-wrapper {
-        margin-left: auto;
-        margin-right: auto;
+        // auto margin 安全居中；内容溢出时从起点滚动，兼容旧版 WKWebView。
+        flex: 0 0 auto;
+        margin: auto;
+      }
+
+      .bc-table-fullscreen-menu {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 200;
+        max-width: calc(100% - 32px);
+        table-structure-toolbar {max-width: 100%;}
       }
 
       // 底部居中浮动 toolbar：缩放控制 + 适合宽度
       .bc-table-fullscreen-controls {
-        position: fixed;
+        position: absolute;
         bottom: 16px;
         left: 50%;
         transform: translateX(-50%);
@@ -171,13 +162,7 @@
         }
       }
 
-      // 全屏 + row-head 组合：sticky 表头紧贴 viewport 最顶部。
-      // 顶部浮层结构工具栏（top:12 + ~40 高）默认 opacity:0 隐藏，选中单元格
-      // 时才浮现并覆盖表头上部分；用户接受这层遮挡换取"表头始终在 viewport 最顶"
-      // 的视觉。表头本身被覆盖的部分仍然可点击 / 可读，只是被工具栏背景挡住。
-      &.row-head tr:first-child > td {
-        top: 0;
-      }
+      &.row-head tr:first-child > td { top: 0; }
     }
 
     // 全屏 + selected 双类组合：覆盖下方 `.selected { background: unset !important }`

@@ -5,9 +5,9 @@
 @if (showActions) {
   <div class="table-quick-actions" role="group" aria-label="表格快捷操作"
     (mousedown)="$event.preventDefault()">
-    <button type="button" aria-label="全屏表格" csTooltip="全屏" csTooltipPlacement="right"
+    <button type="button" [attr.aria-label]="table.expansionLabel + '表格'" [csTooltip]="table.expansionLabel" csTooltipPlacement="right"
       #fullscreenTip="csTooltip" (pointerdown)="fullscreenTip.hide()" (click)="fullscreen($event)">
-      <i aria-hidden="true" class="bc_icon bc_arrow-expand"></i>
+      <cs-icon aria-hidden="true" csType="fullscreen-expand" />
     </button>
     <button type="button" aria-label="自动列宽" [attr.aria-pressed]="table.isAutoColumnWidth"
       [class.active]="table.isAutoColumnWidth" [disabled]="table.isReadonly"
@@ -37,11 +37,11 @@
     <i aria-hidden="true" class="bc_icon bc_gengduo"></i>
   </button>
 }
-@if (view.addRow) {
+@if (view.addRow && !table.isFullscreen) {
   <button class="extend extend--row" type="button" aria-label="表格末尾添加一行" title="添加一行" [style.left.px]="view.addRow.x" [style.top.px]="view.addRow.y"
     (mousedown)="$event.preventDefault()" (click)="table.appendEdgeRow($event)"><i aria-hidden="true" class="bc_icon bc_plus"></i></button>
 }
-@if (view.addCol) {
+@if (view.addCol && !table.isFullscreen) {
   <button class="extend extend--col" type="button" aria-label="表格末尾添加一列" title="添加一列" [style.left.px]="view.addCol.x" [style.top.px]="view.addCol.y"
     (mousedown)="$event.preventDefault()" (click)="table.appendEdgeColumn($event)"><i aria-hidden="true" class="bc_icon bc_plus"></i></button>
 }

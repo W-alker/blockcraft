@@ -1549,67 +1549,64 @@ describe('BlockPlacementManager', () => {
     container.remove()
   })
 
-  it('picks an underlay block from its edge on the root capture path', () => {
-    const {container, block, manager, doc, setAbsolute} = makeHarness()
+  for (const pointerType of ['mouse', 'pen', 'touch']) {
+    it(`does not scan or recover a covered underlay edge for ${pointerType}`, () => {
+      const {container, host, block, manager, doc, setAbsolute} = makeHarness()
+      setAbsolute({x: 20, y: 30}, 'under')
+      const release = manager.registerBlockView(block as any)
+      const measure = spyOn(host, 'getBoundingClientRect').and.callThrough()
+      const query = spyOn(host, 'querySelector').and.callThrough()
+      const text = document.createElement('span')
+      container.appendChild(text)
+      const event = pointer('pointerdown', {clientX: 226, clientY: 92, pointerType})
+      text.dispatchEvent(event)
+      expect(event.defaultPrevented).toBeFalse()
+      expect(doc.selection.selectBlock).not.toHaveBeenCalled()
+      expect(manager.state).toBe('idle')
+      expect(measure).not.toHaveBeenCalled()
+      expect(query).not.toHaveBeenCalled()
+      window.dispatchEvent(pointer('pointermove', {clientX: 266, clientY: 122, pointerType}))
+      window.dispatchEvent(pointer('pointerup', {pointerType}))
+      expect(block.props['position']).toBe('20 30')
+      release(); manager.destroy(); container.remove()
+    })
+  }
+
+  for (const flavour of ['table', 'mermaid']) {
+    it(`does not pick a covered underlay before or after collapsing ${flavour}`, () => {
+      const {container, block, manager, doc, setAbsolute} = makeHarness()
+      setAbsolute({x: 20, y: 30}, 'under')
+      const release = manager.registerBlockView(block as any)
+      const expanded = document.createElement('div')
+      expanded.dataset['blockId'] = 'expanded'
+      expanded.className = `${flavour}-block is-fullscreen`
+      const text = document.createElement('span')
+      expanded.append(text); container.append(expanded)
+      for (const fullscreen of [true, false]) {
+        expanded.classList.toggle('is-fullscreen', fullscreen)
+        text.dispatchEvent(pointer('pointerdown', {clientX: 226, clientY: 92}))
+        expect(doc.selection.selectBlock).not.toHaveBeenCalled()
+        expect(manager.state).toBe('idle')
+        window.dispatchEvent(pointer('pointerup'))
+      }
+      release(); manager.destroy(); container.remove()
+    })
+  }
+
+  it('keeps explicit underlay drag available and enforces readonly', () => {
+    const {container, host, block, manager, doc, setAbsolute} = makeHarness()
     setAbsolute({x: 20, y: 30}, 'under')
     const release = manager.registerBlockView(block as any)
-    const text = document.createElement('span')
-    container.appendChild(text)
-
-    text.dispatchEvent(pointer('pointerdown', {clientX: 226, clientY: 92}))
-
-    expect(doc.selection.selectBlock).toHaveBeenCalledOnceWith(block)
+    const event = pointer('pointerdown', {clientX: 226, clientY: 92})
+    Object.defineProperty(event, 'target', {value: host})
+    expect(manager.startDrag(event, block as any)).toBeTrue()
     expect(manager.state).toBe('armed')
-    expect(container.hasAttribute('data-bc-flow-selection-passthrough')).toBeFalse()
-    const mouseDown = new MouseEvent('mousedown', {button: 0, bubbles: true, cancelable: true})
-    text.dispatchEvent(mouseDown)
-    expect(mouseDown.defaultPrevented).toBeTrue()
-    window.dispatchEvent(pointer('pointermove', {clientX: 266, clientY: 122}))
-    expect(manager.state).toBe('dragging')
-    window.dispatchEvent(pointer('pointerup', {clientX: 266, clientY: 122}))
-    expect(block.props['position']).toBe('60 60')
-    expect(block.props['placementLayer']).toBe('under')
-    const nextMouseDown = new MouseEvent('mousedown', {button: 0, bubbles: true, cancelable: true})
-    text.dispatchEvent(nextMouseDown)
-    expect(nextMouseDown.defaultPrevented).toBeFalse()
-
-    release()
-    manager.destroy()
-    container.remove()
-  })
-
-  it('keeps a locked underlay selectable without arming a drag', () => {
-    const {container, block, manager, doc, setAbsolute} = makeHarness()
-    setAbsolute({x: 20, y: 30}, 'under')
+    manager.cancelDrag()
     doc.readonlyManager.isReadonly.and.returnValue(true)
-    const release = manager.registerBlockView(block as any)
-    const text = document.createElement('span')
-    container.appendChild(text)
-    text.dispatchEvent(pointer('pointerdown', {clientX: 226, clientY: 92}))
-    expect(doc.selection.selectBlock).toHaveBeenCalledOnceWith(block)
+    expect(manager.startDrag(event, block as any)).toBeFalse()
     expect(manager.state).toBe('idle')
     expect(block.updateProps).not.toHaveBeenCalled()
-    release()
-    manager.destroy()
-    container.remove()
-  })
-
-  it('keeps text inside an underlay editable and uses the wider recovery band for touch', () => {
-    const {container, block, manager, doc, setAbsolute} = makeHarness()
-    setAbsolute({x: 20, y: 30}, 'under')
-    const release = manager.registerBlockView(block as any)
-    const text = document.createElement('span')
-    container.appendChild(text)
-    text.dispatchEvent(pointer('pointerdown', {clientX: 233, clientY: 120}))
-    expect(doc.selection.selectBlock).not.toHaveBeenCalled()
-    expect(container.hasAttribute('data-bc-flow-selection-passthrough')).toBeTrue()
-    window.dispatchEvent(pointer('pointerup'))
-    text.dispatchEvent(pointer('pointerdown', {clientX: 233, clientY: 120, pointerType: 'touch'}))
-    expect(doc.selection.selectBlock).toHaveBeenCalledOnceWith(block)
-    expect(manager.state).toBe('armed')
-    release()
-    manager.destroy()
-    container.remove()
+    release(); manager.destroy(); container.remove()
   })
 
   it('makes absolute objects pointer-transparent during a flow mouse gesture', () => {

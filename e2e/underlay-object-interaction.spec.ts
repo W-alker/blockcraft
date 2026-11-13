@@ -40,43 +40,41 @@ async function state(page: Page, id: string) {
   }, id)
 }
 
-async function selectFromCoveredEdge(page: Page, id: string) {
-  const host = page.locator(`[data-block-id="${id}"]`)
-  const rect = (await host.boundingBox())!
-  const x = rect.x + 1, y = rect.y + rect.height / 3
-  // The recovery path must receive a real event targeted at the covering text.
-  expect(await page.evaluate(({x, y, id}) =>
-    document.elementFromPoint(x, y)?.closest('[data-block-id]')?.getAttribute('data-block-id') !== id,
-  {x, y, id})).toBe(true)
-  await page.mouse.click(x, y)
-  await expect(host).toHaveClass(/selected/)
+// 建立已有模型选区，单独验证其抓手；这不是新增的用户选择入口。
+async function selectObject(page: Page, id: string) {
+  await page.evaluate(id => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+    doc.selection.selectBlock(id)
+  }, id)
+  await expect(page.locator(`[data-block-id="${id}"]`)).toHaveClass(/selected/)
 }
 
-test('covered image edge starts movement in the same gesture, with undo and cancellation', async ({page}) => {
-  const {id} = await setup(page)
-  const rect = (await page.locator(`[data-block-id="${id}"]`).boundingBox())!
+test('a covered image edge keeps the prose gesture without picking or moving the image', async ({page}) => {
+  const {id, paragraphId} = await setup(page)
+  const object = page.locator(`[data-block-id="${id}"]`)
+  const rect = (await object.boundingBox())!
   const before = await state(page, id)
   const x = rect.x + 1, y = rect.y + rect.height / 3
+  expect(await page.evaluate(({x,y}) => document.elementFromPoint(x,y)?.closest('[data-block-id]')?.getAttribute('data-block-id'),{x,y})).toBe(paragraphId)
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 40, y + 30, {steps: 6})
   await page.mouse.up()
-  await expect.poll(async () => (await state(page, id)).x).toBe(before.x + 40)
-  expect((await state(page, id)).layer).toBe('under')
-  await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.crud.undoManager.undo())
-  await expect.poll(() => state(page, id)).toEqual(before)
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await page.mouse.move(x + 40, y + 30, {steps: 6})
-  await page.keyboard.press('Escape')
-  await page.mouse.up()
-  await expect.poll(() => state(page, id)).toEqual(before)
+  expect(await state(page, id)).toEqual(before)
+  await expect(object).not.toHaveClass(/selected/)
+  await expect(page.locator('[data-bc-underlay-chrome]')).toHaveCount(0)
+  const prose = await page.evaluate(() => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+    return {id:doc.selection.value?.firstBlockId, text:document.getSelection()?.toString() ?? ''}
+  })
+  expect(prose.id).toBe(paragraphId)
+  expect(prose.text.length).toBeGreaterThan(0)
 })
 
 for (const flavour of ['image', 'shape', 'text-box', 'word-art']) {
   test(`${flavour}: selected underlay handles are reachable above text without raising the object`, async ({page}) => {
     const {id, paragraphId} = await setup(page, flavour)
-    await selectFromCoveredEdge(page, id)
+    await selectObject(page, id)
     const handle = page.locator(`[data-bc-underlay-chrome="${id}"] [data-handle="south-east"]`)
     await expect(handle).toBeVisible()
     if (flavour === 'image') {
@@ -175,7 +173,7 @@ for (const scale of [0.75, 1.5]) {
 
 test('underlay controls close on readonly and document destruction', async ({page}) => {
   const {id} = await setup(page)
-  await selectFromCoveredEdge(page, id)
+  await selectObject(page, id)
   await expect(page.locator(`[data-bc-underlay-chrome="${id}"]`)).toHaveCount(1)
   const before = await state(page, id)
   await page.evaluate(() => {
@@ -230,7 +228,7 @@ test('a selected image inside an underlay group keeps its original resize and gr
 
 test('a selected underlay text box moves from its lifted border', async ({page}) => {
   const {id} = await setup(page, 'text-box')
-  await selectFromCoveredEdge(page, id)
+  await selectObject(page, id)
   const edge = page.locator(`[data-bc-underlay-chrome="${id}"] [data-move-edge="north"]`)
   await expect(edge).toBeVisible()
   const before = await state(page, id)
@@ -246,8 +244,8 @@ test('a selected underlay text box moves from its lifted border', async ({page})
   expect((await state(page, id)).props.height).toBe(before.props.height)
 })
 
-test('a rotated underlay image is recovered from its visible edge', async ({page}) => {
-  const {id} = await setup(page, 'image', 30)
+test('a rotated underlay image is not recovered through covering text', async ({page}) => {
+  const {id, paragraphId} = await setup(page, 'image', 30)
   const point = await page.locator(`[data-block-id="${id}"] .img-wrapper`).evaluate(surface => {
     const r = surface.getBoundingClientRect()
     const x = -surface.clientWidth / 4, y = -surface.clientHeight / 2 + 1
@@ -255,14 +253,15 @@ test('a rotated underlay image is recovered from its visible edge', async ({page
     return {x: r.x + r.width / 2 + x * Math.cos(angle) - y * Math.sin(angle),
       y: r.y + r.height / 2 + x * Math.sin(angle) + y * Math.cos(angle)}
   })
+  expect(await page.evaluate(point => document.elementFromPoint(point.x,point.y)?.closest('[data-block-id]')?.getAttribute('data-block-id'),point)).toBe(paragraphId)
   await page.mouse.click(point.x, point.y)
-  await expect(page.locator(`[data-block-id="${id}"]`)).toHaveClass(/selected/)
-  await expect(page.locator(`[data-bc-underlay-chrome="${id}"] [data-handle]`)).toHaveCount(8)
+  await expect(page.locator(`[data-block-id="${id}"]`)).not.toHaveClass(/selected/)
+  await expect(page.locator(`[data-bc-underlay-chrome="${id}"] [data-handle]`)).toHaveCount(0)
 })
 
 test('underlay controls follow theme changes and remain absent from print', async ({page}) => {
   const {id} = await setup(page)
-  await selectFromCoveredEdge(page, id)
+  await selectObject(page, id)
   const chrome = page.locator(`[data-bc-underlay-chrome="${id}"]`)
   await expect(chrome).toBeVisible()
   await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.toggleTheme('dark'))

@@ -4,6 +4,22 @@
 >
 > Last updated: 2026-11-13 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 移除衬底对象坐标拾取（2026-11-13）
+
+- Severity: patch（按本次需求停用隐式选择补偿；版本由用户决定）。
+- What changed / Why: 删除根节点 pointerdown 对全部已挂载衬底对象的扫描、边界测量、旋转反算与边缘回捞，降低正文点击计算并避免选中被遮挡对象。
+- Behavior Changes: 普通态和展开态中，鼠标/笔/触摸命中覆盖文字时均不再隐式选择底下的对象。真实 DOM 对象入口、显式模型选区及已选中衬底对象的独立抓手保留；正文拖选穿透、拖拽提交、组合、只读、撤销和持久数据不变。
+- Migration Recipe: 自动化若通过点击覆盖文字处的 6/10px 回捞带选择对象，应改用真实可见入口，或调用既有 `doc.selection.selectBlock(id)` 建立选区后操作抓手。本轮尚未新增对象选择模式或选择窗格；完全被覆盖对象没有新的 UI 入口。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-selection.md`。
+
+## 未发布 — 表格对齐通用展开策略（2026-11-13）
+
+- Severity: patch（接入已有可选宿主扩展点，保留全屏与缩放 API）。
+- What changed / Why: 表格与 Mermaid 共用 `BLOCK_EXPANSION_HOST`，宿主配置后在同一内容区展开，避免表格单独占据整个应用视口。
+- Behavior Changes: 配置宿主时，表格入口、菜单与收起按钮使用宿主 `expandLabel/collapseLabel`，公开只读 getter `TableBlockComponent.expansionLabel` 返回当前动作名称；未配置仍回退视口全屏。展开态保留原顶部结构工具栏与底部缩放栏，复用现有命令/设置组件，位置锚定实际展开区域；隐藏末尾添加行/列的加号，保留行列抓手。适合宽度按实际内容区计算。横纵滚动由内容区承载，行列/单元格工具保留；分页快照、虚拟化 lease、只读、Ctrl/Cmd 滚轮、detach/destroy 清理保留各自职责。
+- Migration Recipe: 已提供 `BLOCK_EXPANSION_HOST` 的宿主无需额外配置，表格自动接入现有控制器；其控制器需支持表格同样的原位编辑与 CDK 弹层。未配置宿主、现有表格方法、持久数据和 Undo 格式无需迁移。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-block.md`、`blockcraft-toolbar.md`、`blockcraft-plugins-inline.md`、`blockcraft-theme.md`。
+
 ## 未发布 — 表格基础操作与专注模式（2026-11-13）
 
 - Severity: patch（默认 UI 入口调整，既有命令与数据保持兼容）。

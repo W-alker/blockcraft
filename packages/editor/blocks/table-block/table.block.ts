@@ -38,7 +38,8 @@ import { attachTableNormalizer } from "./table-normalize";
 import { OverlayRef } from "@angular/cdk/overlay";
 import { TableCellsSelection } from "./types";
 import { BlockSelection } from "../../framework/modules/selection/blockSelection";
-import { TableFullscreenController } from "./table-fullscreen-controller";
+import { HostedTableExpansionController, TableFullscreenController } from "./table-fullscreen-controller";
+import {BLOCK_EXPANSION_HOST} from '../../framework/doc/view/block-expansion-host';
 import {fitTableColumnWidths, measureTableCellWidths, measureTableCellWidthMetrics} from './table-column-fit';
 import {smartTableColumnWidths, TableCellWidthProfile} from './table-smart-width';
 import {TableColumnWidthObserver} from './table-column-width-observer';
@@ -368,7 +369,7 @@ function styleSizeAppliesZoomInZoomedParent(): boolean {
   selector: 'div.table-block',
   templateUrl: './table.block.html',
   standalone: true,
-  imports: [],
+  imports: [TableStructureToolbarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.row-head]': 'props.rowHead',
@@ -634,31 +635,44 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
    * 全屏视图状态控制器。负责本地 CSS class / body 锁滚动 / Esc 退出 / IME 守卫 / 全局单例。
    * 状态不写入 Yjs，不进 Undo 历史。
    */
-  private fullscreenController!: TableFullscreenController
+  private fullscreenController!: TableFullscreenController | HostedTableExpansionController
+  private readonly expansionHost = inject(BLOCK_EXPANSION_HOST, {optional: true})
+  private releaseFullscreenViewLease: () => void = () => undefined
 
   /** ChangeDetectorRef 用于全屏 toolbar 上 zoom 百分比 / disabled 状态的更新。 */
   private readonly cdrLocal = inject(ChangeDetectorRef)
 
   override ngAfterViewInit() {
     super.ngAfterViewInit();
-    this.fullscreenController = new TableFullscreenController(
+    this.fullscreenController = this.expansionHost
+      ? new HostedTableExpansionController(this.hostElement, this.expansionHost.createController(this.hostElement, this.doc), this.doc.ngZone)
+      : new TableFullscreenController(
       this.hostElement,
       () => this.doc.scrollContainer,
       () => this.doc.viewScale?.value ?? 1,
     )
-    // 进入/退出全屏：
-    //  1. 销毁任何 CDK Overlay 形式的结构工具栏（普通态 → 全屏：切换到模板内联渲染；
-    //     全屏 → 普通态：丢弃可能残留的 inline，等 _showTableMenuOverlay 重建 CDK 版）
-    //  2. 触发模板 CD 让 @if (isFullscreen) 块显隐切换
-    //  3. 根据当前选区重新触发 menu 状态同步，保证切换后 toolbar 立即可见
+    // 切换时释放旧工具层；展开态使用顶部工具栏，普通态按模型选区重建浮层。
     this.fullscreenController.state$
       .pipe(takeUntil(this.onDestroy$))
       .subscribe(isFullscreen => {
+        this.releaseFullscreenViewLease()
+        this.releaseFullscreenViewLease = isFullscreen
+          ? this.doc.virtualization.acquireBlockViewLease([this.id])
+          : () => undefined
         this._setPaginationProjectionSuspended(isFullscreen)
         // state$ 在 controller 完成 class/zoom 切换后发出。退出时立即放开快照，
         // 后续 ResizeObserver 只需提交一次真实普通流几何。
         if (!isFullscreen) this._normalFlowPaginationGeometry = null
-        this._disposeToolbar()
+        // 宿主可能使用原生顶层投影，旧 CDK 层需重建才能由宿主同步提升。
+        this._disposeEdges()
+        const selection = this.doc.selection.value
+        if (isFullscreen && selection) {
+          const owned = (id: string | null): boolean => {
+            for (; id; id = this.doc.model.getParentId(id)) if (id === this.id) return true
+            return false
+          }
+          if (!owned(selection.firstBlockId) || !owned(selection.lastBlockId)) this.doc.selection.blur()
+        }
         this.cdrLocal.markForCheck()
         Promise.resolve().then(() => this.refreshTableMenuFromSelection())
       })
@@ -795,6 +809,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     this.mutationObserver.disconnect()
     this.resizeObserver.disconnect()
     this.fullscreenController?.destroy()
+    this.releaseFullscreenViewLease()
+    this.releaseFullscreenViewLease = () => undefined
     // 软隐策略下 _hideTableMenu 不再销毁 CDK overlay；组件销毁时必须显式清理，
     // 否则 overlay 仍挂在 body 下监听 scroll/resize，存在内存泄漏。
     this._disposeToolbar()
@@ -803,6 +819,21 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   /** 当前是否处于全屏视图。模板用。 */
   get isFullscreen(): boolean {
     return this.fullscreenController?.isFullscreen ?? false
+  }
+
+  /** 使用与 Mermaid 相同的宿主展开/收起名称；未配置时保留全屏名称。 */
+  get expansionLabel(): string {
+    return this.isFullscreen
+      ? this.expansionHost?.collapseLabel ?? '退出全屏'
+      : this.expansionHost?.expandLabel ?? '全屏'
+  }
+
+  protected override beforeDetach(): void {
+    if (this.expansionHost) this.fullscreenController?.set(false)
+  }
+
+  protected get showExpandedToolbar(): boolean {
+    return this.isFullscreen && this._tableMenu.visible && this._canShowTableToolbar(this._tableMenu.selectionKind)
   }
 
   /** 全屏状态可观察流（外部 / 工具栏订阅）。 */
@@ -875,8 +906,9 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     if (!colWidths || colWidths.length === 0) return
     const tableWidth = colWidths.reduce((sum, w) => sum + w, 0)
     if (tableWidth <= 0) return
-    const paddingLeft = parseFloat(getComputedStyle(this.hostElement).paddingLeft) || 24
-    const availableWidth = window.innerWidth - paddingLeft * 2
+    const scroller = this.tableScrollable.nativeElement
+    const style = getComputedStyle(scroller)
+    const availableWidth = scroller.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
     if (availableWidth <= 0) return
     this.setFullscreenZoom(availableWidth / tableWidth)
   }
@@ -1430,7 +1462,6 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       : undefined
     const id = this._modelCellIdFromElement(hitCellElement)
     if (!id || !hitCellElement) return
-    const barElement = this.colResizeBar.nativeElement
     const barCellElement = this._columnResizeHandleAnchor?.boundaryCell
 
     // 同一个 model cell 可能有多个分页 DOM 投影（master + continuation）。
@@ -1446,10 +1477,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this.hoveringCell = hoveringCell
     }
 
-    // 手柄必须是 table-wrapper 的独立 overlay，不能 append 到 td。WebKit 的
-    // collapsed-border painting layer 会让相邻 td 覆盖 cell 内的绝对定位子元素，
-    // 造成视觉线存在、事件 target 却落在右侧 cell。这里只在 hover 投影变化时
-    // 读取一次 BCR，并复用现有 zoom 语义换算；mousemove 同格快路径不读布局。
+    // 列宽命中层独立于 td，保留同步定位以保证 WebKit 边界命中和分页投影重挂。
     if (!this.resizingCol$.value && !this._startSelectingCell) {
       this._positionColumnResizeHandle(id, hitCellElement)
     }
@@ -2043,7 +2071,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
         anchorId: target.anchorCellId,
       }
       this._applySelectedDiff(this._getMountedCellsByRectangle(adjusted))
-      this._syncHandleVisibility(this._isTableCellBlock(anchorCell) ? anchorCell : null)
+      this._scheduleEdgeControls()
 
       const colRange: [number, number] = [adjusted.start[1], adjusted.end[1]]
       const rowRange: [number, number] = [adjusted.start[0], adjusted.end[0]]
@@ -2091,7 +2119,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       anchorId: anchorCell.id,
     }
     this._applySelectedDiff(new Set(this.getCellsMatrixByCoordinates(adjusted.start, adjusted.end).flat(1)))
-    this._syncHandleVisibility(anchorCell)
+    this._scheduleEdgeControls()
 
     const colRange: [number, number] = [adjusted.start[1], adjusted.end[1]]
     const rowRange: [number, number] = [adjusted.start[0], adjusted.end[0]]
@@ -2135,7 +2163,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       return
     }
 
-    if (this._edgeMenuOpen) { this._scheduleEdgeControls(); return }
+    if (this._edgeMenuOpen && !this.isFullscreen) { this._scheduleEdgeControls(); return }
     const liveRowIds = this.childrenIds
     const liveFirstRowCellIds = this.firstChildren?.childrenIds ?? []
     this._tableMenuAnchor = {
@@ -2149,6 +2177,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     if (options.selectionKind === 'cells' && !this._startSelectingCell
       && ((options.rowCount ?? 1) > 1 || (options.colCount ?? 1) > 1)) this._edgeMenuOpen = true
     this.hostElement.classList.add('active')
+    if (this.isFullscreen) this.cdrLocal.markForCheck()
     this._scheduleEdgeControls()
   }
 
@@ -2158,14 +2187,10 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     this._edgeFocusedElement?.classList.remove('bc-table-cell-focused')
     this._edgeFocusedElement = null
     this._scheduleEdgeControls()
-    // 用户离开表格或当前策略不允许显示时：销毁 CDK overlay + 隐藏内联 toolbar。
-    // 切换单元格不再触发这里（_clearSelectionUiState 不再 hide），
-    // 因此 selection 切换时工具栏只更新位置/内容，不会重建。
-    //
-    // rowIndex / colIndex 等业务数据保留：全屏内联工具栏 keep-alive 的子组件
-    // 如果反复收到 input 变化会走多次无用的 ngOnChanges 流程；只翻 visible 标志。
+    // 工具层关闭不清除索引书签，后续操作仍从模型重新解析目标。
     this._disposeToolbar()
     this._tableMenu = {...this._tableMenu, visible: false}
+    if (this.isFullscreen) this.cdrLocal.markForCheck()
     this.hostElement.classList.remove('active')
     this.changeDetectorRef.markForCheck()
   }
@@ -2183,10 +2208,6 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._activeRowRange = [-1, -1]
     }
     this._resetHandleBars()
-  }
-
-  private _syncHandleVisibility(_cell: TableCellBlockComponent | null) {
-    this._scheduleEdgeControls()
   }
 
   private _syncTableFocusUi(selection: BlockSelection | null) {
@@ -2253,14 +2274,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._visibleColHandle = this._activeColRange[0]
       this._visibleRowHandle = null
       if (this.colBarComponent) {
-        if (this.colBarComponent) this.colBarComponent.visibleHandleIndex = this._visibleColHandle
-        if (this.colBarComponent) this.colBarComponent.selectedRange = this._activeColRange
-        this.colBarComponent?.changeDetectionRef.markForCheck()
+        this.colBarComponent.visibleHandleIndex = this._visibleColHandle
+        this.colBarComponent.selectedRange = this._activeColRange
       }
       if (this.rowBarComponent) {
-        if (this.rowBarComponent) this.rowBarComponent.visibleHandleIndex = null
-        if (this.rowBarComponent) this.rowBarComponent.selectedRange = [-1, -1]
-        this.rowBarComponent?.changeDetectionRef.markForCheck()
+        this.rowBarComponent.visibleHandleIndex = null
+        this.rowBarComponent.selectedRange = [-1, -1]
       }
       this.changeDetectorRef.markForCheck()
       this._showTableMenu({
@@ -2279,14 +2298,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       this._visibleRowHandle = this._activeRowRange[0]
       this._visibleColHandle = null
       if (this.rowBarComponent) {
-        if (this.rowBarComponent) this.rowBarComponent.visibleHandleIndex = this._visibleRowHandle
-        if (this.rowBarComponent) this.rowBarComponent.selectedRange = this._activeRowRange
-        this.rowBarComponent?.changeDetectionRef.markForCheck()
+        this.rowBarComponent.visibleHandleIndex = this._visibleRowHandle
+        this.rowBarComponent.selectedRange = this._activeRowRange
       }
       if (this.colBarComponent) {
-        if (this.colBarComponent) this.colBarComponent.visibleHandleIndex = null
-        if (this.colBarComponent) this.colBarComponent.selectedRange = [-1, -1]
-        this.colBarComponent?.changeDetectionRef.markForCheck()
+        this.colBarComponent.visibleHandleIndex = null
+        this.colBarComponent.selectedRange = [-1, -1]
       }
       this.changeDetectorRef.markForCheck()
       this._showTableMenu({
@@ -2302,7 +2319,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     this._activeCellsRange = null
     this._clearSelected()
     this._clearActiveRanges()
-    this._syncHandleVisibility(cell)
+    this._scheduleEdgeControls()
 
     // Text ranges own the text-format toolbar. Keep structure controls out of
     // the way without changing the model selection or the single-caret menu.
@@ -2333,6 +2350,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   private _showTableMenuOverlay() {
+    if (this.isFullscreen) { this._disposeToolbar(); return; }
     if (!this._isTableUiLive() || !this._edgeMenuOpen || !this._canShowTableToolbar(this._tableMenu.selectionKind)
       || !this._tableMenu.visible || !this._edgeMenuOriginRect) {
       this._disposeToolbar();
@@ -2451,7 +2469,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     const editor = ((this.isFullscreen ? this.hostElement : this.doc.scrollContainer) ?? this.hostElement).getBoundingClientRect();
     const scroll = this.tableScrollable.nativeElement.getBoundingClientRect();
     return { left: Math.max(8, editor.left), right: Math.min(win.innerWidth - 8, editor.right),
-      top: Math.max(8, editor.top), bottom: Math.min(win.innerHeight - 8, editor.bottom),
+      top: Math.max(8, editor.top, this.isFullscreen ? scroll.top : editor.top), bottom: Math.min(win.innerHeight - 8, editor.bottom),
       tableLeft: Math.max(table.left, scroll.left, editor.left, 8), tableRight: Math.min(table.right, scroll.right, editor.right, win.innerWidth - 8) };
   }
 

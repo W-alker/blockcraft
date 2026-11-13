@@ -91,8 +91,8 @@ export class BlockPlacementInteractionController {
   }
 
   /**
-   * Register a materialized placement-capable block for cold-path underlay
-   * picking. BaseBlockComponent owns the returned lifecycle disposer.
+   * Register a materialized placement-capable block for selected underlay
+   * interaction chrome. BaseBlockComponent owns the returned lifecycle disposer.
    */
   registerBlockView(block: BlockCraft.BlockComponent): () => void {
     if (!this.runtime.supports(block, 'absolute')) return () => {}
@@ -601,104 +601,8 @@ export class BlockPlacementInteractionController {
   }
 
   private readonly onRootPointerDown = (event: PointerEvent): void => {
-    if (this.doc.interaction?.policy.native.layoutControls === false) {
-      this.armFlowSelectionPassthrough(event)
-      return
-    }
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      !this.rootHost ||
-      this.state !== 'idle' ||
-      this.doc.dragController.state !== 'idle' ||
-      !this.underBlocks.size
-    ) {
-      this.armFlowSelectionPassthrough(event)
-      return
-    }
-    const target = event.target
-    if (
-      target instanceof Element &&
-      target.closest('block-resizer, [data-bc-placement-pick-ignore], [data-bc-nodrag], [data-block-zero-space="true"]')
-    ) {
-      return
-    }
-
-    const band = (event.pointerType || 'mouse') === 'touch' ? 10 : 6
-    let candidate: BlockCraft.BlockComponent | null = null
-    for (const block of this.underBlocks) {
-      if (
-        this.runtime.resolveBlock(block.id) !== block ||
-        !block.hostElement.isConnected ||
-        !this.rootHost.contains(block.hostElement)
-      ) {
-        continue
-      }
-      if (!this.isUnderlayEdge(block, event, band)) continue
-
-      if (
-        !candidate ||
-        !!(
-          candidate.hostElement.compareDocumentPosition(block.hostElement) &
-          Node.DOCUMENT_POSITION_FOLLOWING
-        )
-      ) {
-        candidate = block
-      }
-    }
-    if (!candidate) {
-      this.armFlowSelectionPassthrough(event)
-      return
-    }
-
-    event.preventDefault()
-    event.stopPropagation()
-    const current = this.doc.selection.value
-    const selectedIds = this.runtime.getAbsoluteObjectSelectionIds(current)
-    const keepsMultiSelection = !!selectedIds && selectedIds.length > 1 && selectedIds.includes(candidate.id)
-    if (!keepsMultiSelection &&
-      current?.isInSameBlock &&
-      current.firstBlockId === candidate.id &&
-      current.anchor.type === 'selected' &&
-      current.head.type === 'selected'
-    ) {
-      // Re-activate object-specific toolbars even when the underlay object was
-      // already selected and selection equality suppresses another emission.
-      this.doc.selection.blur()
-    }
-    if (!keepsMultiSelection) this.doc.selection.selectBlock(candidate)
-    this.startDrag(event, candidate)
-  }
-
-  private isUnderlayEdge(block: BlockCraft.BlockComponent, event: PointerEvent, band: number): boolean {
-    const host = block.hostElement
-    const surface = host.querySelector<HTMLElement>(
-      '[data-bc-object-surface], [data-bc-print-visual-surface], [data-bc-object-drag-surface]',
-    )
-    const target = surface?.closest('[data-block-id]') === host ? surface : host
-    const rect = target.getBoundingClientRect()
-    let x = event.clientX - rect.left
-    let y = event.clientY - rect.top
-    let width = rect.width
-    let height = rect.height
-    if (target !== host && target.offsetWidth && target.offsetHeight) {
-      const ownerWindow = host.ownerDocument.defaultView!
-      const transform = ownerWindow.getComputedStyle(target).transform
-      const matrix = new ownerWindow.DOMMatrixReadOnly(transform === 'none' ? undefined : transform)
-      const scale = resolvePlacementBox(host)?.visualScale ?? 1
-      const point = new ownerWindow.DOMMatrixReadOnly([matrix.a, matrix.b, matrix.c, matrix.d, 0, 0])
-        .inverse().transformPoint({x: (x - rect.width / 2) / scale, y: (y - rect.height / 2) / scale})
-      width = target.offsetWidth
-      height = target.offsetHeight
-      x = point.x + width / 2
-      y = point.y + height / 2
-      band /= scale
-    }
-    // The visible edge, including its outer half, is recoverable. The interior
-    // remains prose territory even while the object is selected.
-    return x >= -band && x <= width + band && y >= -band && y <= height + band &&
-      (Math.min(Math.abs(x), Math.abs(width - x)) <= Math.min(band, width / 3) ||
-        Math.min(Math.abs(y), Math.abs(height - y)) <= Math.min(band, height / 3))
+    // 正文手势只按真实 DOM 目标处理，不再按坐标恢复选中衬底对象。
+    this.armFlowSelectionPassthrough(event)
   }
 
   private scheduleUnderlayChrome(): void {

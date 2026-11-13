@@ -652,7 +652,7 @@ export class BlockControllerPlugin extends DocPlugin {
             label: '标题列',
             checked: !!table.props.colHead
           },
-          {type: 'simple', name: TABLE_MENU_NAMES.fullscreen, icon: 'bc_arrow-expand', label: table.isFullscreen ? '退出全屏' : '全屏', readonlyBehavior: 'allow'}
+          {type: 'simple', name: TABLE_MENU_NAMES.fullscreen, icon: 'bc_arrow-expand', label: table.expansionLabel, readonlyBehavior: 'allow'}
         ]
       }
     ]

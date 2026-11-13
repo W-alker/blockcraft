@@ -8,7 +8,6 @@
       </colgroup>
 
       <tbody class="children-render-container">
-<!--        <ng-container #childrenContainer></ng-container>-->
       </tbody>
       @if (isAutoColumnWidth) {
         <!-- 只读的零高度列轨道；独立于模型 tbody 和分页行。 -->
@@ -59,41 +58,54 @@
 
 @if (doc.isReadonly && !isFullscreen) {
   <button class="bc-table-fullscreen-btn" type="button" contenteditable="false"
-    aria-label="全屏阅读表格" title="全屏阅读表格"
+    [attr.aria-label]="expansionLabel + '阅读表格'" [title]="expansionLabel + '阅读表格'"
     (mousedown)="$event.preventDefault()" (click)="toggleFullscreen(); $event.stopPropagation()">
     <i aria-hidden="true" class="bc_icon bc_arrow-expand"></i>
   </button>
 }
 
 @if (isFullscreen) {
+  @if (showExpandedToolbar) {
+    <div class="bc-table-fullscreen-menu" contenteditable="false" (mousedown)="$event.preventDefault()">
+      <table-structure-toolbar [table]="this" [expandedView]="true"
+        [rowIndex]="_tableMenu.rowIndex" [rowCount]="_tableMenu.rowCount"
+        [colIndex]="_tableMenu.colIndex" [colCount]="_tableMenu.colCount"
+        [selectionKind]="_tableMenu.selectionKind" />
+    </div>
+  }
   <div class="bc-table-fullscreen-controls"
+       role="toolbar" aria-label="表格缩放"
        contenteditable="false"
        (mousedown)="$event.preventDefault()">
     <button type="button"
             class="bc-table-fullscreen-controls__btn"
+            aria-label="缩小"
             [disabled]="!canZoomOut"
             title="缩小  ·  Ctrl/Cmd + 滚轮↓"
             (click)="fullscreenZoomOut(); $event.stopPropagation()">−</button>
     <button type="button"
             class="bc-table-fullscreen-controls__zoom"
+            aria-label="重置缩放"
             title="点击重置到 100%"
             (click)="resetFullscreenZoom(); $event.stopPropagation()">{{ zoomPercent }}%</button>
     <button type="button"
             class="bc-table-fullscreen-controls__btn"
+            aria-label="放大"
             [disabled]="!canZoomIn"
             title="放大  ·  Ctrl/Cmd + 滚轮↑"
             (click)="fullscreenZoomIn(); $event.stopPropagation()">+</button>
     <span class="bc-table-fullscreen-controls__divider"></span>
     <button type="button"
             class="bc-table-fullscreen-controls__btn bc-table-fullscreen-controls__btn--text"
+            aria-label="适合宽度"
             title="适合宽度"
             (click)="fullscreenFitToWidth(); $event.stopPropagation()">适合</button>
     <span class="bc-table-fullscreen-controls__divider"></span>
     <button type="button"
             class="bc-table-fullscreen-controls__btn bc-table-fullscreen-controls__btn--text"
-            aria-label="退出全屏"
-            title="退出全屏  ·  Esc"
-            (click)="toggleFullscreen(); $event.stopPropagation()">退出</button>
+            [attr.aria-label]="expansionLabel"
+            [title]="expansionLabel + ' · Esc'"
+            (click)="toggleFullscreen(); $event.stopPropagation()">{{ expansionLabel }}</button>
   </div>
 
 }

@@ -14,7 +14,7 @@
 单格右边缘的圆点显式打开图标工具栏，区域选中后自动显示：合并/拆分、颜色、对齐；行列菜单另含插入、复制、移动和删除。颜色、对齐 hover 展开独立面板，对齐为两排图标。整表入口在 hover 或内部聚焦时出现，通过 BlockControllerPlugin 复用完整块菜单、选择和拖拽，列宽/全屏/标题行列归入该入口；controller 右侧另有横排全屏与自动列宽快捷图标，复用已有命令和状态。通用自动抓手跳过表格，内部内容菜单不携带整表项。图标提供 Tooltip，面板展开时禁用提示；不带顶部标题行，不提供清空内容项。
 
 表格边缘入口和格式面板通过文档所属 CDK Overlay 创建，使用可见视口坐标，避免表格 overflow 裁剪；只测当前悬停与选区边界，按 rAF 合并。滚动暂隐悬停入口，菜单跟随有效目标；目标不可见或 ID 锚点失效时关闭。菜单会话冻结目标，操作前按 ID 重新解析，不能按缓存索引写入。
-普通态与全屏共用同一菜单。支持键盘打开、方向键/Home/End 导航、设置图标 ArrowDown 打开面板和 Escape 关闭，以及 `prefers-reduced-motion`。
+普通态与展开态复用菜单组件与命令；展开态显示在顶部，并保留底部缩放栏，末尾加号隐藏。支持键盘打开、方向键/Home/End 导航、设置图标 ArrowDown 打开面板和 Escape 关闭，以及 `prefers-reduced-motion`。
 
 `TableBlockBinding` 注册 `TABLE_TOOLBAR_INTERACTION`，表格消费 `plugins.tableToolbar.enabled/textFocus`。
 `enabled` 所有档位默认 true，控制表格基础快捷按钮、行列/单元格入口及图标条；`textFocus` 默认 true，在专注与轻量档为 false，控制普通文字光标的右侧圆点。专注模式继续保留全屏、自动列宽与行列抓手，完整 controller 沿用全局开关；显式行列/单元格区域操作保持可用。未安装该插件时使用默认策略。只读始终优先，配置切换不改变数据、选区、键盘/剪贴板或列宽拖动。
@@ -1151,10 +1151,9 @@ the viewport plus one viewport of pre-rendering, the layout root unit mounts;
 otherwise it may detach unless Selection, drag, resize or another interaction
 owns a lease. The normal-flow height map is unchanged and scrolling performs
 no child DOM measurements. Because the layout is one root render unit, one
-visible child currently materializes all absolute siblings. A materialized
-`under` block remains recoverable through a narrow edge hit band; recovery
-publishes a whole-block model selection instead of relying on DOM hit testing
-through the content above it.
+visible child currently materializes all absolute siblings. 普通正文指针事件不再遍历已挂载的 `under` 对象，也不通过坐标边缘带恢复选中被覆盖的对象。
+可见对象及专用入口仍按实际 DOM 目标处理；已有模型选区继续使用原抓手进行拖动、缩放和旋转。
+完全被正文覆盖的对象需要调用既有 `SelectionManager.selectBlock()` 显式选择；本轮未新增选择窗格或对象选择模式。
 
 ### 形状边缘选择入口
 
@@ -2182,6 +2181,12 @@ doc
 ```
 
 > Always prefer `DocChain` over calling `doc.crud` directly. The chain handles transaction grouping, undo history boundaries, and cursor restoration in one place.
+
+## 表格展开视图（未发布）
+
+表格与 Mermaid 共同接入 `BLOCK_EXPANSION_HOST`；宿主可统一内容区边界、顶层投影、Esc/输入法守卫及焦点恢复。未配置时继续使用原有视口全屏控制器，原 `toggleFullscreen/setFullscreen/isFullscreen/isFullscreen$` 与缩放方法兼容。
+
+表格展开后保留顶部结构工具栏（行列插入/删除、合并、颜色/对齐、列宽）与底部缩放栏（缩小、百分比重置、放大、适合宽度、收起），由表格内容区同时承载横纵滚动；小表格安全居中，大表格可从起点滚动。适合宽度按实际展开内容区计算。整表 controller 与末尾添加行/列的加号入口暂时隐藏，行列抓手与原权限继续生效。顶部结构工具栏复用普通态的命令和设置组件，展开态仅渲染这一份，普通态仍按选区定位 CDK 浮层。进入前保留普通流分页几何，展开期间暂停分页投影；退出恢复。视图状态不写 Yjs、不进历史；活动块持有虚拟化 lease，宿主投影在 detach/destroy 时释放。进入表格展开时清理落在原文外部的选区与浮动工具，保留表内有效选区。普通态与展开态均不再使用衬底坐标回捞；内部对象仍可通过真实命中或已有显式模型选区操作。
 
 ## Built-in Mermaid Fullscreen View
 

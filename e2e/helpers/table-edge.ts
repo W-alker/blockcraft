@@ -1,6 +1,6 @@
 import {expect, type Page} from '@playwright/test'
 
-export async function setupTableEdge(page: Page, options: {scale?: number; rows?: number; cols?: number; width?: number; contextMenu?: boolean} = {}) {
+export async function setupTableEdge(page: Page, options: {scale?: number; rows?: number; cols?: number; width?: number; contextMenu?: boolean; hostExpansion?: boolean} = {}) {
   page.on('pageerror', error => console.log('PAGEERROR', error.message))
   await page.routeWebSocket('**', socket => socket.close())
   await page.route('**/*', route => {
@@ -10,7 +10,7 @@ export async function setupTableEdge(page: Page, options: {scale?: number; rows?
   await page.goto('/')
   await page.getByRole('button', {name: '初始化', exact: true}).click()
   await page.waitForFunction(() => (window as any).ng?.getComponent(document.querySelector('block-craft-editor'))?.doc?.isInitialized)
-  await page.evaluate(({scale = 1, rows = 4, cols = 4, width = 900, contextMenu = false}) => {
+  await page.evaluate(({scale = 1, rows = 4, cols = 4, width = 900, contextMenu = false, hostExpansion = false}) => {
     const source = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
     const viewport = document.createElement('div')
     width = Math.min(width, window.innerWidth-48)
@@ -23,7 +23,11 @@ export async function setupTableEdge(page: Page, options: {scale?: number; rows?
     delete table.props.columnSizing
     table.props.colWidths = Array(cols).fill(135)
     const root = source.schemas.createSnapshot('root', ['table-edge-test', [table]])
-    const doc = new source.constructor({...source.config, yDoc: new source.yDoc.constructor(), docId: root.id,
+    const parentInjector = source.config.injector
+    const expansion = hostExpansion ? (window as any).__createTableExpansionHost(source, viewport) : null
+    const injector = expansion ? {get: (token: any, ...args: any[]) => token.toString() === 'InjectionToken BLOCK_EXPANSION_HOST'
+      ? expansion : parentInjector.get(token, ...args)} : parentInjector
+    const doc = new source.constructor({...source.config, injector, yDoc: new source.yDoc.constructor(), docId: root.id,
       plugins: ['block-controller', ...(contextMenu ? ['context-menu'] : [])].map(name=>new (source.plugins.find((plugin:any)=>plugin.name===name).constructor)()), scrollContainer: viewport, readonly: false, virtualization: {enabled: false}})
     doc.initBySnapshot(root, mount)
     const spacer = document.createElement('div'); spacer.style.height='1400px'; viewport.appendChild(spacer)

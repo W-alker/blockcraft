@@ -129,8 +129,8 @@ export class BlockPlacementManager {
   }
 
   /**
-   * Register a materialized placement-capable block for cold-path underlay
-   * picking. BaseBlockComponent owns the returned lifecycle disposer.
+   * Register a materialized placement-capable block for selected underlay
+   * interaction chrome. BaseBlockComponent owns the returned lifecycle disposer.
    */
   registerBlockView(block: BlockCraft.BlockComponent): () => void {
     const unregister = this.interaction.registerBlockView(block)

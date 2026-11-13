@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-13
 
 This guide explains how to **consume** BlockCraft as a library inside an Angular host application. For extending the framework (writing plugins, blocks, embeds), see `blockcraft-plugin.md`, `blockcraft-block.md`, etc. For the bundled reference editor, read `editor/editor.ts` in this repo as a worked example.
 
@@ -2603,7 +2603,7 @@ authorizeStructureTransform: ({purpose}) =>
 宿主负责区域边界、DOM 投影、键盘与焦点恢复；`expandLabel/collapseLabel` 用于按钮、提示和无障碍名称。
 合同位于框架 `framework/doc/view/block-expansion-host.ts`，可供表格、图表及其他需要展开的块接入。控制器仅管理本地视图，不写 Yjs，不重新创建块、编辑器或协作会话。
 Mermaid 块仍持有虚拟化 lease、可视化编辑器、只读检查与历史；detach 时收起宿主投影，destroy 时释放控制器。
-各块显式消费此 Token 后接入；Mermaid 是首个框架消费者。未配置时保持该块原有视图行为；不得依赖组件私有控制器或篡改已安装包。
+Mermaid 和表格均显式消费此 Token。表格的 `toggleFullscreen/setFullscreen/isFullscreen/isFullscreen$` 保留兼容，实际视图由宿主展开策略接管；`expansionLabel` 与 Mermaid 一样使用宿主展开/收起名称。表格仍拥有缩放、分页投影暂停和虚拟化 lease，detach 时收起，destroy 时释放。Ctrl/Cmd + 滚轮只缩放展开的表格，不改变宿主文档比例。未配置时保持各块原有视口全屏行为；不得依赖组件私有控制器或篡改已安装包。
 
 ### 专注预设的工具栏开关（未发布）
 

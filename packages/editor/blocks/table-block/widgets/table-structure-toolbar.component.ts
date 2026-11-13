@@ -63,6 +63,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   @Input({ required: true }) colIndex!: number
   @Input() colCount = 1
   @Input() selectionKind: TableSelectionKind = 'cell'
+  @Input() expandedView = false
 
   readonly HORIZON_ALIGN_LIST = HORIZON_ALIGN_LIST
   readonly VERTICAL_ALIGN_LIST = VERTICAL_ALIGN_LIST
@@ -71,7 +72,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     {title: '字体颜色', type: 'color', list: BUILTIN_COLOR_LIST, templateUse: 'font'},
     {title: '背景颜色', type: 'backColor', list: BUILTIN_BG_COLOR_LIST, templateUse: 'fill'},
   ]
-  protected panel: 'main' | 'align' | 'color' | 'table' = 'main'
+  protected panel: 'main' | 'align' | 'color' | 'width' = 'main'
   activeColors: Record<string, string | null> = {}
   textAlign: string | undefined = undefined
   verticalAlign: string | null = null
@@ -79,7 +80,6 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   protected canToggleMerge = false
   showHeaderRowToggle = false
   showHeaderColToggle = false
-  isFullscreen = false
 
   private _submenuRef?: ComponentRef<TableStructureSubmenuComponent>
   private _submenuOverlay?: OverlayRef
@@ -89,8 +89,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   private _destroyed = false
   @ViewChildren(CsTooltipDirective) private tooltips?: QueryList<CsTooltipDirective>
   private _selectedCells: TableCell[] = []
-  private _fullscreenSub?: Subscription
-  private _columnSizingSub?: Subscription
+  private _tablePropsSub?: Subscription
 
   constructor(private readonly cdr: ChangeDetectorRef) {}
 
@@ -104,7 +103,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     const trigger = (event.target as HTMLElement).closest<HTMLElement>('[data-submenu]')
     const inPanel = (event.currentTarget as Element).matches('table-structure-submenu')
     if (event.key === 'ArrowDown' && trigger && !inPanel) {
-      this.openSubmenu(event, trigger.dataset['submenu'] as 'color' | 'align' | 'table', true, trigger)
+      this.openSubmenu(event, trigger.dataset['submenu'] as 'color' | 'align' | 'width', true, trigger)
       return
     }
     if (event.key === 'ArrowLeft' && inPanel) {
@@ -122,25 +121,14 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   ngOnInit() {
     this._syncCellState()
-    this._columnSizingSub = this.table.onPropsChange?.subscribe(changes => {
-      if (changes.has('columnSizing')) {this.cdr.markForCheck(); this._submenuRef?.changeDetectorRef.markForCheck()}
-    })
-    // OnPush 下需要订阅状态流并 markForCheck，否则全屏切换后图标不会更新
-    const stream$ = this.table?.isFullscreen$
-    if (stream$) {
-      this._fullscreenSub = stream$.subscribe(value => {
-        this.isFullscreen = value
-        this.cdr.markForCheck()
-      })
-    }
+    if (this.expandedView) this._tablePropsSub = this.table.onPropsChange.subscribe(() => this.cdr.markForCheck())
   }
 
   ngOnDestroy() {
+    this._tablePropsSub?.unsubscribe()
     this._destroyed = true
     this.closeSubmenu()
     this._closeSubmenu$.complete()
-    this._fullscreenSub?.unsubscribe()
-    this._columnSizingSub?.unsubscribe()
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -151,31 +139,6 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     ) {
       this._syncCellState()
     }
-  }
-
-  toggleFullscreen(event: MouseEvent) {
-    this._consume(event)
-    this.table.toggleFullscreen()
-  }
-
-  fitColumnWidths(event: MouseEvent) {
-    this._consume(event)
-    void this.table.menuFitColumnWidths()
-  }
-
-  optimizeColumnWidths(event: MouseEvent) {
-    this._consume(event)
-    void this.table.optimizeColumnWidths()
-  }
-
-  toggleAutoColumnWidths(event: MouseEvent) {
-    this._consume(event)
-    this.table.setAutoColumnWidths(!this.table.isAutoColumnWidth)
-  }
-
-  equalColumnWidths(event: MouseEvent) {
-    this._consume(event)
-    this.table.setEqualColumnWidths()
   }
 
   private _syncCellState() {
@@ -241,7 +204,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     this.keepSubmenu()
     this._submenuTimer = setTimeout(() => this.closeSubmenu(),160)
   }
-  openSubmenu(event: MouseEvent | KeyboardEvent, kind: 'align' | 'color' | 'table', keyboard = false, trigger?: HTMLElement) {
+  openSubmenu(event: MouseEvent | KeyboardEvent, kind: 'align' | 'color' | 'width', keyboard = false, trigger?: HTMLElement) {
     this.keepSubmenu()
     this.tooltips?.forEach(tooltip => tooltip.hide())
     if (event.type === 'click' || keyboard) this._consume(event)
@@ -287,6 +250,10 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   duplicate(event: Event) {
     this._consume(event); this.table.menuDuplicate(this.selectionKind === 'col' ? 'col' : 'row')
   }
+  fitColumnWidths(event: Event) { this._consume(event); void this.table.fitColumnWidths() }
+  equalColumnWidths(event: Event) { this._consume(event); this.closeSubmenu(); this.table.setEqualColumnWidths() }
+  optimizeColumnWidths(event: Event) { this._consume(event); this.closeSubmenu(); void this.table.optimizeColumnWidths() }
+  toggleAutoColumnWidths(event: Event) { this._consume(event); this.table.setAutoColumnWidths(!this.table.isAutoColumnWidth) }
   move(event: Event, direction: -1 | 1) {
     this._consume(event); this.table.menuMove(this.selectionKind === 'col' ? 'col' : 'row', direction)
   }

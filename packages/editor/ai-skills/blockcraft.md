@@ -8,12 +8,18 @@
 
 专注（immersive）默认停用已安装的文字、代码标记、对象、图片、内容区域、贴纸、物料及组合浮动工具栏；独立开关由插件声明，保留输入和格式快捷键，详见 `blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
 
+## 衬底对象命中（未发布）
+
+普通文字指针不再扫描衬底对象的坐标边缘带。真实可见入口与显式模型选择仍可选中对象，
+已选中对象的独立抓手、拖动/缩放/旋转及原权限保留；完全被覆盖的对象暂不提供新的 UI 选择入口。
+详见 `blockcraft-selection.md` 与 `blockcraft-block.md`。
+
 ## 表格边缘操作（0.12.11）
 
 表格改为悬停内部线型行列抓手和单格右侧圆点，点击打开紧凑图标工具栏；矩形区域选择完成后直接显示图标条。颜色/对齐 hover 展开，其中对齐使用两排图标。整表抓手由 BlockControllerPlugin 的完整菜单和拖拽能力承载，列宽/全屏归入其中；通用抓手跳过表格本体，内部内容菜单不再混入整表设置。
 单格光标无选区底色，矩形选择支持拖选及 Shift 点击扩展；行列拖排、合并、协作锚点与撤销继续复用现有模型路径。
 整表 controller 右侧横排全屏和自动列宽快捷图标；基础操作由表格自己的 `tableToolbar.enabled` 管理，不依赖全局 controller 或布局开关。专注模式保留快捷按钮和行列抓手，单格文字聚焦不自动显示圆点或菜单；自动列宽投影现有状态与撤销，全屏时快捷按钮隐藏。
-边缘控件置于独立 CDK 层并遵守滚动可见范围，普通态/全屏共用；入口与菜单带轻量动画并支持减少动态效果。策略详见 `blockcraft-block.md` 和 `blockcraft-plugins-inline.md`。
+边缘控件置于独立 CDK 层并遵守滚动可见范围，普通态/展开态复用命令与组件；展开态保留顶部结构工具栏和底部缩放栏，隐藏末尾加号，行列抓手继续使用 CDK 层；入口与菜单带轻量动画并支持减少动态效果。策略详见 `blockcraft-block.md` 和 `blockcraft-plugins-inline.md`。
 
 ## 公共五档编辑体验（0.12.6）
 
@@ -109,7 +115,7 @@
 填写区侧边工具栏支持固定尺寸／内容自适应双向切换：`toggleSizeMode()` 按当前布局冻结尺寸，`resetHeight()` 保留宽度、清除固定高度。
 仅 `wr` 或旧 `width` 的快照保持自然高度；尺寸读取与保存契约见 `blockcraft-block.md` 的“Render-unit 响应式尺寸”。
 >
-宿主可通过框架公共 `BLOCK_EXPANSION_HOST` / `BlockExpansionHost` 为各块提供内容区展开；合同与接入规则见 `blockcraft-app.md` 的“通用块展开策略”。
+宿主可通过框架公共 `BLOCK_EXPANSION_HOST` / `BlockExpansionHost` 为 Mermaid、表格等块提供内容区展开；合同与接入规则见 `blockcraft-app.md` 的“通用块展开策略”。
 
 > **How to use this pack**:
 > 1. Read this file (L0) — get the mental model and find the right sub-skill via the routing table.

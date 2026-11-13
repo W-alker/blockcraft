@@ -2,7 +2,7 @@
 
 > **Level 2: Mechanism Deep Dive** — Only read this when modifying selection behavior or when the L1 quick reference in `blockcraft.md` isn't enough.
 >
-> Last updated: 2026-11-10 | Source of truth: `framework/modules/selection/`
+> Last updated: 2026-11-13 | Source of truth: `framework/modules/selection/`
 
 ## 编辑模式与选区（未发布）
 
@@ -791,28 +791,22 @@ component whose DOM is detached. The mount adapter must restore that endpoint
 before the browser Range is written; component-cache presence alone must never
 be used as proof that a native caret can be hosted.
 
-## Under-Content Block Recovery
+## 衬底对象选择（未发布）
 
-An absolute block in the standard `under` placement tier may be covered by
-normal document content, so ordinary target-based DOM picking cannot reliably
-focus it. `BlockPlacementManager` keeps a cold-path registry of materialized
-under-content views and installs one capture-phase root `pointerdown` listener.
-Only a narrow visible edge band participates (6 CSS px for mouse/pen, 10 px for
-touch), with reverse document order resolving overlaps.
+普通正文 `pointerdown` 不再遍历衬底对象、读取其几何或通过边缘坐标带恢复选中。
+被正文覆盖的位置由实际 DOM 目标处理；鼠标、笔和触摸不再有 6/10px 的额外回捞带。
+可见对象仍通过既有对象入口选择；完全被覆盖的对象可用 `SelectionManager.selectBlock()` 建立模型选区，
+本轮未新增选择窗格或对象选择模式。已选中衬底对象继续复用 `UnderlayObjectChrome` 的可操作抓手，
+只为当前选区同步视图几何，不重新扫描所有衬底对象。只读、锁定、组成员及撤销规则保持不变。
 
-Recovery calls `SelectionManager.selectBlock(block)` and therefore publishes a
-whole-block model selection before the image/shape toolbar reacts.
-Readonly/frozen blocks remain selectable, but their mutation and drag paths
-still reject through the existing readonly boundary. This does not add DOM
-queries to `selectionchange`, scroll, or reconciliation hot paths.
+根节点仍保留正文拖选的 pointer-transparent 会话：从文字开始拖选时，临时允许指针穿过浮动装饰，
+pointerup/cancel/blur/destroy 时释放。该路径只检查事件目标和维护会话，不读取对象边界。
 
 Object resize/rotate controls reproject that same whole-block selection in a
 microtask after the root pointer-intent and target gesture handlers have run.
 This preserves the shared resizer's pointer capture while ensuring the root
 capture path cannot clear the new projection guard; the gesture completion
-reasserts the object once more after the resize/rotation commit. Resizer chrome also marks
-itself as placement-pick-ignored, so an underlay object's edge picker cannot
-consume the gesture before it reaches the handle. An absolute border move
+reasserts the object once more after the resize/rotation commit. Resizer chrome retains its placement-pick-ignore marker so ordinary flow selection passthrough does not take over a handle gesture. An absolute border move
 that remains in the placement controller's `armed` state replays the still-live
 object selection on pointerup, after recalculation suppression is released. A
 click therefore cannot leave an older document Range painted behind the object;

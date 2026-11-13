@@ -1,4 +1,8 @@
-<div class="table-structure-toolbar" role="dialog" aria-modal="false" [attr.aria-label]="kind === 'color' ? '单元格颜色' : kind === 'align' ? '单元格对齐' : '表格设置'">
+<div class="table-structure-toolbar" role="dialog" aria-modal="false" [attr.aria-label]="kind === 'width' ? '列宽调整' : kind === 'color' ? '单元格颜色' : '单元格对齐'">
+  @if (kind === 'width') {
+    <button type="button" (click)="controller.equalColumnWidths($event)">均分列宽</button>
+    <button type="button" (click)="controller.optimizeColumnWidths($event)">智能调整列宽</button>
+  }
   @if (kind === 'align') {
 <div class="align-items">
       @for (item of controller.HORIZON_ALIGN_LIST; track item.text) {
@@ -28,15 +32,5 @@
         </div>
       }
     </div>
-  }
-  @if (kind === 'table') {
-@if (controller.showHeaderRowToggle) {<button type="button" (click)="controller.toggleHeaderRow($event)"><i aria-hidden="true" class="bc_icon bc_biaotihang"></i>{{controller.table.props.rowHead ? '取消标题行' : '设为标题行'}}</button>}
-    @if (controller.showHeaderColToggle) {<button type="button" (click)="controller.toggleHeaderColumn($event)"><i aria-hidden="true" class="bc_icon bc_biaotilie"></i>{{controller.table.props.colHead ? '取消标题列' : '设为标题列'}}</button>}
-    <button type="button" (click)="controller.fitColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_liekuan"></i>适应宽度</button>
-    <button type="button" (click)="controller.equalColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_liekuan"></i>均分列宽</button>
-    <button type="button" (click)="controller.optimizeColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_zidongliekuan"></i>智能调整列宽</button>
-    <button type="button" [attr.aria-pressed]="controller.table.isAutoColumnWidth" (click)="controller.toggleAutoColumnWidths($event)"><i aria-hidden="true" class="bc_icon bc_zidongliekuan1"></i>{{controller.table.isAutoColumnWidth ? '关闭自动列宽' : '启用自动列宽'}}</button>
-    <div class="divider"></div>
-    <button type="button" (click)="controller.toggleFullscreen($event)"><i aria-hidden="true" class="bc_icon bc_arrow-expand"></i>{{controller.isFullscreen ? '退出全屏' : '全屏'}}</button>
   }
 </div>

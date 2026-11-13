@@ -6,7 +6,7 @@
 
 ## 表格边缘操作层（未发布）
 
-表格的悬停内部线型行列抓手和单格/区域右侧圆点改由文档所属 CDK 层承载，避免被表格 overflow 裁剪。旧镜像行列栏与全屏内联菜单的样式不再用于内置表格。
+表格的悬停内部线型行列抓手和单格/区域右侧圆点改由文档所属 CDK 层承载，避免被表格 overflow 裁剪。旧镜像行列栏不再用于内置表格。展开态恢复顶部结构工具栏和底部缩放栏，由实际展开区域定位，不随表格内容滚动；末尾加号暂时隐藏。
 单格文字焦点使用私有 `.bc-table-cell-focused` 投影绘制 1px 活跃色边框，不填背景；区域继续使用 `.bc-table-cell-selected` 高亮。
 `bc-table-edge-controls` 与 `table-structure-toolbar` 复用 `--bc-active-color`、`--bc-color`、`--bc-bg-secondary` 和 `--bc-float-toolbar-*` 变量；图标条在可用宽度内换行，设置面板在自身滚动，阴影位于宿主表面。入场缩放保持在自身布局范围内，避免短暂滚动条。
 块菜单主/子级统一为180px、14px文字、30px行高、16px图标列和8px间距；基础按钮五列均分。局部 `bc-block-menu-surface` 只影响块菜单，160ms缩放/淡入不超出布局。表格装饰层低于标准菜单/Tooltip，完整整表菜单由BlockControllerPlugin复用。

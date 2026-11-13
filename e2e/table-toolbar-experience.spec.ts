@@ -58,7 +58,7 @@ test('全屏与普通态共用策略，切换开关保持表格选区和内容',
   await page.getByRole('button', {name:'单元格选区操作'}).click()
   await expect(page.locator('.cdk-overlay-pane table-structure-toolbar')).toBeVisible()
   await page.evaluate(() => (window as any).tableExperience.table.toggleFullscreen())
-  const inlineMenu = page.locator('.cdk-overlay-pane table-structure-toolbar')
+  const inlineMenu = table.locator('.bc-table-fullscreen-menu table-structure-toolbar')
   await page.getByRole('button', {name:'单元格选区操作'}).click()
   await expect(inlineMenu).toBeVisible()
   await page.evaluate(() => {
