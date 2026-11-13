@@ -447,12 +447,14 @@ function renderAttachment(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) 
   extension.textContent = fileName.extension
   name.append(stem, extension)
 
-  const size = document.createElement("div")
-  size.classList.add("attachment-block__size")
-  size.textContent = formatFileSize(Number(props["size"] || 0))
-
   info.append(name)
-  element.append(iconWrapper, info, size)
+  element.append(iconWrapper, info)
+  if (props["size"] != null) {
+    const size = document.createElement("div")
+    size.classList.add("attachment-block__size")
+    size.textContent = formatFileSize(Number(props["size"] || 0))
+    element.append(size)
+  }
   return {element}
 }
 

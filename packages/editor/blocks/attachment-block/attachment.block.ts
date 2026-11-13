@@ -37,7 +37,9 @@ import {splitAttachmentName} from './attachment-name';
         @let fileName = splitAttachmentName(props.name);
         <div class="attachment-block__name" spellcheck="false" [title]="props.name"><span class="attachment-block__name-stem">{{ fileName.stem }}</span><span class="attachment-block__name-extension">{{ fileName.extension }}</span></div>
       </div>
-      <div class="attachment-block__size">{{ peerUploading ? '同步中...' : uploadProgress !== 100 ? '上传中...' : (props.size | fileSize) }}</div>
+      @if (peerUploading || uploadProgress !== 100 || props.size != null) {
+        <div class="attachment-block__size">{{ peerUploading ? '同步中...' : uploadProgress !== 100 ? '上传中...' : (props.size | fileSize) }}</div>
+      }
     }
   `,
   standalone: true,
