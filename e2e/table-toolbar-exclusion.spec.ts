@@ -208,3 +208,35 @@ test('普通块菜单在受限 scrollContainer 内避让自己的抓手',async({
   await expect(child).toBeVisible()
   await page.screenshot({path:test.info().outputPath('paragraph-menu-preserves-handle.png')})
 })
+
+for (const height of [600, 800, 1000]) {
+  test(`长二级菜单在 ${height}px 视口内保持触发行连接`, async ({page}) => {
+    await page.setViewportSize({width:1200,height})
+    const table=await setup(page)
+    await table.locator('.paragraph-block').first().hover()
+    const handle=page.locator('bc-drag-handle:not([data-bc-owned-block-handle]) .drag-handle')
+    await handle.hover()
+    const menu=page.locator('.cdk-overlay-pane .bc-block-menu-surface').first()
+    await expect(menu).toBeVisible()
+    const add=menu.locator('.append-more-btn')
+    await add.scrollIntoViewIfNeeded();await add.hover()
+    const child=page.locator('.cdk-overlay-pane .bc-block-menu-surface').filter({hasText:'高亮块'}).last()
+    await expect(child).toBeVisible()
+    await page.waitForTimeout(250)
+    const anchor=(await add.boundingBox())!,sub=(await child.boundingBox())!
+    expect(sub.y).toBeLessThan(anchor.y+anchor.height)
+    expect(sub.y+sub.height).toBeGreaterThan(anchor.y)
+    const boundary=await page.evaluate(()=>{
+      const doc=(window as any).__tableExclusion.doc
+      const r=doc.scrollContainer.getBoundingClientRect()
+      return {top:Math.max(0,r.top)+8,bottom:Math.min(document.documentElement.clientHeight,r.bottom)-8}
+    })
+    expect(sub.y).toBeGreaterThanOrEqual(boundary.top-1)
+    expect(sub.y+sub.height).toBeLessThanOrEqual(boundary.bottom+1)
+    const menuBounds=(await menu.boundingBox())!
+    expect(Math.min(Math.abs(sub.x-menuBounds.x-menuBounds.width),Math.abs(menuBounds.x-sub.x-sub.width))).toBeLessThanOrEqual(8)
+    await page.mouse.move(sub.x+8,Math.max(sub.y+8,Math.min(anchor.y+anchor.height/2,sub.y+sub.height-8)),{steps:8})
+    await expect(child).toBeVisible()
+    await page.screenshot({path:test.info().outputPath('connected-submenu.png')})
+  })
+}

@@ -1,4 +1,7 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, ViewChild, ViewContainerRef} from '@angular/core'
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, Input, OnInit, ViewChild, ViewContainerRef} from '@angular/core'
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
+import {EMPTY, filter, merge} from 'rxjs'
+import {CsIconComponent, CsTooltipDirective} from '@cses/ui'
 import {TableRowBarComponent} from './table-row-bar.component'
 import {TableColBarComponent} from './table-col-bar.component'
 import type {BlockControllerPlugin} from '../../../plugins/block-controller'
@@ -22,28 +25,52 @@ export interface TableEdgeView {
 /** Private table UI projection. Geometry is viewport based; gestures remain table owned. */
 @Component({
   selector: 'bc-table-edge-controls', standalone: true,
-  imports: [TableRowBarComponent, TableColBarComponent],
+  imports: [TableRowBarComponent, TableColBarComponent, CsIconComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './table-edge-controls.component.html',
   styleUrl: './table-edge-controls.component.scss',
   host: {'contenteditable': 'false', 'data-bc-native-input': 'true',
     '(mouseenter)': 'table.keepEdgeHover()', '(mouseleave)': 'table.releaseEdgeHover()'},
 })
-export class TableEdgeControlsComponent {
+export class TableEdgeControlsComponent implements OnInit {
   @Input({required: true}) table!: BlockCraft.IBlockComponents['table']
   @ViewChild('controller', {read: ViewContainerRef, static: true}) private controllerContainer!: ViewContainerRef
   private controllerRef?: ReturnType<BlockControllerPlugin['createBlockHandle']>
+  private readonly destroyRef = inject(DestroyRef)
   @ViewChild(TableRowBarComponent, {static: true}) rowBar!: TableRowBarComponent
   @ViewChild(TableColBarComponent, {static: true}) colBar!: TableColBarComponent
   view: TableEdgeView = {row: null, col: null, cell: null, addRow: null, addCol: null,
     controller: null,
     rowIndex: null, colIndex: null, rowRange: [-1,-1], colRange: [-1,-1], menuKind: null, menuOpen: false}
   constructor(private readonly cdr: ChangeDetectorRef) {}
+  ngOnInit() {
+    merge(
+      this.table.onPropsChange.pipe(filter(changes => changes.has('columnSizing'))),
+      this.table.doc.interaction?.policyChanges$ ?? EMPTY,
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.cdr.markForCheck())
+  }
+  protected get showActions(): boolean {
+    const {doc} = this.table
+    return !doc.isReadonly
+      && doc.interaction?.policy.plugins['tableToolbar']?.['enabled'] !== false
+      && !doc.placement?.isAbsoluteObjectSelection?.(doc.selection.value)
+  }
+  protected fullscreen(event: MouseEvent) {
+    event.stopPropagation()
+    this.table.toggleFullscreen()
+  }
+  protected toggleAutoWidth(event: MouseEvent) {
+    event.stopPropagation()
+    this.table.setAutoColumnWidths(!this.table.isAutoColumnWidth)
+  }
   update(view: TableEdgeView) {
     this.view = view
     const plugin = this.table.doc.plugins.find(plugin => plugin.name === 'block-controller') as BlockControllerPlugin | undefined
     if (view.controller && plugin?.createBlockHandle) {
-      this.controllerRef ??= plugin.createBlockHandle(this.table, this.controllerContainer)
+      if (!this.controllerRef) {
+        this.controllerRef = plugin.createBlockHandle(this.table, this.controllerContainer)
+        this.controllerRef.setInput('preserveSpaceWhenHidden', true)
+      }
       this.controllerRef.setInput('activeBlock', this.table)
     } else if (this.controllerRef) {
       this.controllerContainer.clear(); this.controllerRef = undefined

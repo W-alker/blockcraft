@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-11-12 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-11-13 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
@@ -12,6 +12,7 @@
 
 表格改为悬停内部线型行列抓手和单格右侧圆点，点击打开紧凑图标工具栏；矩形区域选择完成后直接显示图标条。颜色/对齐 hover 展开，其中对齐使用两排图标。整表抓手由 BlockControllerPlugin 的完整菜单和拖拽能力承载，列宽/全屏归入其中；通用抓手跳过表格本体，内部内容菜单不再混入整表设置。
 单格光标无选区底色，矩形选择支持拖选及 Shift 点击扩展；行列拖排、合并、协作锚点与撤销继续复用现有模型路径。
+整表 controller 右侧横排全屏和自动列宽快捷图标；基础操作由表格自己的 `tableToolbar.enabled` 管理，不依赖全局 controller 或布局开关。专注模式保留快捷按钮和行列抓手，单格文字聚焦不自动显示圆点或菜单；自动列宽投影现有状态与撤销，全屏时快捷按钮隐藏。
 边缘控件置于独立 CDK 层并遵守滚动可见范围，普通态/全屏共用；入口与菜单带轻量动画并支持减少动态效果。策略详见 `blockcraft-block.md` 和 `blockcraft-plugins-inline.md`。
 
 ## 公共五档编辑体验（0.12.6）

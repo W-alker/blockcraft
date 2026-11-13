@@ -146,7 +146,10 @@ export class BcOverlayTriggerDirective implements OnDestroy {
     ) ?? host
     this.constraintDoc = this._doc ?? overlayDocuments.get(familyHost)
     this.positionStrategy = positionStrategy
-    if (this.constraintDoc) positionStrategy.withFlexibleDimensions(false).withGrowAfterOpen(true).withPush(true).withViewportMargin(8)
+    // The editor constraint owns side shifts and final boundary translation.
+    // CDK's viewport push would otherwise add a second displacement
+    // when the fitted submenu uses a different vertical offset.
+    if (this.constraintDoc) positionStrategy.withFlexibleDimensions(false).withGrowAfterOpen(true).withPush(false).withViewportMargin(8)
 
     this.overlayRef = this.overlay.create({
       positionStrategy,

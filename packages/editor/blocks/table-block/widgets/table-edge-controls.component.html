@@ -2,6 +2,21 @@
   [style.left.px]="view.controller?.x" [style.top.px]="view.controller?.y"
   (pointerdown)="table.closeEdgeToolbar()">
   <ng-container #controller />
+@if (showActions) {
+  <div class="table-quick-actions" role="group" aria-label="表格快捷操作"
+    (mousedown)="$event.preventDefault()">
+    <button type="button" aria-label="全屏表格" csTooltip="全屏" csTooltipPlacement="right"
+      #fullscreenTip="csTooltip" (pointerdown)="fullscreenTip.hide()" (click)="fullscreen($event)">
+      <i aria-hidden="true" class="bc_icon bc_arrow-expand"></i>
+    </button>
+    <button type="button" aria-label="自动列宽" [attr.aria-pressed]="table.isAutoColumnWidth"
+      [class.active]="table.isAutoColumnWidth" [disabled]="table.isReadonly"
+      [csTooltip]="table.isAutoColumnWidth ? '关闭自动列宽' : '开启自动列宽'" csTooltipPlacement="right"
+      #autoWidthTip="csTooltip" (pointerdown)="autoWidthTip.hide()" (click)="toggleAutoWidth($event)">
+      <cs-icon aria-hidden="true" csType="column-width-auto" />
+    </button>
+  </div>
+}
 </span>
 <table-row-bar [class.menu-open]="view.menuKind === 'row'" [visibleHandleIndex]="view.rowIndex"
   [selectedRange]="view.rowRange" [style.display]="view.row ? '' : 'none'"
@@ -23,10 +38,10 @@
   </button>
 }
 @if (view.addRow) {
-  <button class="extend" type="button" aria-label="表格末尾添加一行" title="添加一行" [style.left.px]="view.addRow.x" [style.top.px]="view.addRow.y"
+  <button class="extend extend--row" type="button" aria-label="表格末尾添加一行" title="添加一行" [style.left.px]="view.addRow.x" [style.top.px]="view.addRow.y"
     (mousedown)="$event.preventDefault()" (click)="table.appendEdgeRow($event)"><i aria-hidden="true" class="bc_icon bc_plus"></i></button>
 }
 @if (view.addCol) {
-  <button class="extend" type="button" aria-label="表格末尾添加一列" title="添加一列" [style.left.px]="view.addCol.x" [style.top.px]="view.addCol.y"
+  <button class="extend extend--col" type="button" aria-label="表格末尾添加一列" title="添加一列" [style.left.px]="view.addCol.x" [style.top.px]="view.addCol.y"
     (mousedown)="$event.preventDefault()" (click)="table.appendEdgeColumn($event)"><i aria-hidden="true" class="bc_icon bc_plus"></i></button>
 }

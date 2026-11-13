@@ -2561,9 +2561,9 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
         if (table.top >= v.top && table.top < v.bottom)
           view.col = { x: Math.max(v.tableLeft, Math.min((Math.max(rect.left, v.tableLeft) + Math.min(rect.right, v.tableRight)) / 2 - 12, v.tableRight - 24)), y: table.top + 1 };
         if (coordinate.rowIdx + ((hover as HTMLTableCellElement).rowSpan || 1) >= this.rowLength && table.bottom + 24 < v.bottom)
-          view.addRow = { x: (v.tableLeft + v.tableRight) / 2 - 11, y: table.bottom + 2 };
+          view.addRow = { x: (v.tableLeft + v.tableRight) / 2 - 16, y: table.bottom + 2 };
         if (coordinate.colIdx + ((hover as HTMLTableCellElement).colSpan || 1) >= this.colLength && table.right + 24 < v.right)
-          view.addCol = { x: table.right + 2, y: (Math.max(row.top, v.top) + Math.min(row.bottom, v.bottom)) / 2 - 11 };
+          view.addCol = { x: table.right + 2, y: Math.max(v.top + 2, Math.min((Math.max(row.top, v.top) + Math.min(row.bottom, v.bottom)) / 2 - 16, v.bottom - 34)) };
       }
     }
     const geometry = !dragging ? this._edgeCellRectangle() : null;
@@ -2582,7 +2582,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       if (!this._edgeMenuOpen || this._tableMenu.selectionKind === 'cell' || this._tableMenu.selectionKind === 'cells') {
         view.cell = { x: rect.right - 11, y: y - 11 };
         if (!this._edgeMenuOpen && this._tableMenu.colIndex + this._tableMenu.colCount === this.colLength && table.right + 29 < v.right)
-          view.addCol = { x: table.right + 10, y: y - 11 };
+          view.addCol = { x: table.right + 10, y: Math.max(v.top + 2, Math.min(y - 16, v.bottom - 34)) };
       }
     }
     if (this._edgeMenuOpen) {

@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-12
+> Last updated: 2026-11-13
 
 ## 表格边缘操作层（未发布）
 
@@ -11,6 +11,7 @@
 `bc-table-edge-controls` 与 `table-structure-toolbar` 复用 `--bc-active-color`、`--bc-color`、`--bc-bg-secondary` 和 `--bc-float-toolbar-*` 变量；图标条在可用宽度内换行，设置面板在自身滚动，阴影位于宿主表面。入场缩放保持在自身布局范围内，避免短暂滚动条。
 块菜单主/子级统一为180px、14px文字、30px行高、16px图标列和8px间距；基础按钮五列均分。局部 `bc-block-menu-surface` 只影响块菜单，160ms缩放/淡入不超出布局。表格装饰层低于标准菜单/Tooltip，完整整表菜单由BlockControllerPlugin复用。
 这些内部 DOM/class 不构成宿主定位扩展点；不要覆盖 fixed 坐标、为每行同步高度或将 CDK UI 放回文档正文。支持 `prefers-reduced-motion`。行列抓手平时为内部细线，hover/聚焦/菜单打开/拖动时切为白底六点按钮；加号为白底（跟随浮层主题）4px圆角矩形，保留轻阴影、16px图标与淡色 hover，不加描边。
+添加行按钮为32×22px，添加列按钮为22×32px，沿对应方向扩大点击区域并保持居中，靠近可见区边缘时仍限制在编辑滚动范围内。
 
 ## 迷你对象菜单四向定位（0.12.7）
 

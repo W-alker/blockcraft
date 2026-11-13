@@ -2,7 +2,15 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-12 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-13 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 表格基础操作与专注模式（2026-11-13）
+
+- Severity: patch（默认 UI 入口调整，既有命令与数据保持兼容）。
+- What changed / Why: 整表 controller 右侧横排全屏和自动列宽两个轻量图标；添加行/列按钮分别扩大为32×22px、22×32px，降低操作成本。
+- Behavior Changes: `tableToolbar.enabled` 所有档位默认 true；专注的 `textFocus` 默认 false，保留基础快捷按钮、行列抓手与显式结构操作，文字光标不自动弹出圆点或菜单。基础快捷按钮独立于全局 controller/layoutControls 开关；全屏时隐藏，锁定表格时禁用自动列宽，状态同步菜单与撤销。
+- Migration Recipe: 无文档数据迁移。若需继续完全收起专注模式的表格工具，显式配置 `plugins.tableToolbar.enabled: false`（需安装 TableBlockBinding）；原菜单、键盘与数据模型不变。
+- Affected ai-skills files: `blockcraft.md`, `blockcraft-block.md`, `blockcraft-toolbar.md`, `blockcraft-plugins-inline.md`, `blockcraft-theme.md`。
 
 ## 0.12.11 — 表格图标工具栏与块菜单复用（2026-11-12）
 

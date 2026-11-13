@@ -270,7 +270,8 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
     // content inside absolute objects such as text boxes.
     'data-bc-placement-pick-ignore': '',
     '[attr.contenteditable]': 'false',
-    '[style.display]': 'display',
+    '[style.display]': "preserveSpaceWhenHidden && display === 'none' ? 'block' : display",
+    '[style.visibility]': "preserveSpaceWhenHidden && display === 'none' ? 'hidden' : null",
     '[attr.role]': "ownedHandle ? 'button' : null",
     '[attr.tabindex]': 'ownedHandle ? 0 : null',
     '[attr.aria-label]': "ownedHandle ? handleLabel + '操作' : null",
@@ -280,6 +281,8 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
 })
 export class TriggerBtn {
   @Input() ownedHandle = false
+  /** Opt-in for a caller-owned layout that must retain this handle's slot. */
+  @Input() preserveSpaceWhenHidden = false
   handleLabel = ''
   @Input() hoverMenu = true
   @Input() doc!: BlockCraft.Doc
