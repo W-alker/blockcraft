@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import {CsButtonComponent} from '@cses/ui';
 import {DOC_FILE_SERVICE_TOKEN, IBlockSchemaOptions} from "../../framework";
-import {urlRegex} from "../../global";
+import {extMimeMap, urlRegex} from "../../global";
 
 export type MediaSourceType = 'link' | 'local';
 
@@ -525,8 +525,17 @@ export class MediaCreatorComponent {
     event.preventDefault();
     event.stopPropagation();
     this.isDragover = false;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) this.handleFile(file);
+    const transfer = event.dataTransfer;
+    const file = transfer?.files?.[0]
+      ?? Array.from(transfer?.items ?? []).find(item => item.kind === 'file')?.getAsFile();
+    if (file) {
+      this.handleFile(file);
+    } else {
+      this.selectedFile = null;
+      this.isDisabled = true;
+      this.fileError = '未读取到文件，请重新拖入或点击选择';
+      this.cdr.markForCheck();
+    }
   }
 
   handleFile(file: File) {
@@ -534,11 +543,19 @@ export class MediaCreatorComponent {
       ? !!this.fileService?.isOverMaxSize(file.size)
       : file.size > (this.mediaType === 'video' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
 
-    const isValidType = this.mediaType === 'image'
-      ? file.type.startsWith('image/')
-      : this.mediaType === 'video'
-        ? file.type.startsWith('video/')
-        : file.type.startsWith('audio/');
+    // Windows 拖入的文件可能缺少 MIME；只为未知类型补全，保留明确的类型校验。
+    let mime = file.type;
+    if (!mime || mime === 'application/octet-stream') {
+      const extension = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
+      const aliases = new Map([
+        ['jpg', 'image/jpeg'], ['tif', 'image/tiff'],
+        ['mov', 'video/quicktime'], ['mkv', 'video/x-matroska'], ['m4v', 'video/x-m4v'],
+        ['flac', 'audio/flac'], ['m4a', 'audio/mp4'], ['wma', 'audio/x-ms-wma'],
+        ['ogg', this.mediaType === 'video' ? 'video/ogg' : 'audio/ogg']
+      ]);
+      mime = extMimeMap.get(extension) ?? aliases.get(extension) ?? mime;
+    }
+    const isValidType = mime.startsWith(`${this.mediaType}/`);
 
     const label = this.mediaType === 'image' ? '图片' : this.mediaType === 'video' ? '视频' : '音频';
     this.fileError = isOverSize
@@ -546,7 +563,8 @@ export class MediaCreatorComponent {
         ? '图片文件过大，请选择更小的图片'
         : `${label}文件过大，最大支持 ${this.mediaType === 'video' ? 100 : 50}MB`
       : !isValidType ? `不支持该文件类型，请选择${label}文件` : '';
-    this.selectedFile = this.fileError ? null : file;
+    this.selectedFile = this.fileError ? null : mime === file.type ? file
+      : new File([file], file.name, {type: mime, lastModified: file.lastModified});
     this.isDisabled = !!this.fileError;
     this.cdr.markForCheck();
   }
