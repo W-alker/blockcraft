@@ -4,7 +4,7 @@
 >
 > For creating new plugins, see `blockcraft-plugin.md`.
 >
-> Last updated: 2026-10-16
+> Last updated: 2026-11-17
 
 This index covers the built-in plugins. Pick the category file that matches your task — don't read all files at once.
 
@@ -13,7 +13,7 @@ This index covers the built-in plugins. Pick the category file that matches your
 | Category | File | Plugins |
 |----------|------|---------|
 | Text Formatting | `blockcraft-plugins-formatting.md` | FloatTextToolbarPlugin, TextMarkerPlugin, FixedTextToolbarComponent |
-| Block Management | `blockcraft-plugins-block.md` | BlockControllerPlugin, BlockGapCreatorPlugin, BlockTransformerPlugin, OrderedBlockPlugin, ObjectDragPlugin |
+| Block Management | `blockcraft-plugins-block.md` | BlockControllerPlugin, BlockGapCreatorPlugin, BlockTransformerPlugin, OrderedBlockPlugin, ObjectDragPlugin, ObjectSelectionPlugin |
 | Block Toolbars | `blockcraft-plugins-toolbar.md` | AttachmentExtensionPlugin, ImgToolbarPlugin, ObjectFormatToolbarPlugin, BookmarkBlockExtensionPlugin, CalloutToolbarPlugin, MaterialToolbarPlugin, WeatherToolbarPlugin, DividerExtensionPlugin, EmbedFrameExtensionPlugin, FormulaBlockExtensionPlugin |
 | Inline & Keyboard | `blockcraft-plugins-inline.md` | InlineLinkExtension, MentionPlugin, DateInlineExtensionPlugin, WeatherInlineExtensionPlugin, PersonInlineExtensionPlugin, CodeInlineEditorBinding, TableBlockBinding |
 | Utilities | `blockcraft-plugins-util.md` | ContextMenuPlugin, PlaceholderPlugin, FindReplacePlugin, PasteFormatSelectorPlugin, DemoPresentationPlugin, RevisionReviewPlugin, TranslatePlugin, PaginationPlugin |
@@ -26,6 +26,7 @@ This index covers the built-in plugins. Pick the category file that matches your
 | `TextMarkerPlugin` | `formatting` | `markTextBlockFlavours` (required) |
 | `FixedTextToolbarComponent` | `formatting` | Angular component inputs |
 | `ObjectDragPlugin` | `block` | none (zero-config) |
+| `ObjectSelectionPlugin` | `block` | optional; `scopeId`, `include`, `label`, `tab`, `acceptPointer`; headless, not bundled |
 | `BlockControllerPlugin` | `block` | `blockMenuResolver`, `blockMenuActionHandler`, `positionResolver` |
 | `BlockGapCreatorPlugin` | `block` | none (zero-config) |
 | `BlockTransformerPlugin` | `block` | `transformList` array, `{ transformList, commands }`, or runtime `registerCommand(s)` |

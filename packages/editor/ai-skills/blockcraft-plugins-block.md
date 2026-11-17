@@ -2,7 +2,21 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-12
+> Last updated: 2026-11-17
+
+## ObjectSelectionPlugin（未发布，可选）
+
+`plugins/object-selection/` 导出无 UI 的 `ObjectSelectionPlugin`，运行时名称 `object-selection`。不自动装配，每个 Doc 单独创建实例。
+构造参数 `ObjectSelectionPluginOptions` 继承 `ObjectSelectionOptions`（scopeId/include/label），增加 `tab: false | (context) => boolean` 和 `acceptPointer(event)`。
+默认 Tab/Shift+Tab 调用 `objects.navigate()`，只消费编辑器拥有焦点的对象上下文；自定义函数返回 true 才 preventDefault，false 放行。输入控件、IME、修饰键组合与普通正文原有行为保留。
+
+初始化后 `objects` 返回 `ObjectSelectionController`；注册前访问抛 Error。`mode` / `modeChanges$` 为 normal / objects，默认 normal；`setMode()` 返回是否成功，活动输入/拖动/只读时不能进入。Esc、window 失焦、只读切换和销毁退出；滚动/resize/pointercancel 取消当前手势但保留已开启模式。
+`setScope(id)` 在成功时取消手势，作用域为模型子树。`previewChanges$` 提供视口矩形或 null，`results$` 提供选择结果；宿主自行绘制 CDK 预览与失败提示。
+`results$` 仅发布模式手势结果，编程命令直接返回结果；活跃模式在编辑器根投影 `data-bc-object-selection-mode="objects"`，退出后移除，可供宿主定义光标样式。
+默认普通模式不安装选择模式的指针监听。显式模式在手势开始测量作用域内已挂载对象一次，拖动按帧更新预览，不读几何；未挂载对象仍能从目录显式选择。原生 popover/dialog/fullscreen 内的指针不拾取上层外对象；其他宿主弹层可补充 acceptPointer 或缩小 scope。
+点选命中对象包围盒，组合默认作为整体；内部对象可以由目录直接选择。矩形框选采用完整包围，返回现有模型可表达的连续范围；不连续/跨父级集合返回 unsupported-range，保留旧选区。空白手势清除实际选区。
+只读与锁定仍遵守既有命令权限；该插件不写文档或 Undo，不提供任意集合选区，不提供固定 UI。
+
 
 ## 块自有抓手与表格菜单（未发布）
 

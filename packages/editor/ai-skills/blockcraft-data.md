@@ -2,7 +2,13 @@
 
 > **Level 2: Mechanism Deep Dive** — Only read this when working with the CRDT data layer.
 >
-> Last updated: 2026-10-23
+> Last updated: 2026-11-17
+
+## 模型标量属性读取（未发布）
+
+`BlockModelGraph.getPrimitiveProp(blockId, key)` 返回 string / number / boolean / null / undefined。
+仅对可达块读取指定键，不序列化其他属性；数组、对象及 Yjs 类型返回 undefined，不暴露可变引用。
+需要完整属性快照时继续使用 `getProps()`；原方法行为不变。对象目录的默认标签与图层使用此标量入口，避免复制复杂形状的全部顶点；自定义 label 回调显式请求完整只读属性快照。
 
 ## 独立区域组合会话（未发布）
 

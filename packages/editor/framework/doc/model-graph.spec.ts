@@ -74,6 +74,22 @@ function createHarness() {
 }
 
 describe("BlockModelGraph basic reads", () => {
+  it('reads scalar props without serializing large shape payloads or exposing objects', () => {
+    const h = createHarness();
+    h.set({root: structuralBlock('root', ['p'], BlockNodeType.root),
+      p: editableBlock('p', '', {name: '背景', count: 0, enabled: false, empty: null, points: [{x: 1, y: 2}]})});
+    h.graph.build('root');
+    const props = h.yBlockMap.get('p')!.get('props');
+    const clone = spyOn(props, 'toJSON').and.callThrough();
+    expect(h.graph.getPrimitiveProp('p', 'name')).toBe('背景');
+    expect(h.graph.getPrimitiveProp('p', 'count')).toBe(0);
+    expect(h.graph.getPrimitiveProp('p', 'enabled')).toBeFalse();
+    expect(h.graph.getPrimitiveProp('p', 'empty')).toBeNull();
+    expect(h.graph.getPrimitiveProp('p', 'points')).toBeUndefined();
+    expect(h.graph.getPrimitiveProp('missing', 'name')).toBeUndefined();
+    expect(clone).not.toHaveBeenCalled();
+    h.graph.destroy();h.yDoc.destroy();
+  });
   it("builds a reachable tree without mounted components", () => {
     const h = createHarness();
     h.set({

@@ -200,6 +200,13 @@ export class BlockModelGraph {
     return this.getYBlock(blockId)?.get("props").toJSON();
   }
 
+  /** Read one scalar without cloning unrelated (potentially large) shape props. */
+  getPrimitiveProp(blockId: string, key: string): string | number | boolean | null | undefined {
+    const value: unknown = this.getYBlock(blockId)?.get('props').get(key);
+    return value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+      ? value : undefined;
+  }
+
   getText(blockId: string): string | undefined {
     const yBlock = this.getYBlock(blockId);
     if (!yBlock || yBlock.get("nodeType") !== BlockNodeType.editable) return undefined;

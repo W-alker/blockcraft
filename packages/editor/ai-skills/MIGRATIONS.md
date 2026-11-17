@@ -30,6 +30,16 @@
 - Migration Recipe: 无数据迁移；原单击与旧激活快捷键可继续使用。新快捷键沿用现有文字格式范围与权限/事务路径，无新增宿主配置。
 - Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
 
+## 未发布 — 无 UI 对象选择与可选模式插件（2026-11-17）
+
+- Severity: minor（新增可选公共能力；本轮不修改 package.json 版本）。
+- What changed / Why: 将对象目录、选择和导航提供为无 UI 能力，允许宿主自定义对象窗格、模式按钮和插件键盘策略。
+- New APIs: `BlockModelGraph.getPrimitiveProp(blockId, key)`（只读标量，不复制完整 props）、`ObjectSelectionController`、`SelectableObject`、`ObjectSelectionOptions`、`ObjectNavigationOptions`、`ObjectSelectionResult`；可选 `ObjectSelectionPlugin`、`ObjectSelectionPluginOptions`、`ObjectSelectionMode`、`ObjectSelectionRect`、`ObjectSelectionTabContext`。详细合同见相关指南。
+- Behavior Changes: 未安装不改变行为；安装默认 normal，Tab 仅消费本编辑器对象上下文，可关闭或替换。显式 objects 模式才进行坐标拾取，普通编辑没有衬底坐标扫描。模型、数据格式与 Undo 不变；多选只接受现有模型可表达的同一对象平面连续范围，其他集合明确返回失败。
+- Deprecations: 无。
+- Migration Recipe: 无数据迁移。在 DocConfig.plugins 中显式增加新实例；目录仅在面板打开时订阅，选区/模式分别订阅。窗格样式、入口与框选预览由宿主负责。已有宿主无需接入新能力。Before：没有可选对象目录。After：`const selection = new ObjectSelectionPlugin(); new BlockCraftDoc({...config, plugins: [...plugins, selection]});`，初始化后使用 `selection.objects.watchObjects()`、`select(id)`、`navigate('next')` 与 `selection.setMode('objects')`。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-plugin.md`、`blockcraft-plugins-ref.md`、`blockcraft-plugins-block.md`、`blockcraft-selection.md`、`blockcraft-data.md`。
+
 ## 0.12.12 — 移除衬底对象坐标拾取（2026-11-13）
 
 - Severity: patch（按本次发布要求停用隐式选择补偿）。

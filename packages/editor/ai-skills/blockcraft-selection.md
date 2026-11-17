@@ -2,7 +2,24 @@
 
 > **Level 2: Mechanism Deep Dive** — Only read this when modifying selection behavior or when the L1 quick reference in `blockcraft.md` isn't enough.
 >
-> Last updated: 2026-11-13 | Source of truth: `framework/modules/selection/`
+> Last updated: 2026-11-17 | Source of truth: `framework/modules/selection/`
+
+## 无 UI 对象查询与选择（未发布）
+
+`ObjectSelectionController(doc, options?)` 是可选控制器，不增加 Doc 默认子系统或修改选区类型。`objects` 为冻结的只读 `SelectableObject[]`；包含 id/flavour/label/icon、模型 parentId、目录 parentObjectId/depth、isGroup、placement、layer。
+默认依据 Schema metadata.placement 识别对象，隐藏 placement-layout 基础节点；include 可替换资格判断，label 可使用对象属性自定义名称。目录不读取文字或要求组件物化。
+
+- `watchObjects()`：打开面板时订阅，关闭时 unsubscribe；惰性首次构建，结构失效，属性只刷新相关对象；普通 text 事务不刷新。
+- `selectionChanges$` / `selectedIds`：从 SelectionManager 投影对象选区，普通文字选区为空；不作为第二套选区权威。
+- `scopeId` / `setScope(id)`：模型子树范围，非法目标返回 false；不会改变底层原选区。
+- `select(id)` / `selectMany(ids)`：返回 ObjectSelectionResult，失败原因 unavailable/outside-scope/unsupported-range/empty；失败保持旧选区。当前只支持单对象和同一 placement-layout/object-group 内连续子项，不扩展选区序列化。
+- `clear()`：清除模型与原生选区。
+- `navigate('next'|'previous', {wrap?, includeGroupMembers?})`：默认循环顶层对象，支持包含组内项与不循环；目录未变时复用导航索引。
+- `locate(id)`：沿用已有虚拟化目标挂载/滚动，选择该对象并揭示其选区；只针对一个稳定 ID。
+- `refresh()`：宿主外部标签元数据变化时显式使目录失效；`destroy()` 幂等释放全部订阅。
+
+命令只通过既有 SelectionManager 写入，保留 `.selected` / `.focused`、对象抓手、只读/锁定、协作删除与 Undo 路径。无 UI 模式和 Tab 属于可选 ObjectSelectionPlugin，详见 `blockcraft-plugins-block.md`。
+
 
 ## 编辑模式与选区（未发布）
 

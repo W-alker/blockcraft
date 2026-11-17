@@ -5,7 +5,14 @@
 > For configuring existing built-in plugins, see `blockcraft-plugins-ref.md`.
 > For event system internals, see L2: `blockcraft-event.md`.
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-17
+
+## 可选无 UI 对象选择插件（未发布）
+
+`ObjectSelectionPlugin`（运行时名 `object-selection`）不在 bundled 默认装配中。它复用 `ObjectSelectionController`，不提供窗格或按钮；宿主自行订阅目录/选区/模式/预览并调用命令。
+Tab 事件归插件，构造参数 `tab: false` 可关闭，函数形式可替换策略；默认仅在本编辑器拥有焦点且有对象选区或处于对象选择模式时导航，输入控件/IME/其他按键组合放行。
+普通模式没有选择模式的 window 指针监听。活跃模式在 Angular zone 外注册，按手势冻结已挂载对象矩形，preview 按帧合并；关闭、滚动、失焦、只读与销毁清理手势。插件可销毁但不自动从 Doc 注册表卸载。
+详细参数、限制和示例见 `blockcraft-plugins-block.md`、`blockcraft-app.md`。
 
 ## 文档右键菜单装配
 

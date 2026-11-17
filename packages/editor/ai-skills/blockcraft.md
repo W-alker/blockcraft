@@ -12,6 +12,14 @@
 
 形状文字填充支持整块、划词与光标三个命令范围，覆盖纯色、渐变、无填充及不透明度；行内新增原子 `t:fill` JSON 字符串。文字片段覆盖对象默认填充，普通字体颜色命令可替换片段填充；轮廓、阴影和变形继续作为对象效果。见 `blockcraft-plugins-toolbar.md`、`blockcraft-inline.md`、`blockcraft-adapter.md`、`blockcraft-theme.md`。
 
+## 无 UI 对象选择（未发布）
+
+`ObjectSelectionController` 提供模型对象目录、作用域、选择/清除、连续范围、前后遍历与定位；目录按需缓存，不要求视图挂载。
+可选 `ObjectSelectionPlugin`（不在 bundled 中）提供临时选择模式与可替换 Tab 策略，不提供面板。宿主自定义窗格、按钮和 CDK 预览；示例为 Playground `/examples/object-selection`。
+普通正文不扫描对象坐标；模式测量只发生在显式手势开始，移动预览按帧合并。非连续/跨父级多选明确失败，不另建实际选区。
+使用与公开合同见 `blockcraft-app.md`、`blockcraft-plugins-block.md` 和 `blockcraft-selection.md`。
+
+
 ## 衬底对象命中（0.12.12）
 
 普通文字指针不再扫描衬底对象的坐标边缘带。真实可见入口与显式模型选择仍可选中对象，
@@ -1888,6 +1896,7 @@ onBold(ctx: UIEventStateContext) { ... }
 | `TableBlockBinding` | `plugins/tableBlockBinding.ts` | Table clipboard, model/explicit cell-range keyboard bindings, merge/split helpers |
 | `ImgToolbarPlugin` | `plugins/img-toolbar/` | Block/inline image resize, toolbar actions, and bidirectional conversion |
 | `ObjectDragPlugin` | `plugins/object-drag/` | 按 placement 能力选择并拖动普通浮动对象，避让专属对象交互、缩放控件和 gap；注册在对象格式与图片插件之后 |
+| `ObjectSelectionPlugin` | `plugins/object-selection/` | 可选无 UI 对象选择、临时模式与可替换 Tab 策略；不自动装配 |
 | `ObjectFormatToolbarPlugin` | `plugins/object-format-toolbar/` | Unified Shape/TextBox/WordArt data actions inside the established side-aware 42px rail + responsive 288px secondary card; stable mixed selection, single/multi hierarchy, multi-only align/group commands, CSES segmented format tabs, paint, outline, effects, text frame and searchable font selection |
 | `CalloutToolbarPlugin` | `plugins/callout-toolbar/` | Callout and content-region appearance picker |
 | `MaterialToolbarPlugin` | `plugins/material-toolbar/` | 日期、天气、人员的块外横向布局、层级和设置工具栏 |

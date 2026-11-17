@@ -2,7 +2,35 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-13
+> Last updated: 2026-11-17
+
+## 宿主自定义对象窗格与选择模式（未发布）
+
+对象选择以无 UI 能力提供，不自动安装面板或修改默认编辑体验。每个文档使用独立插件实例：
+
+```typescript
+import {ObjectSelectionPlugin, BlockCraftDoc} from '@ccc/blockcraft';
+const objectSelection = new ObjectSelectionPlugin();
+const doc = new BlockCraftDoc({...config, plugins: [...plugins, objectSelection]});
+// doc 初始化之后，由宿主组件按需订阅。关闭窗格时 unsubscribe。
+const directory = objectSelection.objects.watchObjects().subscribe(items => renderPanel(items));
+const selected = objectSelection.objects.selectionChanges$.subscribe(ids => highlightRows(ids));
+objectSelection.objects.select(blockId); // 使用框架实际选区，保留已有抓手与权限
+objectSelection.setMode('objects'); // 临时点选/框选；normal / Esc 退出
+objectSelection.objects.navigate('next');
+await objectSelection.objects.locate(blockId);
+// 销毁宿主组件时：directory.unsubscribe(); selected.unsubscribe();
+// doc.destroy() 负责销毁插件；单独创建的 ObjectSelectionController 也必须 destroy。
+```
+
+`ObjectSelectionController` 可独立创建，只有模型查询与命令，不安装 DOM 事件。
+插件默认处理对象上下文的 Tab/Shift+Tab，传 `tab: false` 关闭，或传函数替换策略；返回 true 才消费默认事件，宿主无需再绑定一次 Tab。
+`scopeId` / `setScope(id)` 限定模型子树；`include(flavour, doc)` 自定义 Schema 资格，`label(object, props)` 自定义条目名称，外部元数据变化后调用 `refresh()`。
+`acceptPointer(event)` 可补充宿主弹窗/遮挡策略。原生输入、IME、拖动和原生上层窗口仍有框架保护。
+
+`modeChanges$`、`previewChanges$` 与 `results$` 分别供宿主按钮、CDK 框选预览和失败反馈订阅；`results$` 只发布模式手势结果，编程命令直接返回结果。预览矩形是视口坐标，不是文档坐标。没有固定面板 CSS、插槽或面板组件合同。
+实际接入见 Playground `/examples/object-selection`：宿主实现侧栏、搜索、密度切换、组合折叠与 CDK 预览。
+当前多选仅接受同一 placement-layout / object-group 中的连续子项，非连续/跨父级集合返回 `unsupported-range` 并保留原选区；不伪造任意集合选区。
 
 This guide explains how to **consume** BlockCraft as a library inside an Angular host application. For extending the framework (writing plugins, blocks, embeds), see `blockcraft-plugin.md`, `blockcraft-block.md`, etc. For the bundled reference editor, read `editor/editor.ts` in this repo as a worked example.
 

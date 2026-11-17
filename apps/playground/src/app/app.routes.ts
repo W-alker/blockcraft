@@ -10,6 +10,11 @@ import { AppComponent } from './app.component'
 export const routes: Routes = [
   { path: '', component: AppComponent },
   {
+    path: 'examples/object-selection',
+    loadComponent: () => import('./object-selection-example/object-selection-example.component')
+      .then(m => m.ObjectSelectionExampleComponent),
+  },
+  {
     path: 'tests/region-content-composition',
     loadComponent: () => import('./region-content-composition-test/region-content-composition-test.component')
       .then(m => m.RegionContentCompositionTestComponent),
