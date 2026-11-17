@@ -13,7 +13,7 @@ export function normalizeParagraphTextDefaults(value: unknown): IInlineNodeAttrs
   for (const key of ['a:bold', 'a:italic', 'a:underline', 'a:strike', 'a:code', 'a:sub', 'a:sup']) {
     if (input[key] === true) result[key] = true;
   }
-  for (const key of ['s:color', 's:background', 's:fontFamily', 's:fontSize', 's:letterSpacing']) {
+  for (const key of ['t:fill', 's:color', 's:background', 's:fontFamily', 's:fontSize', 's:letterSpacing']) {
     if (typeof input[key] === 'string' && input[key]) result[key] = input[key] as string;
   }
   const weight = normalizeInlineFontWeight(input['s:fontWeight'] ?? input['s:font-weight']);

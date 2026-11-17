@@ -230,7 +230,7 @@ describe("ObjectFormatToolbarComponent", () => {
     section.query(By.directive(CsColorPickerComponent)).triggerEventHandler("csChangeComplete", {value: "#123456"});
     expect(emit.calls.mostRecent().args[0]).toEqual({name: "patch", patch: {
       textStyle: {...format.textStyle, fill: {type: "solid", color: "#123456", opacity: 0.7}},
-    }});
+    }, textColor: '#123456'});
     setFill({type: "none"});
     slider.triggerEventHandler("csValueChange", 100);
     slider.triggerEventHandler("pointerup", new Event("pointerup"));

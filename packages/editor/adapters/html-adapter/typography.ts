@@ -1,3 +1,5 @@
+import {readInlineTextFill} from '../../framework/block-std/inline/text-fill';
+import {normalizeObjectPaint, objectPaintCssBackground, objectPaintTextColor} from '../../framework/block-std/block/object-format/object-format';
 import type {Element, Properties} from 'hast'
 import {INLINE_TYPOGRAPHY_ATTRS, IBlockProps, IEditableBlockProps, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
 import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight, paragraphPointsToCss, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';
@@ -117,6 +119,18 @@ export const inlineTypographyToHtmlProperties = (
   const declarations: string[] = []
   if (weight !== null) declarations.push(`font-weight: ${weight}`)
   const properties: Properties = {}
+  const fill = readInlineTextFill(attributes['t:fill'])
+  if (fill) {
+    properties['dataBcTextFill'] = JSON.stringify(fill)
+    const color = attributes['s:color']
+    if (typeof color === 'string' && color) properties['dataBcTextFillColor'] = color
+    const cssColor = typeof color === 'string' && color
+      ? objectPaintTextColor(normalizeObjectPaint({type: 'solid', color, opacity: 1})) : objectPaintTextColor(fill)
+    declarations.push(`color: ${cssColor}`,
+      '-webkit-text-fill-color: currentColor',
+      `background-image: ${typeof color === 'string' && color ? 'none' : objectPaintCssBackground(fill) || 'none'}`,
+      'background-clip: text', '-webkit-background-clip: text')
+  }
   if (ff) {
     properties['dataBcFf'] = ff
     declarations.push(`font-family: ${resolveTypographyFontFamily(ff)}`)
@@ -156,6 +170,12 @@ export const inlineTypographyFromHtml = (
   const px = normalizeFontSizePixels(propertyValue(element.properties, 'dataBcPx'))
   const legacyPx = pixels(style.get('font-size'), normalizeFontSizePixels)
   const attributes: IInlineNodeAttrs = {}
+  const fill = readInlineTextFill(propertyValue(element.properties, 'dataBcTextFill'))
+  if (fill) {
+    attributes['t:fill'] = JSON.stringify(fill)
+    const color = propertyValue(element.properties, 'dataBcTextFillColor')
+    if (typeof color === 'string' && color) attributes['s:color'] = color
+  }
   const weight = normalizeInlineFontWeight(style.get('font-weight'))
   if (weight !== null) {
     attributes['s:fontWeight'] = String(weight)

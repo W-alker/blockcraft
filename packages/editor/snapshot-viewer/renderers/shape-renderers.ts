@@ -145,16 +145,11 @@ export function createShapeRenderers(): SnapshotBlockRenderer[] {
       const textStyle = format.textStyle!
       const textFrame = format.textFrame!
       text.style.color = objectPaintTextColor(textStyle.fill)
-      text.style.webkitTextFillColor = objectPaintTextColor(textStyle.fill)
-      const textBackground = objectPaintCssBackground(textStyle.fill)
-      if (textBackground) {
-        text.style.backgroundImage = textBackground
-        if (textStyle.fill.type === 'picture') {
-          text.style.backgroundSize = objectPaintBackgroundSize(textStyle.fill)
-          text.style.backgroundPosition = objectPaintBackgroundPosition(textStyle.fill)
-        }
-        text.style.backgroundClip = 'text'
-        text.style.setProperty('-webkit-background-clip', 'text')
+      text.style.webkitTextFillColor = 'currentColor'
+      text.style.setProperty('--bc-shape-text-fill-image', objectPaintCssBackground(textStyle.fill) || 'none')
+      if (textStyle.fill.type === 'picture') {
+        text.style.setProperty('--bc-shape-text-fill-size', objectPaintBackgroundSize(textStyle.fill))
+        text.style.setProperty('--bc-shape-text-fill-position', objectPaintBackgroundPosition(textStyle.fill))
       }
       text.style.setProperty(
         '-webkit-text-stroke',

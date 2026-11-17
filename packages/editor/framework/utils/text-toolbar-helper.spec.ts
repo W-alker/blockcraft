@@ -89,6 +89,19 @@ describe("TextToolbarHelper boundary selections", () => {
     return {helper, doc, root, p1, p2, outside, rootHost, selection, queryBlocksBetween};
   };
 
+  it('reads the same font color from semantic fill and legacy color attributes', () => {
+    const h = makeHarness();
+    h.p1.textDeltas = () => [{insert: 'one', attributes: {'t:fill': JSON.stringify({type: 'solid', color: '#E5484D', opacity: 1})}}] as any;
+    h.p2.textDeltas = () => [{insert: 'two', attributes: {'s:color': '#E5484D'}}] as any;
+    const range = h.selection({blockId: 'p1', type: 'text', offset: 0, block: h.p1},
+      {blockId: 'p2', type: 'text', offset: 3, block: h.p2});
+    expect(h.helper.getCurrentCommonAttrs(range as any).colors['color']).toBe('#E5484D');
+    const caret = h.selection({blockId: 'p1', type: 'text', offset: 1, block: h.p1},
+      {blockId: 'p1', type: 'text', offset: 1, block: h.p1});
+    expect(h.helper.getCurrentCommonAttrs(caret as any).colors['color']).toBe('#E5484D');
+    h.rootHost.remove();
+  });
+
   it('applies headings to complete paragraphs in a partial selection and leaves the outside block alone', () => {
     const h = makeHarness();
     const range = h.selection(
@@ -739,8 +752,8 @@ describe('TextToolbarHelper selected containers', () => {
     const {host, doc, selection, helper} = makeHarness();
     helper.formatText({'s:color': '#123456'}, selection as any);
     expect(doc.crud.formatText.calls.allArgs()).toEqual([
-      ['p1', 0, 3, {'s:color': '#123456'}],
-      ['p2', 0, 3, {'s:color': '#123456'}],
+      ['p1', 0, 3, {'s:color': '#123456', 't:fill': null}],
+      ['p2', 0, 3, {'s:color': '#123456', 't:fill': null}],
     ]);
     host.remove();
   });

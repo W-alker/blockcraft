@@ -67,6 +67,7 @@ import {
             [csAllowClear]="false"
             [csShowText]="true"
             [csShowAlpha]="false"
+            (csOpenChange)="paintOpenChange.emit($event)"
             (csChangeComplete)="setSolidColor($event.value)"
           />
         </div>
@@ -100,6 +101,7 @@ import {
             [csAllowClear]="false"
             [csShowText]="true"
             [csShowAlpha]="false"
+            (csOpenChange)="paintOpenChange.emit($event)"
             (csChangeComplete)="setGradientEdgeColor('start', $event.value)"
           />
         </div>
@@ -112,6 +114,7 @@ import {
             [csAllowClear]="false"
             [csShowText]="true"
             [csShowAlpha]="false"
+            (csOpenChange)="paintOpenChange.emit($event)"
             (csChangeComplete)="setGradientEdgeColor('end', $event.value)"
           />
         </div>
@@ -196,6 +199,7 @@ export class ShapeFillPanelComponent {
   @Input({ required: true }) paint!: ObjectPaint;
   @Input() pictureEnabled = true;
 
+  @Output() readonly paintOpenChange = new EventEmitter<boolean>();
   @Output() readonly paintChange = new EventEmitter<ObjectPaint>();
 
   readonly presets = SHAPE_FILL_GRADIENT_PRESETS;
@@ -246,12 +250,12 @@ export class ShapeFillPanelComponent {
       this.emitGradient(this.gradient);
       return;
     }
-    this.paintChange.emit(createObjectPaint(value, this.paint));
+    this.commitPaint(createObjectPaint(value, this.paint));
   }
 
   setSolidColor(value: string | null): void {
     if (!value) return;
-    this.paintChange.emit({
+    this.commitPaint({
       type: "solid",
       color: value,
       opacity: this.paint.type === "solid" ? this.paint.opacity : 1,
@@ -275,11 +279,17 @@ export class ShapeFillPanelComponent {
     this.emitGradient({ ...this.gradient, angle: value });
   }
 
+  private commitPaint(paint: ObjectPaint): void {
+    this.paintOpenChange.emit(true);
+    this.paintChange.emit(paint);
+    this.paintOpenChange.emit(false);
+  }
+
   private emitGradient(gradient: ShapeGradientFill): void {
     const currentStops = this.paint.type === "linear-gradient"
       ? this.paint.stops
       : [];
-    this.paintChange.emit({
+    this.commitPaint({
       type: "linear-gradient",
       opacity: this.paint.type === "linear-gradient" ? this.paint.opacity : 1,
       angle: gradient.angle,

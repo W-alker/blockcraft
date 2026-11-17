@@ -354,6 +354,26 @@ new ImgToolbarPlugin({
 
 ## ObjectFormatToolbarPlugin
 
+### 形状文字填充按选择范围执行（未发布）
+
+形状“文本选项 → 外观 → 文字填充”的纯色、渐变、无填充与不透明度命令按当前选择范围执行：选中形状边框时更新形状默认填充并清除文字后代的 `s:color` / `t:fill` 覆盖；划词时只给所选文字写入 `t:fill` 并清除旧 `s:color`；光标态只设置后续输入格式。保留字重、字号、高亮等其他格式。整块命令遇到锁定后代时跳过整个对象，局部命令拒绝包含锁定文字的选区；沿用相对位置、浮层所有权和独立 Undo 事务。
+`ObjectFormatToolbarAction` 的 `patch` 动作增加可选 `textFill?: ObjectPaint` / `textFillOpacity?: number` 意图，仍附带旧 `patch.textStyle.fill` 供既有宿主读取；仅形状/文本框目标集合使用范围命令，包含 WordArt 时保留原对象写入。组件新增可选 `textFillState?: {value: ObjectPaint | null; mixed: boolean; opacity?: number | null}`，显示所选文字的有效填充和混合状态，原 `textColorState` 继续兼容。内部 `ShapeFillPanelComponent.paintOpenChange` 复用 `textColorOpenChange` 的选区会话。不透明度作为独立命令逐个更新当前范围各文字片段，保留混合颜色/渐变和无填充；只在操作提交时写入选区，不用整对象预览模拟局部填充。
+本轮只将形状的文字填充接入范围语义；文字轮廓、阴影、发光、变形仍是现有对象级效果。文本框原先普通纯色的范围命令保留，高级效果下的局部颜色限制保留。`doc.objectFormat.updateSelection()` 的底层对象属性契约不变。
+
+### 文本框字体颜色的 Word 式命令范围（未发布）
+
+文本框颜色控件按当前选择作用：选中框边框时统一框内可写文字；框内文字选区打开面板时仅修改该选区，光标态更新待输入颜色。
+整框命令在一个独立 Undo 项中更新各对象自己的默认 `textFill`，并清除可写后代的 `s:color` 与段落标记颜色，使文字继承本次颜色；保留字号、字体、粗体、间距及其他效果的原始属性。
+局部命令复用 `TextToolbarHelper.formatText()`，不修改框的默认色；行内颜色继续优先于普通纯色默认值。整框目标本身锁定或包含锁定子块时跳过整个框，避免默认色间接影响锁定文字；局部选区包含锁定文字时不写入。
+面板回显当前作用范围的共同颜色，颜色不同时显示“字体颜色（混合）”；内容变化按目标过滤、40ms 合并刷新，关闭时释放订阅。
+面板持有框内选区的 `Y.RelativePosition` 书签，输入控件接管焦点或期间插入文字后仍作用于原文字；写入前先验证现有对象选择/浮层所有权，再回放选区并捕获 Undo。
+
+`ObjectFormatToolbarComponent.textColorState?: {value: string | null; mixed: boolean}` 是可选回显输入；省略时沿用对象默认填充回显。
+`ObjectFormatToolbarAction` 的 `patch` 动作增加可选 `textColor?: string`，表示显式字体颜色命令；默认插件据当前范围处理，其他字体/效果 patch 不携带此标记。
+组件另提供 `textColorOpenChange: EventEmitter<boolean>`，默认插件复用 `ToolbarSelectionSession` 保留颜色弹窗期间的选区与待输入格式，关闭后按焦点归属恢复，切换目标/只读/销毁时释放。
+自定义消费组件动作的宿主应处理该命令意图；直接调用 `doc.objectFormat.updateSelection()` 仍只更新对象属性，不隐式改写文字。
+本次对齐普通纯色文本框的改色范围；现有渐变、图片文字填充及轮廓/阴影/发光/Transform 的统一绘制模型保持不变，不新增行内艺术字格式。这些效果下从内部选区改色会提示选中框边框后操作，避免写入无法显示的行内颜色。
+
 对象移动由 `ObjectDragPlugin` 按视图标记统一接入。本插件保留文字编辑、组合层级拾取、
 Shift 多选与格式工具栏；通常由公共入口启动块态移动，不维护点击确认会话。
 Shift 点击在当前组合内扩展直接成员的 boundary 多选；根级多选包含组合时，

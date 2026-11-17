@@ -1,3 +1,4 @@
+import {applyInlineTextFill} from '../../framework/block-std/inline/text-fill';
 import {InlineModel, IInlineNodeAttrs} from "../../framework/block-std/types/inline.type";
 import {DeltaInsertEmbed, DeltaInsertText} from "../../framework/block-std/types/delta.type";
 import {applyInlineTypographyAttribute} from "@ccc/blockcraft/framework/block-std/typography";
@@ -86,8 +87,6 @@ export function renderInline(
 
 function createTextElement(item: DeltaInsertText): HTMLElement {
   const element = document.createElement(INLINE_ELEMENT_TAG)
-  applyAttributes(element, item.attributes)
-
   const text = document.createElement('c-text')
   text.textContent = item.insert
 
@@ -99,10 +98,12 @@ function createTextElement(item: DeltaInsertText): HTMLElement {
     anchor.setAttribute("rel", "noopener noreferrer")
     anchor.append(text)
     element.append(anchor)
+    applyAttributes(element, item.attributes)
     return element
   }
 
   element.append(text)
+  applyAttributes(element, item.attributes)
   return element
 }
 
@@ -162,6 +163,7 @@ function applyAttributes(element: HTMLElement, attributes?: IInlineNodeAttrs): v
   }
 
   for (const [key, value] of Object.entries(attributes)) {
+    if (key === 't:fill') continue
     if (applyInlineTypographyAttribute(element, key, value)) {
       continue
     }
@@ -191,6 +193,7 @@ function applyAttributes(element: HTMLElement, attributes?: IInlineNodeAttrs): v
 
     element.setAttribute(key, `${value}`)
   }
+  applyInlineTextFill(element, attributes)
 }
 
 function isPrimitive(value: unknown): value is string | number | boolean {

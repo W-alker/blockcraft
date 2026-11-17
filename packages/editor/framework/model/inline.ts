@@ -50,6 +50,8 @@ export interface ITextStyles {
   /** Fixed base font size in CSS pixels; scales remain independent. */
   't:px'?: number | null;
   't:ls'?: number | null;
+  /** Atomic JSON character fill (none / solid / linear-gradient); null inherits. */
+  't:fill'?: string | null;
   /** Legacy generic CSS keys kept read-compatible. */
   's:color'?: string | null;
   's:background'?: string | null;

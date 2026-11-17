@@ -1,3 +1,4 @@
+import {readInlineTextFill} from '../../framework/block-std/inline/text-fill';
 import {NgZone} from '@angular/core';
 import {positionObjectToolbar} from './object-toolbar-position';
 import {OBJECT_TOOLBAR_INTERACTION, GROUP_TOOLBAR_INTERACTION} from './interaction-config'
@@ -9,6 +10,8 @@ import {
 } from "@angular/cdk/overlay";
 import {
   fromEvent,
+  filter,
+  debounceTime,
   type Observable,
   Subject,
   Subscription,
@@ -18,6 +21,9 @@ import {
   closetBlockId,
   BindHotKey,
   BLOCK_OBJECT_LAYOUT_OPTIONS,
+  BlockNodeType,
+  TextToolbarHelper,
+  storeBlockObjectFormat,
   createObjectPaint,
   DOC_FILE_SERVICE_TOKEN,
   DocPlugin,
@@ -31,9 +37,14 @@ import {
   type BlockObjectPlaneAlignment,
   type DocFileService,
   type ObjectFormatPatch,
+  type ObjectTextStyle,
+  type ObjectPaint,
+  type IInlineNodeAttrs,
   type UIEventStateContext,
 } from "../../framework";
 import { isSelectionAlive } from "../../framework/modules/selection/liveness";
+import {captureRelativeSelectionBookmark, resolveRelativeSelectionBookmark,
+  type RelativeSelectionBookmark} from '../../framework/modules/selection/relative-bookmark';
 import { deleteAbsolutePlacementObject } from "../../framework/modules/object/block-placement/delete-command";
 import {
   ObjectFormatToolbarComponent,
@@ -51,6 +62,7 @@ import {
 import { InlineObjectInteractionController } from "../object-layout/inline-object-interaction";
 import { resolveObjectToolbarContentTarget } from "../object-layout/object-toolbar-content-target";
 import type { ShapeBlockComponent } from "../../blocks/shape-block";
+import {ToolbarSelectionSession} from '../fixed-toolbar/widgets/toolbar-selection-session';
 
 export * from "./object-format-toolbar.component";
 
@@ -117,6 +129,9 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
   private pendingPreview?: ObjectFormatPatch;
   private activeWordArtHost?: HTMLElement;
   private editingContents = false;
+  private textColorBookmark: RelativeSelectionBookmark | null = null;
+  private textColorHelper?: TextToolbarHelper;
+  private textColorSession?: ToolbarSelectionSession;
   private textBoxResizerGesture?: { blockId: string; pointerId: number };
 
   init(): void {
@@ -204,6 +219,8 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
   }
 
   close = (): void => {
+    this.textColorSession?.dispose();
+    this.textColorSession = undefined;
     this.finishPointEditing();
     for (const id of this.activeIds) {
       this.doc.vm.get(id)?.instance?.hostElement.removeAttribute("data-bc-object-toolbar-content");
@@ -211,6 +228,7 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
     this.activeWordArtHost?.classList.remove("word-art-block--object-selected");
     this.activeWordArtHost = undefined;
     this.editingContents = false;
+    this.textColorBookmark = null;
     this.restorePreview();
     this.releaseRetainedObjectChrome();
     this.close$.next();
@@ -278,6 +296,10 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
       return;
     }
     this.open(state, false, !!contentTarget);
+    this.textColorBookmark = captureRelativeSelectionBookmark(selection, this.doc, this.textColorBookmark);
+    if (contentTarget) {
+      this.refreshTextColor(state);
+    }
     this.retainObjectChrome(true);
   }
 
@@ -350,6 +372,9 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
     toolbar.componentRef.instance.action
       .pipe(takeUntil(this.close$))
       .subscribe((action) => void this.handleAction(action));
+    toolbar.componentRef.instance.textColorOpenChange
+      .pipe(takeUntil(this.close$))
+      .subscribe(open => this.handleTextColorOpen(open));
     toolbar.componentRef.instance.panelChange
       .pipe(takeUntil(this.close$))
       .subscribe(() => {
@@ -362,9 +387,28 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
       });
     this.updateToolbarPosition = positionObjectToolbar({zone: this.doc.injector.get(NgZone), ...toolbar, origin: surface, boundary: this.doc.scrollContainer ?? undefined, close$: this.close$, gap: TOOLBAR_GAP});
     this.watchProps(state.blockIds);
+    this.refreshTextColor(state);
   }
 
   private watchProps(blockIds: readonly string[]): void {
+    if (blockIds.some(id => ['text-box', 'shape'].includes(this.doc.objectFormat.getCapabilityForBlock(id)?.kind ?? ''))) {
+      const affectsTargets = (ids: readonly string[]) => ids.some(id => {
+        for (let parent: string | null = id; parent; parent = this.doc.model.getParentId(parent)) {
+          if (blockIds.includes(parent)) return true;
+        }
+        return false;
+      });
+      const refresh = () => {
+        const state = this.doc.objectFormat.readSelection(blockIds);
+        if (state) this.componentState(state);
+      };
+      this.doc.model.contentChange$.pipe(
+        filter(change => affectsTargets(change.blockIds)), debounceTime(40), takeUntil(this.close$),
+      ).subscribe(refresh);
+      this.doc.model.structureChange$.pipe(
+        filter(change => affectsTargets(change.affectedParentIds)), debounceTime(40), takeUntil(this.close$),
+      ).subscribe(refresh);
+    }
     for (const id of blockIds) {
       const block = this.doc.vm.get(id)?.instance;
       const propsChange$ = block?.onPropsChange as
@@ -379,6 +423,7 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
   private componentState(state: BlockObjectFormatSelectionState): void {
     if (!this.component) return;
     this.component.state = state;
+    this.refreshTextColor(state);
     this.component.activeLayout = this.resolveCommonObjectLayout(
       state.blockIds,
     );
@@ -397,7 +442,7 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
     }
     if (action.name === "patch") {
       this.restorePreview();
-      this.applyPatch(action.patch);
+      this.applyPatch(action.patch, action.textColor, action.textFill, action.textFillOpacity);
       return;
     }
     if (action.name === "restore-preview") {
@@ -427,7 +472,12 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
     if (shape?.isEditingPoints) shape.setPointEditing(false);
   }
 
-  private applyPatch(patch: ObjectFormatPatch): void {
+  private applyPatch(patch: ObjectFormatPatch, textColor?: string, textFill?: ObjectPaint, textFillOpacity?: number): void {
+    const supportsRangeFill = this.activeIds.every(id => ['text-box', 'shape'].includes(this.doc.objectFormat.getCapabilityForBlock(id)?.kind ?? ''));
+    const rangeFill = textFill && supportsRangeFill;
+    const opacity = supportsRangeFill && typeof textFillOpacity === 'number' && Number.isFinite(textFillOpacity)
+      ? Math.max(0, Math.min(1, textFillOpacity)) : undefined;
+    const fillCommand = !!textColor || !!rangeFill || opacity !== undefined;
     const contentTargetMatches = this.activeIds.length === 1 &&
       resolveObjectToolbarContentTarget(this.doc, this.doc.selection?.value, this.doc.interaction?.get(OBJECT_TOOLBAR_INTERACTION).contentSelection ?? false) === this.activeIds[0];
     const allowDetachedSelection =
@@ -435,13 +485,72 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
       (this.editingContents
         ? contentTargetMatches || (!this.doc.selection.value && this.ownsInteraction())
         : this.ownsInteraction());
-    const update = () => this.doc.objectFormat.updateSelection(
-      this.activeIds,
-      patch,
-      { allowDetachedSelection },
-    );
+    if (fillCommand) {
+      // Check ownership before replaying the saved range: replay must never make
+      // a stale toolbar command appear to own a newly selected object.
+      const checked = this.doc.objectFormat.updateSelection(this.activeIds, {}, {allowDetachedSelection});
+      if (checked.reason === 'selection-changed' || checked.reason === 'target-missing') { this.close(); return; }
+      if (this.doc.isReadonly) return;
+      const saved = this.textColorBookmark && resolveRelativeSelectionBookmark(this.textColorBookmark, this.doc);
+      if (!saved) return;
+      this.doc.selection.replay(saved);
+    }
+    const update = () => {
+      if (!fillCommand) return this.doc.objectFormat.updateSelection(this.activeIds, patch, {allowDetachedSelection});
+      // Validate the same targets/ownership as ordinary format writes, including
+      // a no-op color selection. No object properties are changed by this check.
+      const result = this.doc.objectFormat.updateSelection(this.activeIds, {}, {allowDetachedSelection});
+      if (result.reason === 'selection-changed' || result.reason === 'target-missing' || this.doc.isReadonly) return result;
+      const state = this.doc.objectFormat.readSelection(this.activeIds)!;
+      const selection = this.resolveTextColorSelection();
+      if (this.editingContents) {
+        if (!selection) return result;
+        if (state.targets.some(target => target.capability.kind === 'text-box' && target.format.textStyle && !this.supportsInlineTextColor(target.format.textStyle))) {
+          this.doc.messageService.warn('此文字效果使用整框颜色，请选中文本框边框后改色');
+          return result;
+        }
+        const helper = this.getTextColorHelper();
+        const targets = helper.getFontScaleTargets(selection);
+        if (targets.some(target => this.doc.readonlyManager.isReadonly(target.blockId))) {
+          this.doc.messageService.warn('所选文字包含锁定内容，未修改颜色');
+          return result;
+        }
+        const attrs = rangeFill
+          ? {'s:color': null, 't:fill': JSON.stringify(textFill)}
+          : {'s:color': textColor!, 't:fill': null};
+        const format = () => opacity === undefined
+          ? helper.formatText(attrs, selection)
+          : this.applyTextFillOpacity(state, opacity, selection);
+
+        if (this.textColorSession) this.textColorSession.run(format);
+        else format();
+      } else {
+        const skipped = new Set(result.skippedReadonlyIds);
+        for (const target of state.targets) {
+          if (!target.format.textStyle) continue;
+          if (target.readonly || this.doc.readonlyManager.containsReadonly(target.blockId)) {
+            skipped.add(target.blockId);
+            continue;
+          }
+          const style = target.format.textStyle;
+          if (opacity !== undefined) { this.applyTextFillOpacity({...state, targets: [target]}, opacity); continue; }
+          const fill: ObjectPaint = rangeFill ? textFill! : {type: 'solid', color: textColor!, opacity: style.fill.type === 'none' ? 1 : style.fill.opacity};
+          const stored = storeBlockObjectFormat({...target.format, textStyle: {...style, fill}}, target.capability);
+          // A color command changes only paint groups; other font/effect props
+          // retain their original values and precision in mixed selections.
+          this.doc.crud.updateBlockProps(target.blockId, {
+            textFill: stored.textFill ?? null, textFillOpacity: stored.textFillOpacity ?? null,
+          });
+          if (target.capability.kind === 'text-box' || target.capability.kind === 'shape') this.clearTextFillOverrides(target.blockId);
+        }
+        return {...result, skippedReadonlyIds: [...skipped]};
+      }
+      return result;
+    };
     let result!: ReturnType<BlockCraft.Doc['objectFormat']['updateSelection']>;
-    if (this.editingContents && allowDetachedSelection) {
+    if (fillCommand) {
+      this.doc.crud.undoManager.captureUndoItem(() => this.doc.crud.transact(() => { result = update(); }));
+    } else if (this.editingContents && allowDetachedSelection) {
       // This new entry edits an object while the text caret remains authoritative.
       // Use a normal user transaction and capture that caret for Undo.
       this.doc.crud.undoManager.captureSelectionBeforeChange();
@@ -463,6 +572,181 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
     }
     const next = this.doc.objectFormat.readSelection(this.activeIds);
     if (next) this.componentState(next);
+  }
+
+  private getTextColorHelper(): TextToolbarHelper {
+    return this.textColorHelper ??= new TextToolbarHelper(this.doc);
+  }
+
+  private handleTextColorOpen(open: boolean): void {
+    if (open) {
+      const saved = this.editingContents && this.textColorBookmark && resolveRelativeSelectionBookmark(this.textColorBookmark, this.doc);
+      if (saved && !this.textColorSession) this.textColorSession = new ToolbarSelectionSession(this.doc, saved, this.close);
+      return;
+    }
+    const session = this.textColorSession;
+    queueMicrotask(() => {
+      if (this.textColorSession !== session) return;
+      this.textColorSession = undefined;
+      if (!this.overlayRef) { session?.dispose(); return; }
+      const focused = this.doc.root.hostElement.ownerDocument.activeElement;
+      session?.finish(!!this.overlayRef && !!focused && this.overlayRef.overlayElement.contains(focused) && !this.doc.isReadonly);
+      const state = this.activeIds.length && this.doc.objectFormat.readSelection(this.activeIds);
+      if (state) this.refreshTextColor(state);
+    });
+  }
+
+  private resolveTextColorSelection(): BlockCraft.Selection | null {
+    if (!this.editingContents || !this.textColorBookmark || this.activeIds.length !== 1) return null;
+    const saved = resolveRelativeSelectionBookmark(this.textColorBookmark, this.doc);
+    const selection = saved && this.doc.selection.createSelection(saved);
+    return selection && resolveObjectToolbarContentTarget(this.doc, selection, true) === this.activeIds[0]
+      ? selection : null;
+  }
+
+  private clearTextFillOverrides(id: string): void {
+    for (const {blockId: childId, length} of this.editableObjectTextRanges(id)) {
+      if (this.doc.readonlyManager.isReadonly(childId)) continue;
+      if (this.doc.model.getTextDeltas(childId)?.some(delta => delta.attributes?.['s:color'] != null || delta.attributes?.['t:fill'] != null)) {
+        this.doc.crud.formatText(childId, 0, length, {'s:color': null, 't:fill': null});
+      }
+      const defaults = this.doc.model.getProps(childId)?.['textDefaults'];
+      if (defaults && typeof defaults === 'object' && !Array.isArray(defaults) && ('s:color' in defaults || 't:fill' in defaults)) {
+        const {'s:color': _color, 't:fill': _fill, ...rest} = defaults as IInlineNodeAttrs;
+        this.doc.crud.updateBlockProps(childId, {textDefaults: Object.keys(rest).length ? rest : null});
+      }
+    }
+  }
+
+  private supportsInlineTextColor(style: ObjectTextStyle): boolean {
+    // These effects currently project one paint layer over the whole frame.
+    return style.fill.type === 'solid' && style.outline.type === 'none' &&
+      !style.effects.shadow.enabled && !style.effects.glow.enabled && style.transform === 'none';
+  }
+
+  private effectiveTextFill(attrs: Record<string, unknown> | undefined, fallback: ObjectPaint): ObjectPaint {
+    const color = attrs?.['s:color'];
+    if (typeof color === 'string' && color) return {type: 'solid', color: color.startsWith('#') ? color.toUpperCase() : color, opacity: 1};
+    return readInlineTextFill(attrs?.['t:fill']) ?? fallback;
+  }
+
+  /** Opacity changes each run's paint independently; mixed colors stay mixed. */
+  private applyTextFillOpacity(state: BlockObjectFormatSelectionState, opacity: number, selection?: BlockCraft.Selection): void {
+    const patchFor = (paint: ObjectPaint): IInlineNodeAttrs => paint.type === 'none' ? {} : {
+      's:color': null, 't:fill': JSON.stringify({...paint, opacity}),
+    };
+    for (const target of state.targets) {
+      const style = target.format.textStyle;
+      if (!style) continue;
+      if (selection?.collapsed && selection.start.type === 'text') {
+        const point = {blockId: selection.start.blockId, index: selection.start.offset};
+        const pending = this.doc.inputManger.peekNextInsertAttrs(point);
+        let attrs: IInlineNodeAttrs | undefined = pending ?? undefined;
+        if (!attrs) {
+          let offset = 0;
+          for (const delta of this.doc.model.getTextDeltas(point.blockId) ?? []) {
+            offset += typeof delta.insert === 'string' ? delta.insert.length : 1;
+            if (offset >= Math.max(1, point.index)) { attrs = delta.attributes; break; }
+          }
+          attrs ??= this.doc.model.getProps(point.blockId)?.['textDefaults'] as IInlineNodeAttrs | undefined;
+        }
+        this.getTextColorHelper().formatText(patchFor(this.effectiveTextFill(attrs, style.fill)), selection);
+        continue;
+      }
+      const ranges = selection ? this.getTextColorHelper().getFontScaleTargets(selection) : this.editableObjectTextRanges(target.blockId);
+      for (const range of ranges) {
+        let offset = 0;
+        for (const delta of this.doc.model.getTextDeltas(range.blockId) ?? []) {
+          const length = typeof delta.insert === 'string' ? delta.insert.length : 1;
+          const start = Math.max(offset, range.start), end = Math.min(offset + length, range.start + range.length);
+          if (end > start && typeof delta.insert === 'string') {
+            const patch = patchFor(this.effectiveTextFill(delta.attributes, style.fill));
+            if (Object.keys(patch).length) this.doc.crud.formatText(range.blockId, start, end - start, patch);
+          }
+          offset += length;
+        }
+        // The paragraph mark owns future input in an empty editable block.
+        if (!range.length && this.doc.model.getTextLength(range.blockId) === 0) {
+          const defaults = this.doc.model.getProps(range.blockId)?.['textDefaults'] as IInlineNodeAttrs | undefined;
+          const patch = patchFor(this.effectiveTextFill(defaults, style.fill));
+          const next = {...defaults, ...patch};
+          delete next['s:color'];
+          if (Object.keys(patch).length) this.doc.crud.updateBlockProps(range.blockId, {textDefaults: next});
+        }
+      }
+      if (!selection && style.fill.type !== 'none') {
+        const stored = storeBlockObjectFormat({...target.format, textStyle: {...style, fill: {...style.fill, opacity}}}, target.capability);
+        this.doc.crud.updateBlockProps(target.blockId, {textFill: stored.textFill ?? null, textFillOpacity: stored.textFillOpacity ?? null});
+      }
+    }
+    if (selection && !selection.collapsed) this.doc.selection.setSelection(selection.start, selection.end);
+  }
+
+  private refreshTextColor(state: BlockObjectFormatSelectionState): void {
+    if (!this.component) return;
+    const selection = this.resolveTextColorSelection();
+    const selected = selection && this.getTextColorHelper().getFontScaleTargets(selection);
+    const paints = new Map<string, ObjectPaint>();
+    let commonOpacity: number | null | undefined;
+    const add = (paint: ObjectPaint) => {
+      const alpha = paint.type === 'none' ? null : paint.opacity;
+      commonOpacity = commonOpacity === undefined ? alpha : commonOpacity === alpha ? alpha : null;
+      // Only two different paints are needed to represent mixed fill; opacity
+      // still visits the selected runs because colors can differ at one alpha.
+      if (paints.size < 2) paints.set(JSON.stringify(paint), paint);
+    };
+    let pending: Record<string, unknown> | undefined;
+    if (selection?.collapsed && selection.start.type === 'text') {
+      pending = this.doc.inputManger.peekNextInsertAttrs({blockId: selection.start.blockId, index: selection.start.offset}) ?? undefined;
+    }
+    for (const target of state.targets) {
+      const style = target.format.textStyle;
+      if (!style) continue;
+      const supportsRuns = target.capability.kind === 'shape' ||
+        (target.capability.kind === 'text-box' && this.supportsInlineTextColor(style));
+      if (!supportsRuns) { add(style.fill); continue; }
+      if (pending && (pending['s:color'] != null || pending['t:fill'] != null)) {
+        add(this.effectiveTextFill(pending, style.fill));
+        continue;
+      }
+      const ranges = selected || this.editableObjectTextRanges(target.blockId);
+      for (const range of ranges) {
+        let offset = 0;
+        let found = false;
+        for (const delta of this.doc.model.getTextDeltas(range.blockId) ?? []) {
+          const length = typeof delta.insert === 'string' ? delta.insert.length : 1;
+          const end = offset + length;
+          if (typeof delta.insert === 'string' && (range.length
+            ? end > range.start && offset < range.start + range.length
+            : range.start > 0 ? offset < range.start && end >= range.start : offset === 0)) {
+            add(this.effectiveTextFill(delta.attributes, style.fill));
+            found = true;
+          }
+          offset = end;
+        }
+        if (!found) add(this.effectiveTextFill(this.doc.model.getProps(range.blockId)?.['textDefaults'] as Record<string, unknown> | undefined, style.fill));
+      }
+      if (!ranges.length) add(style.fill);
+    }
+    const value = paints.size === 1 ? paints.values().next().value! : null;
+    this.component.textFillState = {value, mixed: paints.size > 1, opacity: commonOpacity ?? null};
+    this.component.textColorState = value?.type === 'solid'
+      ? {value: value.color, mixed: false}
+      : paints.size > 1 ? {value: null, mixed: true} : undefined;
+    this.component.cdr.markForCheck();
+  }
+
+  private editableObjectTextRanges(id: string): Array<{blockId: string; start: number; length: number}> {
+    const ranges = [];
+    const pending = [...this.doc.model.getChildrenIds(id)];
+    while (pending.length) {
+      const blockId = pending.pop()!;
+      pending.push(...this.doc.model.getChildrenIds(blockId));
+      if (this.doc.model.getNodeType(blockId) === BlockNodeType.editable) {
+        ranges.push({blockId, start: 0, length: this.doc.model.getTextLength(blockId)});
+      }
+    }
+    return ranges;
   }
 
   private schedulePreview(patch: ObjectFormatPatch): void {

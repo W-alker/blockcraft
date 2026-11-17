@@ -4,6 +4,24 @@
 >
 > Last updated: 2026-11-17 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 形状文字填充按 Word 式选择范围执行（2026-11-17）
+
+- Severity: minor（新增可持久化行内填充与可选组件意图；不修改 package.json 版本）。
+- What changed / Why: 形状纯色、渐变、无填充和不透明度按整块/划词/光标执行，避免填充入口只改父默认值或强制覆盖局部文字。
+- New APIs: `ITextStyles['t:fill']?: string | null`，值为规范化非图片 `ObjectPaint` 的 JSON 字符串；`ObjectFormatToolbarAction` 的 `name: "patch"` 分支增加可选 `textFill?: ObjectPaint` / `textFillOpacity?: number`；`ObjectFormatToolbarComponent.textFillState` 可选输入。`ShapeFillPanelComponent.paintOpenChange` 为内部选择会话事件。
+- Behavior Changes: 整块填充清除文字颜色与填充覆盖；独立不透明度命令保留各片段的混合颜色/渐变和无填充；划词只写选区，光标只设置后续输入；保留其他字符格式与锁定边界。形状字形按字符格式片段绘制，默认渐变不再跨所有片段使用父层单一背景；轮廓、阴影和变形不再压过行内填充。填充不透明度在提交时写入，不再预览修改父对象来模拟局部效果。旧 WordArt 对象路径及文本框高级文字效果限制保留。
+- Migration Recipe: 普通宿主无需迁移已有数据。自行消费组件事件的宿主应优先按当前范围处理可选 `textFill` 意图；持久化/过滤行内属性的宿主需保留 `t:fill`。旧 `s:color` 仍兼容，后续字体颜色命令清除原 `t:fill`。HTML 使用 `data-bc-text-fill` 和可选 `data-bc-text-fill-color` 往返，不把生成的 CSS 写回模型；标准 Markdown 保持原降级能力。
+- Theme: 形状内部新增 `--bc-shape-text-fill-image` / `--bc-shape-text-fill-size` / `--bc-shape-text-fill-position` 继承变量，字形使用 `currentColor` 并由 `c-text` 承载填充，高亮留在外层。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-plugins-toolbar.md`、`blockcraft-inline.md`、`blockcraft-adapter.md`、`blockcraft-theme.md`。
+
+## 未发布 — 文本框字体颜色按 Word 式选择范围执行（2026-11-17）
+
+- Severity: patch（明确颜色命令范围与回显；不修改 package.json 版本）。
+- What changed / Why: 选中框时改色统一该框可写文字；框内文字选区时只改选中文字；光标态更新待输入颜色。颜色控件读取当前范围共同颜色并提示混合，解决默认色与行内覆盖导致的操作/回显不一致。
+- Behavior Changes: 整框命令更新各框默认填充并清除可写后代的颜色覆盖，其他文字属性不重写；局部命令保留默认填充与其余文字。沿用普通纯色的行内优先级和既有高级绘制模型。锁定、目标失效及浮层焦点所有权均在写入前验证；每次命令独立撤销并恢复相对选区。
+- API / Migration Recipe: `ObjectFormatToolbarComponent` 增加可选 `textColorState` 输入与 `textColorOpenChange` 弹窗生命周期输出；`ObjectFormatToolbarAction` 的 `patch` 动作增加可选 `textColor?: string` 意图。默认插件无需宿主改动；自行消费组件事件的宿主应按当前文字/对象范围处理该意图，并保留弹窗期间的选区/待输入格式。低层 `objectFormat.updateSelection()`、存储格式与顶栏文字选区改色契约不变。
+- Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
+
 ## 未发布 — 固定工具栏格式刷双击锁定与 Word 快捷键（2026-11-17）
 
 - Severity: patch（扩展格式刷交互；不修改 package.json 版本）。

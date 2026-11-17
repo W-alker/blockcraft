@@ -4,7 +4,11 @@
 >
 > Adapters handle HTML ↔ BlockSnapshot and Markdown ↔ BlockSnapshot conversion.
 >
-> Last updated: 2026-11-06
+> Last updated: 2026-11-17
+
+## 行内文字填充的 HTML 往返（未发布）
+
+`attributes['t:fill']` 为规范化 `ObjectPaint` 的 JSON 字符串（仅无填充、纯色、线性渐变）。HTML 导出使用 `span[data-bc-text-fill]` 并附上可独立显示的颜色、渐变背景与字形裁剪 CSS；导入优先恢复该语义属性，避免把生成的 `transparent` 误存为字符颜色。与旧 `s:color` 并存时用可选 `data-bc-text-fill-color` 保留显式颜色。`InlineManager.getAttrs()` 识别相同元数据，滤除生成的 CSS 别名；编辑器、快照与 HTML 对外格式一致。标准 Markdown 仍按既有能力降级，不承诺保留文字填充。
 
 ## 表格自动列宽
 

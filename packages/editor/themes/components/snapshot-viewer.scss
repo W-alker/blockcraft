@@ -203,6 +203,15 @@
   }
 
   .shape-block__text-frame {
+    c-text {
+      -webkit-text-fill-color: currentColor;
+      background-image: var(--bc-shape-text-fill-image, none);
+      background-size: var(--bc-shape-text-fill-size, auto);
+      background-position: var(--bc-shape-text-fill-position, 0% 0%);
+      background-clip: text;
+      -webkit-background-clip: text;
+    }
+    c-element:is([style^="color:"], [style*="; color:"]) c-text { background-image: none; }
     position: absolute;
     display: flex;
     flex-direction: column;

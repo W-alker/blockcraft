@@ -1,3 +1,4 @@
+import {readInlineTextFill} from './text-fill';
 import {IInlineNodeAttrs} from "../types";
 import {
   INLINE_TYPOGRAPHY_ATTRS,
@@ -30,6 +31,10 @@ export const compareAttributesWithEle = (ele: HTMLElement, attrs?: IInlineNodeAt
         ? raw
         : raw.replace(/[A-Z]/g, value => `-${value.toLowerCase()}`)
       if (ele.style.getPropertyValue(property) !== attr + '') return false
+    }
+    if (key === 't:fill') {
+      if (JSON.stringify(readInlineTextFill(attr)) !== actual[key]) return false
+      continue
     }
     if (key.startsWith('t:')) {
       const property = inlineTypographyCssProperty(key)

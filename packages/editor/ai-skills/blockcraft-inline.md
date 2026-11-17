@@ -2,11 +2,16 @@
 
 > **Level 2: Mechanism Deep Dive** — Only read this when modifying the inline editing system.
 >
-> Last updated: 2026-11-06
+> Last updated: 2026-11-17
 
 行内图片数据协议及归一化位于 `framework/block-std/inline/image-data.ts`，数值辅助实现位于
 `image-numbers.ts`。浮动排版和虚拟化只依赖数据规则；DOM converter 与资源控制器仍在
 `embeds/image/`，原导出转发同一份数据函数，不再由行内核心反向加载 converter。
+
+## 行内文字填充（未发布）
+
+`ITextStyles['t:fill']` 是单个不可变 JSON 字符串，内容为规范化的 `ObjectPaint`（`none`、`solid`、`linear-gradient`），`null` 删除覆盖并恢复继承。渐变的整体与各 stop 不透明度一并存入这个原子属性；不支持行内图片填充。现有 `s:color` 仍可读取，若两者同时存在，显式 `s:color` 优先；固定/浮动文字工具栏也读取纯色 `t:fill` 的颜色；常规 `TextToolbarHelper.formatText({'s:color': color})` 会同时清除旧 `t:fill`，使后一次字体颜色命令替换原填充。
+编辑器和 Snapshot Viewer 共用内部投影：`c-element[data-bc-text-fill]` 保留语义数据及继承颜色，内层 `c-text` 绘制字形填充；外层文字高亮保持矩形背景，不参与字形裁剪。只在属性变化时投影，不在渲染 getter 中测量 DOM。HTML 元数据往返见 `blockcraft-adapter.md`。
 
 ## 正文字重与加粗
 

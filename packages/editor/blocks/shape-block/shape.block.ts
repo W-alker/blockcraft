@@ -178,11 +178,11 @@ const shapeRotationTransform = (rotation: unknown): string => {
         [style.right]="textInset('right')"
         [style.bottom]="textInset('bottom')"
         [style.left]="textInset('left')"
-        [style.color]="shapeProps.textColor"
-        [style.-webkit-text-fill-color]="textPaintColor"
-        [style.background-image]="textPaintBackground"
-        [style.background-size]="textPaintBackgroundSize"
-        [style.background-position]="textPaintBackgroundPosition"
+        [style.color]="textPaintColor"
+        [style.-webkit-text-fill-color]="'currentColor'"
+        [style.--bc-shape-text-fill-image]="textPaintBackground || 'none'"
+        [style.--bc-shape-text-fill-size]="textPaintBackgroundSize"
+        [style.--bc-shape-text-fill-position]="textPaintBackgroundPosition"
         [style.background-clip]="'text'"
         [style.-webkit-background-clip]="'text'"
         [style.-webkit-text-stroke]="textStroke"
@@ -307,13 +307,16 @@ const shapeRotationTransform = (rotation: unknown): string => {
       -webkit-user-select: text;
     }
 
-    .shape-block__text-frame--uniform-paint ::ng-deep [data-node-type="editable"],
-    .shape-block__text-frame--uniform-paint ::ng-deep [data-node-type="editable"] * {
-      color: inherit !important;
-      -webkit-text-fill-color: inherit !important;
-      background-color: transparent !important;
-      -webkit-text-stroke: inherit !important;
-      text-shadow: inherit !important;
+    .shape-block__text-frame ::ng-deep c-text {
+      -webkit-text-fill-color: currentColor;
+      background-image: var(--bc-shape-text-fill-image, none);
+      background-size: var(--bc-shape-text-fill-size, auto);
+      background-position: var(--bc-shape-text-fill-position, 0% 0%);
+      background-clip: text;
+      -webkit-background-clip: text;
+    }
+    .shape-block__text-frame ::ng-deep c-element:is([style^="color:"], [style*="; color:"]) c-text {
+      background-image: none;
     }
   `],
 })

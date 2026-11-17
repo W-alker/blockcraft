@@ -98,7 +98,7 @@ function resolveObjectTextFontValue(value: string): string {
 }
 
 export type ObjectFormatToolbarAction =
-  | { name: "patch"; patch: ObjectFormatPatch }
+  | { name: "patch"; patch: ObjectFormatPatch; textColor?: string; textFill?: ObjectPaint; textFillOpacity?: number }
   | { name: "preview"; patch: ObjectFormatPatch }
   | { name: "restore-preview" }
   | { name: "upload-picture" }
@@ -1056,14 +1056,15 @@ export type ObjectFormatToolbarAction =
                     <div class="object-format__section-body">
                       @if (simpleTextFill) {
                         <div class="object-format__color-row">
-                          <span>字体颜色</span>
+                          <span>{{ textColorState?.mixed ? '字体颜色（混合）' : '字体颜色' }}</span>
                           <cs-color-picker
                             csMode="palette"
                             csSize="sm"
-                            [csValue]="textStyle.fill.type === 'solid' ? textStyle.fill.color : null"
+                            [csValue]="textColorState ? textColorState.value : textStyle.fill.type === 'solid' ? textStyle.fill.color : null"
                             [csShowText]="true"
                             [csShowAlpha]="false"
                             [csAllowClear]="false"
+                            (csOpenChange)="textColorOpenChange.emit($event)"
                             (csChangeComplete)="textColorValue($event.value)"
                           />
                         </div>
@@ -1081,12 +1082,14 @@ export type ObjectFormatToolbarAction =
                           />
                         </label>
                       } @else {
+                        @if (textFillState?.mixed) { <span>文字填充（混合）</span> }
                         <bc-shape-fill-panel
-                          [paint]="textStyle.fill"
+                          [paint]="textPaint"
                           [pictureEnabled]="false"
                           (paintChange)="paintChangeValue('text', $event)"
+                          (paintOpenChange)="textColorOpenChange.emit($event)"
                         />
-                        @if (showsPaintOpacity(textStyle.fill)) {
+                        @if (showsPaintOpacity(textPaint)) {
                           <label
                             >文字填充不透明度
                             <cs-slider
@@ -1094,7 +1097,7 @@ export type ObjectFormatToolbarAction =
                               [csMax]="100"
                               [csStep]="1"
                               csAriaLabel="文字填充不透明度"
-                              [csValue]="paintOpacity(textStyle.fill) * 100"
+                              [csValue]="textOpacityPercent"
                               (pointerup)="commitSlider('text-fill-opacity')"
                               (keyup)="commitSlider('text-fill-opacity')"
                               (focusout)="commitSlider('text-fill-opacity')"
@@ -1465,6 +1468,10 @@ export class ObjectFormatToolbarComponent {
   @Input() supportedLayouts: readonly BlockObjectLayout[] =
     BLOCK_OBJECT_LAYOUT_OPTIONS.map((item) => item.value);
   @Input() groupSelection = false;
+  /** Effective color of the command's text range; omitted for legacy consumers. */
+  @Input() textColorState?: {value: string | null; mixed: boolean};
+  @Input() textFillState?: {value: ObjectPaint | null; mixed: boolean; opacity?: number | null};
+  @Output() readonly textColorOpenChange = new EventEmitter<boolean>();
   @Output() readonly action = new EventEmitter<ObjectFormatToolbarAction>();
   private readonly popup = new ObjectFormatPopupState<ObjectFormatPanel>();
   @Output() readonly panelChange = this.popup.panelChange;
@@ -1586,6 +1593,7 @@ export class ObjectFormatToolbarComponent {
     ObjectFormatSliderKey,
     ObjectFormatPatch
   >();
+  private textFillDraft: ObjectPaint | null = null;
   private shapeEffectsDraft: ObjectEffects | null = null;
   private textEffectsDraft: ObjectEffects | null = null;
   private readonly collapsedSections = signal<ReadonlySet<ObjectFormatSection>>(
@@ -1674,6 +1682,10 @@ export class ObjectFormatToolbarComponent {
     return this.textEffectsDraft
       ? { ...style, effects: this.textEffectsDraft }
       : style;
+  }
+
+  get textPaint(): ObjectPaint {
+    return this.textFillDraft ?? this.textFillState?.value ?? this.textStyle.fill;
   }
 
   get hasShapeEffectsDraft(): boolean {
@@ -1789,9 +1801,10 @@ export class ObjectFormatToolbarComponent {
       return;
     }
     if (paint.type === "picture") return;
-    this.patch({
-      textStyle: { ...this.textStyle, fill: paint },
-    });
+    const patch = {textStyle: {...this.textStyle, fill: paint}};
+    if (this.state.targets.every(target => target.capability.kind === 'shape' || target.capability.kind === 'text-box')) {
+      this.action.emit({name: 'patch', patch, textFill: paint});
+    } else this.patch(patch);
   }
   pictureSourceValue(paint: ObjectPaint): string {
     return paint.type === "picture" ? paint.src : "";
@@ -2003,14 +2016,16 @@ export class ObjectFormatToolbarComponent {
   protected textColorValue(color: string | null): void {
     if (!color) return;
     const fill = this.textStyle.fill;
-    this.paintChangeValue("text", {
-      type: "solid",
-      color,
-      opacity: fill.type === "none" ? 1 : fill.opacity,
+    this.action.emit({
+      name: 'patch',
+      patch: {textStyle: {...this.textStyle, fill: {
+        type: 'solid', color, opacity: fill.type === 'none' ? 1 : fill.opacity,
+      }}},
+      textColor: color,
     });
   }
   protected get textOpacityPercent(): number {
-    return Math.round(this.paintOpacity(this.textStyle.fill) * 100);
+    return Math.round((this.textFillDraft ? this.paintOpacity(this.textFillDraft) : this.textFillState?.opacity ?? this.paintOpacity(this.textPaint)) * 100);
   }
   protected textOpacityValue(value: CsSliderValue): void {
     const fill = this.textStyle.fill;
@@ -2029,17 +2044,18 @@ export class ObjectFormatToolbarComponent {
     });
   }
   textFillOpacityValue(value: CsSliderValue): void {
-    if (this.textStyle.fill.type === "none") return;
-    this.stageSlider("text-fill-opacity", {
-      textStyle: {
-        ...this.textStyle,
-        fill: {
-          ...this.textStyle.fill,
-          opacity: singleSliderValue(value) / 100,
-        },
-      },
-    });
+    const fill = this.textPaint;
+    if (fill.type === 'none') return;
+    const paint = {...fill, opacity: singleSliderValue(value) / 100};
+    if (!this.state.targets.every(target => target.capability.kind === 'shape' || target.capability.kind === 'text-box')) {
+      this.stageSlider('text-fill-opacity', {textStyle: {...this.textStyle, fill: paint}});
+      return;
+    }
+    this.textFillDraft = paint;
+    // A range fill must never preview by mutating the enclosing object.
+    this.pendingSliderPatches.set('text-fill-opacity', {textStyle: {...this.textStyle, fill: paint}});
   }
+
   textOutlineEnabledValue(value: boolean): void {
     this.patch({
       textStyle: {
@@ -2160,7 +2176,11 @@ export class ObjectFormatToolbarComponent {
     const patch = this.pendingSliderPatches.get(key);
     if (!patch) return;
     this.pendingSliderPatches.delete(key);
-    this.patch(patch);
+    if (key === 'text-fill-opacity' && this.textFillDraft) {
+      const textFill = this.textFillDraft;
+      this.textFillDraft = null;
+      this.action.emit({name: 'patch', patch, textFillOpacity: textFill.type === 'none' ? 1 : textFill.opacity});
+    } else this.patch(patch);
   }
   private stageSlider(
     key: ObjectFormatSliderKey,

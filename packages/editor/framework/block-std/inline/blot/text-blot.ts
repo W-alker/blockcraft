@@ -1,3 +1,4 @@
+import {applyInlineTextFill} from '../text-fill';
 import {BlotType, IFormattedBlot, IScrollBlot, LeafBlot} from "./blot";
 import {IInlineNodeAttrs} from "../../types";
 import {INLINE_ELEMENT_TAG, INLINE_TEXT_NODE_TAG} from "../const";
@@ -114,7 +115,12 @@ export class TextBlot extends LeafBlot implements IFormattedBlot {
       }
     }
     this.attrs = Object.keys(merged).length ? merged as IInlineNodeAttrs : undefined
-    setAttributes(this.cElement, attrs)
+    const patch = {...attrs}
+    delete patch['t:fill']
+    setAttributes(this.cElement, patch)
+    if ('t:fill' in attrs || merged['t:fill']) {
+      applyInlineTextFill(this.cElement, {...merged, 't:fill': merged['t:fill'] ?? null})
+    }
   }
 
   /**

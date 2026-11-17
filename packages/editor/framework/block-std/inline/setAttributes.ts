@@ -1,3 +1,4 @@
+import {applyInlineTextFill} from './text-fill';
 import {IInlineNodeAttrs} from "../types";
 import {applyInlineTypographyAttribute, INLINE_TYPOGRAPHY_ATTRS} from '@ccc/blockcraft/framework/block-std/typography'
 
@@ -6,6 +7,7 @@ export const setAttributes = (element: HTMLElement, attributes: IInlineNodeAttrs
   const hasCompactFontScale = INLINE_TYPOGRAPHY_ATTRS.fontScale in attributes || INLINE_TYPOGRAPHY_ATTRS.fontSize in attributes
   const hasCompactLetterSpacing = INLINE_TYPOGRAPHY_ATTRS.letterSpacing in attributes
   for (const key in attributes) {
+    if (key === 't:fill') continue
     // @ts-ignore
     const attr = attributes[key]
     if (applyInlineTypographyAttribute(element, key, attr)) {
@@ -36,6 +38,7 @@ export const setAttributes = (element: HTMLElement, attributes: IInlineNodeAttrs
       attr ? element.style.setProperty(k, attr + '') : element.style.removeProperty(k)
     }
   }
+  applyInlineTextFill(element, attributes)
 }
 
 export default setAttributes

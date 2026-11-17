@@ -1,3 +1,4 @@
+import {readInlineTextFill} from '../block-std/inline/text-fill';
 import {
   BlockNodeType,
   DeltaInsert,
@@ -493,6 +494,13 @@ export class TextToolbarHelper {
     this.doc.selection.setSelection(selection.start, selection.end);
   }
 
+  private inlineTextColor(attrs: IInlineNodeAttrs | undefined): string | null {
+    const color = attrs?.['s:color'];
+    if (typeof color === 'string' && color) return color;
+    const fill = readInlineTextFill(attrs?.['t:fill']);
+    return fill?.type === 'solid' ? fill.color : null;
+  }
+
   getCurrentCommonAttrs(selection: BlockCraft.Selection): ITextCommonAttrs {
     if (!this.isSelectionAlive(selection)) return this.emptyCommonAttrs()
 
@@ -518,7 +526,7 @@ export class TextToolbarHelper {
         index: startOffset
       }) || this.getCollapsedAttrs(firstId, startOffset)
       colors = {
-        color: (collapsedAttrs['s:color'] as string | null) ?? null,
+        color: this.inlineTextColor(collapsedAttrs),
         backColor: (collapsedAttrs['s:background'] as string | null) ?? null
       }
       Object.entries(collapsedAttrs).forEach(([key, value]) => {
@@ -571,8 +579,9 @@ export class TextToolbarHelper {
     })
 
     const commonAttrs = getCommonAttributesFromDeltas(allDeltas)
+    const runColors = allDeltas.map(delta => this.inlineTextColor(delta.attributes));
     colors = {
-      color: commonAttrs['s:color'] ?? null,
+      color: runColors.length && runColors.every(color => color === runColors[0]) ? runColors[0]! : null,
       backColor: commonAttrs['s:background'] ?? null
     }
     Object.entries(commonAttrs).forEach(([key, value]) => {
@@ -675,6 +684,8 @@ export class TextToolbarHelper {
   }
 
   formatText = (attrs: IInlineNodeAttrs, selection: BlockCraft.Selection | null = this.doc.selection.value) => {
+    // A later font-color command replaces a prior character fill.
+    if (attrs['s:color'] != null && !('t:fill' in attrs)) attrs = {...attrs, 't:fill': null}
     if (!selection) return
     if (!this.isSelectionAlive(selection)) return
 

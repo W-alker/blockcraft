@@ -2,11 +2,15 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-11-13 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-11-17 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
 专注（immersive）默认停用已安装的文字、代码标记、对象、图片、内容区域、贴纸、物料及组合浮动工具栏；独立开关由插件声明，保留输入和格式快捷键，详见 `blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
+
+## 形状文字填充范围（未发布）
+
+形状文字填充支持整块、划词与光标三个命令范围，覆盖纯色、渐变、无填充及不透明度；行内新增原子 `t:fill` JSON 字符串。文字片段覆盖对象默认填充，普通字体颜色命令可替换片段填充；轮廓、阴影和变形继续作为对象效果。见 `blockcraft-plugins-toolbar.md`、`blockcraft-inline.md`、`blockcraft-adapter.md`、`blockcraft-theme.md`。
 
 ## 衬底对象命中（0.12.12）
 

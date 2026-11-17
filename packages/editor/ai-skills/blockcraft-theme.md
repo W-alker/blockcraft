@@ -2,7 +2,12 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-13
+> Last updated: 2026-11-17
+
+## 形状字形填充继承（未发布）
+
+形状的默认文字填充通过 `--bc-shape-text-fill-image`、`--bc-shape-text-fill-size`、`--bc-shape-text-fill-position` 传到各 `c-text`；缺省分别为 `none`、`auto`、`0% 0%`。纯色与无填充通过继承 `color` 绘制，字形使用 `-webkit-text-fill-color: currentColor`。显式行内 `s:color` / `t:fill` 覆盖默认填充，轮廓、阴影和变形不再强制覆盖文字片段颜色。
+默认渐变与局部渐变均在字符格式片段上绘制，格式片段分割时可能重新开始渐变；不再用父容器的一张背景裁出整块字形，因此局部无填充也不会露出父层渐变。Snapshot Viewer 使用相同字形规则。图片填充仍只兼容旧形状对象数据，界面不新增文字图片填充。
 
 ## 表格边缘操作层（未发布）
 
