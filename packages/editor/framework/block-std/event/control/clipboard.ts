@@ -84,8 +84,8 @@ export class ClipboardControl {
   /**
    * Clipboard commands are native event boundaries. A browser can dispatch
    * copy/cut/paste before its latest `selectionchange` notification reaches
-   * SelectionManager, so sample an editor-owned native Range once here rather
-   * than consuming a stale (often collapsed) model selection.
+   * SelectionManager. Compare its endpoints with the current model projection
+   * first, and only normalize a Range that has not already been synchronized.
    *
    * Model-only selections deliberately have no native Range and stay on the
    * canonical dispatcher state without a DOM read-back.
@@ -113,6 +113,7 @@ export class ClipboardControl {
     try {
       const range = nativeSelection.getRangeAt(0)
       if (!root.hostElement.contains(range.commonAncestorContainer)) return
+      if (this._dispatcher.doc?.selection?.isNativeSelectionSynchronized?.(nativeSelection)) return
       this._dispatcher.doc?.selection?.recalculate?.()
     } catch {
       // SelectionManager owns normalization and fail-closed logging. If the

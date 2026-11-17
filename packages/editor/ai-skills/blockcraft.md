@@ -1649,7 +1649,7 @@ block.updateProps({ style: 'dashed' })
 ```typescript
 // Read
 doc.selection.value                     // BlockSelection | null; ids missing from BlockModelGraph read back as null
-doc.selection.selectionChange$          // BehaviorSubject<BlockSelection | null>; stale model ids are cleared before emit
+doc.selection.selectionChange$          // BehaviorSubject<BlockSelection | null>; stale ids cleared; semantic duplicates suppressed
 doc.selection.getSelectedText()         // string
 
 // A BlockSelection has:
@@ -1660,6 +1660,10 @@ doc.selection.getSelectedText()         // string
 //   .collapsed / .isInSameBlock / .isAllSelected / .isStartOfBlock / .isEndOfBlock
 //   .direction             — 'forward' | 'backward'
 //   .isAllSelected         — true only when both endpoints are whole-block selected points
+// changeObserve()/nextChangeObserve() notify only on changed endpoints, type,
+// commonParent or direction. Same-model writes still repair DOM projection.
+// Native clipboard boundaries compare model-projected endpoints first;
+// isNativeSelectionSynchronized(nativeSelection) is an internal read-only check.
 // Programmatic writes (`setSelection`, `setCursorAt`, `extendTo`, block cursor
 // helpers, block/gap/table selection, replay) synchronously publish this model
 // before deriving the native DOM Range. Cross-block order/common ancestry comes

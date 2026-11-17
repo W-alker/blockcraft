@@ -94,6 +94,10 @@ export class ClipboardManager {
     if (this.doc.config.pasteTextPolicy === 'remove-stacked-marks') sanitizePasteSnapshot(snapshot)
   }
 
+  private _createUrlPasteDelta(text: string) {
+    return isUrl(text) ? {insert: text, attributes: {'a:link': text}} : null
+  }
+
   private _prepareTextPaste(text: string, block: EditableBlockComponent): TextPastePayload | null {
     if (!text || !checkIncomingTextSize(this.doc, text, {splitLines: true})) return null
     const textLines = text.replace(/[\n\r]+$/, '').split('\n')
@@ -1087,12 +1091,17 @@ export class ClipboardManager {
     if (!rootSnapshot && state.dataTypes.includes(ClipboardDataType.TEXT)) {
       const text = state.getData(ClipboardDataType.TEXT)
       if (!text) return undefined
+      const normalizedText = this._sanitizePasteText(text)
       // Source preparation is allowed to rewrite this fallback snapshot. Only
       // reject raw text here when no later source hook can shrink it.
       if (!this._sourceAdapters.some(adapter => adapter.prepareSnapshot)
-        && !checkIncomingTextSize(this.doc, this._sanitizePasteText(text), {splitLines: true})) return undefined
-      const paras = text.replace(/[\n\r]+$/, '').split('\n').map(line =>
-        this.doc.schemas.createSnapshot('paragraph', [[{insert: line}], {depth: gapDepth}])
+        && !checkIncomingTextSize(this.doc, normalizedText, {splitLines: true})) return undefined
+      const lines = text.replace(/[\n\r]+$/, '').split('\n')
+      const linkDelta = lines.length === 1
+        ? this._createUrlPasteDelta(normalizedText.replace(/[\n\r]+$/, ''))
+        : null
+      const paras = lines.map(line =>
+        this.doc.schemas.createSnapshot('paragraph', [[linkDelta ?? {insert: line}], {depth: gapDepth}])
       )
       rootSnapshot = this._wrapSnapshotsByRoot(paras)
     }
@@ -1513,11 +1522,12 @@ export class ClipboardManager {
       let text = altPlainText
       if (!text) return false
       text = text.replace(/\n$/g, '')
-      if (isUrl(text) && isInSameBlock) {
-        if (!checkIncomingContentSize(this.doc, {inline: [{insert: text, attributes: {'a:link': text}}]})) return true
+      const linkDelta = isInSameBlock ? this._createUrlPasteDelta(text) : null
+      if (linkDelta) {
+        if (!checkIncomingContentSize(this.doc, {inline: [linkDelta]})) return true
         selection.collapsed ?
-          editableBlock.insertText(fromIndex, text, {'a:link': text})
-          : editableBlock.formatText(fromIndex, fromLength, {'a:link': text})
+          editableBlock.insertText(fromIndex, text, linkDelta.attributes)
+          : editableBlock.formatText(fromIndex, fromLength, linkDelta.attributes)
         nextTick().then(() => {
           collapsed
             ? this._setInlineRangeIfAlive(editableBlock, fromIndex + text.length)

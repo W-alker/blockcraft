@@ -179,6 +179,54 @@ describe('ClipboardManager – paste at gap', () => {
     expect(doc.selection.recalculate).not.toHaveBeenCalled();
   });
 
+  for (const side of ['before', 'after'] as const) {
+    for (const url of ['http://example.com/path?q=1#section', 'https://example.com/path']) {
+      it(`preserves URL link formatting at gap-${side}: ${url}`, async () => {
+        const {manager, calls, deleteBlockById} = createManager();
+        const result = await (manager as any)._applyGapPaste(
+          gapSelection('divider-1', side), textState(url + '\n'),
+        );
+
+        expect(result).toBeTruthy();
+        expect(calls.length).toBe(1);
+        expect(calls[0].method).toBe(side);
+        expect(calls[0].snapshots[0].children).toEqual([
+          {insert: url, attributes: {'a:link': url}},
+        ]);
+        expect(deleteBlockById).not.toHaveBeenCalled();
+      });
+    }
+  }
+
+  it('keeps ordinary and multiline plain text unformatted at a gap', async () => {
+    const {manager, calls} = createManager();
+    await (manager as any)._applyGapPaste(
+      gapSelection('divider-1', 'after'), textState('http://example.com\nnormal text'),
+    );
+    expect(calls[0].snapshots.map(snapshot => snapshot.children)).toEqual([
+      [{insert: 'http://example.com'}], [{insert: 'normal text'}],
+    ]);
+  });
+
+  it('uses the sanitized URL for both the visible label and link target', async () => {
+    const {manager, doc, calls} = createManager();
+    Object.assign(doc.config, {pasteTextPolicy: 'remove-stacked-marks'});
+    await (manager as any)._applyGapPaste(gapSelection('divider-1', 'after'),
+      textState('https://exa' + '\u0300'.repeat(12) + 'mple.com'));
+    expect(calls[0].snapshots[0].children).toEqual([
+      {insert: 'https://example.com', attributes: {'a:link': 'https://example.com'}},
+    ]);
+  });
+
+  it('keeps structured content ahead of a plain-text URL fallback', async () => {
+    const {manager, calls} = createManager();
+    const payload = makeRootSnapshot([makeEditableSnapshot('paragraph', [{insert: 'rich label'}])]);
+    await (manager as any)._applyGapPaste(
+      gapSelection('divider-1', 'after'), snapshotState(payload, 'https://example.com'),
+    );
+    expect(calls[0].snapshots[0].children).toEqual([{insert: 'rich label'}]);
+  });
+
   it('rejects a gap paste when the target parent becomes readonly', async () => {
     const {manager, doc, calls} = createManager();
     const selection = gapSelection('divider-1', 'after');

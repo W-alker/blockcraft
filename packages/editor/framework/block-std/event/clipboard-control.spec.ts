@@ -155,6 +155,27 @@ describe('ClipboardControl', () => {
     expect(dispatcher.run).toHaveBeenCalledTimes(1);
   });
 
+  (['copy', 'cut', 'paste'] as const).forEach(type => {
+    it(`uses the synchronized model for ${type} without recalculating`, () => {
+      rootHost.textContent = 'selection';
+      rootHost.focus();
+      const range = document.createRange();
+      range.selectNodeContents(rootHost);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+      dispatcher.doc.selection.isNativeSelectionSynchronized =
+        jasmine.createSpy('isNativeSelectionSynchronized').and.returnValue(true);
+
+      dispatchDocumentClipboardEvent(type);
+
+      expect(dispatcher.doc.selection.isNativeSelectionSynchronized)
+        .toHaveBeenCalledWith(document.getSelection());
+      expect(dispatcher.doc.selection.recalculate).not.toHaveBeenCalled();
+      expect(dispatcher.run.calls.mostRecent().args[1].get('clipboardState').selection)
+        .toBe(dispatcher.currentSelection);
+    });
+  });
+
   it('does not replace an absolute object selection from its DOM projection', () => {
     const objectSelection = {
       ...liveSelection(),

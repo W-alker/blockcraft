@@ -29,6 +29,8 @@ function harness(plainTextOnly = false) {
     replaceText: jasmine.createSpy('replaceText').and.callFake((offset: number, count: number, text: string) => {
       yText.delete(offset, count); yText.insert(offset, text);
     }),
+    insertText: (offset: number, text: string, attributes: any) => yText.insert(offset, text, attributes),
+    formatText: (offset: number, count: number, attributes: any) => yText.format(offset, count, attributes),
     deleteText: (offset: number, count: number) => yText.delete(offset, count),
     applyDeltaOperations: (ops: any[]) => yText.applyDelta(ops)
   };
@@ -66,10 +68,10 @@ function harness(plainTextOnly = false) {
   const manager = new ClipboardManager(doc as any);
   const events: ClipboardPasteCompletedEvent[] = [];
   manager.pasteFormatData$.subscribe(event => { if (event) events.push(event); });
-  const paste = (formats: Record<string, string>, gap = false) => {
+  const paste = (formats: Record<string, string>, gap = false, textSelection = selection) => {
     const point = {type: 'gap', side: 'after', block: anchor, blockId: anchor.id};
     const state = {
-      selection: gap ? {start: point, end: point, firstBlock: anchor, collapsed: true} : selection,
+      selection: gap ? {start: point, end: point, firstBlock: anchor, collapsed: true} : textSelection,
       dataTypes: Object.keys(formats),
       clipboardData: {getData: (type: string) => formats[type] || ''},
       getData: (type: string) => formats[type] || null
@@ -87,6 +89,22 @@ describe('clipboard paste text safety at the write boundary', () => {
     return result;
   };
   afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
+
+  for (const collapsed of [true, false]) {
+    it(`keeps URL paste ${collapsed ? 'insertion' : 'formatting over selected text'} in ordinary text`, async () => {
+      const {paste, anchor, selection} = create();
+      const url = 'http://example.com/path';
+      const range = new BlockSelection(selection.anchor,
+        {...selection.head, offset: collapsed ? 4 : 8} as any,
+        anchor.id, () => anchor as any, () => 0);
+      await paste({'text/plain': url}, false, range);
+      expect(anchor.yText.toDelta()).toEqual([
+        {insert: 'head'},
+        {insert: collapsed ? url : 'tail', attributes: {'a:link': url}},
+        ...(collapsed ? [{insert: 'tail'}] : []),
+      ]);
+    });
+  }
 
   for (const plainOnly of [false, true]) {
     it(`rejects oversized ${plainOnly ? 'plain-only' : 'ordinary'} text without a live Yjs update`, async () => {

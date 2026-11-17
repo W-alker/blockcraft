@@ -306,6 +306,75 @@ describe('SelectionManager DOM selection normalization', () => {
     document.querySelectorAll('[data-selection-test-outside]').forEach(el => el.remove());
   });
 
+  it('compares native endpoints and direction without normalizing or changing selection', () => {
+    const {manager, doc, insideBlock, insideText, setNativeCursor} = createAbsoluteContainerManager();
+    Object.setPrototypeOf(insideBlock, EditableBlockComponent.prototype);
+    manager.setSelection(
+      {blockId: insideBlock.id, type: 'text', offset: 1, block: insideBlock},
+      {blockId: insideBlock.id, type: 'text', offset: 4, block: insideBlock},
+    );
+    const canonical = manager.value;
+    const normalize = spyOn<any>(manager, '_normalizeRange').and.callThrough();
+    const publish = spyOn(manager.selectionChange$, 'next').and.callThrough();
+    const native = document.getSelection()!;
+    expect(manager.isNativeSelectionSynchronized(native)).toBeTrue();
+    native.setBaseAndExtent(insideText, 4, insideText, 1);
+    expect(manager.isNativeSelectionSynchronized(native)).toBeFalse();
+    manager.recalculate();
+    expect(manager.value!.direction).toBe('backward');
+    expect(manager.isNativeSelectionSynchronized(native)).toBeTrue();
+    setNativeCursor(insideText, 2);
+    expect(manager.isNativeSelectionSynchronized(native)).toBeFalse();
+    expect(manager.value).not.toBe(canonical);
+    expect(normalize).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledTimes(1);
+    doc.onDestroy$.next();
+  });
+
+  it('does not notify when a different native endpoint normalizes to the same model', () => {
+    const {manager, doc, insideBlock, insideText, setNativeCursor} = createAbsoluteContainerManager();
+    Object.setPrototypeOf(insideBlock, EditableBlockComponent.prototype);
+    manager.setCursorAt(insideBlock, 0);
+    const canonical = manager.value;
+    const publish = spyOn(manager.selectionChange$, 'next').and.callThrough();
+    const next = jasmine.createSpy('next selection');
+    manager.nextChangeObserve().subscribe(next);
+    document.getSelection()!.collapse(insideText.parentNode!, 0);
+    expect(manager.isNativeSelectionSynchronized(document.getSelection()!)).toBeFalse();
+
+    manager.recalculate();
+    manager.recalculate();
+
+    expect(manager.value).toBe(canonical);
+    expect(publish).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    setNativeCursor(insideText, 2);
+    manager.recalculate();
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledTimes(1);
+    doc.onDestroy$.next();
+  });
+
+  it('repairs an unchanged model projection without notifying and deduplicates blur', () => {
+    const {manager, doc, insideBlock, insideText} = createAbsoluteContainerManager();
+    manager.setCursorAt(insideBlock, 2);
+    const canonical = manager.value!;
+    const publish = spyOn(manager.selectionChange$, 'next').and.callThrough();
+    document.getSelection()!.removeAllRanges();
+
+    manager.replay(canonical.toJSON());
+
+    expect(manager.value).toBe(canonical);
+    expect(document.getSelection()!.focusNode).toBe(insideText);
+    expect(document.getSelection()!.focusOffset).toBe(2);
+    expect(publish).not.toHaveBeenCalled();
+    manager.blur();
+    manager.blur();
+    expect(manager.value).toBeNull();
+    expect(publish).toHaveBeenCalledOnceWith(null);
+    doc.onDestroy$.next();
+  });
+
   it('keeps a nested editing host focused throughout text cursor projection and replay', () => {
     const {manager, doc, rootHost, editingHost, insideBlock, insideText} = createAbsoluteContainerManager();
     editingHost.focus();

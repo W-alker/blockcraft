@@ -51,6 +51,21 @@
 
 ## Architecture Overview
 
+### 模型变化通知与剪贴板同步
+
+`selectionChange$`、`changeObserve()` 与 `nextChangeObserve()` 按模型语义去重：
+比较 anchor/head 的 blockId、类型及 offset/side/index/tableId、commonParent 和方向。
+重复归一化、同一选区 replay 和重复 blur 不再发布事件，保留原 canonical 实例；
+首次订阅 BehaviorSubject 仍立即得到当前值。模型相同的显式写入仍执行焦点、DOM 投影修复、
+选中样式对账和旧投影任务清理，不能把投影恢复依赖在重复变化通知上。
+文字内容或格式变化应订阅模型内容流，不能依赖端点不变时的选区通知刷新。
+
+内部 `isNativeSelectionSynchronized(nativeSelection: Selection): boolean` 只比对当前模型
+投影的 anchor/focus 节点、offset 和方向，不改写 Range、不归一化、不读取布局。
+copy/cut/paste 的原生事件边界先调用它；一致时直接消费模型，不一致时仍通过
+`recalculate()` 兜底，以覆盖原生选区变化早于 selectionchange 通知的时序。
+模型专属对象选区、无原生 Range、输入岛与只读写入限制继续走原有分支。
+
 ```
 Browser interaction (click / drag / native keyboard selection)
   → focus into native input island? → SelectionManager.blur()

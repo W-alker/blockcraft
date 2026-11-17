@@ -341,6 +341,23 @@ export class SelectionManager {
     this.nextChangeObserve().subscribe(fn)
   }
 
+  /** @internal Read-only check for native command boundaries; never normalizes or projects. */
+  isNativeSelectionSynchronized(nativeSelection: globalThis.Selection): boolean {
+    const current = this.value
+    if (!current || this._primaryPointerDown || nativeSelection.rangeCount !== 1 || current.getTableCellSelection()) return false
+    try {
+      const expected = this._buildDomRange(current.start, current.end)
+      const backward = current.direction === 'backward'
+      return nativeSelection.anchorNode === (backward ? expected.endContainer : expected.startContainer) &&
+        nativeSelection.anchorOffset === (backward ? expected.endOffset : expected.startOffset) &&
+        nativeSelection.focusNode === (backward ? expected.startContainer : expected.endContainer) &&
+        nativeSelection.focusOffset === (backward ? expected.startOffset : expected.endOffset)
+    } catch {
+      // Unmounted or stale endpoints still need the normal fail-closed sync.
+      return false
+    }
+  }
+
   private _bindEvents = (root: BlockCraft.IBlockComponents['root']) => {
     const virtualizationViewChange$ = this.doc.virtualization?.viewChange$
     virtualizationViewChange$?.pipe(takeUntil(this.doc.onDestroy$))
@@ -1163,18 +1180,23 @@ export class SelectionManager {
   // ── Model state management ──
 
   private _publishState(selection: BlockSelection | null) {
+    const previous = this.selectionChange$.value
+    const unchanged = sameSelectionJSON(previous?.toJSON() ?? null, selection?.toJSON() ?? null) &&
+      previous?.direction === selection?.direction
+    if (unchanged) selection = previous
     this._objectGroupModelSelection = null
     this._clearNavigationFence()
     this._cancelProjectionFrame()
     this._cancelProjectionMountRequest()
     this._projectionVersion += 1
-    this.selectionChange$.next(selection)
+    if (!unchanged) this.selectionChange$.next(selection)
     this.selectedManager.setSelected(
       selection,
       this.doc.virtualization?.enabled && typeof this.doc.vm?.getMountedRootChildIds === 'function'
         ? this.doc.vm.getMountedRootChildIds()
         : undefined,
     )
+    return selection
   }
 
   private _cancelProjectionFrame(): void {
@@ -1537,7 +1559,8 @@ export class SelectionManager {
     }
 
     this._ensureSelectionViewMounted(selectionState)
-    this._publishState(selectionState)
+    // Retain the canonical instance when only the DOM projection needs repair.
+    selectionState = this._publishState(selectionState)!
     const projectionVersion = this._projectionVersion
     this._focusSelectionHost(selectionState)
     this._suppressProgrammaticSelectionChange()

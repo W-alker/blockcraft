@@ -4,6 +4,15 @@
 >
 > Last updated: 2026-11-17 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 选区语义通知去重与剪贴板同步（2026-11-17）
+
+- Severity: patch（选区通知语义收敛；不修改 package.json 版本）。
+- What changed / Why: 原生 copy/cut/paste 在模型投影端点一致时跳过 recalculate；不同 DOM 端点归一化为同一模型时不再重复广播。
+- Behavior Changes: selectionChange$、changeObserve()、nextChangeObserve() 仅在 anchor/head、端点类型及其字段、commonParent 或方向变化时通知。重复 null 也去重；首次订阅仍立即得到当前值。同一模型的显式写入继续修复焦点、DOM 投影与选中样式；剪贴板仍保留未同步原生选区的时序兜底。
+- Internal API: SelectionManager.isNativeSelectionSynchronized(nativeSelection: Selection): boolean，用于原生命令边界的只读端点比对，无布局测量或 Range 写入。
+- Migration Recipe: 依赖重复选区通知刷新文字内容/格式的宿主应改订阅 model.contentChange$；nextChangeObserve() 等待真实模型变化，不再由重复回读或相同 replay 唤醒。事件 payload 和文档数据格式不变。
+- Affected ai-skills files: blockcraft.md、blockcraft-selection.md。
+
 ## 未发布 — 形状文字填充按 Word 式选择范围执行（2026-11-17）
 
 - Severity: minor（新增可持久化行内填充与可选组件意图；不修改 package.json 版本）。
