@@ -334,6 +334,7 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string; title: string }
                   overflowedGroups.has('utilities')
                 "
                 [class.active]="formatBrushActive"
+                [attr.aria-pressed]="formatBrushActive"
                 [csTooltip]="formatBrushTitle"
                 #formatBrushTooltip="csTooltip"
                 [attr.aria-label]="formatBrushTitle"
@@ -341,7 +342,7 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string; title: string }
                   readonly || (!formatBrushActive && !canCaptureFormatBrush())
                 "
                 (mousedown)="onActionMouseDown($event)"
-                (click)="formatBrushTooltip.hide(); toggleFormatBrush()"
+                (click)="formatBrushTooltip.hide(); toggleFormatBrush($event)"
               >
                 <i class="bc_icon bc_geshishua"></i>
               </button>
@@ -2479,6 +2480,8 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   private readonly _sub = new Subscription();
   private _toolbarHelper?: TextToolbarHelper;
   private _formatBrushPayload: IFormatBrushPayload | null = null;
+  private _copiedFormatPayload: IFormatBrushPayload | null = null;
+  private _formatBrushLocked = false;
   private _formatBrushSourceKey: string | null = null;
   private _formatBrushLastAppliedKey: string | null = null;
   private _isApplyingFormatBrush = false;
@@ -2624,7 +2627,8 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   private readonly typographyContextIds = new Set<string>();
 
   protected get formatBrushTitle() {
-    return `格式刷（${IS_MAC ? "⌘" : "Ctrl"}+Shift+C）`;
+    const modifier = IS_MAC ? "⌘+Option" : "Ctrl+Alt";
+    return `格式刷${this._formatBrushLocked ? "（连续）" : ""}：单击刷一次，双击连续刷；Esc 或再次单击退出；${modifier}+C 复制格式，${modifier}+V 应用格式`;
   }
 
   ngOnInit() {
@@ -2681,24 +2685,9 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
           trigger?.close();
           evt.preventDefault();
           evt.stopPropagation();
-        }
-      }),
-    );
-    this._sub.add(
-      fromEvent<KeyboardEvent>(document, "keydown").subscribe((evt) => {
-        if (this.isNativeInputTarget(evt.target)) return;
-
-        if (this.isFormatBrushHotkey(evt)) {
-          if (this.formatBrushActive || !this.canCaptureFormatBrush()) return;
-          evt.preventDefault();
-          this.activateFormatBrush();
           return;
         }
-
-        if (evt.key !== "Escape" || !this.formatBrushActive) return;
-        evt.preventDefault();
-        this.clearFormatBrush();
-        this.cdr.markForCheck();
+        this.handleFormatBrushKeydown(evt);
       }),
     );
   }
@@ -2721,6 +2710,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     this._resizeObserver?.disconnect();
     this._resizeObserver = undefined;
     this.clearFormatBrush();
+    this._copiedFormatPayload = null;
     this._objectDrawInsert?.destroy();
     this._objectDrawInsert = undefined;
     this._sub.unsubscribe();
@@ -3694,7 +3684,13 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     });
   }
 
-  protected toggleFormatBrush() {
+  protected toggleFormatBrush(event?: MouseEvent) {
+    // The second click must upgrade the first click's captured source, not toggle it off.
+    if (event?.detail === 2) {
+      this.activateFormatBrush(true);
+      return;
+    }
+    if (event && event.detail > 2) return;
     if (this.formatBrushActive) {
       this.clearFormatBrush();
       this.cdr.markForCheck();
@@ -3704,8 +3700,9 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     this.activateFormatBrush();
   }
 
-  protected activateFormatBrush() {
+  protected activateFormatBrush(locked = false) {
     if (this.formatBrushActive) {
+      this._formatBrushLocked ||= locked;
       this.cdr.markForCheck();
       return;
     }
@@ -3718,6 +3715,8 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     if (!payload) return;
 
     this._formatBrushPayload = payload;
+    this._copiedFormatPayload = payload;
+    this._formatBrushLocked = locked;
     this._formatBrushSourceKey = this.getSelectionKey(selection);
     this._formatBrushLastAppliedKey = null;
     this.formatBrushActive = true;
@@ -3745,6 +3744,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
 
   private clearFormatBrush() {
     this.formatBrushActive = false;
+    this._formatBrushLocked = false;
     this._formatBrushPayload = null;
     this._formatBrushSourceKey = null;
     this._formatBrushLastAppliedKey = null;
@@ -3757,13 +3757,51 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     );
   }
 
-  private isFormatBrushHotkey(evt: KeyboardEvent) {
-    return (
-      evt.key.toLowerCase() === "c" &&
-      evt.shiftKey &&
-      !evt.altKey &&
-      (IS_MAC ? evt.metaKey : evt.ctrlKey)
-    );
+  private handleFormatBrushKeydown(evt: KeyboardEvent): void {
+    if (!this.doc.isInitialized || this._destroyed || evt.defaultPrevented || evt.isComposing || evt.keyCode === 229 ||
+        this.isNativeInputTarget(evt.target) || !(evt.target instanceof Node)) return;
+    // A saved model selection can survive focus moving to another editor.
+    if (!this.doc.root.hostElement.contains(evt.target) &&
+        !this.hostRef?.nativeElement.contains(evt.target)) return;
+
+    const key = evt.code || `Key${evt.key.toUpperCase()}`;
+    const shortKey = IS_MAC ? evt.metaKey && !evt.ctrlKey : evt.ctrlKey && !evt.metaKey;
+    const wordShortcut = shortKey && evt.altKey && !evt.shiftKey;
+    const legacyShortcut = shortKey && evt.shiftKey && !evt.altKey && key === "KeyC";
+    if (evt.key === "Escape" && this.formatBrushActive) {
+      this.clearFormatBrush();
+      this.cdr.markForCheck();
+    } else if (wordShortcut && key === "KeyC") {
+      const selection = this.doc.selection.value;
+      if (!selection || !this.canCaptureFormatBrush(selection)) return;
+      const payload = this.buildFormatBrushPayload(selection);
+      if (!payload) return;
+      this.clearFormatBrush();
+      this._copiedFormatPayload = payload;
+      this.cdr.markForCheck();
+    } else if (wordShortcut && key === "KeyV") {
+      const selection = this.doc.selection.value;
+      if (!selection || !this._copiedFormatPayload || this._isApplyingFormatBrush ||
+          !this.canApplyFormatBrush(selection)) return;
+      void this.pasteCopiedFormat(selection, this._copiedFormatPayload);
+    } else if (legacyShortcut) {
+      if (!this.canCaptureFormatBrush()) return;
+      this.activateFormatBrush();
+    } else {
+      return;
+    }
+    evt.preventDefault();
+    evt.stopPropagation();
+  }
+
+  private async pasteCopiedFormat(selection: BlockCraft.Selection, payload: IFormatBrushPayload) {
+    this._isApplyingFormatBrush = true;
+    try {
+      await this.applyFormatBrushPayload(selection, payload);
+      this.syncToolbarState(this.doc.selection.value);
+    } finally {
+      this._isApplyingFormatBrush = false;
+    }
   }
 
   private runWithSelection(
@@ -4019,11 +4057,12 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
 
     this._isApplyingFormatBrush = true;
     this._formatBrushLastAppliedKey = selectionKey;
+    const payload = this._formatBrushPayload;
 
     try {
       if (!selection) return false;
-      await this.applyFormatBrushPayload(selection, this._formatBrushPayload);
-      this.clearFormatBrush();
+      await this.applyFormatBrushPayload(selection, payload);
+      if (this._formatBrushPayload === payload && !this._formatBrushLocked) this.clearFormatBrush();
       this.syncToolbarState(this.doc.selection.value);
       this.cdr.markForCheck();
       return true;
@@ -4038,7 +4077,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     selection: BlockCraft.Selection,
     payload: IFormatBrushPayload,
   ) {
-    this.doc.crud.transact(() => {
+    this.doc.crud.undoManager.captureUndoItem(() => this.doc.crud.transact(() => {
       this.toolbarHelper.formatTypography(
         {
           attrs: payload.inlineAttrs,
@@ -4052,7 +4091,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
       if (Object.keys(payload.blockProps).length) {
         this.toolbarHelper.updateBlockProps(payload.blockProps, selection);
       }
-    });
+    }));
   }
 
   protected async insertSchemaBlock(flavour: "image" | "video" | "audio") {

@@ -2,9 +2,17 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-11
+> Last updated: 2026-11-17
 
 These plugins provide floating toolbars that appear when specific block types are selected.
+
+## 固定工具栏格式刷（未发布）
+
+`FixedTextToolbarComponent` 的格式刷单击捕获源格式，完成下一次有效文字划选后自动退出；双击锁定同一份源格式，可连续刷多个选区，按 Esc 或再次单击按钮退出。只读切换和组件销毁仍结束刷格式会话，锁定状态仅保存在当前工具栏实例内。
+
+快捷键对齐当前 Word：Windows/Linux 为 `Ctrl+Alt+C` 复制格式、`Ctrl+Alt+V` 应用格式；macOS 为 `Cmd+Option+C/V`。复制格式不启动自动刷选区，可在不同有效文字选区上重复应用。按钮捕获的格式也可通过应用快捷键复用；退出鼠标格式刷不清除已复制的格式。原 `Cmd/Ctrl+Shift+C` 保留为单次格式刷激活入口，`Cmd/Ctrl+Shift+V` 仍为纯文本粘贴。
+
+快捷键仅处理本编辑器或其工具栏中的事件，跳过原生输入框与 IME；沿用既有锁定、只读、有效选区校验及事务路径。每次应用使用已有撤销分组 API 独立记录，撤销恢复对应目标选区，快速连续刷不会合并。复制内容范围沿用原格式刷的字体、行内属性、字号/缩放与行高，不扩展到对象或结构格式。
 
 ## 迷你对象菜单四向避让（0.12.7）
 

@@ -2,7 +2,15 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-13 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-17 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 固定工具栏格式刷双击锁定与 Word 快捷键（2026-11-17）
+
+- Severity: patch（扩展格式刷交互；不修改 package.json 版本）。
+- What changed / Why: 固定工具栏格式刷增加双击连续刷；单击仍为单次。复制格式与键盘应用格式分开，便于重复应用。每次应用独立记录撤销项并恢复目标选区，避免快速连续刷被默认时间窗口合并。
+- Behavior Changes: 双击保留第一次点击捕获的源格式，成功应用后仍激活；Esc 或再次单击退出。Windows/Linux 使用 Ctrl+Alt+C/V，macOS 使用 Cmd+Option+C/V；复制不自动刷选区，应用可重复执行。旧 Cmd/Ctrl+Shift+C 仍激活单次格式刷，Shift+V 纯文本粘贴保持。快捷键仅作用于当前编辑器或工具栏，原生输入与 IME 跳过；只读和销毁结束鼠标刷会话。退出鼠标刷保留当前实例的格式副本，销毁时释放。
+- Migration Recipe: 无数据迁移；原单击与旧激活快捷键可继续使用。新快捷键沿用现有文字格式范围与权限/事务路径，无新增宿主配置。
+- Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
 
 ## 0.12.12 — 移除衬底对象坐标拾取（2026-11-13）
 
