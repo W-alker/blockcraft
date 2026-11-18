@@ -85,6 +85,37 @@ describe('Native group resize geometry', () => {
     expect(constrain(2, 2)).toEqual({sx: 2, sy: 2, limit: null})
   })
 
+  for (const size of [7.999, 4]) for (const rotation of [0, 45, 90]) {
+    it(`allows an already undersized ${size}px member at ${rotation}deg to grow without shrinking further`, () => {
+      const small = {...member, width: size, height: size, rotation}
+      const constrain = createObjectGroupScaleConstraint([small])
+      for (const [sx, sy] of [[1.25, 1], [1, 1.25], [1.25, 1.25]]) {
+        expect(constrain(sx, sy)).toEqual({sx, sy, limit: null})
+        const scaled = scaleObjectGroupMembers([small], sx, sy)![0]
+        const radians = rotation * Math.PI / 180
+        expect(scaled.width).toBeCloseTo(8 * Math.hypot(sx * Math.cos(radians), sy * Math.sin(radians)), 8)
+        expect(scaled.height).toBeCloseTo(8 * Math.hypot(sx * Math.sin(radians), sy * Math.cos(radians)), 8)
+        expect(scaled.x + scaled.width / 2).toBeCloseTo((small.x + 4) * sx, 8)
+        expect(scaled.y + scaled.height / 2).toBeCloseTo((small.y + 4) * sy, 8)
+      }
+      for (const [sx, sy] of [[.5, 1], [1, .5], [.5, .5]]) {
+        expect(constrain(sx, sy)).toEqual({sx: 1, sy: 1, limit: 'min'})
+        expect(scaleObjectGroupMembers([small], sx, sy)).toBeNull()
+      }
+    })
+  }
+
+  it('snaps accepted boundary roundoff instead of persisting a new undersized or oversized member', () => {
+    const small = {...member, width: 8, height: 8, rotation: 0}
+    const nearMinimum = scaleObjectGroupMembers([small], 7.9992 / 8, 1)![0]
+    expect(nearMinimum.width).toBe(8)
+    expect(nearMinimum.height).toBe(8)
+    const large = {...member, width: 20000, height: 100, rotation: 0}
+    expect(scaleObjectGroupMembers([large], 20000.0008 / 20000, 1)![0].width).toBe(20000)
+    expect(scaleObjectGroupMembers([small], .99, 1)).toBeNull()
+    expect(scaleObjectGroupMembers([large], 1.01, 1)).toBeNull()
+  })
+
   it('leaves unconstrained members and valid native resizing unchanged', () => {
     const objects = [{...member, flavour: 'image', format: null}]
     expect(createObjectGroupScaleConstraint(objects)(.1, 8)).toEqual({sx: .1, sy: 8, limit: null})

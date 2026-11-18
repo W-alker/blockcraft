@@ -144,7 +144,7 @@ export class BlockPlacementGroupCoordinator {
     const candidate = this.resolveCandidate(blockIds)
     if (!candidate) return null
 
-    const bounds = resolvePlacementObjectsVisualBounds(candidate.objects)
+    const bounds = this.resolveGroupBounds(candidate.objects)
     if (!bounds) return null
     const contentWidth = roundPlacementGeometry(bounds.right - bounds.left)
     const contentHeight = roundPlacementGeometry(bounds.bottom - bounds.top)
@@ -360,7 +360,11 @@ export class BlockPlacementGroupCoordinator {
     }))
     const scaled = scaleObjectGroupMembers(members, sx, sy)
     if (!scaled) return false
-    const fonts = createObjectGroupFontScale(members)(sx, sy)
+    // Independent axis rounding must not turn a corner's uniform intent into
+    // stretching (or suppress WordArt's native font scaling).
+    const requestedSx = resized ? requestedWidth / oldWidth : 1
+    const requestedSy = resized ? requestedHeight / oldHeight : 1
+    const fonts = createObjectGroupFontScale(members)(requestedSx, requestedSy)
     const updates = scaled.map(object => {
       const memberWidth = object.width
       const memberHeight = object.height
@@ -385,7 +389,7 @@ export class BlockPlacementGroupCoordinator {
         memberPatch['textAutoFit'] = 'none'
         memberPatch['textFit'] = null
       }
-      if (object.flavour === 'image' && Math.abs(sx - sy) > .0001) memberPatch['fit'] = 'fill'
+      if (object.flavour === 'image' && Math.abs(requestedSx - requestedSy) > .0001) memberPatch['fit'] = 'fill'
       return {id: object.id, patch: memberPatch}
     })
     if (updates.some(update => !update)) return false
@@ -494,6 +498,20 @@ export class BlockPlacementGroupCoordinator {
     })
   }
 
+  private resolveGroupBounds(objects: readonly PlacementObjectGeometry[], preserveLocalOrigin = false) {
+    const bounds = resolvePlacementObjectsVisualBounds(objects)
+    if (!bounds) return null
+    // Encode the endpoints before deriving the frame and local positions.
+    // Rounding only the span mixes a subpixel origin with centipixel positions,
+    // so the same members can gain/lose .01px during a later repair or Undo.
+    return {
+      left: preserveLocalOrigin ? 0 : roundPlacementGeometry(bounds.left),
+      top: preserveLocalOrigin ? 0 : roundPlacementGeometry(bounds.top),
+      right: roundPlacementGeometry(preserveLocalOrigin ? Math.max(1, bounds.right) : bounds.right),
+      bottom: roundPlacementGeometry(preserveLocalOrigin ? Math.max(1, bounds.bottom) : bounds.bottom),
+    }
+  }
+
   private reflowGroup(
     groupId: string,
     reason: ObjectGroupReflowReason,
@@ -541,15 +559,8 @@ export class BlockPlacementGroupCoordinator {
     })
     if (objects.some(object => object === null)) return null
     const resolvedObjects = objects as PlacementObjectGeometry[]
-    const bounds = resolvePlacementObjectsVisualBounds(resolvedObjects)
+    const bounds = this.resolveGroupBounds(resolvedObjects, preserveLocalOrigin)
     if (!bounds) return null
-
-    if (preserveLocalOrigin) {
-      bounds.left = 0
-      bounds.top = 0
-      bounds.right = Math.max(1, bounds.right)
-      bounds.bottom = Math.max(1, bounds.bottom)
-    }
 
     const contentWidth = roundPlacementGeometry(bounds.right - bounds.left)
     const contentHeight = roundPlacementGeometry(bounds.bottom - bounds.top)

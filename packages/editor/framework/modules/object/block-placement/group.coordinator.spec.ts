@@ -245,6 +245,44 @@ describe('BlockPlacement group commands', () => {
     expect(h.props.get('image')!['placementLayer']).toBeUndefined()
   })
 
+  for (const rotation of [33.3, -37.7]) {
+    it(`keeps fractional ${rotation}deg groups at centipixel precision without reducing native image ratios`, () => {
+      const h = makeHarness()
+      Object.assign(h.props.get('shape')!, {width: 100.12345, height: 40.67891, rotation, position: '520.12 100.98'})
+      Object.assign(h.props.get('image')!, {wr: 50.1234, ar: 1.234567})
+      const imageBefore = h.doc.objectSizing.resolveForBlock('image', 'image', h.props.get('image'))!
+      h.manager.group(['image', 'shape'])
+      const expectPixelPrecision = (id: string) => {
+        for (const key of ['width', 'height']) {
+          expect(String(h.props.get(id)![key])).toMatch(/^\d+(?:\.\d{1,2})?$/)
+        }
+      }
+      expectPixelPrecision('group')
+      const groupedImage = h.doc.objectSizing.resolveForBlock('image', 'image', h.props.get('image'))!
+      expect(groupedImage.width).toBeCloseTo(imageBefore.width, 2)
+      expect(groupedImage.height).toBeCloseTo(imageBefore.height, 2)
+      expect(h.props.get('image')!['ar']).toBe(1.234567)
+      const group = h.props.get('group')!
+      expect(h.manager.updateObjectGeometry('group', {width: group['width'] * 1.137 + .0003,
+        height: group['height'] * .921 + .0003})).toBeTrue()
+      expectPixelPrecision('group')
+      expectPixelPrecision('shape')
+      const resized = JSON.stringify([...h.props])
+      for (let i = 0; i < 5; i++) h.manager.reflowAfterMemberDeletion('group')
+      expect(JSON.stringify([...h.props])).toBe(resized)
+      for (const id of ['group', 'image', 'shape']) {
+        expect(h.props.get(id)!['position']).toMatch(/^-?\d+(?:\.\d{1,2})? -?\d+(?:\.\d{1,2})?$/)
+      }
+      const resizedImage = h.doc.objectSizing.resolveForBlock('image', 'image', h.props.get('image'))!
+      h.manager.ungroup('group')
+      const ungroupedImage = h.doc.objectSizing.resolveForBlock('image', 'image', h.props.get('image'))!
+      expect(ungroupedImage.width).toBeCloseTo(resizedImage.width, 2)
+      expect(ungroupedImage.height).toBeCloseTo(resizedImage.height, 2)
+      expect(ungroupedImage.ar).toBe(resizedImage.ar)
+      h.manager.destroy()
+    })
+  }
+
   it('scales a whole group in one model command, including responsive and rotated members', () => {
     const h = makeHarness()
     h.manager.group(['image', 'shape'])
@@ -275,6 +313,52 @@ describe('BlockPlacement group commands', () => {
     expect(h.manager.getObjectLayout('group')).toBe('top-bottom')
     h.manager.destroy()
   })
+
+  it('resizes undersized saved members from their visible minimum, without allowing further shrinkage', () => {
+    const h = makeHarness()
+    const getSchema = h.doc.schemas.get
+    h.doc.schemas.get = (flavour: string) => {
+      const schema = getSchema(flavour)
+      if (flavour === 'shape') schema.metadata.objectFormat = {kind: 'shape', features: {geometry: true}}
+      return schema
+    }
+    Object.assign(h.props.get('shape')!, {width: 4, height: 4, rotation: 0})
+    h.manager.group(['image', 'shape'])
+    const before = structuredClone(h.props.get('group')!)
+    expect(h.manager.updateObjectGeometry('group', {width: before['width'] * .9, height: before['height'] * .9})).toBeFalse()
+    expect(h.props.get('group')).toEqual(before)
+    expect(h.manager.updateObjectGeometry('group', {width: before['width'] * 1.25, height: before['height'] * 1.25})).toBeTrue()
+    expect(h.props.get('shape')!['width']).toBe(10)
+    expect(h.props.get('shape')!['height']).toBe(10)
+    h.manager.destroy()
+  })
+
+  for (const boundary of [
+    {groupWidth: 48.79, memberWidth: 13, target: 8},
+    {groupWidth: 19567.89, memberWidth: 13000, target: 20000},
+  ]) {
+    it(`accepts a member boundary at ${boundary.target}px when the group frame rounds to two decimals`, () => {
+      const h = makeHarness()
+      h.flavours.set('image', 'shape')
+      const getSchema = h.doc.schemas.get
+      h.doc.schemas.get = (flavour: string) => {
+        const schema = getSchema(flavour)
+        if (flavour === 'shape') schema.metadata.objectFormat = {kind: 'shape', features: {geometry: true}}
+        return schema
+      }
+      h.props.set('image', {width: boundary.memberWidth, height: 8, position: '0 0'})
+      h.props.set('shape', {width: boundary.memberWidth, height: 8, rotation: 0,
+        position: `${boundary.groupWidth - boundary.memberWidth} 0`})
+      h.manager.group(['image', 'shape'])
+      expect(h.props.get('group')!['width']).toBe(boundary.groupWidth)
+      expect(h.manager.updateObjectGeometry('group', {
+        width: boundary.groupWidth * boundary.target / boundary.memberWidth,
+      })).toBeTrue()
+      expect(h.props.get('image')!['width']).toBe(boundary.target)
+      expect(h.props.get('shape')!['width']).toBe(boundary.target)
+      h.manager.destroy()
+    })
+  }
 
   it('rejects invalid dimensions and readonly members before any resize writes', () => {
     const h = makeHarness()

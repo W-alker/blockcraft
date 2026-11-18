@@ -6,6 +6,8 @@
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
+组合创建、整体缩放和边界重算写入的像素尺寸最多保留两位小数；预览保留计算精度，图片等原生比例成员的 `wr/ar` 继续保留四位/六位精度。等比意图和尺寸边界不受取整误差影响，见 `blockcraft-block.md` 的 Fixed Object Groups。
+
 专注（immersive）默认停用已安装的文字、代码标记、对象、图片、内容区域、贴纸、物料及组合浮动工具栏；独立开关由插件声明，保留输入和格式快捷键，详见 `blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
 
 ## 缩放选框样式归属（未发布）

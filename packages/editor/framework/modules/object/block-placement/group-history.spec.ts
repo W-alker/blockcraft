@@ -103,6 +103,35 @@ describe('Group geometry history', () => {
     h.yDoc.destroy()
   })
 
+  for (const flow of [false, true]) it(`persists fractional ${flow ? 'flow' : 'absolute'} frames to two decimals and keeps repair stable after undo/redo`, async () => {
+    const h = setup()
+    if (flow) h.runtime.getPersistedState = () => ({mode: 'relative'})
+    h.yDoc.transact(() => {
+      h.props.get('member')!.set('rotation', 37.7)
+      h.props.get('member')!.set('width', 240.12345)
+      h.props.get('member')!.set('height', 100.67891)
+    }, 'remote')
+    const before = h.props.toJSON()
+    const group: any = {id: 'group', changeDetectorRef: {markForCheck() {}}}
+    expect(h.coordinator.updateObjectGeometry(group, {width: 493.28765, height: 257.39281})).toBeTrue()
+    const after = h.props.toJSON()
+    for (const id of ['group', 'member', 'sibling']) {
+      for (const key of ['width', 'height']) expect(String(after[id][key])).toMatch(/^\d+(?:\.\d{1,2})?$/)
+    }
+    expect(h.history.undoStack.length).toBe(1)
+    h.history.undo()
+    expect(h.props.toJSON()).toEqual(before)
+    h.history.redo()
+    for (let i = 0; i < 5; i++) {
+      h.onPropsUpdate$.next({origin: 'remote', transactions: [{block: h.block, changes: new Map([['width', {}]])}]})
+      await Promise.resolve()
+      expect(h.props.toJSON()).toEqual(after)
+    }
+    expect(h.history.undoStack.length).toBe(1)
+    h.coordinator.destroy()
+    h.yDoc.destroy()
+  })
+
   it('commits a WordArt font, geometry and fixed mode together and restores all of them in one undo', () => {
     const h = setup('word-art')
     h.yDoc.transact(() => {
@@ -119,6 +148,31 @@ describe('Group geometry history', () => {
     expect(after['member'].width).toBe(360)
     expect(after['sibling'].textFont).toBeUndefined()
     expect(h.history.undoStack.length).toBe(1)
+    h.history.undo()
+    expect(h.props.toJSON()).toEqual(before)
+    h.history.redo()
+    expect(h.props.toJSON()).toEqual(after)
+    h.coordinator.destroy()
+    h.yDoc.destroy()
+  })
+
+  for (const flavour of ['word-art', 'image']) it(`keeps ${flavour} corner intent when centipixel frame rounding changes the two ratios`, () => {
+    const h = setup(flavour)
+    h.yDoc.transact(() => {
+      h.props.get('group')!.set('height', 30.01)
+      h.props.get('member')!.set('height', 30.01)
+      h.props.get('member')!.set('textFont', '40px 700 italic')
+      h.props.get('member')!.set('fit', 'contain')
+      h.props.get('sibling')!.set('height', 8)
+      h.props.get('sibling')!.set('position', '300 0')
+    }, 'remote')
+    const before = h.props.toJSON()
+    const group: any = {id: 'group', changeDetectorRef: {markForCheck() {}}}
+    const scale = 1.03123
+    expect(h.coordinator.updateObjectGeometry(group, {width: 360 * scale, height: 30.01 * scale})).toBeTrue()
+    expect(h.props.get('member')!.get('textFont')).toBe(flavour === 'word-art' ? '41.25px 700 italic' : '40px 700 italic')
+    expect(h.props.get('member')!.get('fit')).toBe('contain')
+    const after = h.props.toJSON()
     h.history.undo()
     expect(h.props.toJSON()).toEqual(before)
     h.history.redo()

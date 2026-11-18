@@ -1,11 +1,20 @@
 import {normalizeObjectTextStyle, storeObjectTextStyle, type BlockObjectFormatCapability} from '../../../block-std/block/object-format'
-import {MIN_FORMATTED_OBJECT_SIZE, MAX_FORMATTED_OBJECT_SIZE} from '../../../block-std/block/object-format/geometry-limits'
+import {MIN_FORMATTED_OBJECT_SIZE, MAX_FORMATTED_OBJECT_SIZE, normalizeFormattedObjectSize} from '../../../block-std/block/object-format/geometry-limits'
 import {resolvePlacementObjectsVisualBounds, type PlacementObjectGeometry} from './object-geometry'
+
+// Rounding both group axes to .01px can project up to one centipixel of
+// roundoff onto a rotated member. Accepted results still snap to hard bounds.
+const GROUP_FRAME_ROUNDING_TOLERANCE = .01
 
 /** Package-internal, model-only geometry shared by the command and its preview. */
 export interface ObjectGroupResizeMember extends PlacementObjectGeometry {
   format?: BlockObjectFormatCapability | null
 }
+
+// A legacy/rounded snapshot may be outside the frame bounds while its Block
+// already renders the bounded size. Preview and commit must use that same basis.
+const memberSize = (object: ObjectGroupResizeMember, value: number): number =>
+  object.format?.features.geometry && value > 0 ? normalizeFormattedObjectSize(value, value) : value
 
 /** Match standalone WordArt: uniform/corner scaling changes type size, side stretching does not. */
 export function createObjectGroupFontScale(objects: readonly ObjectGroupResizeMember[]) {
@@ -31,9 +40,11 @@ export function createObjectGroupScaleConstraint(objects: readonly ObjectGroupRe
     const radians = object.rotation * Math.PI / 180
     const cos2 = Math.cos(radians) ** 2
     const sin2 = Math.sin(radians) ** 2
+    const width = memberSize(object, object.width)
+    const height = memberSize(object, object.height)
     return [
-      {x: cos2, y: sin2, min: (MIN_FORMATTED_OBJECT_SIZE / object.width) ** 2, max: (MAX_FORMATTED_OBJECT_SIZE / object.width) ** 2},
-      {x: sin2, y: cos2, min: (MIN_FORMATTED_OBJECT_SIZE / object.height) ** 2, max: (MAX_FORMATTED_OBJECT_SIZE / object.height) ** 2},
+      {x: cos2, y: sin2, min: (MIN_FORMATTED_OBJECT_SIZE / width) ** 2, max: (MAX_FORMATTED_OBJECT_SIZE / width) ** 2},
+      {x: sin2, y: cos2, min: (MIN_FORMATTED_OBJECT_SIZE / height) ** 2, max: (MAX_FORMATTED_OBJECT_SIZE / height) ** 2},
     ]
   })
   return (sx: number, sy: number) => {
@@ -71,6 +82,8 @@ export function scaleObjectGroupMembers(
   if (![sx, sy].every(value => Number.isFinite(value) && value > 0)) return null
   const scaled: PlacementObjectGeometry[] = []
   for (const object of objects) {
+    const startWidth = memberSize(object, object.width)
+    const startHeight = memberSize(object, object.height)
     // Preserve native rotation. Nonuniform stretching projects the requested
     // global scales onto each local axis; no skew/affine field is persisted.
     const radians = object.rotation * Math.PI / 180
@@ -85,15 +98,19 @@ export function scaleObjectGroupMembers(
     if (object.flavour === 'date-card' || object.flavour === 'weather') {
       widthScale = heightScale = Math.min(widthScale, heightScale)
     }
-    const width = object.width * widthScale
-    const height = object.height * heightScale
+    let width = startWidth * widthScale
+    let height = startHeight * heightScale
     const format = object.format
-    if (format?.features.geometry && (width < MIN_FORMATTED_OBJECT_SIZE - .001 || height < MIN_FORMATTED_OBJECT_SIZE - .001 ||
-      width > MAX_FORMATTED_OBJECT_SIZE + .001 || height > MAX_FORMATTED_OBJECT_SIZE + .001)) return null
+    if (format?.features.geometry && (width < MIN_FORMATTED_OBJECT_SIZE - GROUP_FRAME_ROUNDING_TOLERANCE ||
+      height < MIN_FORMATTED_OBJECT_SIZE - GROUP_FRAME_ROUNDING_TOLERANCE ||
+      width > MAX_FORMATTED_OBJECT_SIZE + GROUP_FRAME_ROUNDING_TOLERANCE ||
+      height > MAX_FORMATTED_OBJECT_SIZE + GROUP_FRAME_ROUNDING_TOLERANCE)) return null
     if (![width, height].every(value => Number.isFinite(value) && value > 0)) return null
+    width = memberSize(object, width)
+    height = memberSize(object, height)
     scaled.push({...object, width, height,
-      x: (object.x + object.width / 2) * sx - width / 2,
-      y: (object.y + object.height / 2) * sy - height / 2,
+      x: (object.x + startWidth / 2) * sx - width / 2,
+      y: (object.y + startHeight / 2) * sy - height / 2,
     })
   }
   return scaled

@@ -1276,6 +1276,14 @@ and no independent under/over tier in either outer layout. `setLayer()`,
 omit both representation/layout and independent stack controls. Nested groups
 are rejected.
 
+组合创建、整体缩放与边界重算时，外框 `width/height` 以及整体缩放写入的固定成员
+像素尺寸最多保留两位小数，`position` 继续使用两位小数坐标编码。拖动预览保留计算
+精度，仅在提交边界取整；组合边界端点先统一精度，再推导尺寸与局部坐标，避免重算和
+撤销/重做时外框漂移。最小/最大尺寸附近的取整误差归回合法边界。四角等比缩放的
+文字缩放与图片填充语义按原始请求判断，不因宽高分别取整而变成非等比操作。
+图片等原生比例成员的 `wr/ar` 继续保留四位/六位精度，不随像素尺寸规则降为两位。
+旧快照仍可读取，下一次组合几何写入使用上述精度，无需数据迁移。
+
 ```typescript
 const groupId = doc.placement.group(["image-id", "shape-id"]);
 if (groupId) {

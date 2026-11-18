@@ -1,4 +1,5 @@
 import {resolveTextFit} from '../../../block-std/block/object-format/text-fit'
+import {quantizeObjectFormatNumber} from '../../../block-std/block/object-format/object-format-number'
 import {estimateModelBlockHeight} from '../../virtualization/model-height-estimator'
 import {resolveObjectDimensions} from '../block-object-sizing.manager'
 import {resolveBlockPosition} from './state'
@@ -41,7 +42,7 @@ const finitePositive = (value: unknown): number | null =>
     : null
 
 export const roundPlacementGeometry = (value: number): number => {
-  const rounded = Math.round(value * 1000) / 1000
+  const rounded = quantizeObjectFormatNumber(value)
   return Object.is(rounded, -0) ? 0 : rounded
 }
 
