@@ -4,9 +4,9 @@
 >
 > Last updated: 2026-11-18 | Tracks `@ccc/blockcraft` npm releases.
 
-## 未发布 — 缩放选框样式收敛到组件（2026-11-18）
+## 0.12.16 — 缩放选框样式收敛到组件（2026-11-18）
 
-- Severity: minor（新增可选组件输入；不修改 package.json 版本）。
+- Severity: patch（兼容的可选组件输入与选框样式修复）。
 - What changed / Why: `ShapeResizerComponent` 统一负责边框、八向抓手和旋转按钮的几何样式，移除祖先选择器的重复覆盖与衬底浮层复制计算样式的补偿，避免抓手移入浮层后回退为 2px 边框。
 - New APIs: `frameOffset: number = 2`（布局像素，允许负值）、`frameRadius: number = 0`。
 - Behavior Changes: 组件自身默认线宽由 2px 改为 1px；内置块原有 1px 外观及各自偏移保持。衬底对象复用原组件输入；模式显隐、焦点提示、抓手命中区域、缩放/旋转与 Undo 逻辑不变。
