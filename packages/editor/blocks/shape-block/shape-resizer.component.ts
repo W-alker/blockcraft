@@ -151,9 +151,10 @@ export function calculateShapeResize(
   host: {
     'data-bc-placement-pick-ignore': '',
     '[style.top.px]': 'rotatable ? -48 : -12',
+    '[style.--_bc-resizer-frame-offset.px]': 'frameOffset',
   },
   template: `
-    <div class="shape-resizer__frame" [style.top.px]="rotatable ? 48 : 12">
+    <div class="shape-resizer__frame" [style.top.px]="rotatable ? 48 : 12" [style.border-radius.px]="frameRadius">
       @if (borderDraggable) {
         @for (edge of moveEdges; track edge) {
           <span
@@ -207,8 +208,8 @@ export function calculateShapeResize(
       .shape-resizer__frame {
         position: absolute;
         inset: 12px;
-        outline: 2px solid var(--bc-active-color, #4857e2);
-        outline-offset: 2px;
+        outline: 1px solid var(--bc-active-color, #4857e2);
+        outline-offset: var(--_bc-resizer-frame-offset);
       }
 
       @media print {
@@ -266,53 +267,47 @@ export function calculateShapeResize(
       }
 
       [data-handle='north-west'] {
-        top: -6px;
-        left: -6px;
         cursor: nwse-resize;
       }
       [data-handle='north'] {
-        top: -6px;
         left: 50%;
         transform: translateX(-50%);
         cursor: ns-resize;
       }
       [data-handle='north-east'] {
-        top: -6px;
-        right: -6px;
         cursor: nesw-resize;
       }
       [data-handle='east'] {
         top: 50%;
-        right: -6px;
         transform: translateY(-50%);
         cursor: ew-resize;
       }
       [data-handle='south-east'] {
-        right: -6px;
-        bottom: -6px;
         cursor: nwse-resize;
       }
       [data-handle='south'] {
-        bottom: -6px;
         left: 50%;
         transform: translateX(-50%);
         cursor: ns-resize;
       }
       [data-handle='south-west'] {
-        bottom: -6px;
-        left: -6px;
         cursor: nesw-resize;
       }
       [data-handle='west'] {
         top: 50%;
-        left: -6px;
         transform: translateY(-50%);
         cursor: ew-resize;
       }
 
+      /* Center each 8px knob on the 1px outline, independently of ancestors. */
+      [data-handle*='north'] { top: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
+      [data-handle*='east'] { right: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
+      [data-handle*='south'] { bottom: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
+      [data-handle*='west'] { left: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
+
       .shape-resizer__rotation-stem {
         position: absolute;
-        top: -20px;
+        top: calc(-4.5px - var(--_bc-resizer-frame-offset) - 14px);
         left: 50%;
         width: 1px;
         height: 14px;
@@ -324,7 +319,7 @@ export function calculateShapeResize(
       .shape-resizer__rotate {
         position: absolute;
         z-index: 2;
-        top: -28px;
+        top: calc(-4.5px - var(--_bc-resizer-frame-offset) - 14px - 8px);
         left: 50%;
         width: 8px;
         height: 8px;
@@ -346,6 +341,9 @@ export function calculateShapeResize(
   ],
 })
 export class ShapeResizerComponent implements OnDestroy {
+  /** Frame outset in layout pixels; retained when the component is portalled. */
+  @Input() frameOffset = 2
+  @Input() frameRadius = 0
   @Input({required: true}) target!: HTMLElement
   @Input() previewMirror?: HTMLElement
   @Input() maxWidthContainer?: HTMLElement

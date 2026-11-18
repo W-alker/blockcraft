@@ -51,10 +51,6 @@
       }
     }
 
-    embed-frame-card > shape-resizer > .shape-resizer__frame {
-      border-radius: 4px;
-    }
-
     &.selected embed-frame-card > shape-resizer,
     embed-frame-card > shape-resizer:focus-within {
       display: block;

@@ -1,9 +1,11 @@
 import {expect, test, type Page} from '@playwright/test'
+import {stubExternalFrameDocuments} from './helpers/external-frames'
 
 test.use({viewport: {width: 1600, height: 1000}})
 
 async function setup(page: Page, flavour = 'image', rotation = 0, scale = 1) {
   await page.routeWebSocket('**', socket => socket.close())
+  await stubExternalFrameDocuments(page)
   await page.goto('/')
   await page.getByRole('button', {name: '初始化', exact: true}).click()
   await page.waitForFunction(() => (window as any).ng
@@ -72,6 +74,51 @@ test('a covered image edge keeps the prose gesture without picking or moving the
 })
 
 for (const flavour of ['image', 'shape', 'text-box', 'word-art']) {
+  test(`${flavour}: frame owns its metrics before, during and after portalling`, async ({page}) => {
+    const {id} = await setup(page, flavour)
+    // Establish the themed frame in its original block ancestry, then portal it.
+    await page.evaluate(id => {
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      doc.placement.setLayer(id, 'over')
+    }, id)
+    await selectObject(page, id)
+    const originalFrame = page.locator(`[data-block-id="${id}"] .shape-resizer__frame`)
+    await expect(originalFrame).toHaveCSS('outline-width', '1px')
+    const metrics = await originalFrame.evaluate(frame => ({
+      width: getComputedStyle(frame).outlineWidth,
+      offset: getComputedStyle(frame).outlineOffset,
+      handleTop: getComputedStyle(frame.querySelector('[data-handle="north-east"]')!).top,
+      handleRight: getComputedStyle(frame.querySelector('[data-handle="north-east"]')!).right,
+    }))
+    await page.evaluate(id => {
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      doc.placement.setLayer(id, 'under')
+    }, id)
+    const liftedFrame = page.locator(`[data-bc-underlay-chrome="${id}"] .shape-resizer__frame`)
+    await expect(liftedFrame).toHaveCSS('outline-width', metrics.width)
+    await expect(liftedFrame).toHaveCSS('outline-offset', metrics.offset)
+    await expect(liftedFrame.locator('[data-handle="north-east"]')).toHaveCSS('top', metrics.handleTop)
+    await expect(liftedFrame.locator('[data-handle="north-east"]')).toHaveCSS('right', metrics.handleRight)
+    // No copied computed styles: the same component styles work without ancestors.
+    expect(await liftedFrame.evaluate(frame => ({
+      width: (frame as HTMLElement).style.outlineWidth,
+      offset: (frame as HTMLElement).style.outlineOffset,
+      handleTop: (frame.querySelector('[data-handle="north-east"]') as HTMLElement).style.top,
+    }))).toEqual({width: '', offset: '', handleTop: ''})
+    await page.evaluate(id => {
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      doc.placement.setLayer(id, 'over')
+    }, id)
+    await expect(page.locator(`[data-bc-underlay-chrome="${id}"]`)).toHaveCount(0)
+    await expect(originalFrame).toHaveCSS('outline-width', metrics.width)
+    await expect(originalFrame).toHaveCSS('outline-offset', metrics.offset)
+    expect(await originalFrame.evaluate(frame => ({
+      width: (frame as HTMLElement).style.outlineWidth,
+      offset: (frame as HTMLElement).style.outlineOffset,
+      handleTop: (frame.querySelector('[data-handle="north-east"]') as HTMLElement).style.top,
+    }))).toEqual({width: '', offset: '', handleTop: ''})
+  })
+
   test(`${flavour}: selected underlay handles are reachable above text without raising the object`, async ({page}) => {
     const {id, paragraphId} = await setup(page, flavour)
     await selectObject(page, id)
@@ -194,6 +241,49 @@ test('underlay controls close on readonly and document destruction', async ({pag
   await expect(page.locator('[data-bc-underlay-chrome]')).toHaveCount(0)
 })
 
+for (const gesture of ['resize', 'rotate'] as const) {
+  test(`an iframe taking focus cancels an active underlay ${gesture} without committing`, async ({page}) => {
+    const {id} = await setup(page)
+    await selectObject(page, id)
+    await page.evaluate(() => {
+      const frame = document.createElement('iframe')
+      frame.id = 'gesture-blur-frame'
+      frame.srcdoc = '<button>Focus target</button>'
+      frame.style.cssText = 'position:fixed;bottom:0;left:0;width:100px;height:40px'
+      document.body.append(frame)
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      doc.root.hostElement.focus()
+      ;(window as any).__gestureBlur = false
+      window.addEventListener('blur', event => {
+        // Firefox blurs the editor element without a separate Window blur on iframe focus.
+        if (event.target === window || event.target === doc.root.hostElement) {
+          (window as any).__gestureBlur = true
+        }
+      }, true)
+    })
+    const focusTarget = page.frameLocator('#gesture-blur-frame').getByRole('button', {name: 'Focus target'})
+    await expect(focusTarget).toBeVisible()
+    const before = await state(page, id)
+    const surface = page.locator(`[data-block-id="${id}"] .img-wrapper`)
+    const styles = await surface.evaluate(el => ({width: (el as HTMLElement).style.width, transform: (el as HTMLElement).style.transform}))
+    const control = page.locator(`[data-bc-underlay-chrome="${id}"] ${gesture === 'resize' ? '[data-handle="south-east"]' : '.shape-resizer__rotate'}`)
+    await control.hover()
+    const rect = (await control.boundingBox())!
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 45, y + 30, {steps: 6})
+    const property = gesture === 'resize' ? 'width' : 'transform'
+    await expect.poll(() => surface.evaluate((el, key) => (el as HTMLElement).style[key], property)).not.toBe(styles[property])
+    await focusTarget.focus()
+    await expect(focusTarget).toBeFocused()
+    await expect.poll(() => page.evaluate(() => (window as any).__gestureBlur)).toBe(true)
+    await expect.poll(() => surface.evaluate((el, key) => (el as HTMLElement).style[key], property)).toBe(styles[property])
+    await page.mouse.up()
+    expect(await state(page, id)).toEqual(before)
+  })
+}
+
 test('a selected image inside an underlay group keeps its original resize and group undo', async ({page}) => {
   const {id} = await setup(page)
   const groupId = await page.evaluate(async id => {
@@ -215,6 +305,8 @@ test('a selected image inside an underlay group keeps its original resize and gr
   await expect(page.locator(`[data-block-id="${id}"] .img-wrapper`)).toHaveCSS('outline-style', 'none')
   const before = await state(page, id)
   const groupBefore = await state(page, groupId)
+  // Wait for the portalled handle to settle and be hit-testable before using its coordinates.
+  await handle.hover()
   const r = (await handle.boundingBox())!
   await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2)
   await page.mouse.down()
@@ -224,6 +316,12 @@ test('a selected image inside an underlay group keeps its original resize and gr
   await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.crud.undoManager.undo())
   await expect.poll(() => state(page, id)).toEqual(before)
   await expect.poll(() => state(page, groupId)).toEqual(groupBefore)
+  await selectObject(page, groupId)
+  // The group's own frame stays in its host; only the selected member was portalled.
+  const groupFrame = page.locator(`[data-block-id="${groupId}"] > shape-resizer > .shape-resizer__frame`)
+  await expect(groupFrame).toHaveCSS('outline-width', '1px')
+  await expect(groupFrame).toHaveCSS('outline-offset', '4px')
+  await expect(page.locator(`[data-block-id="${groupId}"]`)).toHaveCSS('outline-style', 'none')
 })
 
 test('a selected underlay text box moves from its lifted border', async ({page}) => {

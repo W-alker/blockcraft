@@ -2,7 +2,17 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-17 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-18 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 缩放选框样式收敛到组件（2026-11-18）
+
+- Severity: minor（新增可选组件输入；不修改 package.json 版本）。
+- What changed / Why: `ShapeResizerComponent` 统一负责边框、八向抓手和旋转按钮的几何样式，移除祖先选择器的重复覆盖与衬底浮层复制计算样式的补偿，避免抓手移入浮层后回退为 2px 边框。
+- New APIs: `frameOffset: number = 2`（布局像素，允许负值）、`frameRadius: number = 0`。
+- Behavior Changes: 组件自身默认线宽由 2px 改为 1px；内置块原有 1px 外观及各自偏移保持。衬底对象复用原组件输入；模式显隐、焦点提示、抓手命中区域、缩放/旋转与 Undo 逻辑不变。
+- Migration Recipe: 普通宿主无需调整数据。直接使用组件的自定义块应将祖先 CSS 的几何覆盖迁到输入：Before：`.custom > shape-resizer .shape-resizer__frame { outline-offset: 0; }`；After：`<shape-resizer [target]="surface" [frameOffset]="0" />`，圆角使用 `[frameRadius]="4"`。内部 `--_bc-resizer-frame-offset` 不作为公开主题 token。
+- Deprecations: 无 API 删除；不再推荐从块样式穿透覆盖抓手几何。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-theme.md`。
 
 ## 0.12.14 — 选区语义通知去重与剪贴板同步（2026-11-17）
 

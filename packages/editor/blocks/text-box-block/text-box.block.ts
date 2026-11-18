@@ -205,6 +205,7 @@ const rotationTransform = (rotation: number): string =>
 
       @if (!isReadonly) {
         <shape-resizer
+          [frameOffset]="-1"
           data-bc-print-exclude="true"
           data-bc-selection-interaction-ignore
           [target]="textBoxSurface"

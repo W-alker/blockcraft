@@ -204,6 +204,7 @@ const shapeRotationTransform = (rotation: unknown): string => {
       @if (!isReadonly) {
         <bc-object-edge-controls [block]="this" [label]="definition.label" />
         <shape-resizer
+          [frameOffset]="0"
           [target]="shapeShell"
           [maxWidthContainer]="placementContainer"
           [maxWidthResolver]="objectMaxWidthResolver"

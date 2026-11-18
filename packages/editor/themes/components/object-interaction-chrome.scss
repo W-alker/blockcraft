@@ -1,16 +1,3 @@
-// Keep the resizing buttons centered on the same thin line in both states.
-@mixin object-selection-frame($offset) {
-  outline-width: 1px;
-  outline-offset: $offset;
-  > [data-handle*='north'] { top: calc(-4.5px - $offset); }
-  > [data-handle*='east'] { right: calc(-4.5px - $offset); }
-  > [data-handle*='south'] { bottom: calc(-4.5px - $offset); }
-  > [data-handle*='west'] { left: calc(-4.5px - $offset); }
-  // The 14px connector starts at the rotation knob and ends at the north knob.
-  > .shape-resizer__rotation-stem { top: calc(-4.5px - $offset - 14px); }
-  > .shape-resizer__rotate { top: calc(-4.5px - $offset - 14px - 8px); }
-}
-
 // Hover and text editing identify an object without implying whole-object selection.
 @media screen {
   [data-blockcraft-root='true']:not(.readonly):not(.bc-print-content):not([data-bc-interaction-layout-controls='false']) {
@@ -21,29 +8,8 @@
       outline: 1px dashed color-mix(in srgb, var(--bc-active-color) 35%, transparent);
     }
 
-    // Each object's existing dashed hint is authoritative; selection only
-    // changes line style/color, without moving that boundary.
-    .text-box-block > .text-box-block__surface > shape-resizer > .shape-resizer__frame,
-    .word-art-block > .word-art-block__surface > shape-resizer > .shape-resizer__frame,
-    .render-unit-block > shape-resizer > .shape-resizer__frame {
-      @include object-selection-frame(-1px);
-    }
-    .shape-block > .shape-block__shell > shape-resizer > .shape-resizer__frame {
-      @include object-selection-frame(0px);
-    }
-    .image-block > .image-block__container > .img-wrapper > shape-resizer > .shape-resizer__frame,
-    .video-block > .video-block__wrapper > shape-resizer > .shape-resizer__frame,
-    .embed-frame-block > embed-frame-card > shape-resizer > .shape-resizer__frame,
-    .person-card-block > .tpl-person-card > shape-resizer > .shape-resizer__frame,
-    .sticker-block > .sticker-block__surface > shape-resizer > .shape-resizer__frame {
-      @include object-selection-frame(2px);
-    }
-
     .object-group-block:is(.selected, .bc-object-group--selection-within) {
       outline-width: 1px;
-    }
-    .object-group-block > shape-resizer > .shape-resizer__frame {
-      @include object-selection-frame(var(--bc-object-group-padding));
     }
 
     // Point editing temporarily replaces the selection frame and resize knobs.
@@ -62,7 +28,8 @@
     .embed-frame-block:not(.selected) > embed-frame-card > shape-resizer > .shape-resizer__frame,
     .person-card-block:not(.selected) > .tpl-person-card > shape-resizer > .shape-resizer__frame,
     .sticker-block:not(.selected) > .sticker-block__surface > shape-resizer > .shape-resizer__frame {
-      outline: 1px dashed color-mix(in srgb, var(--bc-active-color) 35%, transparent);
+      outline-style: dashed;
+      outline-color: color-mix(in srgb, var(--bc-active-color) 35%, transparent);
     }
 
     .shape-block:not(.selected):not(.bc-drag-source) {

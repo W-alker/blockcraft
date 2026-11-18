@@ -36,6 +36,7 @@ import {createWordArtResizePreview} from '../word-art-block/word-art-resize-prev
     </div>
     @if (!isReadonly) {
       <shape-resizer
+        [frameOffset]="groupPadding"
         data-bc-selection-interaction-ignore
         [target]="hostElement"
         [maxWidthContainer]="placementContainer"
@@ -97,24 +98,6 @@ import {createWordArtResizePreview} from '../word-art-block/word-art-resize-prev
        without painting two adjacent outlines around an editable selection. */
     :host(.selected):has(> shape-resizer) {
       outline: none;
-    }
-
-    :host ::ng-deep > shape-resizer .shape-resizer__frame {
-      outline-offset: var(--bc-object-group-padding);
-    }
-
-    /* Center the 8px handles on the outset 2px outline, not the content edge. */
-    :host ::ng-deep > shape-resizer [data-handle*='north'] {
-      top: calc(-5px - var(--bc-object-group-padding));
-    }
-    :host ::ng-deep > shape-resizer [data-handle*='east'] {
-      right: calc(-5px - var(--bc-object-group-padding));
-    }
-    :host ::ng-deep > shape-resizer [data-handle*='south'] {
-      bottom: calc(-5px - var(--bc-object-group-padding));
-    }
-    :host ::ng-deep > shape-resizer [data-handle*='west'] {
-      left: calc(-5px - var(--bc-object-group-padding));
     }
 
     /* Keep drag hit areas outside the content plane so member resize handles

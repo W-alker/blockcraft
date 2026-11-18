@@ -1,4 +1,5 @@
 import {expect, test, type Locator} from '@playwright/test'
+import {stubExternalFrameDocuments} from './helpers/external-frames'
 
 async function outlineBounds(locator: Locator) {
   return locator.evaluate(element => {
@@ -16,6 +17,7 @@ for (const flavour of ['text-box', 'shape', 'word-art', 'image', 'render-unit'])
    for (const scale of (['text-box', 'image', 'render-unit'].includes(flavour) ? [0.75, 1, 1.5] : [1])) {
     test(`${flavour} ${absolute ? 'absolute' : 'flow'} scale ${scale}: mixed hover stays quiet; design hover and editing retain chrome`, async ({page}) => {
       await page.routeWebSocket('**', socket => socket.close())
+      await stubExternalFrameDocuments(page)
       await page.goto('/')
       await page.getByRole('button', {name: '初始化', exact: true}).click()
       await page.waitForFunction(() => (window as any).ng?.getComponent(document.querySelector('block-craft-editor'))?.doc?.isInitialized)

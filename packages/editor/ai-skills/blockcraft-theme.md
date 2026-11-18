@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-17
+> Last updated: 2026-11-18
 
 ## 形状字形填充继承（未发布）
 
@@ -44,7 +44,8 @@ Tooltip 使用 CSES CDK 浮层，提供点击选择和拖拽移动说明，不�
 
 ## 对象悬停与内部编辑提示
 
-`components/object-interaction-chrome.scss` 统一文本框、形状、艺术字、图片、填写区的选择提示：
+`ShapeResizerComponent` 自身负责 1px 线宽、边框偏移、圆角及抓手定位；通过 `frameOffset` / `frameRadius` 输入适配各块，移入衬底浮层仍保留样式。不要再由块的祖先选择器覆盖这些几何属性。
+`components/object-interaction-chrome.scss` 负责文本框、形状、艺术字、图片、填写区的交互状态提示：
 内部编辑时使用 `1px dashed color-mix(in srgb, var(--bc-active-color) 35%, transparent)`，整体选中时使用 1px 实线缩放框。
 混合模式不因悬停显示对象边框或抓手（含图片、贴纸与填写区）；设计模式保留悬停提示。文字/键盘聚焦和整体选中入口保持可用。
 虚实边框以原虚线位置为准：文本框/艺术字/填写区 `outline-offset: -1px`，形状 `0px`，图片 `2px`；整体组合保留 4px 外扩。两态均为 1px，仅改变线型与颜色。

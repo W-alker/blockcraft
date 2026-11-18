@@ -2,11 +2,15 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-11-17 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-11-18 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
 专注（immersive）默认停用已安装的文字、代码标记、对象、图片、内容区域、贴纸、物料及组合浮动工具栏；独立开关由插件声明，保留输入和格式快捷键，详见 `blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
+
+## 缩放选框样式归属（未发布）
+
+`ShapeResizerComponent` 统一管理 1px 边框和抓手定位，新增 `frameOffset` / `frameRadius` 可选输入；块内与衬底浮层复用同一组件样式，不复制计算样式。详见 `blockcraft-block.md`、`blockcraft-theme.md`。
 
 ## 形状文字填充范围（未发布）
 

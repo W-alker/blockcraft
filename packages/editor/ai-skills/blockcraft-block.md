@@ -5,7 +5,13 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-11-13
+> Last updated: 2026-11-18
+
+## 缩放选框样式归属（未发布）
+
+`ShapeResizerComponent` 自身绘制 1px 选框，负责八向抓手和旋转按钮的偏移计算，不依赖对象父级的几何样式覆盖。新增可选输入 `frameOffset: number = 2`（CSS 布局像素，可为负）和 `frameRadius: number = 0`。
+内置形状传 `0`；文本框、艺术字、填写区传 `-1`；组合传 `groupPadding`；媒体沿用默认 `2`，网页嵌入额外传 `frameRadius=4`。例如 `<shape-resizer [target]="surface" [frameOffset]="0" />`。
+组件挂到块内或经 `DomPortal` 移入衬底浮层时均使用同一输入和组件样式，不复制计算样式。主题继续控制模式显隐、内部编辑虚线、选中实线、拖动提示及顶点编辑状态；缩放/旋转事务与模型不变。组件内部 `--_bc-resizer-frame-offset` 是输入投影，不作为宿主主题扩展接口。
 
 ## 表格边缘操作与交互策略（未发布）
 

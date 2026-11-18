@@ -129,6 +129,7 @@ const rotationTransform = (rotation: number): string =>
       ></div>
       @if (!isReadonly) {
         <shape-resizer
+          [frameOffset]="-1"
           [target]="surface"
           [maxWidthContainer]="placementContainer"
           [maxWidthResolver]="objectMaxWidthResolver"

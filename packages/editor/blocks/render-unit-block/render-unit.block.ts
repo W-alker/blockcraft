@@ -39,6 +39,7 @@ import {applyRenderUnitTypography} from './typography'
     @if (!isReadonly) {
       <bc-object-corner-controls [block]="this" label="内容区域" [movable]="true" [edgeMovable]="false" />
       <shape-resizer
+        [frameOffset]="-1"
         data-bc-print-exclude="true"
         data-bc-selection-interaction-ignore
         [target]="hostElement"
