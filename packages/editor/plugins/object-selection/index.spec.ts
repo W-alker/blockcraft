@@ -74,6 +74,17 @@ describe('ObjectSelectionPlugin',()=>{
     h.plugin.setMode('objects');h.plugin.destroy();h.reads.calls.reset();h.down();expect(h.reads).not.toHaveBeenCalled();expect(h.remove).toHaveBeenCalled()
     expect(h.root.hasAttribute('data-bc-object-selection-mode')).toBeFalse()
   })
+  it('宿主按钮与编辑器内部的焦点切换保持模式，仅真正窗口失焦退出',()=>{
+    const h=harness(),button=document.createElement('button')
+    document.body.append(button);cleanups.push(()=>button.remove())
+    h.plugin.setMode('objects')
+    button.dispatchEvent(new FocusEvent('blur',{relatedTarget:h.root}))
+    expect(h.plugin.mode).toBe('objects')
+    h.root.querySelector('input')!.dispatchEvent(new FocusEvent('blur',{relatedTarget:h.root}))
+    expect(h.plugin.mode).toBe('objects')
+    window.dispatchEvent(new FocusEvent('blur'))
+    expect(h.plugin.mode).toBe('normal')
+  })
   it('原生 dialog 上层中的文字不拾取其下方对象',()=>{
     const h=harness(),dialog=document.createElement('dialog');dialog.setAttribute('open','');dialog.innerHTML='<p>展开内容</p>';h.root.append(dialog)
     h.plugin.setMode('objects')

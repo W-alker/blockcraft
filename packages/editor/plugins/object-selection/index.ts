@@ -141,7 +141,9 @@ export class ObjectSelectionPlugin extends DocPlugin {
     event.stopImmediatePropagation()
     this.setMode('normal')
   }
-  private readonly onBlur = (): void => { this.setMode('normal') }
+  private readonly onBlur = (event: FocusEvent): void => {
+    if (event.target === this.view) this.setMode('normal')
+  }
   private readonly onCancel = (): void => { this.cancelGesture() }
 
   private readonly onPointerDown = (event: PointerEvent): void => {
