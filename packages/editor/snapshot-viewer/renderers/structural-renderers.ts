@@ -445,7 +445,7 @@ function renderTextBox(
       content.style.color = wordArt.textColor
     }
     const advancedPaint = textStyle.fill.type !== "solid" ||
-      textStyle.outline.type !== "none" || textStyle.effects.shadow.enabled ||
+      textStyle.outline.type !== "none" ||
       textStyle.effects.glow.enabled || textStyle.transform !== "none"
     if (advancedPaint) content.classList.add("text-box-block__content--word-art")
     element.style.setProperty(

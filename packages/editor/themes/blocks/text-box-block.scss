@@ -122,6 +122,9 @@
   }
 
   .text-box-block__content {
+    // Shadow is independent of the uniform paint layer: ordinary rich-text
+    // runs keep their own colors while inheriting the frame's shadow.
+    text-shadow: var(--bc-text-box-word-art-shadow, none);
     box-sizing: border-box;
     width: auto;
     height: auto;
@@ -221,7 +224,6 @@
     background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-stroke: var(--bc-text-box-word-art-stroke);
-    text-shadow: var(--bc-text-box-word-art-shadow);
     transform: var(--bc-text-box-word-art-transform, none);
     transform-origin: center;
 

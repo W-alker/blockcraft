@@ -202,12 +202,96 @@ test('空段落的颜色标记随整框命令更新，其他默认字符格式�
   expect(await snapshot(page)).toEqual(before)
 })
 
-test('统一文字效果不写入无法显示的局部颜色', async ({page}) => {
+test('字体阴影保留行内颜色，局部改色可撤销重做且预览一致', async ({page}) => {
   const {id} = await setup(page, true)
   await page.evaluate(id => (window as any).__wordColor.doc.crud.updateBlockProps(id, {textShadow: '45deg 2px 4px #000000 / 0.25'}), id)
+  const box = page.locator(`#word-color-fixture [data-block-id="${id}"]`)
+  const first = box.locator('c-text').first()
+  const last = box.locator('c-text').last()
+  await expect(first).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(last).toHaveCSS('color', 'rgb(22, 119, 170)')
+  await expect(first).not.toHaveCSS('text-shadow', 'none')
+  const before = await snapshot(page)
+  await openAppearance(page)
+  await pick(page, '#E5484D')
+  await expect(first).toHaveCSS('color', 'rgb(229, 72, 77)')
+  await expect(first).toHaveCSS('-webkit-text-fill-color', 'rgb(229, 72, 77)')
+  await expect(last).toHaveCSS('color', 'rgb(22, 119, 170)')
+  const after = await snapshot(page)
+  expect(after.props).toEqual(before.props)
+  expect(after.children[0].children[1]).toEqual(before.children[0].children[1])
+  await page.evaluate(() => (window as any).__wordColor.doc.crud.undoManager.undo())
+  expect(await snapshot(page)).toEqual(before)
+  await expect(first).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await page.evaluate(() => (window as any).__wordColor.doc.crud.undoManager.redo())
+  expect(await snapshot(page)).toEqual(after)
+  await expect(first).toHaveCSS('color', 'rgb(229, 72, 77)')
+  await page.evaluate(id => (window as any).__wordColor.doc.selection.selectBlock(id), id)
+  await expect(first).toHaveCSS('color', 'rgb(229, 72, 77)')
+  await expect(first).toHaveCSS('-webkit-text-fill-color', 'rgb(229, 72, 77)')
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+  await box.screenshot({path: test.info().outputPath('shadow-inline-colors.png')})
+  await page.locator('playground-home').evaluate(element => {
+    const app = (window as any).ng.getComponent(element)
+    app.syncSnapshotViewerFromEditor()
+    app.snapshotViewerSnapshot = (window as any).__wordColor.doc.exportSnapshot()
+  })
+  const viewer = page.locator(`bc-snapshot-viewer [data-block-id="${id}"]`)
+  await expect(viewer.locator('c-text').first()).toHaveCSS('color', 'rgb(229, 72, 77)')
+  await expect(viewer.locator('c-text').last()).toHaveCSS('color', 'rgb(22, 119, 170)')
+  await expect(viewer.locator('c-text').first()).not.toHaveCSS('text-shadow', 'none')
+  await page.evaluate(id => (window as any).__wordColor.doc.crud.updateBlockProps(id, {textShadow: null}), id)
+  await expect(first).toHaveCSS('text-shadow', 'none')
+  await expect(first).toHaveCSS('color', 'rgb(229, 72, 77)')
+})
+
+for (const effect of [
+  {name: '渐变', props: {textFill: 'linear-gradient(90deg, #123456, #654321)'}},
+  {name: '描边', props: {textOutline: '1px #123456'}},
+]) test(`${effect.name}叠加阴影保持统一绘制，不写入无法显示的局部颜色`, async ({page}) => {
+  const {id} = await setup(page, true)
+  await page.evaluate(({id, props}) => (window as any).__wordColor.doc.crud.updateBlockProps(id, {
+    ...props, textShadow: '45deg 2px 4px #000000 / 0.25',
+  }), {id, props: effect.props})
   const before = await snapshot(page)
   await openAppearance(page)
   await pick(page, '#E5484D')
   expect(await snapshot(page)).toEqual(before)
   await expect(page.getByText('此文字效果使用整框颜色，请选中文本框边框后改色', {exact: true})).toBeVisible()
+  const content = page.locator(`#word-color-fixture [data-block-id="${id}"] .text-box-block__content`)
+  const glyph = content.locator('c-text').first()
+  await expect(glyph).not.toHaveCSS('text-shadow', 'none')
+  if (effect.name === '渐变') {
+    await expect(content).toHaveCSS('background-image', /linear-gradient/)
+    await expect(glyph).toHaveCSS('-webkit-text-fill-color', 'rgba(0, 0, 0, 0)')
+  } else {
+    await expect(glyph).toHaveCSS('color', 'rgb(229, 72, 77)')
+    await expect(glyph).toHaveCSS('-webkit-text-stroke-color', 'rgb(18, 52, 86)')
+    expect(await glyph.evaluate(element => parseFloat(getComputedStyle(element).webkitTextStrokeWidth))).toBeGreaterThan(0)
+  }
+  await page.locator('playground-home').evaluate(element => {
+    const app = (window as any).ng.getComponent(element)
+    app.syncSnapshotViewerFromEditor()
+    app.snapshotViewerSnapshot = (window as any).__wordColor.doc.exportSnapshot()
+  })
+  const viewer = page.locator(`bc-snapshot-viewer [data-block-id="${id}"] .text-box-block__content`)
+  for (const property of ['color', '-webkit-text-fill-color', '-webkit-text-stroke-width', '-webkit-text-stroke-color', 'text-shadow']) {
+    await expect(viewer.locator('c-text').first()).toHaveCSS(property, await glyph.evaluate((element, property) => getComputedStyle(element).getPropertyValue(property), property))
+  }
+  await expect(viewer).toHaveCSS('background-image', await content.evaluate(element => getComputedStyle(element).backgroundImage))
+  await page.evaluate(id => (window as any).__wordColor.doc.selection.selectBlock(id), id)
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+  await content.screenshot({path: test.info().outputPath(`${effect.name}-shadow.png`)})
+  // Removing only the shadow must leave the original paint/stroke unchanged.
+  const paint = await glyph.evaluate(element => {
+    const style = getComputedStyle(element)
+    return {color: style.color, fill: style.webkitTextFillColor, stroke: style.webkitTextStroke}
+  })
+  await page.evaluate(id => (window as any).__wordColor.doc.crud.updateBlockProps(id, {textShadow: null}), id)
+  await expect(glyph).toHaveCSS('text-shadow', 'none')
+  expect(await glyph.evaluate(element => {
+    const style = getComputedStyle(element)
+    return {color: style.color, fill: style.webkitTextFillColor, stroke: style.webkitTextStroke}
+  })).toEqual(paint)
+  if (effect.name === '渐变') await expect(content).toHaveCSS('background-image', /linear-gradient/)
 })

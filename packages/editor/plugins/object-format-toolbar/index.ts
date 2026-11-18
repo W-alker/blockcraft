@@ -621,7 +621,7 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
   private supportsInlineTextColor(style: ObjectTextStyle): boolean {
     // These effects currently project one paint layer over the whole frame.
     return style.fill.type === 'solid' && style.outline.type === 'none' &&
-      !style.effects.shadow.enabled && !style.effects.glow.enabled && style.transform === 'none';
+      !style.effects.glow.enabled && style.transform === 'none';
   }
 
   private effectiveTextFill(attrs: Record<string, unknown> | undefined, fallback: ObjectPaint): ObjectPaint {

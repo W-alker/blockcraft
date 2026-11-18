@@ -391,8 +391,9 @@ export class TextBoxBlockComponent extends BaseBlockComponent<TextBoxBlockModel>
 
   get usesUniformTextPaint(): boolean {
     const style = this.textBoxFormat.textStyle!
+    // A shadow decorates each glyph without taking ownership of its fill.
     return style.fill.type !== 'solid' || style.outline.type !== 'none' ||
-      style.effects.shadow.enabled || style.effects.glow.enabled ||
+      style.effects.glow.enabled ||
       style.transform !== 'none'
   }
 
