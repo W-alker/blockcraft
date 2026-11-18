@@ -121,6 +121,7 @@ export class ImgToolbarPlugin extends DocPlugin {
   private _toolbarRef?: OverlayRef;
   private _activeImageBlock?: BlockCraft.IBlockComponents["image"];
   private _openToolbarTimer?: number;
+  private _previewedImageClick?: HTMLImageElement;
 
   private _closeToolbar$ = new Subject<void>();
   private _inlineClose$ = new Subject<void>();
@@ -176,7 +177,30 @@ export class ImgToolbarPlugin extends DocPlugin {
   @EventListen("doubleClick", { flavour: "image" })
   onImageMouseDown(ctx: UIEventStateContext) {
     const evt: MouseEvent = ctx.getDefaultEvent();
-    const target = evt.target;
+    const image = this._resolveImagePreviewTarget(evt.target, true);
+    if (!image) return;
+    const {img} = image;
+    // The second click of a double click may already have opened the viewer.
+    if (this._previewedImageClick === img) return true;
+
+    this._previewImage(img);
+    return true;
+  }
+
+  private _previewImage(img: HTMLImageElement): void {
+    this.doc.injector.get(DOC_FILE_SERVICE_TOKEN).previewImg({ el: img });
+    // Some host viewers initialize lazily on the image's click. Pointer capture
+    // can retarget the native click to an absolute image's host instead.
+    img.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: false,
+        cancelable: true,
+        view: img.ownerDocument.defaultView!,
+      }),
+    );
+  }
+
+  private _resolveImagePreviewTarget(target: EventTarget | null, allowAbsoluteHost = false) {
     if (
       !target ||
       !(target instanceof Element) ||
@@ -190,11 +214,11 @@ export class ImgToolbarPlugin extends DocPlugin {
     const blockId = closetBlockId(target);
     const block = blockId ? this._getLiveBlockById(blockId) : null;
     if (!block || block.flavour !== "image") return;
-    // Absolute-object pointer capture can retarget dblclick to the block host.
+    // Absolute-object pointer capture can retarget clicks to the block host.
     // Only that exact host may fall back to its image surface; captions and
-    // other descendants must keep their own double-click behavior.
+    // other descendants must keep their own click behavior.
     const wrapper = target.closest<HTMLElement>(".img-wrapper") ?? (
-      target === block.hostElement &&
+      allowAbsoluteHost && target === block.hostElement &&
       this.doc.placement.getState(block).mode === "absolute"
         ? block.hostElement.querySelector<HTMLElement>(".img-wrapper")
         : null
@@ -203,15 +227,89 @@ export class ImgToolbarPlugin extends DocPlugin {
     const img = wrapper.querySelector("img");
     if (!img || !img.isConnected) return;
 
-    this.doc.injector.get(DOC_FILE_SERVICE_TOKEN).previewImg({ el: img });
-    img.dispatchEvent(
-      new MouseEvent("click", {
-        bubbles: false,
-        cancelable: true,
-        view: window,
-      }),
-    );
-    return true;
+    return {block, img};
+  }
+
+  private _bindImageClickPreview(): void {
+    const ownerWindow = this.doc.root.hostElement.ownerDocument.defaultView;
+    if (!ownerWindow) return;
+    const zone = this.doc.injector.get(NgZone);
+    let cancelGesture: (() => void) | undefined;
+    zone.runOutsideAngular(() => {
+      // Window capture observes the original selection before ObjectDrag's
+      // document capture listener clears/reselects an already focused object.
+      const subscription = fromEvent<PointerEvent>(ownerWindow, 'pointerdown', {capture: true})
+        .pipe(takeUntil(this.doc.onDestroy$))
+        .subscribe(start => {
+          cancelGesture?.();
+          this._previewedImageClick = undefined;
+          if (start.button !== 0 || start.isPrimary === false ||
+            start.shiftKey || start.altKey || start.ctrlKey || start.metaKey || this.doc.isReadonly) return;
+          const selected = this.doc.selection.value;
+          if (!selected?.isInSameBlock || selected.firstBlock.flavour !== 'image' ||
+            selected.anchor.type !== 'selected' || selected.head.type !== 'selected') return;
+          const image = this._resolveImagePreviewTarget(start.target);
+          if (!image || selected.firstBlockId !== image.block.id ||
+            this.doc.dragController.state !== 'idle' || this.doc.placement.state !== 'idle') return;
+
+          const {block, img} = image;
+          let released = false;
+          // Match the native drag controllers; keep movement sticky even if
+          // the pointer returns to its starting point or moving is disabled.
+          const threshold = start.pointerType === 'touch' ? 8 : 4;
+          const cleanup = () => {
+            ownerWindow.removeEventListener('pointermove', onMove, true);
+            ownerWindow.removeEventListener('pointerup', onUp, true);
+            ownerWindow.removeEventListener('pointercancel', onCancel, true);
+            ownerWindow.removeEventListener('keydown', onKey, true);
+            ownerWindow.removeEventListener('blur', cleanup, true);
+            ownerWindow.removeEventListener('click', onClick, true);
+            dragSubscription.unsubscribe();
+            if (cancelGesture === cleanup) cancelGesture = undefined;
+          };
+          const moved = (event: PointerEvent) =>
+            Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) >= threshold;
+          const onMove = (event: PointerEvent) => {
+            if (event.pointerId === start.pointerId && moved(event)) cleanup();
+          };
+          const onUp = (event: PointerEvent) => {
+            if (event.pointerId !== start.pointerId) return;
+            if (event.button !== 0 || moved(event)) cleanup();
+            else released = true;
+          };
+          const onCancel = (event: PointerEvent) => {
+            if (event.pointerId === start.pointerId) cleanup();
+          };
+          const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') cleanup();
+          };
+          const onClick = (event: MouseEvent) => {
+            cleanup();
+            const current = this.doc.selection.value;
+            if (!released || event.button !== 0 || this.doc.isReadonly ||
+              !current?.isInSameBlock || current.firstBlockId !== block.id ||
+              current.anchor.type !== 'selected' || current.head.type !== 'selected' ||
+              this._getLiveBlockById(block.id) !== block || !img.isConnected ||
+              this._resolveImagePreviewTarget(event.target, true)?.img !== img) return;
+            this._previewedImageClick = img;
+            zone.run(() => this._previewImage(img));
+          };
+          const dragSubscription = merge(this.doc.dragController.state$, this.doc.placement.state$)
+            .subscribe(state => {
+              if (state === 'dragging' || state === 'dropping') cancelGesture?.();
+            });
+          cancelGesture = cleanup;
+          ownerWindow.addEventListener('pointermove', onMove, true);
+          ownerWindow.addEventListener('pointerup', onUp, true);
+          ownerWindow.addEventListener('pointercancel', onCancel, true);
+          ownerWindow.addEventListener('keydown', onKey, true);
+          ownerWindow.addEventListener('blur', cleanup, true);
+          // Native click runs after pointerup has completed selection/drag cleanup.
+          ownerWindow.addEventListener('click', onClick, true);
+        });
+      subscription.add(() => cancelGesture?.());
+      this._sub.add(subscription);
+    });
   }
 
   init() {
@@ -222,6 +320,7 @@ export class ImgToolbarPlugin extends DocPlugin {
         "AttachmentController requires DocFileService",
       );
     }
+    this._bindImageClickPreview();
 
     this._sub.add(
       this.doc.placement.registerObjectLayoutAdapter('image', {
@@ -361,14 +460,6 @@ export class ImgToolbarPlugin extends DocPlugin {
         if (this.options?.extraItems?.length) {
           componentRef.setInput("extraItems", this.options.extraItems);
         }
-
-        fromEvent<MouseEvent>(imgEle, "mousedown")
-          .pipe(takeUntil(this._closeToolbar$))
-          .subscribe((v) => {
-            this.doc.injector
-              .get(DOC_FILE_SERVICE_TOKEN)
-              .previewImg({ el: imgEle });
-          });
 
         imgBlock.onPropsChange
           .pipe(takeUntil(this._closeToolbar$))
@@ -1429,6 +1520,7 @@ export class ImgToolbarPlugin extends DocPlugin {
   }
 
   destroy() {
+    this._previewedImageClick = undefined;
     this.closeToolbar();
     this.closeInlineToolbar();
     this._sub.unsubscribe();

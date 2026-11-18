@@ -52,7 +52,11 @@ describe('ImgToolbarPlugin Enter ownership', () => {
 
 describe("ImgToolbarPlugin lifecycle", () => {
   const sharedPlugins: ObjectDragPlugin[] = [];
-  afterEach(() => sharedPlugins.splice(0).forEach(plugin => plugin.destroy()));
+  const imagePlugins: ImgToolbarPlugin[] = [];
+  afterEach(() => {
+    sharedPlugins.splice(0).forEach(plugin => plugin.destroy());
+    imagePlugins.splice(0).forEach(plugin => plugin.destroy());
+  });
   const makeHarness = (withSharedDrag = false) => {
     const rootHost = document.createElement("div");
     const imageHost = document.createElement("div");
@@ -140,6 +144,7 @@ describe("ImgToolbarPlugin lifecycle", () => {
     setSelection.and.returnValue(chain);
     doc = {
       isReadonly: false,
+      event: {status: {isComposing: false}},
       schemas: {get: () => ImageBlockSchema},
       onDestroy$,
       root: {hostElement: rootHost},
@@ -161,7 +166,10 @@ describe("ImgToolbarPlugin lifecycle", () => {
       },
       chain: jasmine.createSpy("chain").and.returnValue(chain),
       injector: {
-        get: jasmine.createSpy("get").and.callFake((token: unknown) => token === NgZone ? {runOutsideAngular: (callback: () => void) => callback()} : fileService),
+        get: jasmine.createSpy("get").and.callFake((token: unknown) => token === NgZone ? {
+          runOutsideAngular: (callback: () => void) => callback(),
+          run: (callback: () => void) => callback(),
+        } : fileService),
       },
       selection: {
         selectionChange$: selection$,
@@ -262,6 +270,7 @@ describe("ImgToolbarPlugin lifecycle", () => {
     };
     const plugin = new ImgToolbarPlugin();
     (plugin as any).doc = doc;
+    imagePlugins.push(plugin);
     if (withSharedDrag) {
       const shared = new ObjectDragPlugin();
       (shared as any).doc = doc;
@@ -301,6 +310,90 @@ describe("ImgToolbarPlugin lifecycle", () => {
       run,
     };
   };
+
+  for (const layout of ['relative', 'absolute'] as const) {
+    it(`previews a focused ${layout} image after a click without a toolbar`, () => {
+      const h = makeHarness(true);
+      h.placementMode.current = layout;
+      h.doc.interaction = {get: () => ({enabled: false}), policy: {native: {}}, policyChanges$: new Subject<void>()};
+      // Reproduce the real shared drag listener's synchronous blur/reselection.
+      h.doc.selection.blur.and.callFake(() => {
+        h.selectionValue.current = null;
+        h.selection$.next(null);
+      });
+      h.doc.selection.selectBlock.and.callFake(() => {
+        h.selectionValue.current = h.imageSelection;
+        h.selection$.next(h.imageSelection);
+      });
+      h.plugin.init();
+      const pointer = (type: string) => h.wrapper.dispatchEvent(new PointerEvent(type, {
+        pointerId: 7, isPrimary: true, button: 0, clientX: 20, clientY: 20, bubbles: true,
+      }));
+      pointer('pointerdown');
+      pointer('pointerup');
+      h.wrapper.click();
+      expect(h.fileService.previewImg).not.toHaveBeenCalled();
+      pointer('pointerdown');
+      expect(h.fileService.previewImg).not.toHaveBeenCalled();
+      pointer('pointerup');
+      h.wrapper.click();
+      expect(h.fileService.previewImg).toHaveBeenCalledOnceWith({el: h.wrapper.querySelector('img')});
+      expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+      const dblclick = new MouseEvent('dblclick');
+      Object.defineProperty(dblclick, 'target', {value: h.wrapper});
+      h.plugin.onImageMouseDown({getDefaultEvent: () => dblclick} as any);
+      expect(h.fileService.previewImg).toHaveBeenCalledTimes(1);
+      h.plugin.destroy();
+      h.rootHost.remove();
+    });
+  }
+
+  for (const cancel of ['move', 'drag', 'placement-drag', 'pointercancel', 'escape', 'blur', 'destroy', 'delete', 'selection']) {
+    it(`does not preview a focused image after ${cancel}`, () => {
+      const h = makeHarness();
+      h.doc.interaction = {get: () => ({enabled: false}), policy: {native: {}}, policyChanges$: new Subject<void>()};
+      h.selectionValue.current = h.imageSelection;
+      h.plugin.init();
+      h.wrapper.dispatchEvent(new PointerEvent('pointerdown', {pointerId: 7, isPrimary: true, button: 0, bubbles: true}));
+      if (cancel === 'move') {
+        h.wrapper.dispatchEvent(new PointerEvent('pointermove', {pointerId: 7, clientX: 20, bubbles: true}));
+      } else if (cancel === 'drag' || cancel === 'placement-drag') {
+        const state = cancel === 'drag' ? h.dragState$ : h.placementState$;
+        state.next('dragging');
+        state.next('idle');
+      } else if (cancel === 'pointercancel') {
+        h.wrapper.dispatchEvent(new PointerEvent('pointercancel', {pointerId: 7, bubbles: true}));
+      } else if (cancel === 'escape') {
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      } else if (cancel === 'blur') window.dispatchEvent(new Event('blur'));
+      else if (cancel === 'destroy') h.plugin.destroy();
+      else if (cancel === 'delete') h.doc.getBlockById.and.returnValue(null);
+      else h.selectionValue.current = null;
+      h.wrapper.dispatchEvent(new PointerEvent('pointerup', {pointerId: 7, button: 0, bubbles: true}));
+      h.wrapper.click();
+      expect(h.fileService.previewImg).not.toHaveBeenCalled();
+      h.plugin.destroy();
+      h.rootHost.remove();
+    });
+  }
+
+  for (const selector of ['shape-resizer', 'block-resizer', '.upload-hint', '.bc-resource-placeholder', '.caption-block']) {
+    it(`does not start click preview from ${selector}`, () => {
+      const h = makeHarness();
+      h.doc.interaction = {get: () => ({enabled: false}), policy: {native: {}}, policyChanges$: new Subject<void>()};
+      h.selectionValue.current = h.imageSelection;
+      const target = document.createElement(selector.startsWith('.') ? 'div' : selector);
+      if (selector.startsWith('.')) target.className = selector.slice(1);
+      (selector === '.caption-block' ? h.imageHost : h.wrapper).append(target);
+      h.plugin.init();
+      target.dispatchEvent(new PointerEvent('pointerdown', {pointerId: 7, isPrimary: true, button: 0, bubbles: true}));
+      target.dispatchEvent(new PointerEvent('pointerup', {pointerId: 7, button: 0, bubbles: true}));
+      target.click();
+      expect(h.fileService.previewImg).not.toHaveBeenCalled();
+      h.plugin.destroy();
+      h.rootHost.remove();
+    });
+  }
 
   it("keeps image preview available for a readonly block", () => {
     const {plugin, doc, fileService, rootHost, wrapper} = makeHarness();

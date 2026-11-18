@@ -70,19 +70,67 @@ for (const {layout, readonly} of [
   })
 }
 
-test('floating image still selects, drags and undoes before preview', async ({page}) => {
-  const {id, frame} = await mountImage(page, 'over')
-  await frame.click()
-  expect(await page.evaluate(() => (window as any).__imagePreviewDoc.selection.value?.firstBlockId)).toBe(id)
-  const before = await page.evaluate(id => (window as any).__imagePreviewDoc.model.getProps(id).position, id)
-  const box = (await frame.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width / 2 + 45, box.y + box.height / 2 + 25, {steps: 5})
-  await page.mouse.up()
-  await expect.poll(() => page.evaluate(id => (window as any).__imagePreviewDoc.model.getProps(id).position, id)).not.toBe(before)
-  await page.evaluate(() => (window as any).__imagePreviewDoc.crud.undoManager.undo())
-  await expect.poll(() => page.evaluate(id => (window as any).__imagePreviewDoc.model.getProps(id).position, id)).toBe(before)
-  await frame.dblclick()
-  await expect(page.locator('.viewer-container')).toBeVisible()
-})
+for (const layout of ['over', 'under'] as const) {
+  test(`${layout} image still selects, drags and undoes before preview`, async ({page}) => {
+    const {id, frame} = await mountImage(page, layout)
+    await frame.click()
+    expect(await page.evaluate(() => (window as any).__imagePreviewDoc.selection.value?.firstBlockId)).toBe(id)
+    const before = await page.evaluate(id => (window as any).__imagePreviewDoc.model.getProps(id).position, id)
+    const box = (await frame.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + 45, box.y + box.height / 2 + 25, {steps: 5})
+    await page.mouse.up()
+    await expect(page.locator('.viewer-container')).toBeHidden()
+    await expect.poll(() => page.evaluate(id => (window as any).__imagePreviewDoc.model.getProps(id).position, id)).not.toBe(before)
+    await page.evaluate(() => (window as any).__imagePreviewDoc.crud.undoManager.undo())
+    await expect.poll(() => page.evaluate(id => (window as any).__imagePreviewDoc.model.getProps(id).position, id)).toBe(before)
+    await frame.dblclick()
+    await expect(page.locator('.viewer-container')).toBeVisible()
+  })
+}
+
+for (const layout of ['top-bottom', 'over', 'under'] as const) {
+  for (const toolbar of [true, false, 'focus'] as const) {
+    test(`${layout} selected image single click previews with toolbar ${toolbar}`, async ({page}) => {
+      const {id, frame} = await mountImage(page, layout)
+      await page.evaluate(toolbar => {
+        const doc = (window as any).__imagePreviewDoc
+        if (toolbar === 'focus') doc.interaction.setExperience('focus')
+        else doc.interaction.setOverrides({plugins: {imageToolbar: {enabled: toolbar}}})
+      }, toolbar)
+      const before = await page.evaluate(id => ({...(window as any).__imagePreviewDoc.model.getProps(id)}), id)
+      await frame.click()
+      await expect(page.locator('.viewer-container')).toBeHidden()
+      expect(await page.evaluate(() => (window as any).__imagePreviewDoc.selection.value?.firstBlockId)).toBe(id)
+      await frame.click()
+      const preview = page.locator('.viewer-container')
+      await expect(preview).toBeVisible()
+      await expect(preview.locator('.viewer-canvas img')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(preview).toBeHidden()
+      expect(await page.evaluate(id => ({...(window as any).__imagePreviewDoc.model.getProps(id)}), id)).toEqual(before)
+      expect(await page.evaluate(() => (window as any).__imagePreviewDoc.crud.undoManager.isCanUndo())).toBe(false)
+    })
+  }
+
+  test(`${layout} selected image resizes without opening preview`, async ({page}) => {
+    const {id, frame} = await mountImage(page, layout)
+    await frame.click()
+    // Underlay controls are portalled into a CDK overlay above the prose.
+    const controls = layout === 'under' ? page.locator(`[data-bc-underlay-chrome="${id}"]`) : frame
+    const handle = controls.locator('[data-handle="south-east"]')
+    await expect(handle).toBeVisible()
+    const before = (await frame.boundingBox())!
+    const box = (await handle.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 20, {steps: 5})
+    await page.mouse.up()
+    await expect(page.locator('.viewer-container')).toBeHidden()
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(before.width + 20)
+    await page.evaluate(() => (window as any).__imagePreviewDoc.crud.undoManager.undo())
+    await expect.poll(async () => Math.abs((await frame.boundingBox())!.width - before.width)).toBeLessThan(1)
+    expect(await page.evaluate(() => (window as any).__imagePreviewDoc.selection.value?.firstBlockId)).toBe(id)
+  })
+}
