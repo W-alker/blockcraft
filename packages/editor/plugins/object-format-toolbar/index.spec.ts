@@ -462,6 +462,7 @@ describe("ObjectFormatToolbarPlugin object/edit interaction", () => {
     (plugin as any).doc = {
       objectFormat: {
         getSelectionIds: () => null,
+        getCapabilityForBlock: () => ({kind: 'shape'}),
         updateSelection,
         readSelection: () => null,
       },

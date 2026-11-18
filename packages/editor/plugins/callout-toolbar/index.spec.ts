@@ -1,4 +1,5 @@
 import {fakeAsync, tick} from "@angular/core/testing";
+import {NgZone} from '@angular/core';
 import {Subject} from "rxjs";
 import {CalloutToolbarPlugin} from "./index";
 import {CalloutBlockToolbar} from './widgets/callout.toolbar';
@@ -15,6 +16,7 @@ describe("CalloutToolbarPlugin delayed toolbar", () => {
       flavour: containerFlavour,
       hostElement: document.createElement("div"),
       onDestroy$: new Subject<void>(),
+      onPropsChange: new Subject<void>(),
     };
     const textBlock = {
       id: "text-1",
@@ -41,6 +43,7 @@ describe("CalloutToolbarPlugin delayed toolbar", () => {
     };
     const doc = {
       isReadonly: false,
+      injector: {get: () => new NgZone({enableLongStackTrace: false})},
       selection: {
         selectionChange$: selection$,
         retainPresentation: jasmine.createSpy('retainPresentation').and.returnValue(releasePresentation),
@@ -61,6 +64,7 @@ describe("CalloutToolbarPlugin delayed toolbar", () => {
             instance: {panelChange: new Subject<void>()},
           },
           overlayRef: {
+            getConfig: () => ({}),
             dispose: jasmine.createSpy("dispose"),
             updatePosition: jasmine.createSpy("updatePosition"),
           },
@@ -181,7 +185,7 @@ describe("CalloutToolbarPlugin delayed toolbar", () => {
     document.body.append(overlayElement);
     doc.overlayService.createConnectedOverlay.and.returnValue({
       componentRef: {setInput: jasmine.createSpy('setInput'), instance: {panelChange: new Subject<void>()}},
-      overlayRef: {overlayElement, dispose: jasmine.createSpy('dispose'), updatePosition: jasmine.createSpy('updatePosition')},
+      overlayRef: {overlayElement, getConfig: () => ({}), dispose: jasmine.createSpy('dispose'), updatePosition: jasmine.createSpy('updatePosition')},
     } as any);
     plugin.init();
     selectionValue.current = wholeRegionSelection;
@@ -215,7 +219,7 @@ describe("CalloutToolbarPlugin delayed toolbar", () => {
     document.body.append(overlayElement);
     doc.overlayService.createConnectedOverlay.and.returnValue({
       componentRef: {setInput: jasmine.createSpy('setInput')},
-      overlayRef: {overlayElement, dispose: jasmine.createSpy('dispose'), updatePosition: jasmine.createSpy('updatePosition')},
+      overlayRef: {overlayElement, getConfig: () => ({}), dispose: jasmine.createSpy('dispose'), updatePosition: jasmine.createSpy('updatePosition')},
     } as any);
     plugin.init();
     selectionValue.current = wholeRegionSelection;

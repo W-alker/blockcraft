@@ -31,6 +31,18 @@ export function positionObjectToolbar(options: {
   const view = origin.ownerDocument.defaultView;
   if (!(strategy instanceof FlexibleConnectedPositionStrategy) || !view) return () => undefined;
   const pane = overlayRef.overlayElement;
+  const initialVisibility = pane.style.getPropertyValue('visibility');
+  const initialVisibilityPriority = pane.style.getPropertyPriority('visibility');
+  let awaitingPosition = true;
+  // Portal attachment precedes Angular content and the first scheduled geometry
+  // commit. Keep it measurable, but don't paint an unpositioned toolbar.
+  pane.style.setProperty('visibility', 'hidden');
+  const reveal = () => {
+    if (!awaitingPosition) return;
+    awaitingPosition = false;
+    if (initialVisibility) pane.style.setProperty('visibility', initialVisibility, initialVisibilityPriority);
+    else pane.style.removeProperty('visibility');
+  };
   const blockHost = origin.closest('[data-block-id]') ?? origin;
   const subscriptions = new Subscription();
   let frame: number | undefined;
@@ -63,14 +75,17 @@ export function positionObjectToolbar(options: {
   const schedule = () => {
     if (disposed || frame !== undefined) return;
     options.zone.runOutsideAngular(() => {
-      frame = view.requestAnimationFrame(() => { frame = undefined; position(); });
+      frame = view.requestAnimationFrame(() => {
+        frame = undefined;
+        if (position() && !disposed) reveal();
+      });
     });
   };
   const panelObserver = new ResizeObserver(schedule);
-  const position = () => {
-    if (!overlayRef.hasAttached() || !origin.isConnected) return;
+  const position = (): boolean => {
+    if (!overlayRef.hasAttached() || !origin.isConnected) return false;
     const shell = pane.querySelector<HTMLElement>('bc-floating-toolbar');
-    if (!shell) return;
+    if (!shell) return false;
     shell.dataset['bcToolbarPlacement'] ??= 'right';
     const root = shell.querySelector<HTMLElement>('.object-format');
     const horizontal = (value: boolean) => {
@@ -79,7 +94,7 @@ export function positionObjectToolbar(options: {
     };
     const limit = bounds();
     const target = options.getOriginRect?.() ?? origin.getBoundingClientRect();
-    if (limit.right <= limit.left || limit.bottom <= limit.top) return;
+    if (limit.right <= limit.left || limit.bottom <= limit.top) return false;
     // Measure both real CSS layouts, including custom actions and coarse-pointer sizes.
     // This runs only in coalesced geometry work, never in Angular's render path.
     if (root) {
@@ -89,6 +104,7 @@ export function positionObjectToolbar(options: {
       expandedSizes = {vertical, horizontal: shell.getBoundingClientRect()};
     }
     const current = shell.getBoundingClientRect();
+    if (current.width <= 0 || current.height <= 0) return false;
     const clearance = {left: target.left, right: target.right, top: target.top, bottom: target.bottom};
     for (const element of Array.from(blockHost.querySelectorAll<HTMLElement>('.shape-resizer__handle, .shape-resizer__rotate'))) {
       const rect = element.getBoundingClientRect();
@@ -132,9 +148,9 @@ export function positionObjectToolbar(options: {
       observedPanel = panel ?? undefined;
       if (observedPanel) panelObserver.observe(observedPanel);
     }
-    if (!root || !panel) return;
+    if (!root || !panel) return true;
     const rail = root.querySelector<HTMLElement>('.object-format__rail');
-    if (!rail) return;
+    if (!rail) return true;
     const railRect = rail.getBoundingClientRect();
     style(panel, 'max-width', `${Math.max(0, limit.right - limit.left)}px`);
     style(panel, 'max-height', `${Math.max(0, Math.min(520, limit.bottom - limit.top))}px`);
@@ -165,6 +181,7 @@ export function positionObjectToolbar(options: {
     style(panel, 'right', 'auto');
     panel.dataset['bcPanelPlacement'] = chosen.side;
     root.classList.toggle('object-format--left', chosen.side === 'left');
+    return true;
   };
   subscriptions.add(strategy.positionChanges.subscribe(() => { if (!positioning) schedule(); }));
   const observer = new ResizeObserver(schedule);
@@ -187,6 +204,7 @@ export function positionObjectToolbar(options: {
   subscriptions.add(close$.pipe(take(1)).subscribe(() => {
     disposed = true;
     if (frame !== undefined) view.cancelAnimationFrame(frame);
+    reveal();
     observer.disconnect();
     panelObserver.disconnect();
     mutations.disconnect();
