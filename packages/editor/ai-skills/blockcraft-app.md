@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-17
+> Last updated: 2026-11-18
 
 ## 宿主自定义对象窗格与选择模式（未发布）
 
@@ -91,8 +91,10 @@ subscription.unsubscribe();
 
 内置声明分别导出为 `OBJECT_TOOLBAR_INTERACTION`、`GROUP_TOOLBAR_INTERACTION`、`IMAGE_TOOLBAR_INTERACTION`、`REGION_TOOLBAR_INTERACTION`。推荐用 `doc.interaction.get(OBJECT_TOOLBAR_INTERACTION).contentSelection` 获取类型化值；通用动态访问使用 `policy.plugins['objectToolbar']?.['contentSelection']`。get 必须传实际注册的声明对象。
 
-`native` 支持 `layoutControls`、`objectFloatingHandles`、`hoverControls`、`contentResizeHandles`、`moveExistingBlocks`、`groupOutline`，均为 boolean。关闭布局控件优先于 hover/内部抓手显隐；移动开关独立控制已有块拖动及浮动对象方向键微调，仍允许合法的新对象插入与正文编辑。组合边框可独立于组合工具栏配置。`objectFloatingHandles` 默认开启；关闭仅收起对象顶部浮动抓手按钮，不影响正文块抓手、边框、整体选中的缩放抓手及工具栏。
+`native` 支持 `layoutControls`、`objectFloatingHandles`、`hoverControls`、`contentResizeHandles`、`moveExistingBlocks`、`groupOutline`、`groupContentOutline`，均为 boolean。关闭布局控件优先于 hover/内部抓手显隐；移动开关独立控制已有块拖动及浮动对象方向键微调，仍允许合法的新对象插入与正文编辑。组合边框可独立于组合工具栏配置。`groupOutline` 仍是组合边框总开关；`groupContentOutline` 仅控制编辑组内内容时的祖先组合框，不影响明确整组选中的选框。轻编默认前者 true、后者 false，因此整组选中显示边框及抓手，组内文字编辑不显示祖先框；混排、布局、设计两者默认 true；专注仍通过 `groupOutline: false` 关闭全部组合框，新项保持默认 true，兼容宿主显式开启原总开关的配置。宿主原有 `groupOutline: false` 继续关闭全部组合边框；轻编若需恢复组内提示，可显式设置 `groupContentOutline: true`。`objectFloatingHandles` 默认开启；关闭仅收起对象顶部浮动抓手按钮，不影响正文块抓手、边框、整体选中的缩放抓手及工具栏。
 `plugins.objectToolbar/imageToolbar/regionToolbar.contentSelection` 独立控制内部选区触发；`plugins.groupToolbar.enabled` 控制整组选中工具栏。组合不继承成员选区。既有整块工具栏与 callout 正文触发保持原语义，配置不会自动安装插件；对未安装插件的覆盖会被拒绝。初始配置无效抛 TypeError，后装插件应先 register，再设置其覆盖。
+
+对象边缘命中与移动权限分离：布局控件开启且 `moveExistingBlocks: false` 时，文本框、艺术字和组合未选中时保留边缘的透明选中入口；形状等已有显式边缘也继续可选。点击只选中，不启动拖动、不显示悬停框，正文继续编辑，媒体等本体按 Schema 的既有对象拾取声明选中。开启移动时沿用已有拖动路径；只读与关闭布局控件不提供该入口。内容区域的边缘仅选中、只有顶部抓手可排序，禁移时两者均不会启动排序；已选中的透明命中层由共享缩放框提供，并位于缩放抓手之下。
 
 `configure()` / `setOverrides()` / `set()` / `setExperience()` 返回 boolean：IME、按住指针、流式/浮动拖动期间拒绝变更，不排队；非法覆盖、非法预设和已销毁实例返回 false。构造参数不合法时抛 TypeError。输入对象会复制并深度冻结，不能直接修改返回的 policy/overrides；空分组会移除。
 `policyChanges$` 在原子更新与根属性投影后通知，覆盖改变但预设不变也会通知；旧 `changes$` 仅通知预设标签变化。相同配置是幂等操作。

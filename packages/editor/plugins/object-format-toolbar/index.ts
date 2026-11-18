@@ -1352,7 +1352,7 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
       groupId,
     );
     const directChildId = this.resolveDirectGroupChildId(target, groupId);
-    // 组合外框移动交给公共入口；本插件只处理组/成员的拾取层级。
+    // 边缘选择与移动由公共对象入口处理，本插件只处理组/成员的拾取层级。
     if (target.closest(".object-group-block__move-edge")) return false;
     if (selectionIsWithinGroup && directChildId) {
       return false;
@@ -1392,7 +1392,8 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
     selection: BlockCraft.Selection | null,
   ): void {
     const nextHosts = new Set<HTMLElement>();
-    if (selection && this.doc.interaction?.policy.native.groupOutline !== false) {
+    if (selection && this.doc.interaction?.policy.native.groupOutline !== false &&
+      this.doc.interaction?.policy.native.groupContentOutline !== false) {
       const endpointIds = new Set([
         selection.anchor.blockId,
         selection.head.blockId,

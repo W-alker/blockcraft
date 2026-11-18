@@ -1,5 +1,9 @@
 // Interaction chrome is local to this editor and never changes printed document layout.
 @media screen {
+  [data-blockcraft-root='true'][data-bc-interaction-move-existing-blocks='false']:not(.readonly) {
+    [data-bc-object-drag-handle], [data-bc-object-select-handle] { cursor: default; touch-action: auto; }
+  }
+
   [data-blockcraft-root='true'][data-bc-interaction-object-floating-handles='false'] {
     // Only the floating button: object borders, edge hit areas and resize handles retain their own policies.
     [data-bc-object-floating-handle] { display: none !important; }
@@ -20,6 +24,12 @@
   [data-blockcraft-root='true'][data-bc-interaction-group-outline='false']:not(.readonly) {
     .object-group-block:is(.selected, .bc-object-group--selection-within),
     .object-group-block > shape-resizer > .shape-resizer__frame {
+      outline: none !important;
+    }
+  }
+  [data-blockcraft-root='true'][data-bc-interaction-group-content-outline='false']:not(.readonly) {
+    // Content focus must not suppress the explicitly selected group's resizer frame.
+    .object-group-block.bc-object-group--selection-within:not(.selected) {
       outline: none !important;
     }
   }

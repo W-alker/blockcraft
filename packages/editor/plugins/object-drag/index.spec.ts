@@ -200,12 +200,36 @@ describe('ObjectDragPlugin', () => {
       })
     }
   }
-  for (const flavour of ['image', 'sticker', 'shape']) {
-    it(`${flavour} 的本体空白不借用可视区域的拖拽声明`, () => {
+  for (const flavour of ['image', 'sticker', 'shape', 'person-card', 'date-card', 'weather']) {
+    it(`${flavour} 禁止移动时保留 Schema 声明的本体选中`, () => {
+      const h = harness(flavour)
+      ;(h.doc as any).interaction = {policy: {native: {moveExistingBlocks: false}}}
+      h.down()
+      expect(h.doc.selection.selectBlock).toHaveBeenCalledOnceWith(h.block as any)
+      expect(h.doc.placement.startDrag).not.toHaveBeenCalled()
+      expect(h.doc.dragController.startDrag).not.toHaveBeenCalled()
+    })
+    if (['image', 'sticker', 'shape'].includes(flavour)) it(`${flavour} 的本体空白不借用可视区域的拖拽声明`, () => {
       const h = harness(flavour)
       h.down(h.host)
       expect(h.doc.selection.selectBlock).not.toHaveBeenCalled()
     })
+  }
+  for (const flavour of ['image', 'sticker', 'shape', 'text-box', 'word-art', 'object-group', 'render-unit']) {
+    for (const mode of flavour === 'render-unit' ? ['relative'] : ['relative', 'absolute']) {
+      it(`${flavour} 禁止移动时仍从 ${mode} 显式边缘选中，释放后保留选区`, () => {
+        const h = harness(flavour)
+        ;(h.doc as any).interaction = {policy: {native: {moveExistingBlocks: false}}}
+        h.doc.placement.getState = () => ({mode})
+        h.target.setAttribute('data-bc-object-drag-handle', '')
+        h.down()
+        expect(h.doc.selection.selectBlock).toHaveBeenCalledOnceWith(h.block as any)
+        window.dispatchEvent(new PointerEvent('pointerup', {pointerId: 0}))
+        expect(h.doc.selection.selectBlock.calls.mostRecent().args).toEqual([h.block as any])
+        expect(h.doc.placement.startDrag).not.toHaveBeenCalled()
+        expect(h.doc.dragController.startDrag).not.toHaveBeenCalled()
+      })
+    }
   }
   it('嵌套对象不能借用外层的可视区域标记', () => {
     const h = harness('custom-object', {objectDrag: 'body'})
@@ -213,6 +237,18 @@ describe('ObjectDragPlugin', () => {
     h.host.parentElement!.setAttribute('data-bc-object-drag-surface', '')
     h.host.parentElement!.setAttribute('data-block-id', 'outer')
     h.down()
+    expect(h.doc.selection.selectBlock).not.toHaveBeenCalled()
+  })
+  it('只选中选框不授予定位或拖动能力，缩放按钮仍由自身处理', () => {
+    const h = harness('custom-object', {objectDrag: 'handles'})
+    h.doc.placement.supports.and.returnValue(false)
+    h.host.innerHTML = '<shape-resizer data-bc-placement-pick-ignore><span data-bc-object-select-handle></span><button data-handle="east"></button></shape-resizer>'
+    h.down(h.host.querySelector('span')!)
+    expect(h.doc.selection.selectBlock).toHaveBeenCalledOnceWith(h.block as any)
+    expect(h.doc.placement.startDrag).not.toHaveBeenCalled()
+    expect(h.doc.dragController.startDrag).not.toHaveBeenCalled()
+    h.doc.selection.selectBlock.calls.reset()
+    h.down(h.host.querySelector('button')!)
     expect(h.doc.selection.selectBlock).not.toHaveBeenCalled()
   })
   it('重复点击已选中的对象会重新发布选区以恢复工具栏', () => {

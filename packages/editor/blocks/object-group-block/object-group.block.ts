@@ -118,6 +118,14 @@ import {createWordArtResizePreview} from '../word-art-block/word-art-resize-prev
       display: block;
     }
 
+    @media screen {
+      /* Selection stays available when movement is disabled. Cover the same
+         outer frame before selection, without adding hover paint or drag. */
+      :host-context([data-bc-interaction-layout-controls='true'][data-bc-interaction-move-existing-blocks='false']) > .object-group-block__move-edge {
+        display: block;
+      }
+    }
+
     .object-group-block__move-edge[data-move-edge='north'] {
       top: calc(-3px - var(--bc-object-group-padding));
       right: calc(-3px - var(--bc-object-group-padding));

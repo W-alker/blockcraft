@@ -1177,7 +1177,7 @@ Enter/Space 激活仅选择。整块选中/拖动时隐藏入口，沿用原有�
 低对比细边框与顶部 24×14px 浮动抓手；不再渲染四个轻量 L 角及角按钮命中区。
 抓手悬停/键盘聚焦显示活跃色淡底和轻阴影，按下加深；遵循 reduced-motion。
 CSES Tooltip 按 `movable` 提示“点击选中…，拖拽移动”或仅“点击选中…”，同步 `aria-description`；离开、按键和点击后关闭。
-`edgeMovable`（默认 true）只控制 `movable` 模式是否渲染四边移动命中带；填写区设 false，仅顶部可拖。
+`edgeMovable`（默认 true）控制四边是否可移动；填写区设 false，仅顶部可拖。布局控件开启且移动关闭时，填写区四边提供仅选中的透明命中带，不启动排序，也不遮挡缩放抓手；其他模式保持原有边缘行为。
 文本框、艺术字和填写区复用同一套悬停/内部编辑边框：1px、35% 活跃色的淡虚线，整体选中为 1px 实线，两态沿用原虚线位置（`outline-offset: -1px`）。填写区整体选中保留内容自身的背景填充和装饰边框。
 默认 DOM 不再创建 `[data-bc-object-corner]`。通过顶部抓手点击或 Enter/Space 激活选择整个对象，
 正文点击、划选和输入仍走原有编辑路径。组件名 `bc-object-corner-controls` 保留，便于宿主兼容现有装配。
@@ -1888,6 +1888,8 @@ preserve shape behavior. Fixed-size editable objects such as WordArt can reuse
 the same handles while supplying their own resize policy; enabling
 `borderDraggable` adds four invisible edge hit regions without covering the
 object's editable interior.
+
+轻编等关闭移动的场景中，`borderDraggable: false` 的共享选框也提供透明的仅选中边缘，复用 `data-bc-object-select-handle`，不授予定位或移动能力；其他模式仍不启用这些命中面。八向缩放抓手始终位于边缘命中层之上，形状顶点编辑会同时隐藏这些边缘与缩放按钮。
 
 `rotatable` 默认 `true`；图片按 `isAbsolute` 绑定，流式布局仅显示八向缩放。
 形状、文本框与艺术字的旋转抓手不变。

@@ -1,5 +1,11 @@
 // 只投影对象自己的入口，不把内部正文变成拖动面。
 @mixin object-corner-controls($path, $selected: '.selected') {
+  // Keep transparent edge hit areas armed in selection-only editing. The
+  // existing focus/hover rules still own paint; nested-object ownership below wins.
+  &:where([data-blockcraft-root='true'][data-bc-interaction-layout-controls='true'][data-bc-interaction-move-existing-blocks='false']:not(.readonly):not(.bc-print-content) *) #{$path} {
+    visibility: visible;
+  }
+
   &:where([data-blockcraft-root]:not([data-bc-interaction-hover-controls='false']) *):hover #{$path},
   &:focus-within #{$path},
   &[data-bc-object-toolbar-content] #{$path},
@@ -16,4 +22,5 @@
 
   &#{$selected} #{$path},
   &.bc-drag-source #{$path} { display: none; }
+
 }

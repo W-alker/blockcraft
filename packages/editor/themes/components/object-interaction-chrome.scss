@@ -15,7 +15,8 @@
     // Point editing temporarily replaces the selection frame and resize knobs.
     .shape-block--editing-points > .shape-block__shell > shape-resizer > .shape-resizer__frame {
       outline: none;
-      > .shape-resizer__handle { display: none; }
+      > .shape-resizer__handle,
+      > .shape-resizer__move-edge { display: none; }
     }
 
     // Design mode can expose resize controls while a text caret is inside an object.

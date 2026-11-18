@@ -51,8 +51,26 @@ describe('ObjectCornerControlsComponent', () => {
     expect(floatingHandle().getAttribute('aria-description')).toBe('点击选中文本框，拖拽移动')
     fixture.componentRef.setInput('edgeMovable', false)
     fixture.detectChanges()
-    expect(host.querySelectorAll('[data-bc-object-entry-edge]').length).toBe(0)
+    expect(host.querySelectorAll('[data-bc-object-entry-edge][data-bc-object-select-handle]').length).toBe(4)
+    expect(host.querySelectorAll('[data-bc-object-entry-edge][data-bc-object-drag-handle]').length).toBe(0)
     expect(floatingHandle().hasAttribute('data-bc-object-drag-handle')).toBeTrue()
+  })
+
+  it('selects from a selection-only edge without delegating movement, respecting readonly and primary pointer guards', () => {
+    fixture.componentRef.setInput('movable', true)
+    fixture.componentRef.setInput('edgeMovable', false)
+    fixture.detectChanges()
+    const edge = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-bc-object-entry-edge]')!
+    const down = new PointerEvent('pointerdown', {button: 0, isPrimary: true, bubbles: true, cancelable: true})
+    edge.dispatchEvent(down)
+    expect(down.defaultPrevented).toBeTrue()
+    expect(block.doc.selection.selectBlock).toHaveBeenCalledOnceWith(block)
+    for (const init of [{button: 2, isPrimary: true}, {button: 0, isPrimary: false}]) {
+      edge.dispatchEvent(new PointerEvent('pointerdown', {...init, bubbles: true, cancelable: true}))
+    }
+    block.isReadonly = true
+    edge.dispatchEvent(new PointerEvent('pointerdown', {button: 0, isPrimary: true, bubbles: true, cancelable: true}))
+    expect(block.doc.selection.selectBlock).toHaveBeenCalledTimes(1)
   })
 
   it('delegates floating-handle pointer gestures to ObjectDrag without reselecting after a drag', () => {

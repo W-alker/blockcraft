@@ -155,17 +155,16 @@ export function calculateShapeResize(
   },
   template: `
     <div class="shape-resizer__frame" [style.top.px]="rotatable ? 48 : 12" [style.border-radius.px]="frameRadius">
-      @if (borderDraggable) {
-        @for (edge of moveEdges; track edge) {
+      @for (edge of moveEdges; track edge) {
           <span
             class="shape-resizer__move-edge"
-            data-bc-object-drag-handle
+            [attr.data-bc-object-drag-handle]="borderDraggable ? '' : null"
+            [attr.data-bc-object-select-handle]="borderDraggable ? null : ''"
             [attr.data-move-edge]="edge"
             contenteditable="false"
             aria-hidden="true"
           >
           </span>
-        }
       }
       @for (handle of handles; track handle) {
         <button
@@ -236,6 +235,10 @@ export function calculateShapeResize(
         pointer-events: auto;
         touch-action: none;
         cursor: move;
+      }
+      .shape-resizer__move-edge[data-bc-object-select-handle] { display: none; cursor: default; touch-action: auto; }
+      @media screen {
+        :host-context([data-bc-interaction-layout-controls='true'][data-bc-interaction-move-existing-blocks='false']) .shape-resizer__move-edge[data-bc-object-select-handle] { display: block; }
       }
 
       .shape-resizer__move-edge[data-move-edge='north'] {

@@ -21,16 +21,19 @@ export class ObjectDragPlugin extends DocPlugin {
   }
 
   private onPointerDown(event: PointerEvent): void {
-    if (this.doc.interaction?.policy.native.moveExistingBlocks === false) return
+    const movementEnabled = this.doc.interaction?.policy.native.moveExistingBlocks !== false
     if (event.defaultPrevented || event.button !== 0 || this.doc.isReadonly) return
     if (this.doc.dragController.state !== 'idle' || this.doc.placement.state !== 'idle') return
     const target = event.target
     if (!(target instanceof Element) || !this.doc.root.hostElement.contains(target)) return
     // gap 与显式禁用区域不能被移动接管。缩放器内部只有标记的移动边框可拾取。
     if (target.closest('[data-bc-nodrag], [data-block-zero-space="true"]')) return
-    const interaction = target.closest('[data-bc-object-drag-handle], block-resizer, [data-bc-placement-pick-ignore]')
+    const interaction = target.closest('[data-bc-object-drag-handle], [data-bc-object-select-handle], block-resizer, [data-bc-placement-pick-ignore]')
     const isHandle = interaction?.hasAttribute('data-bc-object-drag-handle') === true
-    if (interaction && !isHandle) return
+    const selectionOnly = !isHandle && interaction?.hasAttribute('data-bc-object-select-handle') === true
+    const isPickHandle = isHandle || selectionOnly
+    const canMove = movementEnabled && !selectionOnly
+    if (interaction && !isPickHandle) return
     const blockId = closetBlockId(target)
     if (!blockId) return
     let block: BlockCraft.BlockComponent | null
@@ -42,16 +45,16 @@ export class ObjectDragPlugin extends DocPlugin {
     const flowHandlesOnly = metadata.objectDrag === 'flow-handles'
     const usesMarkedTarget = metadata.objectDrag === 'body' || metadata.objectDrag === 'handles' || flowHandlesOnly
     if (usesMarkedTarget) {
-      const surface = isHandle ? interaction : target.closest('[data-bc-object-drag-surface]')
+      const surface = isPickHandle ? interaction : target.closest('[data-bc-object-drag-surface]')
       // 内层文本块和嵌套对象不得借用外层对象的命中区。
       if (!surface || closetBlockId(surface) !== block.id) return
-      if ((metadata.objectDrag === 'handles' || flowHandlesOnly) && !isHandle) return
+      if ((metadata.objectDrag === 'handles' || flowHandlesOnly) && !isPickHandle) return
     }
-    if (flowHandlesOnly && this.doc.placement.getState(block).mode !== 'relative') return
+    if (flowHandlesOnly && !selectionOnly && this.doc.placement.getState(block).mode !== 'relative') return
     const supportsAbsolute = !flowHandlesOnly && this.doc.placement.supports(block, 'absolute')
     // 显式流式抓手无需对象定位能力；其他对象仍受 relative 能力约束。
     const supportsBodySort = flowHandlesOnly || (usesMarkedTarget && this.doc.placement.supports(block, 'relative'))
-    if (!supportsAbsolute && !supportsBodySort) return
+    if (!supportsAbsolute && !supportsBodySort && !selectionOnly) return
 
     // 原生选区会把自绘 void 块的点击落到旁边的 gap，必须显式选择本体。
     // 已选对象重新点击也要唤起对应工具条，保持原有宿主交互。
@@ -62,15 +65,16 @@ export class ObjectDragPlugin extends DocPlugin {
       current.anchor.type === 'selected' && current.head.type === 'selected') {
       this.doc.selection.blur()
     }
-    if (isHandle || keepsMultiSelection) {
+    if (isHandle || keepsMultiSelection || !canMove) {
       event.preventDefault()
       event.stopPropagation()
     }
     if (!keepsMultiSelection) {
       this.doc.selection.selectBlock(block)
-      if (usesMarkedTarget) this.confirmClickSelection(event, block)
+      if (usesMarkedTarget || !canMove) this.confirmClickSelection(event, block)
     }
-    if (this.doc.readonlyManager.isReadonly(block)) return
+    // 移动策略只约束移动；上方按 Schema 拾取对象、避让正文的规则始终生效。
+    if (!canMove || this.doc.readonlyManager.isReadonly(block)) return
     if (this.doc.placement.getState(block).mode === 'absolute') {
       if (supportsAbsolute) this.doc.placement.startDrag(event, block)
     } else if (supportsBodySort) {

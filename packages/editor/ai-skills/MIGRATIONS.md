@@ -12,6 +12,16 @@
 - API / Migration Recipe: 无签名或数据字段变动。旧快照无需迁移，后续组合几何写入采用新精度；宿主不要把 `wr/ar` 强制取两位，也不要依赖组尺寸的第三位小数。只读限制及事务、撤销/重做路径保持。
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`。
 
+## 未发布 — 轻编对象边缘选择与组合聚焦提示分离（2026-11-18）
+
+- Severity: minor（新增可选交互配置项；不修改 package.json 版本）。
+- What changed / Why: 轻编模式整组选中保留边框，组内编辑隐藏祖先组合框；公共对象入口不再因禁止移动而跳过显式边缘的选择。文本框、艺术字与组合未选中时保留透明边缘命中，形状等已有边缘也可选，正文编辑与媒体本体的原有路径保持。
+- New APIs: `native.groupContentOutline: boolean`，通过 `EditorInteractionOverrides.native` 可选覆盖；新增布尔根属性 `data-bc-interaction-group-content-outline`。该项默认 true，仅轻编默认 false；专注/immersive 继续由既有 `groupOutline: false` 关闭全部组合边框。
+- Behavior Changes: 轻编 `groupOutline` 默认从 false 改为 true；`groupContentOutline` 为 false，不显示祖先框。混排、布局、设计、专注保持原有表现；显式 `groupOutline: false` 仍关闭所有组合边框，不改变抓手独立显隐。组合工具栏、移动权限、数据、Undo、只读与打印语义不变。
+- Migration Recipe: 普通宿主无需修改。Before：`doc.interaction.setExperience('light')`（整组选框与组内框均隐藏）；After：同一调用显示整组选框并隐藏组内框。需要保持全部隐藏时：`doc.interaction.setExperience('light', {native: {groupOutline: false}})`；需要轻编组内提示时：`doc.interaction.setExperience('light', {native: {groupContentOutline: true}})`。旧的 `groupOutline: false` 覆盖继续生效。
+- Deprecations: 无。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-theme.md`、`blockcraft-plugins-block.md`、`blockcraft-block.md`。
+
 ## 0.12.16 — 缩放选框样式收敛到组件（2026-11-18）
 
 - Severity: patch（兼容的可选组件输入与选框样式修复）。

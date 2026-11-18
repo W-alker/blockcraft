@@ -4,6 +4,20 @@ import {IMAGE_TOOLBAR_INTERACTION} from '../../plugins/img-toolbar/interaction-c
 const resolveEditorInteraction = (config: Parameters<typeof resolve>[0]) => resolve(config, [OBJECT_TOOLBAR_INTERACTION, IMAGE_TOOLBAR_INTERACTION])
 
 describe('editor interaction policy', () => {
+  it('separates light content frames while preserving legacy group-outline overrides', () => {
+    const light = resolveEditorInteraction({experience: 'light'}).policy.native
+    expect(light.groupOutline).toBeTrue()
+    expect(light.groupContentOutline).toBeFalse()
+    const immersive = resolveEditorInteraction({preset: 'immersive', overrides: {native: {groupOutline: true}}}).policy.native
+    expect(immersive.groupOutline).toBeTrue()
+    expect(immersive.groupContentOutline).toBeTrue()
+    const overridden = resolveEditorInteraction({experience: 'light', overrides: {native: {
+      groupOutline: false, groupContentOutline: true,
+    }}}).policy.native
+    expect(overridden.groupOutline).toBeFalse()
+    expect(overridden.groupContentOutline).toBeTrue()
+  })
+
   it('keeps the three existing presets and resolves plugin and native overrides independently', () => {
     expect(EDITOR_INTERACTION_PRESETS.mixed.native.hoverControls).toBeFalse()
     expect(EDITOR_INTERACTION_PRESETS.immersive.native.moveExistingBlocks).toBeFalse()

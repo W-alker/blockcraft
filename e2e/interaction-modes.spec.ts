@@ -339,6 +339,86 @@ test('playground flow follows its container without an external document header;
 })
 
 for (const absolute of [false, true]) {
+  test(`light shows the selected group frame and handles, without an ancestor frame during text editing (${absolute ? 'absolute' : 'flow'})`, async ({page}) => {
+    await setup(page)
+    const ids = await page.evaluate(async absolute => {
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      const child = doc.schemas.createSnapshot('text-box', ['组合内部正文', {width: 280, height: 100, position: '30 30'}])
+      const group = doc.schemas.createSnapshot('object-group', [{width: 520, height: 220}, [child]])
+      doc.crud.insertBlockSnapshots(doc.rootId, 0, [group])
+      await doc.navigateToBlock(group.id)
+      if (absolute) doc.placement.setMode(doc.getBlockById(group.id), 'absolute')
+      await doc.navigateToBlock(group.id)
+      doc.interaction.setExperience('light')
+      return {group: group.id, child: child.id, text: child.children[0].id}
+    }, absolute)
+    const group = page.locator(`[data-block-id="${ids.group}"]`)
+    const text = page.locator(`[data-block-id="${ids.child}"] .edit-container`).first()
+    const resizer = group.locator(':scope > shape-resizer')
+    const frame = resizer.locator('.shape-resizer__frame')
+    const configure = (experience: string, native = {}) => page.evaluate(({experience, native}) => {
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      return doc.interaction.setExperience(experience, {native})
+    }, {experience, native})
+    await group.click({position: {x: 450, y: 190}})
+    await expect.poll(() => selection(page)).toEqual({type: 'selected', id: ids.group})
+    await expect(resizer).toBeVisible()
+    await expect(frame).toHaveCSS('outline-style', 'solid')
+    await expect(frame).toHaveCSS('outline-width', '1px')
+    await expect(resizer.locator('.shape-resizer__handle:visible')).toHaveCount(8)
+    await expect(page.locator('bc-object-group-toolbar')).toHaveCount(0)
+    await text.click()
+    await expect.poll(async () => (await selection(page))?.type).toBe('text')
+    await expect(group).toHaveCSS('outline-style', 'none')
+    await expect(group).not.toHaveClass(/bc-object-group--selection-within/)
+    await expect(resizer).toBeHidden()
+    await expect.poll(() => page.evaluate(() => {
+      const node = window.getSelection()?.anchorNode
+      const element = node instanceof Element ? node : node?.parentElement
+      return element?.closest('[data-block-id]')?.getAttribute('data-block-id')
+    })).toBe(ids.text)
+    await page.keyboard.type('EDIT')
+    await expect(text).toContainText('EDIT')
+    const before = await page.evaluate(id => {
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      return {data: doc.model.toSnapshot(id), selection: doc.selection.value.toJSON()}
+    }, ids.group)
+    for (const experience of ['mixed', 'layout', 'design']) {
+      expect(await configure(experience)).toBe(true)
+      await expect(group).toHaveClass(/bc-object-group--selection-within/)
+      await expect(group).toHaveCSS('outline-style', 'dashed')
+      expect(await configure('light')).toBe(true)
+      await expect(group).not.toHaveClass(/bc-object-group--selection-within/)
+      await expect(group).toHaveCSS('outline-style', 'none')
+    }
+    expect(await configure('light', {groupContentOutline: true})).toBe(true)
+    await expect(group).toHaveCSS('outline-style', 'dashed')
+    expect(await configure('light', {groupOutline: false, groupContentOutline: true})).toBe(true)
+    await expect(group).toHaveCSS('outline-style', 'none')
+    await expect(group).not.toHaveClass(/bc-object-group--selection-within/)
+    expect(await page.evaluate(id => {
+      const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+      return {data: doc.model.toSnapshot(id), selection: doc.selection.value.toJSON()}
+    }, ids.group)).toEqual(before)
+    await group.click({position: {x: 450, y: 190}})
+    await expect(frame).toHaveCSS('outline-style', 'none')
+    expect(await configure('focus')).toBe(true)
+    await expect(resizer).toBeHidden()
+    await expect(group).toHaveCSS('outline-style', 'none')
+    expect(await configure('focus', {groupOutline: true})).toBe(true)
+    await text.click()
+    await expect(group).toHaveCSS('outline-style', 'dashed')
+    expect(await configure('light')).toBe(true)
+    await expect(group).toHaveCSS('outline-style', 'none')
+    await group.click({position: {x: 450, y: 190}})
+    await expect(frame).toHaveCSS('outline-style', 'solid')
+    await expect(resizer).toBeVisible()
+    await page.emulateMedia({media: 'print'})
+    await expect(resizer).toBeHidden()
+  })
+}
+
+for (const absolute of [false, true]) {
   test(`immersive hides group toolbar and ancestor frame while keeping member text editable (${absolute ? 'absolute' : 'flow'})`, async ({page}) => {
     await setup(page)
     const ids = await page.evaluate(async absolute => {

@@ -13,10 +13,13 @@ import {CsTooltipDirective} from '@cses/ui'
     'data-bc-selection-interaction-ignore': '',
   },
   template: `
-    @if (movable && edgeMovable) {
+    @if (movable) {
       @for (edge of edges; track edge) {
         <span [attr.data-bc-object-entry-edge]="edge"
-          data-bc-object-drag-handle aria-hidden="true"></span>
+          [attr.data-bc-object-drag-handle]="edgeMovable ? '' : null"
+          [attr.data-bc-object-select-handle]="edgeMovable ? null : ''"
+          [attr.data-bc-nodrag]="edgeMovable ? null : ''"
+          (pointerdown)="selectEdge($event)" aria-hidden="true"></span>
       }
     }
     <button type="button" data-bc-object-floating-handle data-bc-object-select-handle
@@ -40,6 +43,10 @@ import {CsTooltipDirective} from '@cses/ui'
       outline-offset: -1px;
     }
     [data-bc-object-entry-edge] { position: absolute; pointer-events: auto; cursor: move; touch-action: none; }
+    [data-bc-object-entry-edge][data-bc-object-select-handle] { display: none; cursor: default; touch-action: auto; }
+    @media screen {
+      :host-context([data-bc-interaction-layout-controls='true'][data-bc-interaction-move-existing-blocks='false']) [data-bc-object-entry-edge][data-bc-object-select-handle] { display: block; }
+    }
     [data-bc-object-entry-edge='north'], [data-bc-object-entry-edge='south'] { left: 12px; right: 12px; height: 8px; }
     [data-bc-object-entry-edge='west'], [data-bc-object-entry-edge='east'] { top: 12px; bottom: 12px; width: 8px; }
     [data-bc-object-entry-edge='north'] { top: -4px; }
@@ -88,6 +95,11 @@ export class ObjectCornerControlsComponent {
   @Input() edgeMovable = true
 
   protected readonly edges = ['north', 'east', 'south', 'west']
+  protected selectEdge(event: PointerEvent): void {
+    if (this.edgeMovable || event.button !== 0 || !event.isPrimary || this.block.isReadonly) return
+    this.preserveEditingSelection(event)
+    this.block.doc.selection.selectBlock(this.block)
+  }
   protected get interactionHint(): string {
     return `点击选中${this.label}${this.movable ? '，拖拽移动' : ''}`
   }
