@@ -39,7 +39,7 @@ export const NATIVE_INTERACTION_CONFIG = defineInteractionConfig({
     objectFloatingHandles: {type: 'boolean', label: '对象浮动抓手按钮', default: true, experiences: {light: false}},
     hoverControls: {type: 'boolean', label: '悬停边框与抓手', default: false, presets: {immersive: true, design: true}, experiences: {layout: false}},
     contentResizeHandles: {type: 'boolean', label: '文字聚焦时显示缩放抓手', default: false, presets: {design: true}},
-    moveExistingBlocks: {type: 'boolean', label: '拖动与键盘移动已有块', default: true, presets: {immersive: false}, experiences: {light: false}},
+    moveExistingBlocks: {type: 'boolean', label: '拖动与键盘移动已有块', default: true, presets: {immersive: false}},
     groupOutline: {type: 'boolean', label: '组合选中与内部聚焦边框', default: true, presets: {immersive: false}},
     groupContentOutline: {type: 'boolean', label: '组合内部聚焦边框', default: true, experiences: {light: false}},
   },

@@ -27,7 +27,7 @@ describe('official editing experiences', () => {
       expect(result.overrides).toEqual({})
       expect(native.layoutControls).toBe(i > 0)
       expect(native.objectFloatingHandles).toBe(i !== 1)
-      expect(native.moveExistingBlocks).toBe(i >= 2)
+      expect(native.moveExistingBlocks).toBe(i > 0)
       expect(native.groupOutline).toBe(i > 0)
       expect(native.groupContentOutline).toBe(i !== 1)
       expect(native.hoverControls).toBe(i === 0 || i === 4)
@@ -102,9 +102,9 @@ describe('official editing experiences', () => {
   it('applies host overrides last and keeps legacy presets independent of experience defaults', () => {
     const registry = new EditorInteractionRegistry(definitions)
     const result = registry.resolve({experience: 'light', overrides: {
-      native: {moveExistingBlocks: true}, plugins: {textToolbar: {openDelay: 100}},
+      native: {moveExistingBlocks: false}, plugins: {textToolbar: {openDelay: 100}},
     }})
-    expect(result.policy.native.moveExistingBlocks).toBeTrue()
+    expect(result.policy.native.moveExistingBlocks).toBeFalse()
     expect(result.policy.plugins['textToolbar']!['openDelay']).toBe(100)
     expect(result.policy.plugins['tableToolbar']!['textFocus']).toBeFalse()
     expect(registry.resolve({preset: 'mixed'}).policy.plugins['textToolbar']!['openDelay']).toBe(200)

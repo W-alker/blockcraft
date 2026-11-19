@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-18
+> Last updated: 2026-11-19
 
 ## 宿主自定义对象窗格与选择模式（未发布）
 
@@ -60,6 +60,8 @@ const defaults = doc.interaction.experiences.light; // 当前实例含已安装�
 `policyChanges$` 的 snapshot 选择五档时增加 `experience`，`preset`/`value`/`changes$` 仍保持原有三模式语义。
 后装插件自动继承当前档位和既有用户覆盖；切换继续遵守 IME、指针与拖动保护，返回 false 时由宿主按原规则重试。
 `matchingExperience` 比较有效策略，识别旧手工组合；多档同效时优先当前显式选择，否则按官方顺序返回首项。
+
+轻编默认开启 `native.moveExistingBlocks`：浮动对象沿边缘或本体移动，流式对象沿用 Schema 声明的排序入口，整体选中的浮动对象也可用方向键微调。仍隐藏顶部对象浮动按钮和悬停提示；关闭按钮时保留透明边缘命中。正文块原有排序入口复用同一移动开关。需要恢复禁移时使用 `doc.interaction.setExperience('light', {native: {moveExistingBlocks: false}})`。专注仍默认禁移，只读与锁定优先。
 
 宿主保存稳定 ID 和自己的显式覆盖，不复制各插件默认值，升级后可自动采用新策略。
 入口、滑轨组件、引导、偏好持久化及“跟随上次”归宿主；框架不保存用户偏好，也不改变顶部固定工具栏。

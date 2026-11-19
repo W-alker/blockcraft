@@ -340,6 +340,7 @@ test('playground flow follows its container without an external document header;
 
 for (const absolute of [false, true]) {
   test(`light shows the selected group frame and handles, without an ancestor frame during text editing (${absolute ? 'absolute' : 'flow'})`, async ({page}) => {
+    await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort())
     await setup(page)
     const ids = await page.evaluate(async absolute => {
       const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc

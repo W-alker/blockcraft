@@ -45,7 +45,7 @@ import {CsTooltipDirective} from '@cses/ui'
     [data-bc-object-entry-edge] { position: absolute; pointer-events: auto; cursor: move; touch-action: none; }
     [data-bc-object-entry-edge][data-bc-object-select-handle] { display: none; cursor: default; touch-action: auto; }
     @media screen {
-      :host-context([data-bc-interaction-layout-controls='true'][data-bc-interaction-move-existing-blocks='false']) [data-bc-object-entry-edge][data-bc-object-select-handle] { display: block; }
+      :host-context([data-bc-interaction-layout-controls='true']:where([data-bc-interaction-move-existing-blocks='false'], [data-bc-interaction-object-floating-handles='false'])) [data-bc-object-entry-edge][data-bc-object-select-handle] { display: block; }
     }
     [data-bc-object-entry-edge='north'], [data-bc-object-entry-edge='south'] { left: 12px; right: 12px; height: 8px; }
     [data-bc-object-entry-edge='west'], [data-bc-object-entry-edge='east'] { top: 12px; bottom: 12px; width: 8px; }

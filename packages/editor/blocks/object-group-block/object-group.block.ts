@@ -119,9 +119,9 @@ import {createWordArtResizePreview} from '../word-art-block/word-art-resize-prev
     }
 
     @media screen {
-      /* Selection stays available when movement is disabled. Cover the same
-         outer frame before selection, without adding hover paint or drag. */
-      :host-context([data-bc-interaction-layout-controls='true'][data-bc-interaction-move-existing-blocks='false']) > .object-group-block__move-edge {
+      /* Keep the outer entry available without floating buttons, including before
+         selection. Movement still follows the document policy. */
+      :host-context([data-bc-interaction-layout-controls='true']:where([data-bc-interaction-move-existing-blocks='false'], [data-bc-interaction-object-floating-handles='false'])) > .object-group-block__move-edge {
         display: block;
       }
     }

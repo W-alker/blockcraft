@@ -2,11 +2,11 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-11-18 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-11-19 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
-轻编模式整组选中时显示选框及缩放抓手，编辑组内文字时隐藏祖先组合框；点击对象边缘可重新选中，禁止移动仍然生效；公共入口按 Schema 拾取本体或边缘，正文与缩放控件保留原有职责。`native.groupOutline` 保留总开关语义，`native.groupContentOutline` 独立控制组内聚焦提示；配置与主题投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
+轻编模式整组选中时显示选框及缩放抓手，编辑组内文字时隐藏祖先组合框；点击对象边缘可重新选中，沿边拖动可调整对象位置；轻编默认开启移动，宿主显式禁移覆盖仍生效；公共入口按 Schema 拾取本体或边缘，正文与缩放控件保留原有职责。`native.groupOutline` 保留总开关语义，`native.groupContentOutline` 独立控制组内聚焦提示；配置与主题投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
 组合创建、整体缩放和边界重算写入的像素尺寸最多保留两位小数；预览保留计算精度，图片等原生比例成员的 `wr/ar` 继续保留四位/六位精度。等比意图和尺寸边界不受取整误差影响，见 `blockcraft-block.md` 的 Fixed Object Groups。
 

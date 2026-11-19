@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test'
 
 for (const absolute of [false, true]) {
-  test(`light group edges select without enabling movement (${absolute ? 'absolute' : 'flow'})`, async ({page}) => {
+  test(`light group edges with movement disabled still select (${absolute ? 'absolute' : 'flow'})`, async ({page}) => {
     await page.setViewportSize({width: 1200, height: 800})
     await page.routeWebSocket('**', socket => socket.close())
     await page.goto('/')
@@ -18,7 +18,7 @@ for (const absolute of [false, true]) {
       const Drag = source.plugins.find((plugin: any) => plugin.name === 'ObjectDrag').constructor
       const doc = new source.constructor({...source.config, yDoc: new source.yDoc.constructor(),
         plugins: [new Format(), new Drag()], readonly: false, virtualization: {enabled: false},
-        scrollContainer: viewport, interaction: {experience: 'light'}})
+        scrollContainer: viewport, interaction: {experience: 'light', overrides: {native: {moveExistingBlocks: false}}}})
       const child = doc.schemas.createSnapshot('text-box', ['组合内部正文', {width: 280, height: 100, position: '30 30'}])
       const group = doc.schemas.createSnapshot('object-group', [{width: 520, height: 220}, [child]])
       doc.initBySnapshot({...source.model.toSnapshot(source.rootId), children: [group]}, mount)

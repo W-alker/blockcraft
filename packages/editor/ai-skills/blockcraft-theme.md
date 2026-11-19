@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-18
+> Last updated: 2026-11-19
 
 ## 形状字形填充继承（未发布）
 
@@ -65,7 +65,7 @@ Tooltip 使用 CSES CDK 浮层，提供点击选择和拖拽移动说明，不�
 - `data-bc-interaction-move-existing-blocks`：移动意图；行为由控制器检查，不能用 CSS 代替。
 
 主题以能力属性为条件，不再用模式名决定交互。`data-bc-interaction-mode="mixed|immersive|design"` 仍提供标签兼容，但存在个性化覆盖时不能推导有效行为。只读时模式标签为 mixed，布尔投影为 false；主题仍受只读和 screen/打印边界约束。销毁时清理这些属性。
-布局控件开启而移动关闭时，对象轻量边缘保持透明可命中，不因 hover 显示提示框；`data-bc-object-drag-handle` 使用普通指针并允许原生触屏滚动。已选对象的缩放框使用自身的透明边缘处理选择，缩放抓手位于命中层上方；内层对象的入口继续覆盖外层入口。
+布局控件开启，且移动关闭或顶部对象浮动按钮隐藏时，对象轻量边缘保持透明可命中，不因 hover 显示提示框；移动关闭时 `data-bc-object-drag-handle` 使用普通指针并允许原生触屏滚动；轻编默认开启移动，沿用移动指针与既有拖拽处理。仅选择的边缘仍不授予移动能力。已选对象的缩放框使用自身的透明边缘处理选择，缩放抓手位于命中层上方；内层对象的入口继续覆盖外层入口。
 `themes/components/interaction-mode.scss` 沿用已有 `.focused` 投影显示内部抓手，关闭布局控件优先；不改变选区、内容布局或打印。属性不能作为权限依据，也不进入文档数据。
 
 ## 代码块行容器

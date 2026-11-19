@@ -3,7 +3,7 @@ import {expect, test} from '@playwright/test'
 for (const flavour of ['text-box', 'word-art', 'shape', 'image', 'sticker', 'render-unit', 'person-card', 'date-card', 'weather']) {
   const hasTextEdges = ['text-box', 'word-art', 'shape'].includes(flavour)
   for (const absolute of hasTextEdges ? [false, true] : [false]) {
-    test(`${flavour} light edges select without moving (${absolute ? 'absolute' : 'flow'})`, async ({page}) => {
+    test(`${flavour} light edges with movement disabled select without moving (${absolute ? 'absolute' : 'flow'})`, async ({page}) => {
       await page.setViewportSize({width: 1200, height: 800})
       await page.routeWebSocket('**', socket => socket.close())
       await page.goto('/')
@@ -20,7 +20,7 @@ for (const flavour of ['text-box', 'word-art', 'shape', 'image', 'sticker', 'ren
         const Drag = source.plugins.find((plugin: any) => plugin.name === 'ObjectDrag').constructor
         const doc = new source.constructor({...source.config, yDoc: new source.yDoc.constructor(),
           plugins: [new Format(), new Drag()], readonly: false, virtualization: {enabled: false},
-          scrollContainer: viewport, interaction: {experience: 'light'}})
+          scrollContainer: viewport, interaction: {experience: 'light', overrides: {native: {moveExistingBlocks: false}}}})
         const props = {width: 300, height: 160}
         const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 160
         const args = flavour === 'shape' ? ['rectangle', '正文保持可编辑']

@@ -2,7 +2,15 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-18 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-19 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 轻编模式支持对象移动（2026-11-19）
+
+- Severity: patch（按用户要求调整轻编默认交互，不修改版本号）。
+- What changed / Why: 轻编默认开启 `native.moveExistingBlocks`，允许通过现有对象本体和边缘入口拖动；隐藏顶部对象浮动按钮时仍保留透明边缘命中，避免恢复移动后丢失边缘选择入口。
+- Behavior Changes: 浮动对象移动、流式对象及正文块原有入口排序、浮动对象方向键微调复用统一移动策略。整组选框与缩放抓手、组内文字编辑时隐藏祖先框、悬停提示关闭和顶部对象浮动按钮隐藏保持。内容区域边缘仍只选择，排序仍使用其原有顶部抓手；只读、锁定、定位限制、撤销与取消规则保持。
+- Migration Recipe: 宿主无需迁移数据；需要原禁移体验时使用 `doc.interaction.setExperience('light', {native: {moveExistingBlocks: false}})`。已有显式覆盖继续优先，专注及其他档位默认值不变。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-theme.md`、`blockcraft-plugins-block.md`。
 
 ## 0.12.17 — 字体阴影、组合缩放与轻编对象选择修复（2026-11-18）
 

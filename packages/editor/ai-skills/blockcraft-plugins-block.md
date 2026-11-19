@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-18
+> Last updated: 2026-11-19
 
 ## ObjectSelectionPlugin（未发布，可选）
 
@@ -99,6 +99,7 @@ const plugins = [
 
 对象移动须通过 `doc.placement.supports(block, mode)`，不会突破容器的定位限制；
 `flow-handles` 单独复用 `dragController` 的正文结构排序与落点校验，不授予 `placement` 权限。
+轻编默认开启 `native.moveExistingBlocks`，复用上述浮动定位和正文排序路径；不增加对象类型特判。
 `native.moveExistingBlocks: false` 只禁止启动移动：Schema 声明的本体和显式边缘/抓手仍可选中对象，并在释放后保留选区；不把正文及嵌套对象的编辑路径变成外层对象选择。组边缘也复用此入口，避免与移动策略耦合。布局控件总开关、只读、专属自定义交互与嵌套对象边界继续优先。
 文档只读时不拾取；块锁定时可选择但不可拖拽。正文与绝对定位继续使用既有
 `dragController` / `placement`，组合成员保留局部 absolute 坐标及原事务语义。
