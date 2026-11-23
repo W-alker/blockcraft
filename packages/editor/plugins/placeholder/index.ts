@@ -28,7 +28,7 @@ export interface PlaceholderPluginOptions {
  * Renders:
  * - the historical focused placeholder for empty editable blocks; and
  * - an opt-in persistent placeholder on empty editable blocks when
- *   `meta.plhMode === "always"`.
+ *   `meta.plhMode === "always"`, hidden while the block is focused.
  *
  * Persistent placeholders use doc-level model events and keep only a set of
  * opted-in mounted block IDs. They do not allocate a text/meta subscription
@@ -328,7 +328,7 @@ export class PlaceholderPlugin extends DocPlugin {
       !(this.doc.readonlyManager?.isReadonly(block) ?? this.doc.isReadonly)
     const shouldShow =
       this._composingBlockId !== block.id &&
-      (persistent || canShowFocused) &&
+      (persistent ? !focused : canShowFocused) &&
       this.doc.model.getTextLength(block.id) === 0
     const text = shouldShow
       ? resolvePlaceholderText(

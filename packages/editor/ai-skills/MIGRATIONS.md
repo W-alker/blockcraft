@@ -4,6 +4,14 @@
 >
 > Last updated: 2026-11-23 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 常驻占位提示聚焦时隐藏（2026-11-23）
+
+- Severity: patch（按用户要求调整常驻提示交互，不修改版本号）。
+- What changed / Why: `PlaceholderPlugin` 的 `meta.plhMode: 'always'` 提示在用户聚焦空块时隐藏，避免提示文案干扰填写。
+- Behavior Changes: 同块文本选区隐藏该块的常驻提示；切换到其他块或清除选区后，仍为空则恢复。普通 focused 模式、IME 隐藏、只读下未聚焦提示和 Snapshot Viewer 保持原行为。复用现有选区通知，不增加逐块订阅或 DOM 测量。
+- Migration Recipe: 无数据或配置迁移，`plh` / `plhMode` 存储格式不变。
+- Affected ai-skills files: `blockcraft-plugins-util.md`、`blockcraft-block.md`。
+
 ## 未发布 — 表格单元格行列操作入口补齐（2026-11-23）
 
 - Severity: patch（扩展表格菜单入口，不修改版本号）。

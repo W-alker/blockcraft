@@ -2617,8 +2617,8 @@ Malformed persisted non-string `plh` values are ignored and fall through
 without throwing or rewriting the document.
 
 `plhMode` omitted (or `'focused'`) preserves focused-only behavior.
-`'always'` displays a non-empty instance `plh` while the block is semantically
-empty, including in readonly mode.
+`'always'` 在块语义为空且未获得同块文本选区时显示非空的实例 `plh`；
+聚焦该块时隐藏，失焦后仍为空则恢复。只读模式和无编辑焦点的快照预览仍可显示提示。
 
 **Resolution rules** (`resolvePlaceholderText` pure helper, exported from
 `framework/block-std/schema/block-schema.ts`):

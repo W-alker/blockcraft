@@ -135,7 +135,7 @@ snapshot.meta.plh = '请输入摘要'
 snapshot.meta.plhMode = 'always'
 
 block.updateMeta({plh: '请输入摘要'})
-block.updateMeta({plhMode: 'always'}) // persistent while semantically empty
+block.updateMeta({plhMode: 'always'}) // 空块未聚焦时常驻显示
 block.updateMeta({plhMode: 'focused'})
 block.updateMeta({plh: ''})    // disable only this block
 block.updateMeta({plh: null})  // delete instance override and restore fallback
@@ -150,7 +150,9 @@ block.updateMeta({plh: null})  // delete instance override and restore fallback
   `meta.plh` on an editable block. Non-editable containers do not render
   placeholders; content regions should put these fields on their empty
   editable child.
-- Persistent hints remain visible in readonly mode. Both modes hide during IME
+- 常驻提示在该块获得同块文本选区时隐藏；焦点移到其他块或清除选区后，若仍为空则恢复。
+  普通 focused 模式继续在聚焦时显示，不回退到常驻提示的 Schema 文案。
+- Persistent hints remain available in readonly mode and hide for the focused block. Both modes hide during IME
   composition.
 - Emptiness is model-first and checks the editable block's `Y.Text` length,
   including while its view is outside the virtualized window.

@@ -151,9 +151,9 @@ describe("PlaceholderPlugin", () => {
     })
     plugin.register(doc as never)
 
-    const focusBlock = () => {
+    const focusBlock = (blockId = block.id) => {
       selectionChange$.next({
-        start: {type: "text", blockId: block.id},
+        start: {type: "text", blockId},
         isInSameBlock: true,
       })
     }
@@ -175,6 +175,7 @@ describe("PlaceholderPlugin", () => {
       peerContainerElement,
       hostElement,
       focusBlock,
+      blurBlock: () => selectionChange$.next(null),
       emitMetaChange,
       mountBlock: () => {
         blockMounted = true
@@ -231,6 +232,58 @@ describe("PlaceholderPlugin", () => {
       .toBeTrue()
   })
 
+  it("hides the focused persistent hint and restores it when focus moves or clears", () => {
+    harness = createHarness({
+      meta: {plh: "First hint", plhMode: "always"},
+      peerMeta: {plh: "Second hint", plhMode: "always"},
+    })
+
+    harness.focusBlock()
+
+    expect(harness.containerElement.hasAttribute("data-placeholder")).toBeFalse()
+    expect(harness.hostElement.classList.contains("bc-placeholder-empty"))
+      .toBeFalse()
+    expect(harness.peerContainerElement.getAttribute("data-placeholder"))
+      .toBe("Second hint")
+
+    harness.focusBlock(harness.peerBlock!.id)
+
+    expect(harness.containerElement.getAttribute("data-placeholder"))
+      .toBe("First hint")
+    expect(harness.peerContainerElement.hasAttribute("data-placeholder"))
+      .toBeFalse()
+
+    harness.blurBlock()
+
+    expect(harness.peerContainerElement.getAttribute("data-placeholder"))
+      .toBe("Second hint")
+  })
+
+  it("keeps a focused persistent hint hidden when its text or mode changes", () => {
+    harness = createHarness({meta: {plh: "First hint"}})
+    harness.focusBlock()
+    expect(harness.containerElement.getAttribute("data-placeholder"))
+      .toBe("First hint")
+
+    harness.block.meta["plhMode"] = "always"
+    harness.emitMetaChange(harness.block.id, "plhMode")
+    harness.block.meta["plh"] = "Updated hint"
+    harness.emitMetaChange()
+    expect(harness.containerElement.hasAttribute("data-placeholder")).toBeFalse()
+
+    harness.blurBlock()
+    expect(harness.containerElement.getAttribute("data-placeholder"))
+      .toBe("Updated hint")
+
+    harness.focusBlock()
+    harness.block.meta["plhMode"] = "focused"
+    harness.emitMetaChange(harness.block.id, "plhMode")
+    expect(harness.containerElement.getAttribute("data-placeholder"))
+      .toBe("Updated hint")
+    harness.blurBlock()
+    expect(harness.containerElement.hasAttribute("data-placeholder")).toBeFalse()
+  })
+
   it("hides only the composing block placeholder during IME input", () => {
     harness = createHarness({
       meta: {plh: "First hint", plhMode: "always"},
@@ -257,7 +310,7 @@ describe("PlaceholderPlugin", () => {
 
   it("hides the active block immediately when IME targets the editor root", () => {
     harness = createHarness({
-      meta: {plh: "First hint", plhMode: "always"},
+      meta: {plh: "First hint"},
       peerMeta: {plh: "Second hint", plhMode: "always"},
     })
     harness.focusBlock()

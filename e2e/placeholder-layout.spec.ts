@@ -29,7 +29,7 @@ test('placeholder follows empty text defaults, updates, undo and input without c
     block.meta = {...block.meta, plh: '请填写内容', plhMode: 'always'};
     doc.crud.insertBlockSnapshots(doc.rootId, 0, [block]);
     await doc.navigateToBlock(block.id);
-    doc.selection.setCursorAt(doc.getBlockById(block.id), 0);
+    doc.selection.blur();
     doc.crud.undoManager.clearHistory();
     return block.id as string;
   });
@@ -67,10 +67,15 @@ test('placeholder follows empty text defaults, updates, undo and input without c
   await expect(target).not.toHaveAttribute('data-placeholder');
   await host.dispatchEvent('compositionend', {data: ''});
   await expect(target).toHaveAttribute('data-placeholder', '请填写内容');
+  await target.click();
+  await expect(target).not.toHaveAttribute('data-placeholder');
+  await expect(host).not.toHaveClass(/bc-placeholder-empty/);
   await page.keyboard.insertText('输入');
   await expect(target).not.toHaveAttribute('data-placeholder');
   await expect(host.locator('c-text')).toHaveText('输入');
   await page.keyboard.press('ControlOrMeta+z');
+  await expect(target).not.toHaveAttribute('data-placeholder');
+  await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.selection.blur());
   await expect(target).toHaveAttribute('data-placeholder', '请填写内容');
   expect((await typography(target)).hint).toEqual(changed.hint);
   expect(await host.evaluate(el => {
@@ -92,6 +97,7 @@ test('long hints fit nested paragraph and list content, resize, and match snapsh
     region.children = blocks;
     doc.crud.insertBlockSnapshots(doc.rootId, 0, [region]);
     await doc.navigateToBlock(region.id);
+    doc.selection.blur();
     return {region: region.id as string, ids: blocks.map((block: any) => block.id) as string[]};
   });
   const liveFonts = [];
@@ -145,6 +151,7 @@ test('unformatted headings inherit size and filled lists keep their original siz
     const list = doc.schemas.createSnapshot('bullet', ['原有文字']);
     doc.crud.insertBlockSnapshots(doc.rootId, 0, [heading, list]);
     await doc.navigateToBlock(heading.id);
+    doc.selection.blur();
     return [heading.id, list.id] as string[];
   });
   const heading = page.locator(`block-craft-editor [data-block-id="${ids[0]}"] .bc-placeholder-target`);
@@ -169,6 +176,7 @@ test('template inspector hints remain visible after saving and opening the use p
   const text = '这是模板页设置的长提示'.repeat(15);
   await page.getByRole('textbox', {name: '常驻提示文字'}).fill(text);
   await page.getByRole('checkbox', {name: '始终显示'}).check();
+  await page.locator('template-edit-surface').evaluate(el => (window as any).ng.getComponent(el).doc.selection.blur());
 
   const check = async (target: Locator) => {
     await expect(target).toHaveAttribute('data-placeholder', text);
@@ -208,10 +216,10 @@ for (const side of ['left', 'right']) {
       paragraph.meta = {...paragraph.meta, plh: '请输入内容', plhMode: 'always'};
       const following = doc.schemas.createSnapshot('paragraph', ['后续段落']);
       doc.crud.insertBlockSnapshots(doc.rootId, 0, [image, paragraph, following]);
-      doc.selection.setCursorAt(doc.getBlockById(paragraph.id), 0);
+      doc.selection.blur();
       return {image: image.id as string, paragraph: paragraph.id as string, following: following.id as string};
     }, side);
-    const target = page.locator(`template-edit-surface [data-block-id="${fixture.paragraph}"] .bc-placeholder-target`);
+    const target = page.locator(`template-edit-surface [data-block-id="${fixture.paragraph}"] .edit-container`);
     await expect(target).toHaveAttribute('data-placeholder', '请输入内容');
     const layout = await target.evaluate((element, fixture) => {
       const caret = () => {
@@ -239,6 +247,16 @@ for (const side of ['left', 'right']) {
     expect(layout.visible.caret.y).toBeLessThan(layout.image.bottom);
     if (side === 'left') expect(layout.visible.caret.x).toBeGreaterThanOrEqual(layout.image.right - 1);
     else expect(layout.visible.caret.x).toBeLessThan(layout.image.left);
+    await target.click();
+    await expect(target).not.toHaveAttribute('data-placeholder');
+    const focused = await target.evaluate((element, followingId) => {
+      const gap = element.querySelector('[data-zero-space]')!;
+      const range = document.createRange(); range.selectNodeContents(gap);
+      const rect = range.getBoundingClientRect();
+      return {caret: {x: rect.x, y: rect.y}, height: element.getBoundingClientRect().height,
+        nextY: document.querySelector(`[data-block-id="${followingId}"]`)!.getBoundingClientRect().y};
+    }, fixture.following);
+    expect(focused).toEqual(layout.visible);
     await page.locator('template-edit-surface .editor-container').screenshot({path: testInfo.outputPath(`template-${side}-float-hint.png`)});
   });
 }
