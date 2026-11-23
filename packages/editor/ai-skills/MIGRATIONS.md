@@ -2,7 +2,16 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-19 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-23 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 表格单元格行列操作入口补齐（2026-11-23）
+
+- Severity: patch（扩展表格菜单入口，不修改版本号）。
+- What changed / Why: 格内文字及单元格留白右键复用已有插入、删除行列命令，不必先建立单元格区域选区；单格及区域紧凑工具条增加“插入行/列”二级菜单。
+- Behavior Changes: 光标状态按右键命中的格操作，同格文字范围使用所属格；已有区域、整表和对象菜单优先。合并格覆盖完整模型跨度，执行前按稳定 ID 重解位置并复查权限。保留文本剪贴板、选区、Undo 和浮动工具栏开关语义；跨格文字范围不提供单格结构动作。
+- Behavior Changes（工具条）: 单格/区域工具条的插入按钮支持 hover、点击与键盘导航；命令执行后关闭二级面板，并沿用现有 ID 锚点、合并跨度、权限和撤销规则。行列菜单与展开态保留直接插入按钮。
+- Migration Recipe: 无数据或配置迁移。已注册 `ContextMenuPlugin` 的宿主自动获得新右键入口，内置表格自动获得工具条入口。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-plugins-inline.md`、`blockcraft-plugins-util.md`。
 
 ## 未发布 — 轻编模式支持对象移动（2026-11-19）
 

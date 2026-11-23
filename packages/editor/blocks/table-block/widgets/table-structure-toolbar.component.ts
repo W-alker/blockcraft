@@ -72,7 +72,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     {title: '字体颜色', type: 'color', list: BUILTIN_COLOR_LIST, templateUse: 'font'},
     {title: '背景颜色', type: 'backColor', list: BUILTIN_BG_COLOR_LIST, templateUse: 'fill'},
   ]
-  protected panel: 'main' | 'align' | 'color' | 'width' = 'main'
+  protected panel: 'main' | 'align' | 'color' | 'width' | 'insert' = 'main'
   activeColors: Record<string, string | null> = {}
   textAlign: string | undefined = undefined
   verticalAlign: string | null = null
@@ -103,7 +103,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     const trigger = (event.target as HTMLElement).closest<HTMLElement>('[data-submenu]')
     const inPanel = (event.currentTarget as Element).matches('table-structure-submenu')
     if (event.key === 'ArrowDown' && trigger && !inPanel) {
-      this.openSubmenu(event, trigger.dataset['submenu'] as 'color' | 'align' | 'width', true, trigger)
+      this.openSubmenu(event, trigger.dataset['submenu'] as 'color' | 'align' | 'width' | 'insert', true, trigger)
       return
     }
     if (event.key === 'ArrowLeft' && inPanel) {
@@ -204,7 +204,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     this.keepSubmenu()
     this._submenuTimer = setTimeout(() => this.closeSubmenu(),160)
   }
-  openSubmenu(event: MouseEvent | KeyboardEvent, kind: 'align' | 'color' | 'width', keyboard = false, trigger?: HTMLElement) {
+  openSubmenu(event: MouseEvent | KeyboardEvent, kind: 'align' | 'color' | 'width' | 'insert', keyboard = false, trigger?: HTMLElement) {
     this.keepSubmenu()
     this.tooltips?.forEach(tooltip => tooltip.hide())
     if (event.type === 'click' || keyboard) this._consume(event)
@@ -269,12 +269,14 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   insertRowBefore(event: MouseEvent) {
     this._consume(event)
+    this.closeSubmenu()
     this.table.menuAddRowAbove()
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
 
   insertRowAfter(event: MouseEvent) {
     this._consume(event)
+    this.closeSubmenu()
     this.table.menuAddRowBelow()
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
@@ -294,12 +296,14 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   insertColBefore(event: MouseEvent) {
     this._consume(event)
+    this.closeSubmenu()
     this.table.menuAddColumnLeft()
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
 
   insertColAfter(event: MouseEvent) {
     this._consume(event)
+    this.closeSubmenu()
     this.table.menuAddColumnRight()
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }

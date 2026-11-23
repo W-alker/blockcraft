@@ -116,12 +116,16 @@ export class ContextMenuPlugin extends DocPlugin {
     const pointShape = this.resolvePointShape(selection);
     componentRef.setInput('shapePointsEnabled', writable && !!pointShape?.canEditPoints);
     componentRef.setInput('shapePointsEditing', !!pointShape?.isEditingPoints);
-    const tableContext = this.tableMenu.resolve(selection);
+    let tableContext = this.tableMenu.resolve(selection);
     const objectContext = tableContext ? null : this.objectMenu.resolve(selection);
+    if (!tableContext && !objectContext) {
+      tableContext = this.tableMenu.resolveCell(selection,
+        event.clientX || event.clientY ? closetBlockId(event.target as Element) : undefined);
+    }
     componentRef.setInput('objectItems', this.objectMenu.items(objectContext));
     componentRef.setInput('tableItems', this.tableMenu.items(tableContext));
     componentRef.setInput('objectSelection', !!objectContext?.whole || !!tableContext && !tableContext.cells);
-    componentRef.setInput('hasSelection', !selection.collapsed || !!tableContext);
+    componentRef.setInput('hasSelection', !selection.collapsed || !!tableContext && !tableContext.structureOnly);
     const textTarget = selection.start.type === 'text' || selection.start.type === 'gap';
     componentRef.setInput('pasteEnabled', writable && (textTarget || this.doc.placement.isAbsoluteObjectSelection(selection)));
     componentRef.setInput('formatsEnabled', writable && textTarget);

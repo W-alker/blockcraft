@@ -1,4 +1,10 @@
-<div class="table-structure-toolbar" role="dialog" aria-modal="false" [attr.aria-label]="kind === 'width' ? '列宽调整' : kind === 'color' ? '单元格颜色' : '单元格对齐'">
+<div class="table-structure-toolbar" role="dialog" aria-modal="false" [attr.aria-label]="kind === 'insert' ? '插入行/列' : kind === 'width' ? '列宽调整' : kind === 'color' ? '单元格颜色' : '单元格对齐'">
+  @if (kind === 'insert') {
+    <button type="button" (click)="controller.insertRowBefore($event)"><i aria-hidden="true" class="bc_icon bc_shangjiantou-jia"></i>上方插入行</button>
+    <button type="button" (click)="controller.insertRowAfter($event)"><i aria-hidden="true" class="bc_icon bc_xiajiantou-jia"></i>下方插入行</button>
+    <button type="button" (click)="controller.insertColBefore($event)"><i aria-hidden="true" class="bc_icon bc_zuojiantou-jia"></i>左侧插入列</button>
+    <button type="button" (click)="controller.insertColAfter($event)"><i aria-hidden="true" class="bc_icon bc_youjiantou-jia"></i>右侧插入列</button>
+  }
   @if (kind === 'width') {
     <button type="button" (click)="controller.equalColumnWidths($event)">均分列宽</button>
     <button type="button" (click)="controller.optimizeColumnWidths($event)">智能调整列宽</button>

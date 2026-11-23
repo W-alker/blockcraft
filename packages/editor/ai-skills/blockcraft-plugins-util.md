@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-12
+> Last updated: 2026-11-23
 
 ## ContextMenuPlugin
 
@@ -13,7 +13,7 @@ new ContextMenuPlugin() // name: context-menu；bundled 已包含，不要重复
 ```
 
 提供复制、剪切、粘贴、粘贴为（保留格式、纯文本、按 Markdown 解析）和全选。
-表格整块选区增加列宽、自动列宽、全屏与删除；模型单元格区域增加合并/拆分、插入行列、对齐和删除覆盖行列。标题动作仅对完整单一首行/首列选区显示，普通单元格文字不继承这些结构项。区域浮动条同步提供删除行/列专用图标。`EditorContextMenuComponent` 的可选 `tableItems` 及 `table-*` 动作只作呈现；内部 `TableContextMenuController` 执行前按稳定 table/cell ID 重解合并闭包、只读/锁定状态，复用既有命令和 Undo，不依赖浮动条是否启用。整表 controller 的常驻标题开关与这些选区动作区分。
+表格整块选区增加列宽、自动列宽、全屏与删除；模型单元格区域增加合并/拆分、插入行列、对齐和删除覆盖行列。格内光标、同一单元格内的文字范围及无光标时右键命中的单元格留白也提供四向插入行列、删除行/列；光标状态使用右键命中的格，文字范围保留其所属格，已有区域或整表选区仍优先。合并格按完整模型跨度操作；键盘菜单从当前选区解析目标。打开菜单保持文字剪贴板语义和选区，不额外显示合并、对齐或标题设置；跨格文字范围不推断为单格。标题动作仅对完整单一首行/首列区域选区显示。区域浮动条同步提供删除行/列专用图标。`EditorContextMenuComponent` 的可选 `tableItems` 及 `table-*` 动作只作呈现；内部 `TableContextMenuController` 执行前按稳定 table/cell ID 重解合并闭包、只读/锁定状态，复用既有命令和 Undo，不依赖浮动条是否启用。整表 controller 的常驻标题开关与这些选区动作区分。
 对象整块选区增加 **复制副本、文字环绕、排列、对齐与分布、组合／解除组合、删除对象**；
 布局与排列直接使用二级菜单，不再追加“打开布局弹窗”入口。不适用的项按能力交集隐藏：
 流式对象不显示层级、页面对齐或分布；分布至少需要三个对象；不可解除组合时不显示该项。

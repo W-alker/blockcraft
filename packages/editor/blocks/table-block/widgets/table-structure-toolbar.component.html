@@ -10,11 +10,14 @@
     @if (!expandedView && (selectionKind === 'row' || selectionKind === 'col')) {
       <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" (click)="duplicate($event)" [attr.aria-label]="selectionKind === 'row' ? '复制行' : '复制列'" [csTooltip]="selectionKind === 'row' ? '复制行' : '复制列'"><i aria-hidden="true" class="bc_icon bc_fuzhi"></i></button>
       <div class="icon-divider"></div>
-      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="selectionKind === 'row' ? rowIndex === 0 : colIndex === 0" (click)="move($event, -1)" [attr.aria-label]="selectionKind === 'row' ? '向上移动' : '向左移动'" [csTooltip]="selectionKind === 'row' ? '向上移动' : '向左移动'"><i aria-hidden="true" class="bc_icon bc_youjiantou move-before" [class.move-left]="selectionKind === 'col'"></i></button>
-      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="selectionKind === 'row' ? rowIndex + rowCount >= table.rowLength : colIndex + colCount >= table.colLength" (click)="move($event, 1)" [attr.aria-label]="selectionKind === 'row' ? '向下移动' : '向右移动'" [csTooltip]="selectionKind === 'row' ? '向下移动' : '向右移动'"><i aria-hidden="true" class="bc_icon bc_youjiantou move-after" [class.move-right]="selectionKind === 'col'"></i></button>
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="selectionKind === 'row' ? rowIndex === 0 : colIndex === 0" (click)="move($event, -1)" [attr.aria-label]="selectionKind === 'row' ? '向上移动' : '向左移动'" [csTooltip]="selectionKind === 'row' ? '向上移动' : '向左移动'"><cs-icon [csType]="selectionKind === 'row' ? 'direction-up' : 'direction-left'" aria-hidden="true" /></button>
+      <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="selectionKind === 'row' ? rowIndex + rowCount >= table.rowLength : colIndex + colCount >= table.colLength" (click)="move($event, 1)" [attr.aria-label]="selectionKind === 'row' ? '向下移动' : '向右移动'" [csTooltip]="selectionKind === 'row' ? '向下移动' : '向右移动'"><cs-icon [csType]="selectionKind === 'row' ? 'direction-down' : 'direction-right'" aria-hidden="true" /></button>
       <div class="icon-divider"></div>
     } @else {
       <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" [disabled]="!canToggleMerge" [class.active]="isMerged" [attr.aria-pressed]="isMerged" (click)="toggleMerge($event)" [attr.aria-label]="isMerged ? '拆分单元格' : '合并单元格'" [csTooltip]="isMerged ? '拆分单元格' : '合并单元格'"><i aria-hidden="true" class="bc_icon bc_hebingdanyuange1"></i></button>
+      @if (!expandedView) {
+        <button type="button" [csTooltipDisabled]="panel !== 'main'" csTooltipPlacement="top" data-submenu="insert" aria-label="插入行/列" csTooltip="插入行/列" aria-haspopup="dialog" [attr.aria-expanded]="panel === 'insert'" [class.active]="panel === 'insert'" (mouseenter)="openSubmenu($event, 'insert')" (click)="openSubmenu($event, 'insert', $event.detail === 0)"><cs-icon csType="add-circle" aria-hidden="true" /></button>
+      }
       <div class="icon-divider"></div>
     }
     @if (showHeaderRowToggle && selectionKind !== 'col') {

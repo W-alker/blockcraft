@@ -21,6 +21,7 @@ export interface TableContextMenuItem extends Omit<ObjectContextMenuItem, 'actio
 export interface TableMenuContext {
   tableId: string;
   cells?: TableCellSelectionIntent;
+  structureOnly?: true;
 }
 
 export class TableContextMenuController {
@@ -32,6 +33,28 @@ export class TableContextMenuController {
     if (!selection?.isInSameBlock || selection.anchor.type !== 'selected' || selection.head.type !== 'selected') return null;
     const tableId = selection.anchor.blockId;
     return this.doc.model.getFlavour(tableId) === 'table' ? {tableId} : null;
+  }
+
+  /** Keep text/clipboard selection intact; only structural commands use this cell. */
+  resolveCell(selection: BlockCraft.Selection | null, pointBlockId?: string | null): TableMenuContext | null {
+    if (!selection) return null;
+    const text = selection.anchor.type === 'text' && selection.head.type === 'text';
+    const selectedCell = selection.isInSameBlock && selection.anchor.type === 'selected' && selection.head.type === 'selected'
+      && this.doc.model.getFlavour(selection.anchor.blockId) === 'table-cell';
+    if (!text && !selectedCell) return null;
+    const cellId = this.cellOwner(selection.collapsed && pointBlockId ? pointBlockId : selection.anchor.blockId);
+    if (!cellId || (!selection.collapsed && this.cellOwner(selection.head.blockId) !== cellId)) return null;
+    const rowId = this.doc.model.getParentId(cellId);
+    const tableId = rowId && this.doc.model.getParentId(rowId);
+    if (!tableId || this.doc.model.getFlavour(tableId) !== 'table') return null;
+    return {tableId, cells: {tableId, anchorCellId: cellId, headCellId: cellId}, structureOnly: true};
+  }
+
+  private cellOwner(blockId: string): string | null {
+    for (let id: string | null = blockId; id; id = this.doc.model.getParentId(id)) {
+      if (this.doc.model.getFlavour(id) === 'table-cell') return id;
+    }
+    return null;
   }
 
   private live(context: TableMenuContext) {
@@ -74,9 +97,9 @@ export class TableContextMenuController {
       {id:'table-delete',label:'删除表格',icon:'bc_shanchu-2',danger:true,separatorBefore:true,action:'table-delete'},
     ];
     const merged = cells.length === 1 && ((cells[0].props.rowspan ?? 1) > 1 || (cells[0].props.colspan ?? 1) > 1);
-    return [
+    const items: TableContextMenuItem[] = [
       {id:'table-merge',label:merged ? '拆分单元格' : '合并单元格',icon:'bc_hebingdanyuange1',active:merged,disabled:!merged && cells.length < 2,action:merged ? 'table-split' : 'table-merge'},
-      {id:'table-insert',label:'插入行/列',icon:'bc_tianjia-2',children:[
+      {id:'table-insert',label:'插入行/列',csIcon:'add-circle',children:[
         {id:'table-row-before',label:'上方插入行',icon:'bc_shangjiantou-jia',action:'table-row-before'},
         {id:'table-row-after',label:'下方插入行',icon:'bc_xiajiantou-jia',action:'table-row-after'},
         {id:'table-col-before',label:'左侧插入列',icon:'bc_zuojiantou-jia',action:'table-col-before'},
@@ -93,6 +116,9 @@ export class TableContextMenuController {
       {id:'table-delete-rows',label:'删除行',csIcon:'table-row-delete',danger:true,separatorBefore:true,action:'table-delete-rows'},
       {id:'table-delete-cols',label:'删除列',csIcon:'table-column-delete',danger:true,action:'table-delete-cols'},
     ];
+    return context!.structureOnly
+      ? items.filter(item => item.id === 'table-insert' || item.id === 'table-delete-rows' || item.id === 'table-delete-cols')
+      : items;
   }
 
   async execute(action: TableContextMenuAction, context: TableMenuContext): Promise<boolean> {

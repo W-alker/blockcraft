@@ -2571,7 +2571,10 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       const physical = this._getTableModelGrid()?.getCellCoordinate(hover.getAttribute('data-block-id') ?? '');
       const coordinate = physical ? { rowIdx: physical[0], colIdx: physical[1] } : this._getCellCoordinate(cell);
       const rect = hover.getBoundingClientRect();
-      const row = hover.closest('tr')?.getBoundingClientRect() ?? rect;
+      // A rowspan cell can extend beyond its owning <tr>. Anchor to the visible
+      // cell fragment, while retaining the physical row index for row gestures.
+      const row = (hover as HTMLTableCellElement).rowSpan > 1
+        ? rect : hover.closest('tr')?.getBoundingClientRect() ?? rect;
       if (coordinate && row.bottom > v.top && row.top < v.bottom && rect.right > v.tableLeft && rect.left < v.tableRight) {
         view.rowIndex = coordinate.rowIdx;
         view.colIndex = coordinate.colIdx;

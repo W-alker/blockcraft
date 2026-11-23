@@ -15,7 +15,7 @@ import {CsTooltipDirective} from '@cses/ui'
 })
 export class TableStructureSubmenuComponent {
   @Input({required: true}) controller!: TableStructureToolbarComponent
-  @Input({required: true}) kind!: 'align' | 'color' | 'width'
+  @Input({required: true}) kind!: 'align' | 'color' | 'width' | 'insert'
   onKeyDown(event: KeyboardEvent) {
     if (this.kind === 'align' && ['ArrowUp','ArrowDown'].includes(event.key)) {
       const buttons = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button'))

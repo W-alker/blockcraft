@@ -53,6 +53,59 @@ test('内部线型抓手与焦点独立；点击展开设置面板，格式可�
   await expect(edgeMenu(page)).toHaveCount(0)
 })
 
+test('单格工具条通过插入二级菜单增加四向行列，并支持一次撤销', async ({page}) => {
+  const table=await setupTableEdge(page)
+  const rows=table.locator('tbody > tr'),cols=rows.first().locator('td')
+  for (const action of ['上方插入行','下方插入行','左侧插入列','右侧插入列']) {
+    await rows.nth(1).locator('td').nth(1).locator('.paragraph-block').first().click()
+    await cellDot(page).click()
+    const trigger=edgeMenu(page).getByRole('button',{name:'插入行/列',exact:true})
+    await trigger.hover()
+    await expect(trigger).toHaveAttribute('aria-expanded','true')
+    await expect(subMenu(page).getByRole('dialog',{name:'插入行/列',exact:true})).toBeVisible()
+    await expect(subMenu(page).getByRole('button')).toHaveCount(4)
+    if (action === '上方插入行') await page.locator('#table-edge-viewport').screenshot({path:test.info().outputPath('cell-insert-submenu.png')})
+    await subMenu(page).getByRole('button',{name:action,exact:true}).click()
+    // 结构变化后工具条可能移到鼠标下，其他按钮仍遵循既有 hover 规则。
+    await expect(trigger).toHaveAttribute('aria-expanded','false')
+    await expect(subMenu(page).getByRole('dialog',{name:'插入行/列',exact:true})).toHaveCount(0)
+    const row=action.endsWith('行'),index=action.startsWith('上方')||action.startsWith('左侧')?1:2
+    await expect(row?rows:cols).toHaveCount(5)
+    await expect(row?rows.nth(index):cols.nth(index)).toHaveText(/^[\u200b-\u200d]*$/)
+    await page.evaluate(() => (window as any).__tableEdge.doc.crud.undoManager.undo())
+    await expect(rows).toHaveCount(4);await expect(cols).toHaveCount(4)
+  }
+})
+
+test('合并区域工具条的插入菜单支持键盘、面板互斥及完整跨度定位', async ({page}) => {
+  const table=await setupTableEdge(page)
+  await page.evaluate(() => {const {doc,table}=(window as any).__tableEdge;doc.selection.setTableCellSelection(table,table.getCellByCoordinate(1,1),table.getCellByCoordinate(2,2))})
+  const trigger=edgeMenu(page).getByRole('button',{name:'插入行/列',exact:true})
+  await trigger.focus();await page.keyboard.press('ArrowDown')
+  await expect(subMenu(page).getByRole('button',{name:'上方插入行',exact:true})).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(subMenu(page).getByRole('button',{name:'右侧插入列',exact:true})).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(subMenu(page)).toHaveCount(0);await expect(trigger).toBeFocused()
+  await trigger.hover()
+  await edgeMenu(page).getByRole('button',{name:'颜色',exact:true}).hover()
+  await expect(subMenu(page).getByRole('dialog',{name:'单元格颜色',exact:true})).toBeVisible()
+  await trigger.hover()
+  await subMenu(page).getByRole('button',{name:'下方插入行',exact:true}).click()
+  await expect(table.locator('tbody > tr')).toHaveCount(5)
+  await expect(table.locator('tbody > tr').last()).toContainText('4:1')
+  await page.evaluate(() => (window as any).__tableEdge.doc.crud.undoManager.undo())
+  await expect(table.locator('tbody > tr')).toHaveCount(4)
+  await edgeMenu(page).getByRole('button',{name:'合并单元格',exact:true}).click()
+  await page.keyboard.press('Escape')
+  await table.locator('tbody > tr').nth(1).locator('td').nth(1).locator('.paragraph-block').first().click()
+  await cellDot(page).click()
+  await trigger.click()
+  await subMenu(page).getByRole('button',{name:'右侧插入列',exact:true}).click()
+  await expect(table.locator('tbody > tr').first().locator('td')).toHaveCount(5)
+  await expect(table.locator('tbody > tr').first().locator('td').last()).toContainText('1:4')
+})
+
 test('真实拖选与 Shift 扩展、合并拆分仍使用同一个模型选区', async ({page}) => {
   const table = await setupTableEdge(page)
   const cells = table.locator('tbody td')
@@ -365,6 +418,42 @@ test('分页行间隙中的抓手位置对应真实模型行', async ({page}) =>
   await cellDot(page).click()
   await expect(edgeMenu(page)).toBeVisible()
   await page.locator('#table-edge-viewport').screenshot({path:test.info().outputPath('pagination-menu.png')})
+})
+
+test('跨行合并格的行抓手在格体可见部分居中，普通行仍按行高定位', async ({page}) => {
+  const table=await setupTableEdge(page)
+  await page.evaluate(() => {const {doc,table}=(window as any).__tableEdge;doc.selection.setTableCellSelection(table,table.getCellByCoordinate(0,0),table.getCellByCoordinate(2,0))})
+  await edgeMenu(page).getByRole('button',{name:'合并单元格',exact:true}).click()
+  await page.keyboard.press('Escape')
+  const merged=table.locator('tbody > tr').first().locator('td').first()
+  const handle=edgeUI(page).getByRole('button',{name:'行操作，拖动可移动行'})
+  for (const scale of [1,0.75,1.5]) {
+    await page.evaluate(scale => (window as any).__tableEdge.doc.viewScale.setScale(scale),scale)
+    await merged.hover()
+    await expect(handle).toHaveAttribute('data-index','0')
+    await expect.poll(async () => {
+      const [h,c]=await Promise.all([handle.boundingBox(),merged.boundingBox()])
+      return Math.abs(h!.y+h!.height/2-c!.y-c!.height/2)
+    }).toBeLessThan(2)
+  }
+  expect(await page.evaluate(() => {
+    const table=(window as any).__tableEdge.table,row=table.tableBody.rows[0];
+    const measure=row.getBoundingClientRect;let calls=0;
+    row.getBoundingClientRect=function(){calls++;return measure.call(this)};
+    try {table._refreshEdgeControls();return calls} finally {delete row.getBoundingClientRect}
+  })).toBe(0)
+  await page.locator('#table-edge-viewport').screenshot({path:test.info().outputPath('merged-row-handle.png')})
+  await page.evaluate(() => {const {viewport}= (window as any).__tableEdge;viewport.scrollTop=110})
+  await merged.hover({position:{x:30,y:100}})
+  await expect.poll(async () => {
+    const [h,c,v]=await Promise.all([handle.boundingBox(),merged.boundingBox(),page.locator('#table-edge-viewport').boundingBox()])
+    return Math.abs(h!.y+h!.height/2-(Math.max(c!.y,v!.y)+Math.min(c!.y+c!.height,v!.y+v!.height))/2)
+  }).toBeLessThan(2)
+  await page.evaluate(() => {const {viewport,doc}=(window as any).__tableEdge;viewport.scrollTop=0;doc.viewScale.setScale(1)})
+  await table.locator('tbody > tr').nth(1).locator('td').nth(1).hover()
+  await expect(handle).toHaveAttribute('data-index','1')
+  const [h,r]=await Promise.all([handle.boundingBox(),table.locator('tbody > tr').nth(1).boundingBox()])
+  expect(Math.abs(h!.y+h!.height/2-r!.y-r!.height/2)).toBeLessThan(2)
 })
 
 test('合并格跨页的续段抓手使用物理行，操作仍定位主单元格', async ({page}) => {
