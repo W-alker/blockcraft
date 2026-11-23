@@ -91,6 +91,35 @@ async function readHandleState(page: Page) {
 
 const rootMenu = (page: Page) => page.locator('.cdk-overlay-pane[data-float-index="1"] > bc-float-toolbar')
 
+test('正文块抓手仅受独立偏好控制，五档菜单一致且只读时隐藏', async ({page}) => {
+  const {ids} = await setup(page)
+  const controller = page.locator(`${fixtureSelector} bc-drag-handle`)
+  for (const experience of ['focus', 'light', 'mixed', 'layout', 'design']) {
+    await page.evaluate(experience => {
+      const {doc} = (window as any).controllerClickFixture
+      doc.interaction.configure({experience, overrides: {plugins: {blockController: {enabled: true}}}})
+      doc.selection.blur()
+    }, experience)
+    const handle = await hoverBlock(page, ids[0])
+    await handle.hover()
+    await expect(rootMenu(page)).toBeVisible()
+    await page.evaluate(() => {
+      const {doc} = (window as any).controllerClickFixture
+      doc.interaction.configure({experience: doc.interaction.experience, overrides: {plugins: {blockController: {enabled: false}}}})
+    })
+    await expect(controller).toBeHidden()
+    await expect(rootMenu(page)).toBeHidden()
+  }
+  await page.evaluate(() => {
+    const {doc} = (window as any).controllerClickFixture
+    doc.interaction.configure({experience: 'focus', overrides: {plugins: {blockController: {enabled: true}}}})
+    doc.toggleReadonly(true)
+  })
+  await expect(controller).toBeHidden()
+  await page.evaluate(() => (window as any).controllerClickFixture.doc.toggleReadonly(false))
+  await hoverBlock(page, ids[0])
+})
+
 for (const layer of ['under', 'over'] as const) {
   for (const multi of [false, true]) {
     test(`选中${layer}浮动${multi ? '多个对象' : '对象'}隐藏正文抓手和固定菜单，离开选区后恢复`, async ({page}) => {

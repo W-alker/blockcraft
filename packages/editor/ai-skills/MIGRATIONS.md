@@ -4,6 +4,14 @@
 >
 > Last updated: 2026-11-23 | Tracks `@ccc/blockcraft` npm releases.
 
+## 0.12.19 — 正文块抓手与编辑体验解耦（2026-11-23）
+
+- Severity: patch（交互默认行为调整）。
+- What changed / Why: `blockController.enabled` 和 `hoverMenu` 的默认值在所有模式及档位中均为 true，移除 immersive 隐藏入口和 light 关闭悬停菜单的预设；插件及主题不再用 `native.layoutControls` 隐藏正文块抓手。
+- Behavior Changes: 用户个性化配置独立决定抓手显隐和菜单触发；只读、锁定、浮动对象选区隐藏正文入口及 `moveExistingBlocks` 移动限制仍保持。
+- Migration Recipe: 宿主关闭抓手请显式传 `overrides: {plugins: {blockController: {enabled: false}}}`，需要仅点击菜单时传 `hoverMenu: false`。不要再依赖编辑档位或 `native.layoutControls` 隐藏正文块入口；切换档位时保留用户 overrides。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-plugins-block.md`、`blockcraft-theme.md`。
+
 ## 未发布 — 常驻占位提示聚焦时隐藏（2026-11-23）
 
 - Severity: patch（按用户要求调整常驻提示交互，不修改版本号）。

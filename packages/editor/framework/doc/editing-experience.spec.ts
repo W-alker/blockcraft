@@ -32,8 +32,8 @@ describe('official editing experiences', () => {
       expect(native.groupContentOutline).toBe(i !== 1)
       expect(native.hoverControls).toBe(i === 0 || i === 4)
       expect(native.contentResizeHandles).toBe(i >= 3)
-      expect(plugins['blockController']!['enabled']).toBe(i > 0)
-      expect(plugins['blockController']!['hoverMenu']).toBe(i !== 1)
+      expect(plugins['blockController']!['enabled']).toBeTrue()
+      expect(plugins['blockController']!['hoverMenu']).toBeTrue()
       expect(plugins['textToolbar']!['enabled']).toBe(i > 0)
       expect(plugins['textToolbar']!['openDelay']).toBe(200)
       expect(plugins['attachmentToolbar']!['hoverOpen']).toBeTrue()
@@ -45,6 +45,16 @@ describe('official editing experiences', () => {
       expect(plugins['dividerToolbar']!['autoOpen']).toBe(i === 4)
       expect(plugins['bookmarkToolbar']!['enabled']).toBe(i >= 2)
       expect(plugins['embedToolbar']!['enabled']).toBe(i >= 2)
+    }
+  })
+
+  it('keeps block controller preferences independent of every experience', () => {
+    const registry = new EditorInteractionRegistry(definitions)
+    for (const experience of EDITOR_EXPERIENCES) {
+      const {plugins} = registry.resolve({experience: experience.id, overrides: {
+        plugins: {blockController: {enabled: false, hoverMenu: false}},
+      }}).policy
+      expect(plugins['blockController']).toEqual({enabled: false, hoverMenu: false})
     }
   })
 

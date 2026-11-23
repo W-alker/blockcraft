@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-19
+> Last updated: 2026-11-23
 
 ## 形状字形填充继承（未发布）
 
@@ -34,7 +34,7 @@
 
 ## 对象浮动抓手按钮的交互投影（未发布）
 
-`overrides.native.objectFloatingHandles: false` 投影为根元素的 `data-bc-interaction-object-floating-handles="false"`；主题仅隐藏 `[data-bc-object-floating-handle]`。对象边框、边缘拖动区、缩放与正文 `bc-drag-handle` 保留各自的规则。默认 `true`，不改变既有主题表现；布局控件总开关仍优先。
+`overrides.native.objectFloatingHandles: false` 投影为根元素的 `data-bc-interaction-object-floating-handles="false"`；主题仅隐藏 `[data-bc-object-floating-handle]`。对象边框、边缘拖动区、缩放与正文 `bc-drag-handle` 保留各自的规则。默认 `true`，不改变既有主题表现；布局控件总开关仍控制对象控件；正文 `bc-drag-handle` 独立由 `plugins.blockController.enabled` 控制，不随编辑模式隐藏。
 
 ## 浮动抓手反馈（未发布）
 

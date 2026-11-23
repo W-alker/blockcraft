@@ -12,6 +12,10 @@
 
 专注（immersive）默认停用已安装的文字、代码标记、对象、图片、内容区域、贴纸、物料及组合浮动工具栏；独立开关由插件声明，保留输入和格式快捷键，详见 `blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
 
+## 正文块抓手偏好（未发布）
+
+`blockController.enabled` / `hoverMenu` 不再随编辑模式或五档体验切换；默认均为 true，专注模式也保留正文块操作入口。宿主通过插件 overrides 保存用户偏好，`native.layoutControls` 不控制此入口。只读、锁定、移动权限保持原规则；详见 `blockcraft-plugins-block.md`。
+
 ## 缩放选框样式归属（未发布）
 
 `ShapeResizerComponent` 统一管理 1px 边框和抓手定位，新增 `frameOffset` / `frameRadius` 可选输入；块内与衬底浮层复用同一组件样式，不复制计算样式。详见 `blockcraft-block.md`、`blockcraft-theme.md`。

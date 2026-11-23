@@ -210,8 +210,7 @@ export class BlockControllerPlugin extends DocPlugin {
   }
 
   private get controllerEnabled(): boolean {
-    return this.doc.interaction?.policy.native.layoutControls !== false &&
-      this.doc.interaction?.get(BLOCK_CONTROLLER_INTERACTION).enabled !== false
+    return this.doc.interaction?.get(BLOCK_CONTROLLER_INTERACTION).enabled !== false
   }
 
   private syncHidden(selection = this.doc.selection.value): boolean {
