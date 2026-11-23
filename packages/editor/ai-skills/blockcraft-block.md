@@ -1306,6 +1306,14 @@ absolute. Their available cap is the full page content height; the external
 selection frame consumes no page space. Root absolute placement objects remain
 unaffected.
 
+`ObjectGroupBlockSchema` 的直接子块白名单限定为当前支持浮动定位的 8 类内置块，
+以及填写区这一显式例外：`image`、`sticker`、`shape`、`text-box`、`word-art`、
+`weather`、`date-card`、`person-card`、`render-unit`。
+填写区的 Schema 放行不新增独立浮动能力；`canGroup()` 仍要求成员声明绝对定位能力。
+普通正文、表格、布局节点及嵌套组合不允许直接插入或移动到组合中；
+图片标题、形状文字等成员内部子树继续遵循各自 Schema。新增成员类型时需显式更新白名单，
+仅声明 `placement.modes` 包含 `absolute` 不会自动扩展组合成员范围。
+
 `canGroup(ids)` requires at least two contiguous direct children of the root
 `placement-layout`, all in the same `under`/`over` layer and all Schema-capable
 for absolute placement. Grouping computes a rotation-aware visual union,

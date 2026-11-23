@@ -1,7 +1,7 @@
 import {applyDocumentStructurePlan} from './structure-transform'
 import {BlockMutationPolicyManager} from './block-mutation-policy'
 import {BaseBlockComponent} from '../block-std/block/component/base-block'
-import {TableBlockSchema, TableRowBlockSchema, TableCellBlockSchema, RenderUnitBlockSchema, PageDividerBlockSchema, RootBlockSchema, CalloutBlockSchema, ParagraphBlockSchema} from "../../blocks"
+import {TableBlockSchema, TableRowBlockSchema, TableCellBlockSchema, RenderUnitBlockSchema, PageDividerBlockSchema, RootBlockSchema, CalloutBlockSchema, ParagraphBlockSchema, ObjectGroupBlockSchema, ImageBlockSchema, CaptionBlockSchema} from "../../blocks"
 import {SchemaManager} from "../block-std/schema"
 import * as Y from 'yjs'
 import {BehaviorSubject, Subject} from 'rxjs'
@@ -521,6 +521,69 @@ describe('DocCRUD', () => {
     destroy()
   })
   }
+
+  it('组合拒绝普通块和嵌套组合写入，保留浮动对象的插入和移动', () => {
+    const {crud, doc, destroy} = createDocHarness()
+    ;(doc as any).schemas = new SchemaManager([
+      RootBlockSchema, ParagraphBlockSchema, ObjectGroupBlockSchema, ImageBlockSchema, CaptionBlockSchema,
+    ])
+    const group = ObjectGroupBlockSchema.createSnapshot({width: 200, height: 100})
+    crud.insertBlockSnapshots('root', 0, [group])
+    const paragraph = createEditableSnapshot('ordinary')
+    const nestedGroup = ObjectGroupBlockSchema.createSnapshot()
+    for (const snapshot of [paragraph, nestedGroup]) {
+      expect(() => crud.insertBlockSnapshots(group.id, 0, [snapshot])).toThrow()
+      expect(doc.yBlockMap.has(snapshot.id)).toBeFalse()
+    }
+    expect(doc.model.getChildrenIds(group.id)).toEqual([])
+
+    crud.insertBlockSnapshots('root', 1, [paragraph, nestedGroup])
+    for (const index of [1, 2]) {
+      expect(() => crud.moveBlocks('root', index, 1, group.id, 0)).toThrow()
+    }
+    expect(doc.model.getChildrenIds('root')).toEqual([group.id, paragraph.id, nestedGroup.id])
+    expect(doc.model.getChildrenIds(group.id)).toEqual([])
+
+    const image = ImageBlockSchema.createSnapshot('image.png', undefined, undefined, '图片说明')
+    expect(crud.insertBlockSnapshots(group.id, 0, [image])).toEqual([image.id])
+    const captionIds = doc.model.getChildrenIds(image.id)
+    expect(captionIds.length).toBe(1)
+    expect(doc.yBlockMap.get(captionIds[0])!.get('flavour')).toBe('caption')
+    const movingImage = ImageBlockSchema.createSnapshot('moving.png')
+    crud.insertBlockSnapshots('root', 3, [movingImage])
+    crud.moveBlocks('root', 3, 1, group.id, 1)
+    expect(doc.model.getChildrenIds(group.id)).toEqual([image.id, movingImage.id])
+    expect(doc.model.getChildrenIds('root')).toEqual([group.id, paragraph.id, nestedGroup.id])
+    destroy()
+  })
+
+  it('组合允许插入和移入填写区，完整保留填写区内部内容', () => {
+    const {crud, doc, destroy} = createDocHarness()
+    ;(doc as any).schemas = new SchemaManager([
+      RootBlockSchema, ParagraphBlockSchema, ObjectGroupBlockSchema, RenderUnitBlockSchema,
+    ])
+    const group = ObjectGroupBlockSchema.createSnapshot({width: 400, height: 200})
+    crud.insertBlockSnapshots('root', 0, [group])
+    const insertedRegion = RenderUnitBlockSchema.createSnapshot({incl: ['paragraph']})
+    const insertedParagraph = createEditableSnapshot('inserted-content', '插入填写区内容')
+    insertedRegion.children = [insertedParagraph]
+    expect(crud.insertBlockSnapshots(group.id, 0, [insertedRegion])).toEqual([insertedRegion.id])
+    expect(doc.model.getChildrenIds(insertedRegion.id)).toEqual([insertedParagraph.id])
+
+    const movingRegion = RenderUnitBlockSchema.createSnapshot({incl: ['paragraph']})
+    const movingParagraph = createEditableSnapshot('moving-content', '移动填写区内容')
+    movingRegion.children = [movingParagraph]
+    crud.insertBlockSnapshots('root', 1, [movingRegion])
+    const yText = doc.yBlockMap.get(movingParagraph.id)!.get('children')
+    crud.moveBlocks('root', 1, 1, group.id, 1)
+    expect(doc.model.getChildrenIds('root')).toEqual([group.id])
+    expect(doc.model.getChildrenIds(group.id)).toEqual([insertedRegion.id, movingRegion.id])
+    expect(doc.model.getChildrenIds(movingRegion.id)).toEqual([movingParagraph.id])
+    expect(doc.yBlockMap.get(movingParagraph.id)!.get('children')).toBe(yText)
+    expect(yText).toEqual(jasmine.any(Y.Text))
+    expect(yText.toString()).toBe('移动填写区内容')
+    destroy()
+  })
 
   it('恢复内容区域内的表格写入、嵌套快照和移动，保留表格单元格原有规则', () => {
     const {crud, doc, destroy} = createDocHarness()

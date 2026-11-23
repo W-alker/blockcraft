@@ -4,6 +4,14 @@
 >
 > Last updated: 2026-11-23 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 组合块直接成员白名单（2026-11-23）
+
+- Severity: patch（按用户要求收紧组合块 Schema，不修改版本号）。
+- What changed / Why: `ObjectGroupBlockSchema.metadata.includeChildren` 从通配符改为当前支持浮动定位的 8 类内置块及显式例外填写区，并移除会优先放行其他类型的旧 `excludeChildren`。
+- Behavior Changes: 组合只允许直接插入或移入 `image`、`sticker`、`shape`、`text-box`、`word-art`、`weather`、`date-card`、`person-card`、`render-unit`；普通正文、表格、布局节点及嵌套组合被拒绝。填写区仅在成员 Schema 中放行，不新增独立浮动能力，创建组合命令仍要求绝对定位能力。成员内部子树继续遵循各自 Schema；现有快照不自动清理。
+- Migration Recipe: 自定义组合成员需在宿主 Schema 中显式扩展 `includeChildren`，仅声明绝对定位能力不会自动加入白名单；沿用该白名单时不要保留旧的 `excludeChildren`。已有内置浮动成员无需调整数据。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`。
+
 ## 0.12.19 — 正文块抓手与编辑体验解耦（2026-11-23）
 
 - Severity: patch（交互默认行为调整）。

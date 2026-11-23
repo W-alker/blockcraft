@@ -6,6 +6,7 @@ import {
 } from './bundled-capabilities'
 import {
   BlockNodeType,
+  SchemaManager,
   type EmbedConverter,
   type IBlockSchemaOptions,
   type IBlockSnapshot,
@@ -59,6 +60,18 @@ describe('bundled editor capabilities', () => {
     'mention',
     'latex',
   ]
+
+  it('allows absolute-placement blocks and render units as group members', () => {
+    const schemas = new SchemaManager([...BUNDLED_EDITOR_SCHEMAS])
+    for (const schema of BUNDLED_EDITOR_SCHEMAS) {
+      const allowed = schema.flavour === 'render-unit' || (
+        schema.flavour !== 'object-group' &&
+        schema.metadata.placement?.modes.includes('absolute') === true
+      )
+      expect(schemas.isValidChildren(schema.flavour, 'object-group'))
+        .withContext(schema.flavour).toBe(allowed)
+    }
+  })
 
   it('keeps schema and plugin identities unique', () => {
     const capabilities = createBundledEditorCapabilities()

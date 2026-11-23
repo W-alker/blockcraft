@@ -990,6 +990,10 @@ change the normal-flow `HeightMap` and performs no child DOM reads on scroll.
 组合保持原子子树，含自适应成员的组合整体常驻。选区、导航和目标视图租约能显式挂载
 离屏固定对象，全量文档租约挂载全部对象。普通流式容器仍保持完整子树。
 浮动对象滚出视口后释放组件，不建立额外的离屏组件缓存。
+组合块的直接子块白名单为当前支持浮动定位的 `image`、`sticker`、`shape`、`text-box`、
+`word-art`、`weather`、`date-card`、`person-card`，以及显式例外填写区 `render-unit`；
+填写区不因此新增独立浮动能力。普通正文、布局节点及嵌套组合被 Schema 拒绝。
+扩展成员类型需显式更新白名单，详见 `blockcraft-block.md`。
 `doc.placement.group(ids)` groups two or more contiguous, same-layer root
 absolute objects in one Yjs transaction; `ungroup(groupId)` restores their root
 coordinates. The group frame is the rotation-aware union of the members' visual
