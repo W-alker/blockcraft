@@ -21,6 +21,7 @@
 
     // Design mode can expose resize controls while a text caret is inside an object.
     // Keep that frame light too; the selected object's existing solid frame wins.
+    .render-unit-block:not(.selected) > shape-resizer > .shape-resizer__frame,
     .text-box-block:not(.selected) > .text-box-block__surface > shape-resizer > .shape-resizer__frame,
     .word-art-block:not(.word-art-block--object-selected) > .word-art-block__surface > shape-resizer > .shape-resizer__frame,
     .shape-block:not(.selected) > .shape-block__shell > shape-resizer > .shape-resizer__frame,

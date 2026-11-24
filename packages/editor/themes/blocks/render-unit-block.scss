@@ -27,7 +27,7 @@
 
     @include object-corner-controls("> bc-object-corner-controls", '.selected');
 
-    // 与文本框相同：只在整块选中时显示八向手柄。
+    // 整块选中直接显示；内部聚焦由共享 contentResizeHandles 规则控制。
     &.selected > shape-resizer { display: block; }
     > shape-resizer {
       .shape-resizer__rotate, .shape-resizer__rotation-stem { display: none; }

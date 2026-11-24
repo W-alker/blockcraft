@@ -41,6 +41,8 @@
 // object; ordinary paragraphs/tables never gain object selection semantics.
 @media screen {
   [data-blockcraft-root='true'][data-bc-interaction-content-resize-handles='true']:not(.readonly):not(.bc-print-content) {
+    // Regions may contain ordinary containers; stop at the nearest nested object.
+    .render-unit-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]):has(> .render-unit-content .focused):not(:has(> .render-unit-content :is([data-bc-object], .render-unit-block).focused, > .render-unit-content :is([data-bc-object], .render-unit-block) .focused)),
     .text-box-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]):has(> .text-box-block__surface > [data-bc-text-box-viewport] > .text-box-block__content > .focused)
       > .text-box-block__surface,
     .word-art-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]).focused > .word-art-block__surface,
