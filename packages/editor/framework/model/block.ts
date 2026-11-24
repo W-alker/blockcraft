@@ -46,6 +46,10 @@ export interface IEditableBlockProps extends IBlockProps {
   psb?: number | null
   /** Paragraph space after, in typographic points; omitted inherits the theme gap. */
   psa?: number | null
+  /** First-line indent in character units (em), 0–20; null/omitted means none. */
+  fli?: number | null
+  /** Paragraph bidi direction; omitted/null inherits the document direction. */
+  dir?: 'ltr' | 'rtl' | null
   /** 段落标记的字符外观；空文本在导航、保存重开后仍从这里继承。 */
   textDefaults?: IInlineNodeAttrs | null
   /** 段尾 Enter 的下一段样式；缺省按当前段落语义决定。 */

@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>段落设置 · BlockCraft</title>
+  <style>
+    @font-face { font-family: bc_icon; src: url('./assets/bc-iconfont.woff2') format('woff2'); font-display: block; }
+    .bc_icon { font-family: bc_icon !important; font-style: normal; -webkit-font-smoothing: antialiased; }
+    .bc_xiajaintou::before { content: "\e73b"; }
+    .bc_guanbi::before { content: "\e6d9"; }
+    :root {
+      color-scheme: light;
+      --accent: #4e46dc;
+      --accent-hover: #4037ca;
+      --text: #24272e;
+      --label: #50555e;
+      --muted: #737983;
+      --border: #d8dce3;
+      --line: #e7e9ee;
+      --surface: #fff;
+      --disabled: #f5f6f8;
+      --control-height: 32px;
+      --control-radius: 4px;
+      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background: #f2f3f6;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; }
+    ::selection { background: #dcd9ff; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .workspace { max-width: 880px; margin: 56px auto; padding: 0 28px; }
+    .workspace-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .workspace-bar strong { font-size: 14px; font-weight: 600; }
+    .document { min-height: 600px; padding: 64px 72px; background: white; border: 1px solid #e4e6eb; container-type: inline-size; }
+    .document h2 { margin: 0 0 28px; font-size: 24px; font-weight: 600; }
+    .document p { font-size: 16px; line-height: 1.5; margin: 0 0 16px; }
+    .document p:not(.selected-paragraph) { color: #6c727c; }
+    .selected-paragraph { text-indent: 2em; }
+    .button { height: 34px; min-width: 76px; border: 1px solid var(--border); border-radius: 5px; padding: 0 18px; background: white; font-weight: 500; white-space: nowrap; }
+    .button:hover { background: #f6f7f9; border-color: #b6bcc6; }
+    .button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+    .button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    dialog { padding: 0; border: 0; width: 600px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 48px); margin: auto; background: var(--surface); color: var(--text); border-radius: 10px; box-shadow: 0 20px 64px #19233a29, 0 4px 16px #19233a12; overflow: hidden; }
+    dialog[open] { display: flex; flex-direction: column; }
+    dialog::backdrop { background: #262e4133; }
+    .dialog-header { flex: none; height: 56px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; }
+    h1 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
+    h1:focus { outline: none; }
+    .close { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; border: 0; border-radius: 4px; background: transparent; color: #737983; }
+    .close:hover { background: #f1f2f5; color: var(--text); }
+    .close i { font-size: 16px; }
+    .tabs { display: flex; flex: none; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+    .tab { position: relative; height: 38px; padding: 0 0 12px; border: 0; background: none; color: var(--muted); font-weight: 500; }
+    .tab[aria-selected="true"] { color: var(--accent); }
+    .tab[aria-selected="true"]::after { position: absolute; content: ""; height: 2px; background: currentColor; inset: auto 0 -1px; }
+    .tab:hover { color: var(--accent); }
+    form { display: contents; }
+    .dialog-body { padding: 20px 24px 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #c8ccd5 transparent; }
+    .panel { min-height: 276px; }
+    fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 20px; }
+    fieldset:last-child { margin-bottom: 0; }
+    legend, .section-title { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; margin-bottom: 12px; color: #333842; font-size: 13px; font-weight: 600; line-height: 18px; }
+    legend::after, .section-title::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; }
+    .field-stack { display: grid; align-content: start; gap: 12px; }
+    .field { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+    .field > label, .field > .field-label { color: var(--label); white-space: nowrap; }
+    .field.wide { grid-column: 1 / -1; }
+    .field.half { width: calc((100% - 28px) / 2); }
+    .direction-field { margin-top: 12px; }
+    .direction-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 28px; min-height: var(--control-height); }
+    .radio-option { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-height); color: var(--label); white-space: nowrap; cursor: pointer; }
+    .radio-option:hover { color: var(--text); }
+    .radio-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .control { position: relative; display: flex; align-items: center; min-width: 0; width: 100%; height: var(--control-height); border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); }
+    .control:hover:not([data-disabled="true"]) { border-color: #a7adba; }
+    .control:focus-within { border-color: var(--accent); outline: 2px solid #4e46dc1a; outline-offset: 0; }
+    .control input, .control select { width: 100%; min-width: 0; height: 100%; margin: 0; border: 0; border-radius: inherit; background: transparent; outline: none; box-shadow: none; line-height: normal; }
+    .control select { appearance: none; padding: 0 30px 0 10px; cursor: pointer; }
+    .select-arrow { position: absolute; right: 9px; font-size: 12px; color: #7a818d; pointer-events: none; }
+    .number input { padding: 0 68px 0 10px; font-variant-numeric: tabular-nums; appearance: textfield; }
+    .number input::-webkit-inner-spin-button, .number input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .unit { position: absolute; right: 30px; color: var(--muted); font-size: 12px; pointer-events: none; white-space: nowrap; }
+    .steppers { position: absolute; inset: 0 0 0 auto; width: 24px; display: grid; grid-template-rows: 1fr 1fr; border-left: 1px solid var(--line); }
+    .steppers button { display: grid; place-items: center; min-height: 0; padding: 0; border: 0; background: none; color: #767d89; }
+    .steppers button:first-child { border-bottom: 1px solid var(--line); border-top-right-radius: 3px; }
+    .steppers button:last-child { border-bottom-right-radius: 3px; }
+    .steppers button:hover:not(:disabled) { color: var(--accent); background: #f1f0ff; }
+    .steppers i { font-size: 9px; line-height: 1; }
+    .steppers button:first-child i { transform: rotate(180deg); }
+    .control[data-disabled="true"] { color: #a0a6af; background: var(--disabled); border-color: #e1e4e9; }
+    .control[data-disabled="true"] .unit, .steppers button:disabled { color: #a8aeb8; }
+    .control input:disabled, .control select:disabled { color: #a0a6af; -webkit-text-fill-color: #a0a6af; opacity: 1; cursor: not-allowed; }
+    .note { margin: 10px 0 0 72px; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .color-control { padding: 0 10px; gap: 8px; }
+    .color-control input[type="color"] { width: 18px; height: 18px; flex: none; padding: 0; border: 1px solid #d7dbe3; border-radius: 3px; overflow: hidden; cursor: pointer; }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: 0; }
+    .color-control span { color: var(--label); font-size: 12px; }
+    details { margin-top: 16px; }
+    summary { list-style: none; display: flex; align-items: center; gap: 6px; color: var(--label); cursor: pointer; width: fit-content; }
+    summary::-webkit-details-marker { display: none; }
+    summary i { font-size: 12px; transform: rotate(-90deg); }
+    details[open] summary i { transform: rotate(0); }
+    details .fields { margin-top: 14px; }
+    .decoration-empty { margin-top: 16px; padding-left: 72px; font-size: 12px; color: var(--muted); line-height: 20px; }
+    .preview { flex: none; padding: 16px 24px 20px; }
+    .preview .section-title { margin-bottom: 10px; }
+    .preview-paper { height: 138px; padding: 16px 24px; border: 1px solid var(--border); border-radius: 4px; overflow: auto; background: #fff; scrollbar-width: thin; container-type: inline-size; }
+    .preview-paper p { margin: 0; }
+    .neighbor { color: #9ba1aa; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .preview-text { display: block; min-width: 0; color: #343944; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+    .deco-frame { --line-color: #686f7b; --line-style: solid; --line-width: 1px; --line-gap: 12px; --line-opacity: 1; --before-length: 48px; --after-length: 48px; }
+    .deco-frame::before, .deco-frame::after { content: ""; display: none; opacity: var(--line-opacity); border-top: var(--line-width) var(--line-style) var(--line-color); pointer-events: none; }
+    .deco-frame:is([data-position="before"],[data-position="after"],[data-position="both"]) { display: flex; gap: var(--line-gap); align-items: center; }
+    .deco-frame:is([data-position="before"],[data-position="both"])::before { display: block; flex: 0 999 var(--before-length); }
+    .deco-frame:is([data-position="after"],[data-position="both"])::after { display: block; flex: 0 999 var(--after-length); }
+    .deco-frame:is([data-position="before"],[data-position="after"],[data-position="both"]) > span { flex: 1; }
+    .deco-frame[data-position="above"]::before { display: block; margin-bottom: var(--line-gap); }
+    .deco-frame[data-position="below"]::after { display: block; margin-top: var(--line-gap); }
+    .deco-frame[data-line-span="text"]:is([data-position="above"],[data-position="below"]) { width: fit-content; max-width: 100%; }
+    .deco-frame[data-line-align="first"] { align-items: flex-start; }
+    .deco-frame[data-line-align="first"]::before, .deco-frame[data-line-align="first"]::after { margin-top: 8px; }
+    .deco-frame[data-line-align="last"] { align-items: flex-end; }
+    .deco-frame[data-line-align="last"]::before, .deco-frame[data-line-align="last"]::after { margin-bottom: 8px; }
+    @container (max-width: 240px) { .deco-frame[data-line-overflow="hide"]::before, .deco-frame[data-line-overflow="hide"]::after { display: none; } }
+    .dialog-footer { flex: none; display: flex; justify-content: flex-end; gap: 10px; min-height: 64px; padding: 15px 24px; background: #fcfcfd; border-top: 1px solid var(--line); }
+    .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 10px 18px; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--label); }
+    @media (max-width: 540px) {
+      dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: 8px; }
+      .dialog-header { padding-inline: 20px; }
+      .tabs { padding-inline: 20px; }
+      .dialog-body { padding: 18px 20px 0; }
+      .fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .field.half { width: 100%; }
+      .panel { min-height: 0; }
+      .note { margin-left: 0; }
+      .preview { padding: 16px 20px; }
+      .preview-paper { height: 122px; padding: 12px 16px; }
+      .dialog-footer { padding-inline: 20px; }
+      .workspace { padding: 0 16px; margin-top: 24px; }
+      .document { padding: 32px 24px; }
+    }
+    @media (pointer: coarse) {
+      :root { --control-height: 44px; }
+      .control input, .control select { font-size: 16px; }
+      .button, .close { min-height: 44px; }
+      .close { min-width: 44px; }
+      .steppers { display: none; }
+      .number input { padding-right: 48px; }
+      .unit { right: 12px; }
+      .tab { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="workspace">
+    <div class="workspace-bar"><strong>段落排版预览</strong><button class="button" id="reopen">段落设置</button></div>
+    <article class="document" aria-label="示例文档">
+      <h2>把思考写清楚</h2>
+      <p>文字的内容决定表达，段落的节奏帮助阅读。</p>
+      <p class="selected-paragraph deco-frame" id="document-paragraph"><span id="document-paragraph-text">此刻的思考，值得被记录。让每一段文字清晰有序地展开，也让后续各行保持自然对齐。合适的缩进与间距，可以让长文读起来更加从容。</span></p>
+      <p>从一个段落开始，为接下来的表达留出空间。</p>
+    </article>
+  </main>
+
+  <dialog id="paragraph-dialog" aria-labelledby="dialog-title">
+    <header class="dialog-header">
+      <h1 id="dialog-title" tabindex="-1">段落</h1>
+      <button class="close" type="button" aria-label="关闭段落设置" data-cancel><i class="bc_icon bc_guanbi" aria-hidden="true"></i></button>
+    </header>
+    <div class="tabs" role="tablist" aria-label="段落设置">
+      <button class="tab" type="button" role="tab" id="spacing-tab" aria-selected="true" aria-controls="spacing-panel">缩进和间距</button>
+      <button class="tab" type="button" role="tab" id="decoration-tab" aria-selected="false" aria-controls="decoration-panel" tabindex="-1">装饰线</button>
+    </div>
+    <form id="paragraph-form">
+      <div class="dialog-body">
+        <div class="panel" id="spacing-panel" role="tabpanel" aria-labelledby="spacing-tab">
+          <fieldset>
+            <legend>常规</legend>
+            <div class="field half">
+              <label for="alignment">对齐方式</label>
+              <div class="control"><select id="alignment" name="alignment">
+                <option value="left">左对齐</option><option value="center">居中对齐</option><option value="right">右对齐</option><option value="justify">两端对齐</option><option value="distributed">分散对齐</option>
+              </select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div>
+            </div>
+            <div class="field direction-field">
+              <span class="field-label" id="direction-label">文字方向</span>
+              <div class="direction-options" role="radiogroup" aria-labelledby="direction-label">
+                <label class="radio-option"><input type="radio" name="direction" value="rtl"><span>从右到左</span></label>
+                <label class="radio-option"><input type="radio" name="direction" value="ltr" checked><span>从左到右</span></label>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>缩进</legend>
+            <div class="fields">
+              <div class="field"><label for="indent-mode">特殊格式</label><div class="control"><select id="indent-mode" name="indentMode"><option value="none">无</option><option value="first-line">首行缩进</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+              <div class="field"><label for="indent">缩进量</label><div class="control number"><input id="indent" name="indent" type="number" min="0" max="20" step="0.5" value="2"><span class="unit">字符</span></div></div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>间距</legend>
+            <div class="fields">
+              <div class="field-stack">
+              <div class="field"><label for="before">段前</label><div class="control number"><input id="before" name="before" type="number" min="0" max="120" step="1" value="0"><span class="unit">磅</span></div></div>
+              <div class="field"><label for="after">段后</label><div class="control number"><input id="after" name="after" type="number" min="0" max="120" step="1" value="10"><span class="unit">磅</span></div></div>
+              </div>
+              <div class="field-stack">
+              <div class="field"><label for="line-mode">行距</label><div class="control"><select id="line-mode" name="lineMode"><option value="default">文档默认</option><option value="1">单倍行距</option><option value="1.5">1.5 倍行距</option><option value="2">2 倍行距</option><option value="custom">多倍行距</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+              <div class="field"><label for="line-value">设置值</label><div class="control number"><input id="line-value" name="lineValue" type="number" min="1" max="3" step="0.05" value="1.5"><span class="unit">倍</span></div></div>
+              </div>
+            </div>
+            <p class="note">相邻段落的间距取“段后”和“段前”的较大值。</p>
+          </fieldset>
+        </div>
+        <div class="panel" id="decoration-panel" role="tabpanel" aria-labelledby="decoration-tab" hidden>
+          <fieldset>
+            <legend>位置</legend>
+            <div class="field half"><label for="deco-position">装饰线</label><div class="control"><select id="deco-position" name="decoPosition"><option value="none">无装饰线</option><option value="before">左侧横线</option><option value="after">右侧横线</option><option value="both">两侧横线</option><option value="above">上方横线</option><option value="below">下方横线</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+          </fieldset>
+          <p class="decoration-empty" id="decoration-empty">选择装饰线位置后，可调整线型、颜色与间距。</p>
+          <div id="decoration-fields" hidden>
+            <fieldset>
+              <legend>线条</legend>
+              <div class="fields">
+                <div class="field"><label for="deco-style">线型</label><div class="control"><select id="deco-style" name="decoStyle"><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option><option value="double">双线</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+                <div class="field"><label for="deco-color">颜色</label><div class="control color-control"><input id="deco-color" name="decoColor" type="color" value="#686f7b" aria-label="装饰线颜色"><span id="color-label">#686F7B</span></div></div>
+                <div class="field"><label for="deco-width">粗细</label><div class="control number"><input id="deco-width" name="decoWidth" type="number" min="0.5" max="12" step="0.5" value="1"><span class="unit">px</span></div></div>
+                <div class="field"><label for="deco-gap">距文字</label><div class="control number"><input id="deco-gap" name="decoGap" type="number" min="0" max="120" step="1" value="12"><span class="unit">px</span></div></div>
+              </div>
+            </fieldset>
+            <details>
+              <summary><i class="bc_icon bc_xiajaintou" aria-hidden="true"></i><span>更多选项</span></summary>
+              <div class="fields">
+                <div class="field"><label for="deco-opacity">不透明度</label><div class="control number"><input id="deco-opacity" name="decoOpacity" type="number" min="0" max="100" step="5" value="100"><span class="unit">%</span></div></div>
+                <div class="field" data-side-line><label for="deco-align">垂直对齐</label><div class="control"><select id="deco-align" name="decoAlign"><option value="center">整体居中</option><option value="first">首行</option><option value="last">末行</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+                <div class="field" data-before-line><label for="deco-before">左侧长度</label><div class="control"><select id="deco-before" name="decoBefore"><option value="auto">填满剩余空间</option><option value="48px">48 px</option><option value="80px">80 px</option><option value="20%">段落宽度的 20%</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+                <div class="field" data-after-line><label for="deco-after">右侧长度</label><div class="control"><select id="deco-after" name="decoAfter"><option value="auto">填满剩余空间</option><option value="48px">48 px</option><option value="80px">80 px</option><option value="20%">段落宽度的 20%</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+                <div class="field" data-top-bottom-line><label for="deco-span">线条宽度</label><div class="control"><select id="deco-span" name="decoSpan"><option value="paragraph">铺满段落</option><option value="text">跟随文字</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+                <div class="field"><label for="deco-overflow">窄栏显示</label><div class="control"><select id="deco-overflow" name="decoOverflow"><option value="shrink">收短线条</option><option value="hide">隐藏线条</option></select><i class="bc_icon bc_xiajaintou select-arrow" aria-hidden="true"></i></div></div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+      <section class="preview" aria-labelledby="preview-title">
+        <div class="section-title" id="preview-title">预览</div>
+        <div class="preview-paper">
+          <p class="neighbor">上一段文字作为参照，帮助观察段落间的留白。</p>
+          <div class="deco-frame" id="preview-frame"><span class="preview-text" id="preview-text">此刻的思考，值得被记录。让每一段文字清晰有序地展开，也让后续各行保持自然对齐。</span></div>
+          <p class="neighbor">下一段文字沿用正常排版，与当前段落自然衔接。</p>
+        </div>
+      </section>
+      <footer class="dialog-footer"><button class="button" type="button" data-cancel>取消</button><button class="button primary" type="submit">确定</button></footer>
+    </form>
+  </dialog>
+  <div class="toast" role="status" id="toast" hidden>段落设置已应用</div>
+  <script>
+    const dialog = document.querySelector('#paragraph-dialog');
+    const form = document.querySelector('#paragraph-form');
+    const byId = id => document.getElementById(id);
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    const preview = byId('preview-text');
+    const frame = byId('preview-frame');
+    const initial = {alignment:'left', direction:'ltr', indentMode:'first-line', indent:'2', before:'0', after:'10', lineMode:'default', lineValue:'1.5', decoPosition:'none', decoStyle:'solid', decoColor:'#686f7b', decoWidth:'1', decoGap:'12', decoOpacity:'100', decoAlign:'center', decoBefore:'auto', decoAfter:'auto', decoSpan:'paragraph', decoOverflow:'shrink'};
+    let applied = {...initial};
+    let toastTimer;
+    const value = name => form.elements.namedItem(name).value;
+    const number = name => Number(value(name)) || 0;
+    const setDisabled = (input, disabled) => {
+      input.disabled = disabled;
+      input.closest('.control').dataset.disabled = String(disabled);
+      input.closest('.control').querySelectorAll('.steppers button').forEach(button => button.disabled = disabled);
+    };
+    for (const control of document.querySelectorAll('.number')) {
+      const input = control.querySelector('input');
+      const stepper = document.createElement('div');
+      stepper.className = 'steppers';
+      for (const [direction, label] of [[1,'增加'],[-1,'减少']]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', label + input.closest('.field').querySelector('label').textContent);
+        button.innerHTML = '<i class="bc_icon bc_xiajaintou" aria-hidden="true"></i>';
+        button.addEventListener('click', () => {
+          direction > 0 ? input.stepUp() : input.stepDown();
+          input.dispatchEvent(new Event('input', {bubbles:true}));
+        });
+        stepper.append(button);
+      }
+      control.append(stepper);
+    }
+    function showTab(tab, focus = false) {
+      for (const item of tabs) {
+        const active = item === tab;
+        item.setAttribute('aria-selected', String(active));
+        item.tabIndex = active ? 0 : -1;
+        byId(item.getAttribute('aria-controls')).hidden = !active;
+      }
+      if (focus) tab.focus();
+      document.querySelector('.dialog-body').scrollTop = 0;
+    }
+    tabs.forEach((tab,index) => {
+      tab.addEventListener('click', () => showTab(tab));
+      tab.addEventListener('keydown', event => {
+        if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        showTab(tabs[next], true);
+      });
+    });
+    function readDraft() { return Object.fromEntries(Object.keys(initial).map(name => [name,value(name)])); }
+    function paint(text, outer, draft, fontSize) {
+      const align = draft.alignment;
+      text.dir = draft.direction === 'rtl' ? 'rtl' : 'ltr';
+      text.style.unicodeBidi = 'isolate';
+      text.style.textAlign = align === 'distributed' ? 'justify' : align;
+      text.style.textAlignLast = align === 'distributed' ? 'justify' : 'auto';
+      text.style.textJustify = align === 'distributed' ? 'inter-character' : 'auto';
+      text.style.textIndent = `${draft.indentMode === 'first-line' ? Number(draft.indent) : 0}em`;
+      text.style.lineHeight = draft.lineMode === 'default' ? 1.5 : draft.lineMode === 'custom' ? Number(draft.lineValue) : Number(draft.lineMode);
+      outer.style.marginTop = `${Math.max(8, Number(draft.before))}pt`;
+      outer.style.marginBottom = `${Number(draft.after)}pt`;
+      outer.dataset.position = draft.decoPosition;
+      outer.dataset.lineSpan = draft.decoSpan;
+      outer.dataset.lineOverflow = draft.decoOverflow;
+      outer.dataset.lineAlign = ['before','after','both'].includes(draft.decoPosition) ? draft.decoAlign : 'center';
+      outer.style.setProperty('--line-color', draft.decoColor);
+      outer.style.setProperty('--line-style', draft.decoStyle);
+      outer.style.setProperty('--line-width', `${draft.decoWidth}px`);
+      outer.style.setProperty('--line-gap', `${draft.decoGap}px`);
+      outer.style.setProperty('--line-opacity', Number(draft.decoOpacity)/100);
+      outer.style.setProperty('--before-length', draft.decoBefore === 'auto' ? '48px' : draft.decoBefore);
+      outer.style.setProperty('--after-length', draft.decoAfter === 'auto' ? '48px' : draft.decoAfter);
+      if (fontSize) text.style.fontSize = `${fontSize}px`;
+    }
+    function update() {
+      setDisabled(byId('indent'), value('indentMode') === 'none');
+      const mode = value('lineMode');
+      if (mode !== 'custom') byId('line-value').value = mode === 'default' ? '1.5' : mode;
+      setDisabled(byId('line-value'), mode !== 'custom');
+      const position = value('decoPosition');
+      const decorated = position !== 'none';
+      byId('decoration-empty').hidden = decorated;
+      byId('decoration-fields').hidden = !decorated;
+      const side = ['before','after','both'].includes(position);
+      document.querySelectorAll('[data-side-line]').forEach(el => el.hidden = !side);
+      document.querySelectorAll('[data-before-line]').forEach(el => el.hidden = !['before','both'].includes(position));
+      document.querySelectorAll('[data-after-line]').forEach(el => el.hidden = !['after','both'].includes(position));
+      document.querySelectorAll('[data-top-bottom-line]').forEach(el => el.hidden = side);
+      byId('color-label').textContent = value('decoColor').toUpperCase();
+      paint(preview, frame, readDraft());
+    }
+    function openDialog() {
+      Object.entries(applied).forEach(([name,val]) => form.elements.namedItem(name).value = val);
+      showTab(tabs[0]);
+      update();
+      dialog.showModal();
+      byId('dialog-title').focus();
+    }
+    function cancel() { dialog.close('cancel'); byId('reopen').focus(); }
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      applied = readDraft();
+      const target = byId('document-paragraph');
+      paint(byId('document-paragraph-text'), target, applied, 16);
+      dialog.close('apply');
+      byId('reopen').focus();
+      byId('toast').hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => byId('toast').hidden = true, 2200);
+    });
+    document.querySelectorAll('[data-cancel]').forEach(button => button.addEventListener('click', cancel));
+    dialog.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
+    byId('reopen').addEventListener('click', openDialog);
+    openDialog();
+  </script>
+</body>
+</html>

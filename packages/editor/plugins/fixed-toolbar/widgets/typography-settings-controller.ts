@@ -172,7 +172,7 @@ export class TypographySettingsController {
       data,
       title: "段落",
       ariaLabel: "段落高级设置",
-      width: "min(480px, calc(100vw - 24px))",
+      width: "min(560px, calc(100vw - 24px))",
       centered: true,
       mask: true,
       maskClosable: false,

@@ -232,7 +232,6 @@ export class FontSettingsDialogComponent {
         `[data-setting-field="${this.data.target}"]`,
       );
       if (!field) return;
-      field.classList.add("bc-settings-field--located");
       field.scrollIntoView({block: "center"});
       const focusable = field.matches("button,input,[tabindex]")
         ? field
@@ -240,7 +239,6 @@ export class FontSettingsDialogComponent {
             "input,button,[tabindex]:not([tabindex='-1']),cs-select,cs-input-number",
           );
       focusable?.focus();
-      setTimeout(() => field.classList.remove("bc-settings-field--located"), 1400);
     });
   }
 

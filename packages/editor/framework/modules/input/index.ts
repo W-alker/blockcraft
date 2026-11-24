@@ -2534,7 +2534,7 @@ export class InputTransformer {
       if (block.props.heading && !nextStyle.continueTextFormat) {
         block.updateProps({
           heading: null,
-          depth: 0, textAlign: null, fs: null, pfs: null, lh: null, psb: null, psa: null,
+          depth: 0, textAlign: null, fs: null, pfs: null, lh: null, psb: null, psa: null, fli: null, dir: null,
           backColor: null, borderColor: null, decoration: null,
           textDefaults: null, nextParagraphStyle: null,
         } as any);

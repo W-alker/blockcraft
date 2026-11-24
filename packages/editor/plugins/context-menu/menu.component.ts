@@ -33,6 +33,13 @@ type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
         <cs-icon csType="paste-two" aria-hidden="true" /><span>粘贴为</span>
         <cs-icon csType="arrow-right" aria-hidden="true" /></button>
       <div class="separator" role="separator"></div>
+      @if (paragraphSettingsEnabled()) {
+        <button cdkMenuItem aria-haspopup="dialog" (mouseenter)="showFormats(false)"
+          (cdkMenuItemTriggered)="action.emit('paragraph-settings')">
+          <i class="bc_icon bc_duanla menu-icon" aria-hidden="true"></i><span>段落设置…</span>
+        </button>
+        <div class="separator" role="separator"></div>
+      }
       @if (shapePointsEnabled()) {
         <button cdkMenuItem class="shape-point-action" (mouseenter)="showFormats(false)"
           (cdkMenuItemTriggered)="action.emit(shapePointsEditing() ? 'finish-shape-points' : 'edit-shape-points')">
@@ -132,6 +139,7 @@ export class EditorContextMenuComponent {
   readonly writable = input(false);
   readonly pasteEnabled = input(false);
   readonly formatsEnabled = input(false);
+  readonly paragraphSettingsEnabled = input(false);
   readonly shapePointsEnabled = input(false);
   readonly shapePointsEditing = input(false);
   readonly objectItems = input<readonly ObjectContextMenuItem[]>([]);
@@ -139,7 +147,7 @@ export class EditorContextMenuComponent {
   readonly menuItems = computed<readonly ContextMenuItem[]>(() => [...this.objectItems(), ...this.tableItems()]);
   readonly objectSelection = input(false);
   readonly shortcut = input('Ctrl+');
-  readonly action = output<'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction | TableContextMenuAction>();
+  readonly action = output<'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'paragraph-settings' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction | TableContextMenuAction>();
   readonly dismiss = output<void>();
   readonly menuId = generateId();
   readonly positions: ConnectedPosition[] = [

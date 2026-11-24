@@ -7,7 +7,7 @@ import { INLINE_CONTAINER_CLASS, InlineManager, TextBlot, BlotType } from "../..
 import { InlineRuntime } from "../../inline/runtime/inline-runtime";
 import {getLogicalLineAccess} from '../../inline/blot/logical-line-access';
 import { Subject, takeUntil } from "rxjs";
-import {normalizeParagraphTextDefaults, paragraphAlignmentStyles} from '../../typography';
+import {normalizeParagraphDirection, normalizeParagraphTextDefaults, normalizeParagraphFirstLineIndent, paragraphAlignmentStyles} from '../../typography';
 import {BlockReadonlyOperation} from "../../../doc/block-readonly.types";
 
 @Component({
@@ -45,8 +45,12 @@ export class EditableBlockComponent<Model extends EditableBlockNative = Editable
 
     this._initRuntime()
     this.rerender()
+    this._projectFirstLineIndent()
+    this._projectParagraphDirection()
     this.onPropsChange.pipe(takeUntil(this.onDestroy$)).subscribe(changes => {
       if (changes.has('textDefaults')) this._projectEmptyTextDefaults()
+      if (changes.has('fli')) this._projectFirstLineIndent()
+      if (changes.has('dir')) this._projectParagraphDirection()
     })
 
     // WebKit/WKWebView (Tauri) 偶发会在聚焦空 contenteditable 时「深克隆」宿主元素，
@@ -112,6 +116,25 @@ export class EditableBlockComponent<Model extends EditableBlockNative = Editable
 
   get containerElement() {
     return this._containerElement
+  }
+
+  private _projectFirstLineIndent(): void {
+    // Only the text box receives the indent; list markers and object frames stay put.
+    const indent = this.plainTextOnly ? null : normalizeParagraphFirstLineIndent(this.props.fli)
+    if (indent === null || indent === 0) this._containerElement.style.removeProperty('text-indent')
+    else this._containerElement.style.textIndent = `${indent}em`
+  }
+
+  private _projectParagraphDirection(): void {
+    if (this.plainTextOnly) return
+    const direction = normalizeParagraphDirection(this.props.dir)
+    if (direction) {
+      this._containerElement.dir = direction
+      this._containerElement.style.unicodeBidi = 'isolate'
+    } else {
+      this._containerElement.removeAttribute('dir')
+      this._containerElement.style.removeProperty('unicode-bidi')
+    }
   }
 
   override applyReadonlyViewState() {

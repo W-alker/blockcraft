@@ -66,6 +66,7 @@ for (const kind of ['文本设置', '段落设置']) for (const action of ['取�
     await button(page, kind).click();
     const modal = page.locator(kind === '文本设置' ? 'bc-font-settings-dialog' : 'bc-paragraph-settings-dialog');
     await modal.locator('input').first().focus();
+    expect(await modal.locator('.bc-settings-field--located').count()).toBe(0);
     await expect(ghosts(page)).toHaveCount(1);
     await expect(ghosts(page).locator('span').first()).toBeVisible();
     if (action === 'Escape') await page.keyboard.press('Escape');

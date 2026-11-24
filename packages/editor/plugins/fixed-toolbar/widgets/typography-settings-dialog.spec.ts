@@ -172,10 +172,10 @@ describe("typography settings dialogs", () => {
     expect(fixture.nativeElement.querySelector('[data-setting-field="paragraph-align"] cs-select')).not.toBeNull();
     expect(component.spaceBeforeValue).toBe(0);
     expect(component.spaceAfterValue).toBe(7.5);
-    expect(component.lineHeightSelectValue).toBe(component.defaultLineHeightValue);
+    expect(component.lineHeightMode()).toBe('default');
     expect(fixture.nativeElement.textContent).not.toContain("应用范围");
     expect(fixture.nativeElement.textContent).not.toContain("恢复默认");
-    expect(fixture.nativeElement.textContent).not.toContain("缩进");
+    expect(fixture.nativeElement.querySelector('[data-setting-field="first-line-indent"]')).not.toBeNull();
     expect(component.buildResult()).toEqual({patch: {}});
     component.setSpacing("psb", 12);
     component.setSpacing("psa", 0);
@@ -201,6 +201,7 @@ describe("typography settings dialogs", () => {
 
     expect(fixture.nativeElement.querySelector('[data-setting-field="paragraph-align"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-setting-field="line-height"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-setting-field="first-line-indent"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-setting-field="paragraph-spacing"]')).not.toBeNull();
     component.setSpacing('psb', 8);
     component.setLineHeight(2);
@@ -252,6 +253,82 @@ describe("typography settings dialogs", () => {
     expect(fixture.nativeElement.textContent).not.toContain('垂直对齐');
     component.setDecoration('position', 'none');
     expect(component.buildResult()).toEqual({patch: {decoration: null}});
+  });
+
+  it('保留混合缩进，预览并仅提交用户修改的字符数', async () => {
+    await TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],
+      providers: [{provide: CS_MODAL_DATA, useValue: {
+        target: 'first-line-indent', align: 'left',
+        defaults: {lineHeight: 1.5, spaceAfter: 7.5},
+        paragraph: {fli: undefined, lh: null, psb: null, psa: null},
+      }}],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+    expect(component.indentMode()).toBeNull();
+    expect(component.indentValue).toBeNull();
+    component.setSpacing('psa', 8);
+    expect(component.buildResult()).toEqual({patch: {psa: 8}});
+    component.setIndentMode('first-line');
+    expect(component.buildResult().patch.fli).toBe(2);
+    component.setIndent(2.5);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.bc-paragraph-text').style.textIndent).toBe('2.5em');
+    expect(component.buildResult().patch.fli).toBe(2.5);
+    for (const invalid of [null, -1, 21, 'broken']) component.setIndent(invalid);
+    expect(component.buildResult().patch.fli).toBe(2.5);
+    component.setIndentMode('none');
+    expect(component.buildResult().patch.fli).toBeNull();
+  });
+  it('混合方向保留原值，修改方向不影响对齐，页签切换保留草稿', async () => {
+    await TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],
+      providers: [{provide: CS_MODAL_DATA, useValue: {
+        target: 'paragraph-align', align: 'right', allowDecoration: true,
+        defaults: {lineHeight: 1.5, spaceAfter: 7.5},
+        paragraph: {dir: undefined, lh: null, psb: null, psa: null},
+      }}],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+    expect(component.direction()).toBeNull();
+    expect(component.buildResult()).toEqual({patch: {}});
+    component.setDirection('rtl');
+    component.selectTab('decoration'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#bc-paragraph-spacing-panel').hidden).toBeTrue();
+    expect(fixture.nativeElement.querySelector('#bc-paragraph-decoration-panel').hidden).toBeFalse();
+    component.selectTab('spacing'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.bc-paragraph-text').getAttribute('dir')).toBe('rtl');
+    expect(fixture.nativeElement.querySelector('.bc-focus-paragraph').style.textAlign).toBe('right');
+    component.setDirection('auto');
+    expect(component.buildResult()).toEqual({patch: {dir: 'rtl'}});
+  });
+
+  it('行距类型与数值共用 lh，未修改默认值不会写入，多倍行距可自定义', async () => {
+    await TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],
+      providers: [{provide: CS_MODAL_DATA, useValue: {
+        target: 'line-height', align: 'left',
+        defaults: {lineHeight: 1.6, spaceAfter: 7.5},
+        paragraph: {lh: null, psb: null, psa: null},
+      }}],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+    expect(component.lineHeightMode()).toBe('default');
+    expect(component.lineHeightAmount).toBe(1.6);
+    expect(component.buildResult()).toEqual({patch: {}});
+    component.setLineHeightMode('double');
+    expect(component.buildResult()).toEqual({patch: {lh: 2}});
+    component.setLineHeightMode('multiple'); component.setLineHeightAmount(1.85);
+    expect(component.lineHeightMode()).toBe('multiple');
+    expect(component.buildResult()).toEqual({patch: {lh: 1.85}});
+    component.setLineHeightMode('default');
+    expect(component.buildResult()).toEqual({patch: {lh: null}});
   });
 
 });

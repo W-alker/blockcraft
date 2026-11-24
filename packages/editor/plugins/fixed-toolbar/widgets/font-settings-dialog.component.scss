@@ -59,12 +59,6 @@
   min-width: 0;
   padding: 3px;
   border-radius: 6px;
-  transition: background-color .18s ease, box-shadow .18s ease;
-}
-
-.bc-settings-field--located {
-  background: color-mix(in srgb, var(--cs-color-primary, var(--bc-active-color)) 10%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cs-color-primary, var(--bc-active-color)) 36%, transparent);
 }
 
 .bc-number-field {

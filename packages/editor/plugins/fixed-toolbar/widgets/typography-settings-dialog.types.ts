@@ -11,7 +11,7 @@ export type FontSettingsTarget =
   | "font-scale"
   | "letter-spacing";
 
-export type ParagraphSettingsTarget = "paragraph-align" | "line-height" | "paragraph-spacing";
+export type ParagraphSettingsTarget = "paragraph-align" | "line-height" | "paragraph-spacing" | "first-line-indent";
 
 export interface FontSettingsDialogData {
   target: FontSettingsTarget;
@@ -55,6 +55,9 @@ export interface ParagraphSettingsDialogData {
     spaceAfter: number;
   };
   paragraph: {
+    /** null means none; undefined means mixed. */
+    dir?: 'ltr' | 'rtl' | null;
+    fli?: number | null;
     lh: number | null | undefined;
     psb: number | null | undefined;
     psa: number | null | undefined;
@@ -63,6 +66,8 @@ export interface ParagraphSettingsDialogData {
 
 export interface ParagraphSettingsDialogResult {
   patch: {
+    dir?: 'ltr' | 'rtl' | null;
+    fli?: number | null;
     decoration?: ParagraphDecoration | null;
     textAlign?: IBlockProps["textAlign"] | null;
     lh?: number | null;

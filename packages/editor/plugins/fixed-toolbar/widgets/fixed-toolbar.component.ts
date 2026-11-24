@@ -133,7 +133,7 @@ interface IFormatBrushPayload {
   inlineAttrs: IInlineNodeAttrs;
   fontScale?: number | null;
   fontSize?: number;
-  blockProps: Partial<Pick<IEditableBlockProps, "lh">>;
+  blockProps: Partial<Pick<IEditableBlockProps, "lh" | "fli" | "dir">>;
 }
 
 interface IToolbarPopupController {
@@ -3920,8 +3920,10 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
       );
     }
 
-    const blockProps: Partial<Pick<IEditableBlockProps, "lh">> = {};
+    const blockProps: Partial<Pick<IEditableBlockProps, "lh" | "fli" | "dir">> = {};
     if (common.paragraph?.lh !== undefined) blockProps.lh = common.paragraph.lh;
+    if (common.paragraph?.fli !== undefined) blockProps.fli = common.paragraph.fli;
+    if (common.paragraph?.dir !== undefined) blockProps.dir = common.paragraph.dir;
 
     return {
       inlineAttrs,

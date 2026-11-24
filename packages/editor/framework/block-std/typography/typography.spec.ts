@@ -10,6 +10,7 @@ import {
   normalizeInlineLetterSpacing,
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
+  normalizeParagraphFirstLineIndent,
   normalizeTypographyLineHeight,
   paragraphPointsToPixels,
   resolveTypographyFontFamily,
@@ -84,6 +85,11 @@ describe("compact typography contract", () => {
     expect(normalizeTypographyLineHeight(0)).toBeNull();
     expect(normalizeParagraphSpacing(12.3456)).toBe(12.346);
     expect(normalizeParagraphSpacing(121)).toBeNull();
+    expect(normalizeParagraphFirstLineIndent('2.5')).toBe(2.5);
+    expect(normalizeParagraphFirstLineIndent(0)).toBe(0);
+    for (const invalid of [-1, 21, Infinity, NaN, '2em', null, '']) {
+      expect(normalizeParagraphFirstLineIndent(invalid)).toBeNull();
+    }
     expect(paragraphPointsToPixels(12)).toBe(16);
     expect(resolveEditableBlockFontScale({pfs: 1.5, heading: 2}, "paragraph"))
       .toBeCloseTo(2.7, 6);

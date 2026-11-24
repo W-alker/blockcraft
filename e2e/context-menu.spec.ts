@@ -156,7 +156,7 @@ test('delayed text toolbar stays behind overlapping context menu items', async (
   await page.setViewportSize({width: 1280, height: 1000});
   const id = await setup(page);
   await expect(page.locator('.float-text-toolbar')).toBeVisible();
-  await page.evaluate(() => {
+  await page.evaluate(id => {
     const timing = {opened: 0, toolbar: 0};
     (window as any).contextMenuTiming = timing;
     document.addEventListener('contextmenu', () => timing.opened = performance.now(), {capture: true, once: true});
@@ -172,7 +172,15 @@ test('delayed text toolbar stays behind overlapping context menu items', async (
       }
     });
     observer.observe(document.body, {childList: true, subtree: true});
-  });
+    // Queue a real selection change; replaying an unchanged range does not
+    // schedule another toolbar after selection notification deduplication.
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc;
+    doc.interaction.setOverrides({...doc.interaction.overrides, plugins: {
+      ...doc.interaction.overrides?.plugins, textToolbar: {enabled: true, openDelay: 1000},
+    }});
+    doc.selection.setSelection({blockId: id, type: 'text', offset: 0},
+      {blockId: id, type: 'text', offset: doc.model.getTextLength(id) - 1});
+  }, id);
   await open(page, id);
   await expect.poll(() => page.evaluate(() => (window as any).contextMenuTiming.toolbar)).toBeGreaterThan(0);
   await expect(page.locator('.float-text-toolbar')).toBeVisible();
@@ -286,10 +294,11 @@ test('readonly keeps copy available and disables mutations', async ({page}) => {
   await expect(menu(page).getByRole('menuitem', {name: /^剪切/})).toBeDisabled();
   await expect(menu(page).getByRole('menuitem', {name: /^粘贴 /})).toBeDisabled();
   await expect(menu(page).getByRole('menuitem', {name: '文本设置'})).toHaveCount(0);
-  await expect(menu(page).getByRole('menuitem', {name: '段落设置'})).toHaveCount(0);
+  await expect(menu(page).getByRole('menuitem', {name: /^段落设置/})).toHaveCount(0);
 });
 
-test('text context menu omits popup settings and preserves the original range', async ({page}) => {
+test('段落设置复用原弹窗，取消后保留右键前的范围且不写入', async ({page}) => {
+  await page.routeWebSocket('**', socket => socket.close());
   await page.setViewportSize({width: 1440, height: 1000});
   const id = await setup(page, '设置文字');
   await page.locator('block-craft-editor').evaluate((editor, id) => {
@@ -300,14 +309,91 @@ test('text context menu omits popup settings and preserves the original range', 
   const before = await page.locator('block-craft-editor').evaluate(editor =>
     (window as any).ng.getComponent(editor).doc.selection.value.toJSON());
   await open(page, id);
-  await expect(menu(page).getByRole('menuitem', {name: /文本设置|段落设置|外观设置|文字选项/})).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await expect(menu(page).getByRole('menuitem', {name: /文本设置|外观设置|文字选项/})).toHaveCount(0);
+  await menu(page).getByRole('menuitem', {name: /^段落设置/}).click();
+  await expect(menu(page)).toHaveCount(0);
+  const dialog = page.getByRole('dialog', {name: '段落', exact: true});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-setting-field="first-line-indent"]')).toBeVisible();
+  await dialog.getByRole('button', {name: '取消', exact: true}).click();
+  await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.locator('block-craft-editor').evaluate(editor =>
     (window as any).ng.getComponent(editor).doc.selection.value.toJSON())).toEqual(before);
   expect(await read(page, id)).toEqual([{insert: '设置文字'}]);
   expect(await page.locator('block-craft-editor').evaluate(editor =>
     (window as any).ng.getComponent(editor).doc.crud.undoManager.isCanUndo())).toBe(false);
 });
+
+test('段落设置无需固定工具栏，键盘打开后批量应用并一次撤销', async ({page}, testInfo) => {
+  await page.routeWebSocket('**', socket => socket.close());
+  await page.setViewportSize({width: 1440, height: 1000});
+  await setup(page);
+  const ids = await page.locator('block-craft-editor').evaluate(editor => {
+    const source = (window as any).ng.getComponent(editor).doc;
+    const mount = document.createElement('div');
+    mount.style.cssText = 'position:fixed;left:40px;top:80px;width:800px;height:700px;overflow:auto;background:white;z-index:20;padding:40px;box-sizing:border-box';
+    document.body.append(mount);
+    const Context = source.plugins.find((plugin: any) => plugin.name === 'context-menu').constructor;
+    const doc = new source.constructor({...source.config, yDoc: new source.yDoc.constructor(),
+      plugins: [new Context()], readonly: false, virtualization: {enabled: false}, scrollContainer: mount});
+    const first = doc.schemas.createSnapshot('paragraph', ['第一段文字', {fli: 2, lh: 1.5}]);
+    const last = doc.schemas.createSnapshot('paragraph', ['第二段文字', {fli: 3, lh: 1.5}]);
+    doc.initBySnapshot({...source.model.toSnapshot(source.rootId), children: [first, last]}, mount);
+    source.destroy();
+    doc.selection.setSelection({blockId: first.id, type: 'text', offset: 1}, {blockId: last.id, type: 'text', offset: 3});
+    doc.crud.undoManager.clearHistory();
+    (window as any).paragraphContextDoc = doc;
+    return [first.id, last.id] as string[];
+  });
+  const state = () => page.evaluate(ids => {
+    const doc = (window as any).paragraphContextDoc;
+    return {selection: doc.selection.value?.toJSON(),
+      values: ids.map(id => ({props: {...doc.model.getProps(id)}, text: doc.model.getTextDeltas(id)}))};
+  }, ids);
+  const before = await state();
+  await open(page, ids[0]);
+  if (testInfo.project.name === 'chromium') await menu(page).screenshot({path: testInfo.outputPath('paragraph-context-menu.png')});
+  await page.keyboard.press('End');
+  await expect(menu(page).getByRole('menuitem', {name: /^全选/})).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(menu(page).getByRole('menuitem', {name: /^段落设置/})).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', {name: '段落', exact: true});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-setting-field="first-line-indent"]')).toContainText('多种缩进');
+  await dialog.locator('[data-setting-field="first-line-indent"] cs-select').click();
+  await page.getByRole('option', {name: '首行缩进', exact: true}).click();
+  await dialog.locator('[data-setting-field="first-line-indent"] input').fill('2.5');
+  await dialog.locator('[data-setting-field="line-height"] cs-select').click();
+  await page.getByRole('option', {name: '2 倍行距', exact: true}).click();
+  await dialog.getByRole('button', {name: '确定', exact: true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await state()).values.map(item => [item.props.fli, item.props.lh])).toEqual([[2.5, 2], [2.5, 2]]);
+  expect((await state()).values.map(item => item.text)).toEqual(before.values.map(item => item.text));
+  await expect.poll(async () => (await state()).selection).toEqual(before.selection);
+  await expect(page.locator('.blockcraft-cursor')).toHaveCount(0);
+  await page.evaluate(() => (window as any).paragraphContextDoc.crud.undoManager.undo());
+  await expect.poll(state).toEqual(before);
+});
+
+for (const reason of ['readonly', 'delete-source', 'unmount']) {
+  test(`段落设置在 ${reason} 时关闭并清理选区会话`, async ({page}) => {
+    await page.routeWebSocket('**', socket => socket.close());
+    const id = await setup(page, '设置来源');
+    await open(page, id);
+    await menu(page).getByRole('menuitem', {name: /^段落设置/}).click();
+    const dialog = page.getByRole('dialog', {name: '段落', exact: true});
+    await expect(dialog).toBeVisible();
+    await page.locator('block-craft-editor').evaluate((editor, {reason, id}) => {
+      const doc = (window as any).ng.getComponent(editor).doc;
+      if (reason === 'readonly') doc.toggleReadonly(true);
+      else if (reason === 'delete-source') doc.crud.deleteBlockById(id);
+      else doc.destroy();
+    }, {reason, id});
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.blockcraft-cursor')).toHaveCount(0);
+  });
+}
 
 test('delayed paste resolves the original target after concurrent insertion', async ({page}) => {
   const id = await setup(page, '目标');

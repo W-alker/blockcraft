@@ -2,7 +2,17 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-23 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-24 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — Word 式段落设置、首行缩进与文字方向（2026-11-24）
+
+- Severity: minor（新增可选段落格式；不修改 package.json 版本）。
+- What changed / Why: 固定工具栏段落设置新增“无／首行缩进”和字符缩进量，避免使用空格模拟排版；支持混合值、预览、批量应用和格式刷。右键菜单增加“段落设置…”入口，复用同一弹窗与选区事务，不依赖固定工具栏组件。弹窗统一控件高度，按常规/缩进/间距/预览分区，装饰线独立页签，行距类型和设置值复用原 lh。
+- New APIs: `IEditableBlockProps.fli?: number | null`（0–20 字符，1 字符 = 1em），`normalizeParagraphFirstLineIndent(value)`；`IEditableBlockProps.dir?: 'ltr' | 'rtl' | null` 与 `normalizeParagraphDirection(value)`；`EditorContextMenuComponent.paragraphSettingsEnabled` 默认 false，新增 `paragraph-settings` 动作。
+- Behavior Changes: 只有显式设置 fli 的富文本首行缩进，原有文档默认不变；列表标记、depth、Y.Text 内容保持。换段沿用原有下一段样式策略。代码／Mermaid 源码／艺术字等纯文本块排除。保存、协同、撤销和只读快照预览使用同一字段。显式 dir 仅投影到富文本容器，与 textAlign 独立，不改变对象横排/竖排。旧文档缺省方向继续继承原文档。
+- Migration Recipe: 无需迁移旧文档；需要默认两字符缩进时，在新段落快照 props 中传 `{fli: 2}`，清除时通过现有格式事务写 `{fli: null}`。HTML 新增 data-bc-fli / text-indent；方向使用标准 HTML dir/direction，过滤 props 的宿主需保留 fli/dir。标准 Markdown 按原能力降级。
+- Deprecations: 无。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-plugins-toolbar.md`、`blockcraft-plugins-util.md`、`blockcraft-plugins-formatting.md`、`blockcraft-adapter.md`。
 
 ## 未发布 — 组合块直接成员白名单（2026-11-23）
 

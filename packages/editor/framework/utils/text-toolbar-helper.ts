@@ -17,6 +17,8 @@ import {
   normalizeInlineLetterSpacing,
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
+  normalizeParagraphFirstLineIndent,
+  normalizeParagraphDirection,
   normalizeTypographyLineHeight,
   type TypographyFontFamilyId,
 } from "../block-std";
@@ -40,6 +42,8 @@ export interface ITextCommonAttrs {
   }
   /** Paragraph-level typography across every editable block in the selection. */
   paragraph?: {
+    dir?: 'ltr' | 'rtl' | null
+    fli?: number | null
     pfs: number | null | undefined
     lh: number | null | undefined
     psb: number | null | undefined
@@ -71,7 +75,7 @@ export class TextToolbarHelper {
       colors: {},
       props: {},
       typography: {ff: null, fs: null, ls: null},
-      paragraph: {pfs: null, lh: null, psb: null, psa: null},
+      paragraph: {dir: null, pfs: null, lh: null, psb: null, psa: null, fli: null},
       allEditable: false,
     }
   }
@@ -266,6 +270,8 @@ export class TextToolbarHelper {
   private paragraphTypographyFromProps(props: Partial<IEditableBlockProps>) {
     const lineHeight = props.lh
     return {
+      dir: normalizeParagraphDirection(props.dir) ?? 'ltr',
+      fli: this.normalizedParagraphValue(props.fli, normalizeParagraphFirstLineIndent, true),
       pfs: this.normalizedParagraphValue(props.pfs, normalizeParagraphFontScale),
       lh: lineHeight === null || lineHeight === undefined
         ? null
@@ -287,12 +293,16 @@ export class TextToolbarHelper {
   }
 
   private commonParagraphTypography(states: Array<{
+    dir: 'ltr' | 'rtl' | null | undefined
+    fli: number | null | undefined
     pfs: number | null | undefined
     lh: number | null | undefined
     psb: number | null | undefined
     psa: number | null | undefined
   }>) {
     return {
+      dir: this.commonValue(states.map(state => state.dir)),
+      fli: this.commonValue(states.map(state => state.fli)),
       pfs: this.commonValue(states.map(state => state.pfs)),
       lh: this.commonValue(states.map(state => state.lh)),
       psb: this.commonValue(states.map(state => state.psb)),
@@ -564,7 +574,7 @@ export class TextToolbarHelper {
         if (blockProps.lh !== props.lh) {
           props.lh = undefined
         }
-        for (const key of ['psb', 'psa'] as const) {
+        for (const key of ['psb', 'psa', 'fli', 'dir'] as const) {
           if (blockProps[key] !== props[key]) props[key] = undefined
         }
         if (blockFlavour !== flavour) {

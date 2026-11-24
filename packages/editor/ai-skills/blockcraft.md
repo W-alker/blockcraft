@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-11-23 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-11-24 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
@@ -2075,3 +2075,10 @@ HTML/Markdown 使用输出编号表达结果，不承诺保留动态接续意图
 ## 受宿主授权的文档结构变换
 
 `applyDocumentStructurePlan(doc, plan)` 属于 Document 域，接收目标树、保留子树映射和 root 补丁。通过 `DocConfig.authorizeStructureTransform` 显式授权；详见 `blockcraft-app.md` 与 `blockcraft-data.md`。模板字段名称和匹配规则由宿主管理，内核不解释模板名称。
+
+## 首行缩进
+
+富文本段落使用 `props.fli?: number | null` 保存首行缩进字符数（0–20，1 字符 = 1em）；缺省、null、0 均不缩进。它与 `depth` 的整段／列表层级缩进独立，不插入空格或 Tab。固定工具栏的“段落设置”提供特殊格式及缩进量。详见 `blockcraft-block.md`。
+
+
+段落文字方向使用 `props.dir?: 'ltr' | 'rtl' | null`，独立于 `textAlign` 和对象 `textDirection`。段落设置提供双向文字选项；无大纲级别字段。标准方向投影到文字容器，保存、HTML 往返和只读快照保留，详见 `blockcraft-block.md`、`blockcraft-adapter.md`。

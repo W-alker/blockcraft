@@ -3,7 +3,7 @@ import {normalizeObjectPaint, objectPaintCssBackground, objectPaintTextColor} fr
 import type {Element, Properties} from 'hast'
 import {INLINE_TYPOGRAPHY_ATTRS, IBlockProps, IEditableBlockProps, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
 import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight, paragraphPointsToCss, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';
-import {normalizeParagraphNextStyle, normalizeParagraphTextDefaults} from '@ccc/blockcraft/framework/block-std/typography';
+import {normalizeParagraphDirection, normalizeParagraphFirstLineIndent, normalizeParagraphNextStyle, normalizeParagraphTextDefaults} from '@ccc/blockcraft/framework/block-std/typography';
 
 type StyleMap = ReadonlyMap<string, string>
 
@@ -197,6 +197,8 @@ export const editableTypographyToHtmlProperties = (
   const lh = normalizeTypographyLineHeight(props['lh'])
   const psb = normalizeParagraphSpacing(props['psb'])
   const psa = normalizeParagraphSpacing(props['psa'])
+  const fli = normalizeParagraphFirstLineIndent(props['fli'])
+  const dir = normalizeParagraphDirection(props['dir'])
   const declarations: string[] = []
   const properties: Properties = {}
   const textDefaults = normalizeParagraphTextDefaults(props['textDefaults'])
@@ -238,6 +240,14 @@ export const editableTypographyToHtmlProperties = (
     properties['dataBcSa'] = psa
     declarations.push(`margin-bottom: ${paragraphPointsToCss(psa)}`)
   }
+  if (dir) {
+    properties['dir'] = dir
+    declarations.push(`direction: ${dir}`, 'unicode-bidi: isolate')
+  }
+  if (fli !== null && fli > 0) {
+    properties['dataBcFli'] = fli
+    declarations.push(`text-indent: ${fli}em`)
+  }
   return {...properties, ...styleProperties(declarations)}
 }
 
@@ -271,6 +281,14 @@ export const editableTypographyFromHtml = (
     normalizeParagraphSpacing,
   )
   const align = (style.get('text-align') ?? `${element.properties?.['align'] ?? ''}`).toLowerCase()
+  // Character units round-trip without guessing an external document's base font size.
+  const fli = element.tagName === 'pre' ? null :
+    normalizeParagraphFirstLineIndent(propertyValue(element.properties, 'dataBcFli'))
+      ?? relativeEm(style.get('text-indent'), normalizeParagraphFirstLineIndent)
+      ?? unitless(style.get('mso-char-indent-count'), normalizeParagraphFirstLineIndent)
+  const dir = element.tagName === 'pre' ? null :
+    normalizeParagraphDirection(style.get('direction')?.toLowerCase())
+      ?? normalizeParagraphDirection(`${element.properties?.['dir'] ?? ''}`.toLowerCase())
   const textAlign = align === 'justify'
     ? (style.get('text-align-last')?.toLowerCase() === 'justify' ? 'distributed' : 'justify')
     : align === 'center' || align === 'right' ? align : undefined
@@ -279,11 +297,13 @@ export const editableTypographyFromHtml = (
     ...(Number.isSafeInteger(depth) && depth >= 0 ? {depth} : {}),
     ...(nextStyle ? {nextParagraphStyle: nextStyle} : {}),
     ...(textAlign ? {textAlign} : {}),
+    ...(dir ? {dir} : {}),
     ...(px === null ? {} : {fs: px}),
     ...(pfs === null ? {} : {pfs}),
     ...(lh === null ? {} : {lh}),
     ...(psb === null ? {} : {psb}),
     ...(psa === null ? {} : {psa}),
+    ...(fli === null || fli === 0 ? {} : {fli}),
   }
 }
 

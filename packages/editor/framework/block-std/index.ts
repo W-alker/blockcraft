@@ -33,6 +33,8 @@ export {
   normalizeDocumentFontSize,
   normalizeTypographyLineHeight,
   normalizeParagraphSpacing,
+  normalizeParagraphFirstLineIndent,
+  normalizeParagraphDirection,
   paragraphAlignmentStyles,
   paragraphPointsToCss,
   paragraphPointsToPixels,

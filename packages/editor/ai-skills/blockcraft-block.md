@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-11-23
+> Last updated: 2026-11-24
 
 ## 缩放选框样式归属（未发布）
 
@@ -152,7 +152,7 @@ BaseBlockComponent 仅在已有 placement 能力分支注册动画视图，detac
 
 `nextParagraphStyle?: 'same' | 'body' | null` 决定段尾 Enter：缺省正文／列表延续，
 标题／引用转正文；段中拆分保持样式。`same` 可明确让标题继续标题。
-共享快照工厂保留 `fs/pfs/lh/psb/psa/textDefaults/nextParagraphStyle` 及段落底色／边框色，不丢换段排版。
+共享快照工厂保留 `fs/pfs/lh/psb/psa/fli/dir/textDefaults/nextParagraphStyle` 及段落底色／边框色，不丢换段排版。
 虚拟滚动和表格的空段落高度估算读取默认字符字号，不遍历占位文本或查询 DOM 几何。
 空段落的零长光标锚使用 `data-bc-paragraph-defaults` 投影字样，不改变行内模型长度。
 纯计算 API 从 `@ccc/blockcraft/framework/block-std/typography` 导入：
@@ -2811,3 +2811,16 @@ HTML 文件需通过 HTTP(S) 返回页面内容（`text/html`），下载附件�
 旧 `FigmaEmbedBlockSchema` / `JueJinEmbedBlockSchema` 与旧快照类型仍可使用，
 无需自动改写持久化文档。手动装配宿主应保留旧 schemas，再添加新 schema。
 旧块也可从浮动菜单修改对应平台的链接，保留原块 ID 与尺寸；URL 修改、撤销与重做会更新 iframe 预览。
+
+## 首行缩进
+
+`IEditableBlockProps.fli?: number | null` 为首行缩进字符数，范围 0–20，支持小数；`normalizeParagraphFirstLineIndent()` 规范化数值，非法值返回 null。缺省、null、0 表示无缩进。`doc.schemas.createSnapshot('paragraph', ['正文', {fli: 2}])` 可创建首行缩进两字符的段落。
+
+渲染仅投影到富文本的 `containerElement`（CSS `text-indent: <fli>em`），不移动列表标记、不改变 `depth`，不修改 Y.Text。代码、Mermaid 源码和艺术字等 `plainTextOnly` 块不参与。正文／列表 Enter 和段中拆分沿用下一段样式策略继承；标题／引用在段尾回正文时仍清除原样式。快照工厂、Yjs 重开和只读快照预览保留该字段。
+
+
+## 段落文字方向
+
+`IEditableBlockProps.dir?: 'ltr' | 'rtl' | null` 保存段落的双向文字方向，`normalizeParagraphDirection()` 仅接受 `ltr` 和 `rtl`。缺省/null 沿用原文档方向；弹窗默认显示从左到右，修改时保存显式方向。它与 `textAlign` 独立，切换方向不自动修改左/右对齐，也不等同于对象的横排/竖排 `textDirection`。
+
+`EditableBlockComponent` 仅在富文本 `containerElement` 投影标准 `dir` 属性和 `unicode-bidi: isolate`，不改变外层对象、列表标记或相邻段落。plainTextOnly 不参与。快照工厂、Yjs 保存/重开、格式刷和只读快照预览保留该字段，换段继续遵守原有下一段样式策略；未设置方向的旧文档不新增 DOM 方向覆盖。

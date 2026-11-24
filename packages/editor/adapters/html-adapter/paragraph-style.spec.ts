@@ -4,7 +4,7 @@ import {BlockNodeType, type IBlockSnapshot} from '../../framework';
 import {editableTypographyFromHtml} from './typography';
 
 describe('段落标记格式序列化', () => {
-  const props = {depth: 0, pfs: 1.5, lh: 2, psb: 6, psa: 12,
+  const props = {depth: 0, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, dir: 'rtl',
     textDefaults: {'t:px': 24, 't:ff': 'times', 'a:bold': true}, nextParagraphStyle: 'same'};
   const source: IBlockSnapshot = {id: 'root', flavour: 'root', nodeType: BlockNodeType.root,
     props: {}, meta: {}, children: [{id: 'p', flavour: 'paragraph', nodeType: BlockNodeType.editable,
@@ -23,6 +23,16 @@ describe('段落标记格式序列化', () => {
       properties: {dataBcTextDefaults: '{broken', dataBcNextStyle: 'invalid'}})).toEqual({});
   });
 
+  it('识别外部字符缩进，忽略悬挂、无效单位与代码块缩进', () => {
+    const element = (style: string, tagName = 'p') => ({type: 'element' as const, tagName, children: [], properties: {style}});
+    expect(editableTypographyFromHtml(element('text-indent:2.5em')).fli).toBe(2.5);
+    expect(editableTypographyFromHtml(element('mso-char-indent-count:2; text-indent:21pt')).fli).toBe(2);
+    for (const style of ['text-indent:-2em', 'text-indent:2ch', 'text-indent:var(--x)', 'text-indent:999em']) {
+      expect(editableTypographyFromHtml(element(style)).fli).toBeUndefined();
+    }
+    expect(editableTypographyFromHtml(element('text-indent:2em', 'pre')).fli).toBeUndefined();
+  });
+
   for (const [flavour, tag, extra] of [
     ['paragraph', 'p', {}], ['paragraph', 'h2', {heading: 2}],
     ['blockquote', 'blockquote', {}], ['bullet', 'li', {}],
@@ -32,7 +42,7 @@ describe('段落标记格式序列化', () => {
       const adapter = new HtmlAdapter({} as any, new Map(), BUNDLED_ADAPTER_REGISTRY);
       const snapshot: IBlockSnapshot = {...source, children: [{
         id: 'indented', flavour, nodeType: BlockNodeType.editable,
-        props: {depth: 2, ...extra}, meta: {}, children: [{insert: '缩进内容'}],
+        props: {depth: 2, ...(flavour === 'code' ? {} : {fli: 2.5, dir: 'rtl'}), ...extra}, meta: {}, children: [{insert: '缩进内容'}],
       }]};
       const before = JSON.stringify(snapshot);
       const html = await adapter.toHtml(snapshot);
@@ -48,9 +58,24 @@ describe('段落标记格式序列化', () => {
       const restored = await adapter.toBlockSnapshot(html);
       const block = restored.children[0] as IBlockSnapshot;
       expect(block.props['depth']).toBe(2);
+      expect(block.props['fli']).toBe(flavour === 'code' ? undefined : 2.5);
+      expect(block.props['dir']).toBe(flavour === 'code' ? undefined : 'rtl');
       expect(JSON.stringify(snapshot)).toBe(before);
     });
   }
+
+  it('导入标准方向属性和 CSS，忽略自动方向、损坏值及代码块', () => {
+    const element = (dir: string, style = '', tagName = 'p') => ({
+      type: 'element' as const, tagName, children: [], properties: {dir, style},
+    });
+    expect(editableTypographyFromHtml(element('rtl')).dir).toBe('rtl');
+    expect(editableTypographyFromHtml(element('rtl', 'direction: ltr')).dir).toBe('ltr');
+    expect(editableTypographyFromHtml(element('RTL')).dir).toBe('rtl');
+    for (const dir of ['auto', 'broken', '', 'vertical']) {
+      expect(editableTypographyFromHtml(element(dir)).dir).toBeUndefined();
+    }
+    expect(editableTypographyFromHtml(element('rtl', '', 'pre')).dir).toBeUndefined();
+  });
 
   it('忽略非法缩进元数据，不把外部 margin 擅自转换为层级', () => {
     for (const dataBcDepth of ['-1', '1.5', 'Infinity', 'broken', '']) {

@@ -4,7 +4,7 @@
 >
 > Adapters handle HTML ↔ BlockSnapshot and Markdown ↔ BlockSnapshot conversion.
 >
-> Last updated: 2026-11-17
+> Last updated: 2026-11-24
 
 ## 行内文字填充的 HTML 往返（未发布）
 
@@ -920,3 +920,10 @@ Markdown 导出为 `[网页嵌入](https://example.com/report.html "blockcraft:e
 Markdown 不保留展示尺寸，统一嵌入导入恢复 `wr: 100, ar: 16 / 9`。
 HTML 元数据同时支持 `wr/ar` 与旧 `width/height`，不为比例快照补入旧像素默认值。
 旧 Figma/掘金贡献保持原有 flavour 的导入导出，无需文档数据迁移。
+
+## 首行缩进的 HTML 往返
+
+富文本块的 `fli` 导出为 `data-bc-fli` 和标准 `text-indent: <fli>em`；导入优先读取元数据，也接受外部 `text-indent` 的 em 值及 Word 的 `mso-char-indent-count`。无可靠字符单位的像素／磅值不推测转换，负值（悬挂缩进）不导入本字段。代码块不导入／导出首行缩进。标准 Markdown 没有首行缩进语义，仍按原有 Markdown 能力降级；内部快照保留该字段。
+
+
+段落 `dir` 导出为标准 HTML `dir="ltr|rtl"` 和 `direction` / `unicode-bidi: isolate`。导入读取本段 CSS `direction`，其次读取标准 `dir`；仅接受 ltr/rtl，不将 `auto` 或对象竖排方向映射到该字段。代码块不导入/导出段落方向。标准 Markdown 沿用原有降级规则。

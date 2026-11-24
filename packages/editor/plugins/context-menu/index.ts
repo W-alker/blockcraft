@@ -8,6 +8,8 @@ import {EditorContextMenuComponent} from './menu.component';
 import type {ShapeBlockComponent} from '../../blocks/shape-block';
 import {ObjectContextMenuController, type ObjectContextMenuAction, type ObjectMenuContext} from './object-menu';
 import {TableContextMenuController, type TableContextMenuAction, type TableMenuContext} from './table-menu';
+import {CsModalService} from '@cses/ui';
+import {TypographySettingsController} from '../fixed-toolbar/widgets/typography-settings-controller';
 
 /** Editor-owned context menu; native form controls retain their existing handling. */
 export class ContextMenuPlugin extends DocPlugin {
@@ -18,12 +20,19 @@ export class ContextMenuPlugin extends DocPlugin {
   private busy = false;
   private objects?: ObjectContextMenuController;
   private tables?: TableContextMenuController;
+  private typography?: TypographySettingsController;
 
   private get objectMenu() {
     return this.objects ||= new ObjectContextMenuController(this.doc);
   }
 
   private get tableMenu() {return this.tables ||= new TableContextMenuController(this.doc);}
+
+  private get typographySettings(): TypographySettingsController | undefined {
+    if (this.typography) return this.typography;
+    const modal = this.doc.injector.get(CsModalService, null);
+    return modal ? this.typography = new TypographySettingsController(this.doc, modal) : undefined;
+  }
 
   init() {
     this.destroyed = false;
@@ -46,6 +55,7 @@ export class ContextMenuPlugin extends DocPlugin {
   destroy() {
     this.destroyed = true;
     this.close();
+    this.typography?.destroy();
     this.subscriptions.unsubscribe();
   }
 
@@ -113,6 +123,8 @@ export class ContextMenuPlugin extends DocPlugin {
     overlayRef.hostElement.style.zIndex = '1001';
     componentRef.setInput('hasSelection', !selection.collapsed);
     componentRef.setInput('writable', writable);
+    componentRef.setInput('paragraphSettingsEnabled', writable &&
+      (this.typographySettings?.canSetParagraphSpacingForSelection(selection) ?? false));
     const pointShape = this.resolvePointShape(selection);
     componentRef.setInput('shapePointsEnabled', writable && !!pointShape?.canEditPoints);
     componentRef.setInput('shapePointsEditing', !!pointShape?.isEditingPoints);
@@ -229,7 +241,7 @@ export class ContextMenuPlugin extends DocPlugin {
     return true;
   }
 
-  private async execute(action: 'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction | TableContextMenuAction, bookmark: RelativeSelectionBookmark, objectContext?: ObjectMenuContext | null, tableContext?: TableMenuContext | null) {
+  private async execute(action: 'copy' | 'cut' | 'paste' | 'plain-text' | 'markdown' | 'select-all' | 'paragraph-settings' | 'edit-shape-points' | 'finish-shape-points' | ObjectContextMenuAction | TableContextMenuAction, bookmark: RelativeSelectionBookmark, objectContext?: ObjectMenuContext | null, tableContext?: TableMenuContext | null) {
     if (this.busy || this.destroyed) return;
     this.close();
     if (action === 'select-all') {
@@ -243,6 +255,10 @@ export class ContextMenuPlugin extends DocPlugin {
       return;
     }
     this.doc.selection.replay(json);
+    if (action === 'paragraph-settings') {
+      this.typographySettings?.openParagraphSettings('paragraph-align', json);
+      return;
+    }
     if (action.startsWith('table-')) {
       this.busy = true;
       try {

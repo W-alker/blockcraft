@@ -91,7 +91,10 @@ for (const flavour of ['shape', 'text-box', 'word-art', 'image']) {
       if (flavour === 'shape' && layout === 'over') {
         await page.screenshot({path: '/tmp/blockcraft-object-menu-review/.impeccable/review/desktop.png'});
       }
-      await expect(menu(page).getByRole('menuitem', {name: /外观设置|文字选项|段落设置|文本设置/})).toHaveCount(0);
+      await expect(menu(page).getByRole('menuitem', {name: /外观设置|文字选项|文本设置/})).toHaveCount(0);
+      // Flow blocks own spacing; floating text containers format their text descendants.
+      const paragraphSettings = layout === 'top-bottom' || flavour === 'shape' || flavour === 'text-box';
+      await expect(menu(page).getByRole('menuitem', {name: /^段落设置/})).toHaveCount(paragraphSettings ? 1 : 0);
       await expect(page.locator('bc-object-format-toolbar .object-format__panel:visible')).toHaveCount(0);
       expect(await page.evaluate(() => (window as any).objectContextFixture.format.collapsed)).toBe(true);
       expect(await page.evaluate(() => (window as any).objectContextFixture.doc.crud.undoManager.isCanUndo())).toBe(false);
@@ -256,7 +259,7 @@ test('a lock applied while the menu is open rejects the stale delete action', as
   expect(await page.evaluate(id => (window as any).objectContextFixture.doc.model.exists(id), first)).toBe(true);
 });
 
-test('inner text retains its range and has no whole-object or popup settings entries', async ({page}) => {
+test('inner text retains its range and exposes paragraph settings without whole-object commands', async ({page}) => {
   const {first} = await setup(page, 'text-box');
   const child = await page.evaluate(id => {
     const {doc} = (window as any).objectContextFixture;
@@ -269,7 +272,8 @@ test('inner text retains its range and has no whole-object or popup settings ent
   await expect(menu(page)).toBeVisible();
   expect(await selected(page)).toEqual(before);
   await expect(menu(page).getByRole('menuitem', {name: '删除对象', exact: true})).toHaveCount(0);
-  await expect(menu(page).getByRole('menuitem', {name: /外观设置|文字选项|文本设置|段落设置/})).toHaveCount(0);
+  await expect(menu(page).getByRole('menuitem', {name: /外观设置|文字选项|文本设置/})).toHaveCount(0);
+  await expect(menu(page).getByRole('menuitem', {name: /^段落设置/})).toBeEnabled();
 });
 
 test('right-click direct commands remain independent of floating toolbars and respect readonly', async ({page}) => {

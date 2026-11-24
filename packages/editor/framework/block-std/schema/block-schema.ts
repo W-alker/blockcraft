@@ -1,4 +1,4 @@
-import {normalizeFontSizePixels, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight} from '../typography/core';
+import {normalizeParagraphDirection, normalizeFontSizePixels, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, normalizeTypographyLineHeight} from '../typography/core';
 import {normalizeParagraphNextStyle, normalizeParagraphTextDefaults} from '../typography/paragraph-style';
 import { Type } from "@angular/core";
 import {
@@ -320,11 +320,13 @@ export const editableBlockCreateSnapShotFn = <M extends NativeBlockModel = Nativ
       if (typeof value === 'string' && value.trim()) _props[key] = value.trim()
       else if (value === null) _props[key] = null
     }
+    const dir = normalizeParagraphDirection(typographyProps?.['dir'])
+    if (dir) _props['dir'] = dir
     const fs = normalizeFontSizePixels(typographyProps?.['fs'])
     const pfs = normalizeParagraphFontScale(typographyProps?.['pfs'])
     if (fs !== null || typographyProps?.['fs'] === null) _props['fs'] = fs
     if (pfs !== null || typographyProps?.['pfs'] === null) _props['pfs'] = pfs
-    for (const [key, normalize] of [['lh', normalizeTypographyLineHeight], ['psb', normalizeParagraphSpacing], ['psa', normalizeParagraphSpacing]] as const) {
+    for (const [key, normalize] of [['lh', normalizeTypographyLineHeight], ['psb', normalizeParagraphSpacing], ['psa', normalizeParagraphSpacing], ['fli', normalizeParagraphFirstLineIndent]] as const) {
       const value = normalize(typographyProps?.[key])
       if (value !== null) _props[key] = value
     }

@@ -1,4 +1,4 @@
-import {paragraphAlignmentStyles} from '../../framework/block-std/typography';
+import {normalizeParagraphDirection, normalizeParagraphFirstLineIndent, paragraphAlignmentStyles} from '../../framework/block-std/typography';
 import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
 import {InlineModel} from "../../framework/block-std/types/inline.type";
 import {SnapshotRenderContext} from "../types";
@@ -21,6 +21,13 @@ export function createEditableContainer(
   content.classList.add("edit-container")
   if (!['code', 'mermaid-textarea', 'word-art'].includes(snapshot.flavour)) {
     Object.assign(content.style, paragraphAlignmentStyles(snapshot.props.textAlign))
+    const direction = normalizeParagraphDirection(snapshot.props['dir'])
+    if (direction) {
+      content.dir = direction
+      content.style.unicodeBidi = 'isolate'
+    }
+    const indent = normalizeParagraphFirstLineIndent(snapshot.props['fli'])
+    if (indent !== null && indent > 0) content.style.textIndent = `${indent}em`
     if (options.host && (snapshot.props.textAlign === 'justify' || snapshot.props.textAlign === 'distributed')) {
       options.host.dataset['bcTextAlign'] = snapshot.props.textAlign
     }
