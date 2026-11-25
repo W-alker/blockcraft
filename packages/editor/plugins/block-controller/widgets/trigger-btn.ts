@@ -1,6 +1,5 @@
 import {PARAGRAPH_ALIGNMENT_OPTIONS} from '../../paragraph-alignment-options';
 import {TextToolbarHelper} from '../../../framework/utils/text-toolbar-helper';
-import {headingPropsPatch, withoutHeadingSize} from '../../../framework/utils/heading-format';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -89,7 +88,7 @@ const HEADING_LEVEL_LIST: IContextMenuItem[] = [
 ]
 
 // 普通段落 + H1–H4. The base-list heading toggle uses HEADING_LEVEL_LIST only:
-// clicking an active heading reverts the block to a normal paragraph, so a
+// clicking an active heading clears the heading prop, so a
 // dedicated 普通段落 button is redundant there. The void-block "在下方添加" menu
 // still uses the full list, since 普通段落 is the only way to insert a plain
 // paragraph (paragraph is filtered out of every block list).
@@ -1117,32 +1116,14 @@ export class TriggerBtn {
             .run()
           return;
         }
-        // Clicking the already-active heading toggles the block back to a normal
-        // paragraph. Mirrors the template's `active` highlight condition: only
+        // Clicking the already-active heading clears it without changing the
+        // block type. Mirrors the template's `active` highlight condition: only
         // H1–H4 toggle off (item.value truthy); the explicit "普通段落" entry
-        // (item.value === null) always reverts.
+        // (item.value === null) always clears the heading.
         const isActiveHeading = !!item.value
           && (block.props.heading || '') + '' === (item.value || '') + ''
         const targetHeading = isActiveHeading ? null : item.value
-        if (block.flavour === 'ordered' && item.value) {
-          new TextToolbarHelper(this.doc).applyHeadingToBlocks(targetHeading as number | null, [block.id])
-          return;
-        }
-        if (block.flavour !== 'paragraph') {
-          const deltas = targetHeading ? block.textDeltas().map(delta => ({
-            ...delta, attributes: withoutHeadingSize(delta.attributes),
-          })) : block.textDeltas()
-          const p = this.doc.schemas.createSnapshot('paragraph', [deltas, {
-            ...block.props,
-            ...headingPropsPatch(block.props, targetHeading as number | null)
-          }])
-          void this.doc.chain()
-            .replaceWithSnapshots(block.id, [p])
-            .selectOrSetCursorAtBlock(p.id, true)
-            .run()
-        } else {
-          new TextToolbarHelper(this.doc).applyHeadingToBlocks(targetHeading as number | null, [block.id])
-        }
+        new TextToolbarHelper(this.doc).applyHeadingToBlocks(targetHeading as number | null, [block.id])
         break
       }
     }

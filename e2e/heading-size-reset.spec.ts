@@ -2,12 +2,12 @@ import {expect, test, type Page} from '@playwright/test';
 
 test.use({viewport: {width: 2200, height: 1000}});
 
-async function setup(page: Page, empty = false) {
+async function setup(page: Page, empty = false, flavour = 'paragraph') {
   await page.routeWebSocket('**', socket => socket.close());
   await page.goto('/');
   await page.getByRole('button', {name: '初始化', exact: true}).click();
   await page.waitForFunction(() => (window as any).ng?.getComponent(document.querySelector('block-craft-editor'))?.doc?.isInitialized);
-  return page.evaluate(async empty => {
+  return page.evaluate(async ({empty, flavour}) => {
     const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc;
     doc.crud.updateBlockProps(doc.rootId, {fs: 16, lh: 1.5});
     const props = {fs: 28, pfs: 1.5, lh: 2.5, psb: 6, psa: 8, textDefaults: {
@@ -17,13 +17,14 @@ async function setup(page: Page, empty = false) {
       {insert: 'AB', attributes: {'t:px': 24, 't:fs': 2, 'a:bold': true, 's:color': '#ff0000'}},
       {insert: 'CD', attributes: {'s:fontSize': '40px', 'a:italic': true}},
     ];
-    const blocks = [doc.schemas.createSnapshot('paragraph', [content, props]), doc.schemas.createSnapshot('paragraph', ['outside', {fs: 22}])];
+    const blocks = [doc.schemas.createSnapshot(flavour, [content, props]), doc.schemas.createSnapshot('paragraph', ['outside', {fs: 22}])];
     doc.crud.insertBlockSnapshots(doc.rootId, 0, blocks);
+    if (flavour === 'todo') doc.crud.updateBlockProps(blocks[0].id, {checked: 1, created: 123456789});
     await doc.navigateToBlock(blocks[0].id);
     doc.selection.setCursorAt(doc.getBlockById(blocks[0].id), 0);
     doc.crud.undoManager.clearHistory();
     return blocks.map(block => block.id) as string[];
-  }, empty);
+  }, {empty, flavour});
 }
 
 async function state(page: Page, id: string) {
@@ -32,10 +33,75 @@ async function state(page: Page, id: string) {
     const block = doc.getBlockById(id);
     return {
       props: doc.model.getProps(id), deltas: doc.model.getTextDeltas(id),
+      flavour: block.flavour,
       sizes: Array.from(block.hostElement.querySelectorAll('c-text')).map((el: Element) => getComputedStyle(el).fontSize),
       lineHeight: getComputedStyle(block.hostElement).lineHeight,
     };
   }, id);
+}
+
+for (const flavour of ['todo', 'bullet', 'blockquote', 'ordered']) {
+  test(`block-menu: ${flavour} retains its type and state when setting, switching and clearing headings`, async ({page}) => {
+    const [id, outside] = await setup(page, false, flavour);
+    const block = page.locator(`block-craft-editor [data-block-id="${id}"]`);
+    const before = await state(page, id);
+    const untouched = await state(page, outside);
+    const selection = await page.evaluate(() =>
+      (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.selection.value.toJSON());
+    const headingItem = (level: string) => page.locator(`.base-list__item[title^="${level}级标题"]`);
+    const openMenu = async () => {
+      await block.hover();
+      await expect.poll(() => page.locator('bc-drag-handle').evaluate(element =>
+        (window as any).ng.getComponent(element).activeBlock?.id)).toBe(id);
+      await page.locator('bc-drag-handle .btn').hover();
+      await expect(headingItem('一')).toBeVisible();
+    };
+
+    await openMenu();
+    await headingItem('一').click();
+    await expect.poll(() => state(page, id)).toMatchObject({
+      flavour, props: {heading: 1}, sizes: ['32px', '32px'],
+    });
+    await expect(block).toHaveAttribute('data-heading', '1');
+    if (flavour === 'todo') {
+      await expect(block.locator('.todo-block-button')).toBeVisible();
+      await expect(block).toHaveClass(/is-checked/);
+      expect((await state(page, id)).props).toMatchObject({checked: 1, created: 123456789});
+    } else if (flavour === 'bullet') {
+      await expect(block.locator('.bullet-block-prefix')).toBeVisible();
+    }
+    const after = await state(page, id);
+    expect(after.deltas).toEqual([
+      {insert: 'AB', attributes: {'a:bold': true, 's:color': '#ff0000'}},
+      {insert: 'CD', attributes: {'a:italic': true}},
+    ]);
+    expect(await state(page, outside)).toEqual(untouched);
+    expect(await page.evaluate(() =>
+      (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.selection.value.toJSON())).toEqual(selection);
+    await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.crud.undoManager.undo());
+    await expect.poll(() => state(page, id)).toEqual(before);
+    await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.crud.undoManager.redo());
+    await expect.poll(() => state(page, id)).toEqual(after);
+
+    await openMenu();
+    await headingItem('二').click();
+    await expect(block).toHaveAttribute('data-heading', '2');
+    await expect(headingItem('二')).toHaveClass(/active/);
+    await headingItem('二').click();
+    await expect(block).not.toHaveAttribute('data-heading');
+    await expect.poll(async () => (await state(page, id)).flavour).toBe(flavour);
+    const cleared = await state(page, id);
+    expect(cleared.props.heading ?? null).toBeNull();
+    expect(cleared.deltas).toEqual(after.deltas);
+    if (flavour === 'todo') {
+      await page.mouse.move(2100, 900);
+      await page.keyboard.press('Escape');
+      await expect(headingItem('二')).toHaveCount(0);
+      await block.locator('.todo-block-button').click();
+      await expect(block).not.toHaveClass(/is-checked/);
+      expect((await state(page, id)).props.checked).toBe(0);
+    }
+  });
 }
 
 async function setRange(page: Page, id: string, start: number, end = start) {
