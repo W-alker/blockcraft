@@ -311,10 +311,15 @@ Demo mode follows the source document's active layout:
 
 - **Flow layout** — 使用演示页分析器、可选合成 `cover` 和手动 `viewScale`。
   标题与 callout 开启新页；相邻块的 `flavour` 与 `props.heading` 均一致时合并一页，
-  不限定为 `paragraph`，后续普通内容仍留在该页。未设置标题的连续 callout 也合并；
+  不限定为 `paragraph`。两个及以上连续块组成的合并组独占一页，后续普通内容另起一页；
+  单个标题或 callout 仍带后续普通内容。未设置标题的连续 callout 也合并并独占一页；
   标题属性按原值比较，缺省与显式 `0` 不视为同值。遇到内容型分页块时，类型或标题
   属性变化会开启新页；普通内容中断标题的连续性。显式 `page-divider` 始终结束当前页，
   自身不进入页面。
+  封面背景由未缩放的舞台层绘制，四边贴合舞台并铺满视口，图片按 `object-fit: cover`
+  居中裁切，保留底部渐白遮罩。标题、作者和时间仍使用原来的文档缩放；封面块内不再
+  绘制图片，也不再通过负 margin 抵消舞台留白。无图时保留白底；翻到正文后隐藏该层并
+  恢复源文档背景，返回封面时复用，退出与销毁时随演示容器清理。不新增宿主配置或持久数据。
 - **Paginated layout** — selected only when the source Doc contains an enabled
   `PaginationPlugin`. Demo mode creates a complete isolated readonly Doc with a
   fresh pagination plugin, copies the source pagination config, and renders the

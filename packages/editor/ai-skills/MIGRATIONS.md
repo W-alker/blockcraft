@@ -4,6 +4,22 @@
 >
 > Last updated: 2026-11-25 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 连续标题组结束后切页（2026-11-25）
+
+- Severity: patch（按用户明确的分页边界调整，不修改版本号）。
+- What changed / Why: 连续同类型且 `heading` 属性一致的内容型分页块合并后独占一页，组结束时切页，避免后续正文继续并入标题组。
+- Behavior Changes: 两个及以上块的合并组与后续普通内容分开；单个标题或 callout 仍带后续普通内容。无标题 callout 的连续组遵循同一边界。类型/标题属性变化或显式分页符重新开始分组；组末、连续分页符和文档末尾不产生空页。源数据与分页文档的纸页演示保持。
+- Migration Recipe: 无数据或配置迁移；从 0.12.22 升级后，合并组之后的正文默认另起一页。
+- Affected ai-skills files: `blockcraft-plugins-util.md`。
+
+## 未发布 — 演示封面背景由舞台层铺满（2026-11-25）
+
+- Severity: patch（封面背景布局与兼容性调整，不修改版本号）。
+- What changed / Why: 流式演示将封面图片与底部渐白遮罩移到未缩放舞台层，移除封面块内的负 margin 外扩和图片缩放补偿，避免背景依赖正文留白及 zoom 的反向抵消。
+- Behavior Changes: 图片按舞台实际宽高居中 cover 裁切；标题、作者和时间保留原缩放。无图时保留白底；正文页恢复源背景，返回封面复用背景层，退出与销毁时清理。分页演示、源快照和配置字段保持原契约。
+- Migration Recipe: 普通宿主无需调整；依赖 `demo-cover-block .banner` 的自定义样式应移除旧的坐标补偿。舞台背景的内部 class 不作为新增扩展点。
+- Affected ai-skills files: `blockcraft-plugins-util.md`、`blockcraft-theme.md`。
+
 ## 0.12.22 — 流式演示合并连续同类型且标题属性一致的块（2026-11-25）
 
 - Severity: patch（按用户指定发布演示分页规则调整）。

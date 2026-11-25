@@ -50,12 +50,13 @@ describe('analyzePages', () => {
   });
 
   for (const level of [1, 2, 3, 4, 5, 6]) {
-    it(`连续的 ${level} 级标题合并一页，并保留后续正文`, () => {
+    it(`连续的 ${level} 级标题独占一页，后续正文另起一页`, () => {
       expect(ids(analyzePages([
         para('a'), heading('h1', level), heading('h2', level), heading('h3', level), para('b'),
       ]))).toEqual([
         ['a'],
-        ['h1', 'h2', 'h3', 'b'],
+        ['h1', 'h2', 'h3'],
+        ['b'],
       ]);
     });
   }
@@ -113,7 +114,8 @@ describe('analyzePages', () => {
       ]))).toEqual([
         ['a'],
         ['h1', 'h2'],
-        ['h3', 'h4', 'b'],
+        ['h3', 'h4'],
+        ['b'],
       ]);
     });
   }
@@ -133,7 +135,8 @@ describe('analyzePages', () => {
   it('连续的无标题 callout 也按相同类型与相同 heading 属性合并', () => {
     expect(ids(analyzePages([para('a'), callout('c1'), callout('c2'), para('b')]))).toEqual([
       ['a'],
-      ['c1', 'c2', 'b'],
+      ['c1', 'c2'],
+      ['b'],
     ]);
   });
 
@@ -143,6 +146,38 @@ describe('analyzePages', () => {
     ]))).toEqual([
       ['c1'],
       ['c2', 'c3'],
+    ]);
+  });
+
+  it('连续标题后的正文继续聚合，下一单个标题仍带自己的正文', () => {
+    expect(ids(analyzePages([
+      heading('h1'), heading('h2'), para('a'), para('b'), heading('h3'), para('c'),
+    ]))).toEqual([
+      ['h1', 'h2'],
+      ['a', 'b'],
+      ['h3', 'c'],
+    ]);
+  });
+
+  it('连续标题后遇到不同级别的单个标题时，重新计算组长度', () => {
+    expect(ids(analyzePages([heading('h1'), heading('h2'), heading('h3', 2), para('a')]))).toEqual([
+      ['h1', 'h2'],
+      ['h3', 'a'],
+    ]);
+  });
+
+  it('标题组后的显式分页符不产生额外空页，也不影响下一单个标题带正文', () => {
+    expect(ids(analyzePages([
+      heading('h1'), heading('h2'), pageDivider('d1'), pageDivider('d2'), heading('h3'), para('a'),
+    ]))).toEqual([
+      ['h1', 'h2'],
+      ['h3', 'a'],
+    ]);
+  });
+
+  it('文档在连续标题组末尾结束时不产生尾随空页', () => {
+    expect(ids(analyzePages([heading('h1'), heading('h2')]))).toEqual([
+      ['h1', 'h2'],
     ]);
   });
 

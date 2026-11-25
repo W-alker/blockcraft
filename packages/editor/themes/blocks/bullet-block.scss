@@ -9,7 +9,8 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      height: 1lh;
+      // 与正文首行使用同一字号、行高，避免依赖缩放中的 lh 长度解析。
+      height: calc(1em * var(--bc-block-lh, var(--bc-lh)));
       min-width: 1em;
 
       .square {

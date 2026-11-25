@@ -79,6 +79,7 @@ export class PresentationController {
   private presentationTrack: HTMLElement | null = null;
   private presentationSurface: HTMLElement | null = null;
   private presentationScaleProbe: HTMLElement | null = null;
+  private coverBackground: {element: HTMLDivElement; image: HTMLImageElement} | null = null;
   private bodyThemeBeforePresentation: string | null = null;
   private presentationTheme: string | null = null;
   private bodyThemeCaptured = false;
@@ -795,10 +796,43 @@ export class PresentationController {
       demoDoc.crud.insertBlocks(demoDoc.rootId, 0, currentPage);
     }, ORIGIN_READONLY_VIEW_PROJECTION);
 
+    this.updateCoverBackground(currentPage);
+
     // 滚动到顶部
     if (this.presentationContainer) {
       this.presentationContainer.scrollTop = 0;
     }
+  }
+
+  /** 封面背景属于未缩放的舞台，不参与临时文档的内容排版。 */
+  private updateCoverBackground(page: IBlockSnapshot[]): void {
+    const container = this.presentationContainer;
+    if (!container) return;
+    const cover = page.length === 1 && page[0].flavour === 'demo-cover' ? page[0] : null;
+    container.classList.toggle('presentation-cover-active', cover !== null);
+    if (!cover) {
+      if (this.coverBackground) this.coverBackground.element.hidden = true;
+      return;
+    }
+
+    if (!this.coverBackground) {
+      const element = document.createElement('div');
+      element.className = 'presentation-cover-background';
+      element.setAttribute('aria-hidden', 'true');
+      const image = document.createElement('img');
+      image.alt = '';
+      image.draggable = false;
+      element.appendChild(image);
+      container.insertBefore(element, container.firstChild);
+      this.coverBackground = {element, image};
+    }
+
+    const {element, image} = this.coverBackground;
+    const url = (cover.props as DemoCoverBlockModel['props']).banner?.url;
+    element.hidden = false;
+    image.hidden = !url;
+    if (!url) image.removeAttribute('src');
+    else if (image.getAttribute('src') !== url) image.src = url;
   }
 
   private getViewScale(): number {
@@ -1390,6 +1424,7 @@ export class PresentationController {
     this.presentationTrack = null;
     this.presentationSurface = null;
     this.presentationScaleProbe = null;
+    this.coverBackground = null;
     this.sourcePaginationPlugin = null;
     this.demoPaginationPlugin = null;
     this.paginatedFitScale = 1;

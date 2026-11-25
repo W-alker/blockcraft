@@ -14,6 +14,13 @@ function paragraph(id = "page-block"): IBlockSnapshot {
   } as IBlockSnapshot;
 }
 
+function cover(url?: string): IBlockSnapshot {
+  return {
+    id: 'cover', flavour: 'demo-cover', nodeType: BlockNodeType.void,
+    props: {title: '封面', ...(url ? {banner: {url}} : {})}, meta: {}, children: [],
+  } as IBlockSnapshot;
+}
+
 describe("PresentationController", () => {
   function createHarness(options: {readonly?: boolean, failInsert?: boolean} = {}) {
     const calls: string[] = [];
@@ -106,6 +113,58 @@ describe("PresentationController", () => {
     ]);
     expect(harness.readonly).toBeTrue();
     expect(harness.projectionDepth).toBe(0);
+  });
+
+  it('封面背景挂在舞台层，翻页隐藏并在返回时复用', () => {
+    const harness = createHarness();
+    const stage = document.createElement('div');
+    const root = document.createElement('div');
+    root.style.zoom = '1.5';
+    stage.appendChild(root);
+    (harness.controller as any).presentationContainer = stage;
+    (harness.controller as any).pages = [[cover('cover.png')], [paragraph()]];
+
+    (harness.controller as any).updatePageContent(0);
+    const background = stage.querySelector<HTMLElement>('.presentation-cover-background')!;
+    expect(background.parentElement).toBe(stage);
+    expect(root.querySelector('img')).toBeNull();
+    expect(background.getAttribute('aria-hidden')).toBe('true');
+    expect(background.hidden).toBeFalse();
+    expect(stage.classList.contains('presentation-cover-active')).toBeTrue();
+
+    (harness.controller as any).updatePageContent(1);
+    expect(background.hidden).toBeTrue();
+    expect(stage.classList.contains('presentation-cover-active')).toBeFalse();
+
+    (harness.controller as any).updatePageContent(0);
+    expect(stage.querySelectorAll('.presentation-cover-background').length).toBe(1);
+    expect(stage.querySelector('.presentation-cover-background')).toBe(background);
+    expect(background.hidden).toBeFalse();
+  });
+
+  it('无封面图时清除旧图片地址，保留舞台底色', () => {
+    const controller = new PresentationController({} as BlockCraft.Doc, {});
+    const stage = document.createElement('div');
+    (controller as any).presentationContainer = stage;
+    (controller as any).updateCoverBackground([cover('cover.png')]);
+    const image = stage.querySelector('img')!;
+    expect(image.getAttribute('src')).toBe('cover.png');
+
+    (controller as any).updateCoverBackground([cover()]);
+    expect(image.hasAttribute('src')).toBeFalse();
+    expect(image.hidden).toBeTrue();
+    expect(stage.classList.contains('presentation-cover-active')).toBeTrue();
+  });
+
+  it('销毁演示时移除舞台并清理封面背景引用', () => {
+    const controller = new PresentationController({} as BlockCraft.Doc, {});
+    const stage = document.createElement('div');
+    document.body.appendChild(stage);
+    (controller as any).presentationContainer = stage;
+    (controller as any).updateCoverBackground([cover()]);
+    controller.destroy();
+    expect(stage.isConnected).toBeFalse();
+    expect((controller as any).coverBackground).toBeNull();
   });
 
   it("preserves an already writable demo document", () => {

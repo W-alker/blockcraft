@@ -2,7 +2,16 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-23
+> Last updated: 2026-11-25
+
+## 流式演示封面背景（未发布）
+
+封面图片和底部渐白遮罩由演示控制器放在 `.presentation-stage` 的未缩放背景层，
+通过四边定位与 `object-fit: cover` 直接覆盖舞台。标题、作者和时间继续位于缩放后的
+封面块中。封面页临时将演示 root 的背景呈现为透明，正文页恢复原声明；无图时保留白底。
+`.presentation-cover-background` 与 `.presentation-cover-active` 仅为内部状态和绘制层，
+不作为宿主扩展点。不要用负 margin 或 `--demo-view-scale` 换算封面图片坐标；该变量仍
+服务于标题块布局。背景不接收指针事件，不改变控制栏、图片预览与绘图层的职责。
 
 ## 形状字形填充继承（未发布）
 

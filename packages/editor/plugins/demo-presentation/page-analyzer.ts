@@ -7,19 +7,21 @@ import {IBlockSnapshot} from "../../framework";
  * - **纯分页标记**（`page-divider`）：演示模式下 `display:none`，只用于结束当前页，
  *   自身不进入任何一页，避免渲染出空白页。
  * - **内容型分页块**（标题 / callout）：既结束当前页，又作为新页的首个内容块。
- *   相邻块的 flavour 与 heading 属性均相同时，合并在同一页。
+ *   相邻块的 flavour 与 heading 属性均相同时，合并成独立一页，后续普通内容另起页。
  *
  * 其余普通块累积进当前页。
  */
 export function analyzePages(snapshots: IBlockSnapshot[]): IBlockSnapshot[][] {
   const pages: IBlockSnapshot[][] = [];
   let currentPage: IBlockSnapshot[] = [];
+  let contentBreakRunLength = 0;
 
   const flush = () => {
     if (currentPage.length > 0) {
       pages.push(currentPage);
       currentPage = [];
     }
+    contentBreakRunLength = 0;
   };
 
   for (const block of snapshots) {
@@ -36,7 +38,11 @@ export function analyzePages(snapshots: IBlockSnapshot[]): IBlockSnapshot[][] {
       // 按相邻块的类型与标题属性分组；显式分页符始终先结束当前页。
       if (!continuesBlockGroup) flush();
       currentPage.push(block);
+      contentBreakRunLength++;
     } else {
+      // 合并后的连续块组独占一页；单个标题仍沿用带后续正文的规则。
+      if (contentBreakRunLength > 1) flush();
+      contentBreakRunLength = 0;
       currentPage.push(block);
     }
   }
