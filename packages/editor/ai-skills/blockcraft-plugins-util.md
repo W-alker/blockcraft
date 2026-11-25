@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-24
+> Last updated: 2026-11-25
 
 ## ContextMenuPlugin
 
@@ -309,9 +309,12 @@ doc.exitDemoMode()
 
 Demo mode follows the source document's active layout:
 
-- **Flow layout** — keeps the existing slide analyzer, optional synthetic
-  `cover`, and manual `viewScale`. Headings, callouts and page-divider Blocks
-  retain their existing slide-boundary behavior.
+- **Flow layout** — 使用演示页分析器、可选合成 `cover` 和手动 `viewScale`。
+  标题与 callout 开启新页；相邻块的 `flavour` 与 `props.heading` 均一致时合并一页，
+  不限定为 `paragraph`，后续普通内容仍留在该页。未设置标题的连续 callout 也合并；
+  标题属性按原值比较，缺省与显式 `0` 不视为同值。遇到内容型分页块时，类型或标题
+  属性变化会开启新页；普通内容中断标题的连续性。显式 `page-divider` 始终结束当前页，
+  自身不进入页面。
 - **Paginated layout** — selected only when the source Doc contains an enabled
   `PaginationPlugin`. Demo mode creates a complete isolated readonly Doc with a
   fresh pagination plugin, copies the source pagination config, and renders the

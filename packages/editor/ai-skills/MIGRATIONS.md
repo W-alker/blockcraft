@@ -2,7 +2,15 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-24 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-25 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 流式演示合并连续同类型且标题属性一致的块（2026-11-25）
+
+- Severity: patch（按用户要求调整演示分页规则，不修改版本号）。
+- What changed / Why: 流式演示将相邻且 `flavour`、`props.heading` 均一致的块合并到同一演示页，不限定为 `paragraph`，避免同类标题或 callout 逐个占页。
+- Behavior Changes: 分组与后续普通内容留在同一页；内容型分页块的类型或标题属性变化时切页，普通内容会中断标题连续性。连续无标题 callout 也合并；`heading` 缺省与显式 `0` 按原值区分。显式分页符始终切页且不进入页面；分页文档的纸页演示保持原规则。仅分析顶层快照，不改写源文档数据。
+- Migration Recipe: 无数据或配置迁移；需要将符合合并条件的相邻块分别演示时，在它们之间插入显式 `page-divider`。
+- Affected ai-skills files: `blockcraft-plugins-util.md`。
 
 ## 未发布 — Word 式段落设置、首行缩进与文字方向（2026-11-24）
 
