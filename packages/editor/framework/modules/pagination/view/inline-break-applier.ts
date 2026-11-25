@@ -4,6 +4,7 @@ import {
   isInlinePaginationProjectionWritable,
   subscribeInlinePaginationProjectionInvalidated,
   whenInlinePaginationProjectionWritable,
+  withPreparedInlinePaginationLayouts,
 } from '../../../block-std/inline/runtime/inline-pagination-access'
 import type {InlinePaginationGap} from '../../../block-std/inline/runtime/inline-pagination-projection'
 import type {PaginationResult} from '@ccc/blockcraft/framework/modules/pagination/engine'
@@ -341,6 +342,7 @@ export class InlineBreakApplier {
       this._releaseProjectionInvalidationWatch(id)
     }
 
+    const pending: Array<{id: string; runtime: object; gaps: readonly InlinePaginationGap[]}> = []
     for (const [id, gaps] of this._gaps) {
       if (!this._isMounted(id)) continue
       const runtime = safeInlineRuntime(this.doc, id)
@@ -357,23 +359,28 @@ export class InlineBreakApplier {
         failed.add(id)
         continue
       }
-      if (!applyProjection(runtime, gaps)) {
-        clearProjection(runtime)
-        this._applied.delete(id)
-        if (!projectionWritable(runtime)) {
-          this._watchProjectionReady(id, runtime)
-        } else {
-          this._releaseProjectionReadyWatch(id)
-        }
-        this._releaseProjectionInvalidationWatch(id)
-        failed.add(id)
-        continue
-      }
-      this._releaseProjectionReadyWatch(id)
-      this._applied.set(id, runtime)
-      this._watchProjectionInvalidation(id, runtime)
+      pending.push({id, runtime, gaps})
     }
-    return failed
+    return withPreparedInlinePaginationLayouts(pending.map(entry => entry.runtime), () => {
+      for (const {id, runtime, gaps} of pending) {
+        if (!applyProjection(runtime, gaps)) {
+          clearProjection(runtime)
+          this._applied.delete(id)
+          if (!projectionWritable(runtime)) {
+            this._watchProjectionReady(id, runtime)
+          } else {
+            this._releaseProjectionReadyWatch(id)
+          }
+          this._releaseProjectionInvalidationWatch(id)
+          failed.add(id)
+          continue
+        }
+        this._releaseProjectionReadyWatch(id)
+        this._applied.set(id, runtime)
+        this._watchProjectionInvalidation(id, runtime)
+      }
+      return failed
+    })
   }
 
   private _clearApplied(): void {

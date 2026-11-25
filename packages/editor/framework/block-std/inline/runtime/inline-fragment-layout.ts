@@ -1,5 +1,6 @@
 import {EmbedBlot, ScrollBlot, TextBlot} from '../blot'
 import type {InlineFloatGeometry} from './inline-float-layout'
+import {readInlinePaginationLayout} from './inline-pagination-layout'
 import {
   buildInlinePaginationGapMarker,
   type InlinePaginationGap,
@@ -694,7 +695,9 @@ export class InlineFragmentProjection {
     if (!plans.length && !normalizedGaps.length) return true
 
     try {
-      if (normalizedGaps.length) this._freezeContainerWidth()
+      if (normalizedGaps.length) {
+        this._freezeContainerWidth(readInlinePaginationLayout(this._scroll.domNode).width)
+      }
       const boundaries = new Set<number>()
       for (const plan of plans) {
         boundaries.add(plan.startOffset)
@@ -877,10 +880,8 @@ export class InlineFragmentProjection {
       ?.domNode ?? null
   }
 
-  private _freezeContainerWidth(): void {
+  private _freezeContainerWidth(width: number): void {
     const container = this._scroll.domNode
-    const width = container.clientWidth
-      || container.getBoundingClientRect().width
     if (!Number.isFinite(width) || width <= 0) return
 
     this._containerWidthSnapshot = {

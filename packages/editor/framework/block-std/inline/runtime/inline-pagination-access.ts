@@ -13,6 +13,7 @@ interface InlinePaginationAccess {
   apply(gaps: readonly InlinePaginationGap[]): boolean
   clear(): void
   measureLineStarts(limit?: number): InlinePaginationLineStart[]
+  prepareLayout?(): (() => void) | undefined
   projectionWritable?(): boolean
   whenProjectionWritable?(listener: () => void): () => void
   subscribeProjectionInvalidated?(listener: () => void): () => void
@@ -33,6 +34,23 @@ export function applyInlinePaginationGaps(
   gaps: readonly InlinePaginationGap[],
 ): boolean {
   return accessByRuntime.get(runtime)?.apply(gaps) ?? false
+}
+
+/** @internal Prepare canonical containers before any block writes page gaps. */
+export function withPreparedInlinePaginationLayouts<T>(
+  runtimes: Iterable<object>,
+  apply: () => T,
+): T {
+  const releases: Array<() => void> = []
+  try {
+    for (const runtime of new Set(runtimes)) {
+      const release = accessByRuntime.get(runtime)?.prepareLayout?.()
+      if (release) releases.push(release)
+    }
+    return apply()
+  } finally {
+    for (let index = releases.length - 1; index >= 0; index--) releases[index]()
+  }
 }
 
 export function clearInlinePaginationGaps(runtime: object): void {

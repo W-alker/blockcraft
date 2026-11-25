@@ -16,6 +16,7 @@ import {
   InlinePaginationLineStart,
   registerInlinePaginationAccess,
 } from './inline-pagination-access'
+import {prepareInlinePaginationLayout} from './inline-pagination-layout'
 
 const canonicalMutationByRuntime = new WeakMap<
   InlineRuntime,
@@ -200,6 +201,7 @@ export class InlineRuntime {
       apply: gaps => this._applyPaginationGaps(gaps),
       clear: () => this._clearPaginationGaps(),
       measureLineStarts: limit => this._measurePaginationLineStarts(limit),
+      prepareLayout: () => this._preparePaginationLayout(),
       projectionWritable: () =>
         this._inlineFloatLayout.paginationProjectionWritable,
       whenProjectionWritable: listener =>
@@ -268,9 +270,25 @@ export class InlineRuntime {
     return null
   }
 
-  /**
-   * @internal Pagination view only. Apply zero-model-length gaps at Y.Text offsets.
-   */
+  /** @internal One synchronous batch's canonical layout reads. */
+  private _preparePaginationLayout(): (() => void) | undefined {
+    // Existing gaps contribute padding and can freeze an obsolete width. Only
+    // canonical containers can be prepared without first mutating their DOM.
+    if (
+      this._paginationProjection.active
+      || this._inlineFloatLayout.hasPaginationGaps
+      || this._inlineFloatLayout.hasProjection
+      || !this._inlineFloatLayout.paginationProjectionWritable
+    ) return undefined
+    try {
+      return prepareInlinePaginationLayout(this.container)
+    } catch {
+      // The normal apply path owns detached/stale-view failure handling.
+      return undefined
+    }
+  }
+
+  /** @internal Apply zero-model-length gaps at Y.Text offsets. */
   private _applyPaginationGaps(gaps: readonly InlinePaginationGap[]): boolean {
     if (!gaps.length) {
       this._clearPaginationGaps()
@@ -422,6 +440,20 @@ export class InlineRuntime {
         if (offset === null || offset >= this.textLength) continue
         const rect = this._paginationRectAt(offset, measurer)
         if (!rect) continue
+        const splitCandidate = this._scrollBlot.findByOffset(offset)
+        // An atomic Embed can paint across several lines. Its final line
+        // cannot be left behind while the rest of that same line moves pages.
+        if (
+          splitCandidate?.blot instanceof EmbedBlot
+          && splitCandidate.localOffset === splitCandidate.blot.length
+          && Array.from(splitCandidate.blot.cElement.getClientRects()).some(previous =>
+            previous.width > 0.01
+            && Math.min(previous.bottom, rect.bottom) - Math.max(previous.top, rect.top)
+              > PAGINATION_LINE_TOLERANCE,
+          )
+        ) {
+          continue
+        }
         // Range rects describe glyph ink, not the CSS line box. Using the ink
         // top as consumed height lets the preceding fragment extend into the
         // page backdrop when line-height contains leading. Project against the
@@ -439,7 +471,6 @@ export class InlineRuntime {
         ) {
           continue
         }
-        const splitCandidate = this._scrollBlot.findByOffset(offset)
         const requiresSplitGuard = splitCandidate?.blot instanceof TextBlot
           && splitCandidate.localOffset > 0
           && splitCandidate.localOffset < splitCandidate.blot.length
@@ -517,9 +548,13 @@ export class InlineRuntime {
     if (offset < 0 || offset >= this.textLength) return undefined
     const end = measurer.nextOffset(offset, this.textLength)
     if (end <= offset) return undefined
-    return this.modelRangeToClientRects(offset, end).find(
-      candidate => candidate.width > 0.01 || candidate.height > 0.01,
-    )
+    const rects = this.modelRangeToClientRects(offset, end)
+    // At a Blot boundary Range can include a zero-width rect from the previous
+    // line before the actual glyph. Prefer painted content so the line's first
+    // character is not mistaken for part of the previous line. Hard breaks and
+    // empty lines still need the height-only fallback.
+    return rects.find(candidate => candidate.width > 0.01)
+      ?? rects.find(candidate => candidate.height > 0.01)
   }
 
   private _graphemeStartAtOrBefore(offset: number): number {

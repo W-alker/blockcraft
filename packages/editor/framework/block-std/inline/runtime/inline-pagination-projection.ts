@@ -1,4 +1,5 @@
 import {ScrollBlot, TextBlot} from '../blot'
+import {readInlinePaginationLayout} from './inline-pagination-layout'
 
 export const INLINE_PAGINATION_GAP_ATTRIBUTE =
   'data-bc-inline-pagination-gap'
@@ -59,12 +60,13 @@ export class InlinePaginationProjection {
 
     try {
       this._autoTableSizing = autoTableSizing
-      this._freezeContainerWidth()
+      const layout = readInlinePaginationLayout(this._scroll.domNode)
+      this._freezeContainerWidth(layout.width)
       for (const offset of [...new Set(normalized.map(gap => gap.offset))]) {
         const split = this._scroll.splitTextForLayout(offset)
         if (split) this._splits.push(split)
       }
-      this._applyRelativeFlow(normalized)
+      this._applyRelativeFlow(normalized, layout.paddingBottom)
       this._signature = signature
       return true
     } catch {
@@ -110,14 +112,12 @@ export class InlinePaginationProjection {
    * 宽度一旦变窄，切点前的文字会二次换行，而分页遮罩仍停留在自然布局的旧行顶。
    * 投影存续期间固定自然 content-box 宽度，只稳定排版，不改变模型与分页 offset。
    */
-  private _freezeContainerWidth(): void {
+  private _freezeContainerWidth(width: number): void {
     const container = this._scroll.domNode
     // 自动列宽由原生 table layout 持续计算。把当前正文宽度固化为 px 会
     // 反过来成为单元格的内在宽度约束，使表格在父容器缩窄后无法收缩。
     // 只看最近的表格，嵌套手动表格仍保留原有的分页换行保护。
     if (this._autoTableSizing) return
-    const width = container.clientWidth
-      || container.getBoundingClientRect().width
     if (!Number.isFinite(width) || width <= 0) return
 
     this._containerWidthSnapshot = {
@@ -147,7 +147,7 @@ export class InlinePaginationProjection {
    * participate in inline formatting; bottom padding contributes the same
    * total height to the row.
    */
-  private _applyRelativeFlow(gaps: readonly InlinePaginationGap[]): void {
+  private _applyRelativeFlow(gaps: readonly InlinePaginationGap[], paddingBottom: number): void {
     const container = this._scroll.domNode
     const leaves = this._scroll.leaves
     const anchors = new Map<number, Node | null>()
@@ -187,17 +187,13 @@ export class InlinePaginationProjection {
     }
 
     const totalGap = gaps.reduce((sum, gap) => sum + gap.height, 0)
-    const computedPadding = Number.parseFloat(
-      container.ownerDocument.defaultView?.getComputedStyle(container).paddingBottom
-        ?? '0',
-    )
     this._containerPaddingSnapshot = this._snapshotStyleProperty(
       container,
       'padding-bottom',
     )
     container.style.setProperty(
       'padding-bottom',
-      `${Math.max(0, Number.isFinite(computedPadding) ? computedPadding : 0) + totalGap}px`,
+      `${paddingBottom + totalGap}px`,
     )
 
     for (const gap of gaps) {

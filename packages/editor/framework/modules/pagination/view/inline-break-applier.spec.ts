@@ -48,6 +48,41 @@ function meta(): BlockMeta {
 }
 
 describe('InlineBreakApplier', () => {
+  it('prepares all canonical runtimes before writing any page gaps', () => {
+    const events: string[] = []
+    const runtimes = new Map([['text', {}], ['text2', {}]])
+    const releases = [...runtimes].map(([id, runtime]) => registerInlinePaginationAccess(runtime, {
+      prepareLayout: () => {
+        events.push(`read:${id}`)
+        return () => { events.push(`release:${id}`) }
+      },
+      apply: () => { events.push(`write:${id}`); return true },
+      clear: () => undefined,
+      measureLineStarts: () => [],
+    }))
+    const doc = {
+      getBlockById: (id: string) => ({runtime: runtimes.get(id)}),
+    } as unknown as BlockCraft.Doc
+    const applier = new InlineBreakApplier(doc)
+    const twoBlocks: PaginationResult = {
+      pages: [...result.pages, ...result.pages.map(page => ({
+        ...page,
+        index: page.index + 3,
+        slots: page.slots.map(slot => ({...slot, id: 'text2'})),
+      }))],
+      byBlock: new Map([['text', {pageIndex: 0}], ['text2', {pageIndex: 3}]]),
+    }
+    try {
+      applier.apply([meta(), {...meta(), id: 'text2'}], twoBlocks, 100, 20, 10)
+      expect(events).toEqual([
+        'read:text', 'read:text2', 'write:text', 'write:text2', 'release:text2', 'release:text',
+      ])
+    } finally {
+      applier.destroy()
+      releases.forEach(release => release())
+    }
+  })
+
   it('maps every continuation fragment to its Y.Text anchor and sheet gap', () => {
     expect(computeInlinePaginationGaps('text', plan, result, 100, 20, 10))
       .toEqual([

@@ -624,6 +624,71 @@ describe('InlineRuntime inline float lifecycle', () => {
     runtime.destroy()
   })
 
+  for (const repeats of [5, 250]) {
+    it(`keeps the first linked glyph at the line anchor with ${repeats} rich-text repeats`, () => {
+      const {container, runtime} = createConnectedInlineRuntime(800)
+      const prefix = 'W'.repeat(20)
+      runtime.render([
+        {insert: prefix},
+        {insert: '产品文档', attributes: {'a:link': 'https://example.com/docs'}},
+        {insert: '后续中文'.repeat(repeats)},
+      ])
+      const prefixWidth = runtime.modelRangeToDomRange(0, prefix.length)
+        .getBoundingClientRect().width
+      container.style.width = `${prefixWidth + 0.05}px`
+      const glyphRect = (offset: number) => runtime
+        .modelRangeToClientRects(offset, offset + 1)
+        .find(rect => rect.width > 0.01)!
+      const previous = glyphRect(prefix.length - 1)
+      const firstLinkedGlyph = glyphRect(prefix.length)
+      expect(firstLinkedGlyph.top).toBeGreaterThan(previous.top + 1)
+
+      const points = measureInlinePaginationLineStarts(runtime, 256)
+
+      expect(points[0].offset).toBe(prefix.length)
+      expect(applyInlinePaginationGaps(runtime, [{
+        offset: points[0].offset,
+        height: 120,
+        backdropOffset: 80,
+        backdropHeight: 20,
+      }])).toBeTrue()
+      expect(glyphRect(prefix.length).left).toBeCloseTo(firstLinkedGlyph.left, 1)
+      expect(glyphRect(prefix.length).top).toBeCloseTo(firstLinkedGlyph.top + 120, 1)
+      expect(glyphRect(prefix.length - 1).top).toBeCloseTo(previous.top, 1)
+      runtime.destroy()
+    })
+  }
+
+  it('does not cut through the final visual line of a wrapping embed', () => {
+    const {container, runtime} = createConnectedInlineRuntime(100, undefined, [
+      ['mention', {
+        toView: () => {
+          const label = document.createElement('span')
+          label.textContent = 'Alice Chen Alice Chen'
+          return label
+        },
+        toDelta: () => ({insert: {mention: 'Alice Chen Alice Chen'}}),
+      }],
+    ])
+    runtime.render([
+      {insert: {mention: 'Alice Chen Alice Chen'}},
+      {insert: '后续中文'.repeat(250)},
+    ])
+    const embedRects = Array.from((runtime.scrollBlot.leaves[0].domNode as HTMLElement).getClientRects())
+      .filter(rect => rect.width > 0.01)
+    const following = runtime.modelRangeToClientRects(1, 2)
+      .find(rect => rect.width > 0.01)!
+    expect(embedRects[embedRects.length - 1].top).toBeGreaterThan(embedRects[0].top + 1)
+    expect(following.top).toBeCloseTo(embedRects[embedRects.length - 1].top, 1)
+
+    const points = measureInlinePaginationLineStarts(runtime, 256)
+
+    expect(points.length).toBeGreaterThan(0)
+    expect(points.some(point => point.offset === 1)).toBeFalse()
+    expect(container.querySelector('[data-bc-inline-pagination-gap]')).toBeNull()
+    runtime.destroy()
+  })
+
   it('measures dual-auto pagination anchors only outside a wrapped shape band', () => {
     const {container, runtime} = createConnectedInlineRuntime()
     const before = '环绕对象之前的普通段落文本。'.repeat(8)
