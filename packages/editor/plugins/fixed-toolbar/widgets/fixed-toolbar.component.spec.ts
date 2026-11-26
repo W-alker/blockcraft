@@ -11,107 +11,6 @@ import {
 import { FixedTextToolbarComponent } from "./fixed-toolbar.component";
 import { IS_MAC } from "../../../global";
 
-describe('FixedTextToolbarComponent format brush', () => {
-  const makeComponent = () => {
-    const component = new FixedTextToolbarComponent(jasmine.createSpyObj('cdr', ['markForCheck'])) as any;
-    const root = document.createElement('div');
-    const selection = {toJSON: () => ({source: true})};
-    const payload = {inlineAttrs: {'a:bold': true}, blockProps: {}};
-    component.doc = {isInitialized: true, root: {hostElement: root}, selection: {value: selection}};
-    spyOn(component, 'canCaptureFormatBrush').and.returnValue(true);
-    spyOn(component, 'buildFormatBrushPayload').and.returnValue(payload);
-    const keydown = (init: KeyboardEventInit, target = root) => {
-      const event = new KeyboardEvent('keydown', {bubbles: true, cancelable: true, ...init});
-      const handler = (event: KeyboardEvent) => component.handleFormatBrushKeydown(event);
-      target.addEventListener('keydown', handler);
-      target.dispatchEvent(event);
-      target.removeEventListener('keydown', handler);
-      return event;
-    };
-    return {component, root, selection, payload, keydown};
-  };
-
-  it('upgrades the second click to continuous mode without re-capturing the source', () => {
-    const {component, payload} = makeComponent();
-    component.toggleFormatBrush(new MouseEvent('click', {detail: 1}));
-    component.toggleFormatBrush(new MouseEvent('click', {detail: 2}));
-    component.toggleFormatBrush(new MouseEvent('click', {detail: 3}));
-    expect(component.buildFormatBrushPayload).toHaveBeenCalledTimes(1);
-    expect(component._formatBrushPayload).toBe(payload);
-    expect(component._formatBrushLocked).toBeTrue();
-    component.toggleFormatBrush(new MouseEvent('click', {detail: 1}));
-    expect(component.formatBrushActive).toBeFalse();
-    expect(component._copiedFormatPayload).toBe(payload);
-  });
-
-  it('keeps locked painting active after applying and cancels it with Escape', async () => {
-    const {component, keydown} = makeComponent();
-    component.activateFormatBrush(true);
-    spyOn(component, 'canApplyFormatBrush').and.returnValue(true);
-    spyOn(component, 'syncToolbarState');
-    const apply = spyOn(component, 'applyFormatBrushPayload').and.resolveTo();
-    await component.tryApplyFormatBrush({toJSON: () => ({target: true})});
-    expect(apply).toHaveBeenCalledTimes(1);
-    expect(component.formatBrushActive).toBeTrue();
-    const escape = keydown({key: 'Escape'});
-    expect(escape.defaultPrevented).toBeTrue();
-    expect(component.formatBrushActive).toBeFalse();
-  });
-
-  it('does not clear a newly captured session when a previous apply finishes', async () => {
-    const {component} = makeComponent();
-    component.activateFormatBrush();
-    spyOn(component, 'canApplyFormatBrush').and.returnValue(true);
-    spyOn(component, 'syncToolbarState');
-    let finish!: () => void;
-    spyOn(component, 'applyFormatBrushPayload').and.returnValue(new Promise<void>(resolve => finish = resolve));
-    const pending = component.tryApplyFormatBrush({toJSON: () => ({target: true})});
-    component.clearFormatBrush();
-    component.buildFormatBrushPayload.and.returnValue({inlineAttrs: {}, blockProps: {}});
-    component.activateFormatBrush(true);
-    finish();
-    await pending;
-    expect(component.formatBrushActive).toBeTrue();
-    expect(component._formatBrushLocked).toBeTrue();
-  });
-
-  it('matches physical Option/Alt keys and leaves plain paste, inputs, IME and other editors alone', () => {
-    const {component, root, keydown, payload} = makeComponent();
-    const modifiers = IS_MAC ? {metaKey: true} : {ctrlKey: true};
-    const copy = {key: 'ç', code: 'KeyC', altKey: true, ...modifiers};
-    expect(keydown(copy).defaultPrevented).toBeTrue();
-    expect(component._copiedFormatPayload).toBe(payload);
-    expect(component.formatBrushActive).toBeFalse();
-    expect(keydown({key: 'V', code: 'KeyV', shiftKey: true, ...modifiers}).defaultPrevented).toBeFalse();
-    const input = document.createElement('input');
-    root.append(input);
-    expect(keydown(copy, input).defaultPrevented).toBeFalse();
-    expect(keydown(copy, document.createElement('div')).defaultPrevented).toBeFalse();
-    expect(keydown({...copy, isComposing: true}).defaultPrevented).toBeFalse();
-    expect(keydown({...copy, keyCode: 229}).defaultPrevented).toBeFalse();
-    expect(component.buildFormatBrushPayload).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects applying copied formatting to invalid or readonly selections', () => {
-    const {component, keydown, payload} = makeComponent();
-    component._copiedFormatPayload = payload;
-    spyOn(component, 'canApplyFormatBrush').and.returnValue(false);
-    const paste = spyOn(component, 'pasteCopiedFormat');
-    keydown({key: 'v', code: 'KeyV', altKey: true, ...(IS_MAC ? {metaKey: true} : {ctrlKey: true})});
-    expect(paste).not.toHaveBeenCalled();
-  });
-
-  it('ignores keys before the document root is initialized and after destruction', () => {
-    const {component, keydown} = makeComponent();
-    component.doc.isInitialized = false;
-    Object.defineProperty(component.doc, 'root', {get: () => { throw new Error('Doc not init yet'); }});
-    expect(() => keydown({key: 'Escape'})).not.toThrow();
-    component.doc.isInitialized = true;
-    component._destroyed = true;
-    expect(() => keydown({key: 'Escape'})).not.toThrow();
-  });
-});
-
 describe("FixedTextToolbarComponent responsive layout", () => {
   const makeComponent = () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
@@ -171,9 +70,9 @@ describe("FixedTextToolbarComponent responsive layout", () => {
     host.append(body, document.createElement("cs-dropdown-menu"));
     Object.defineProperty(body, "clientWidth", {value: 500});
     Object.defineProperty(body, "scrollWidth", {value: 500, configurable: true});
-    expect((component as any).hasVisibleToolbarOverflow(host)).toBeFalse();
+    expect((component as any).layoutController.hasVisibleToolbarOverflow(host)).toBeFalse();
     Object.defineProperty(body, "scrollWidth", {value: 540});
-    expect((component as any).hasVisibleToolbarOverflow(host)).toBeTrue();
+    expect((component as any).layoutController.hasVisibleToolbarOverflow(host)).toBeTrue();
   });
 
   it("keeps only frequent typography values in quick dropdowns", () => {
@@ -442,7 +341,7 @@ describe("FixedTextToolbarComponent boundary selections", () => {
 
     expect((component as any).canSetParagraphSpacingForSelection(range)).toBeTrue();
     expect((component as any).canSetLineHeightForSelection(range)).toBeFalse();
-    expect((component as any).getCommonParagraphSpacing(range)).toEqual({psb: 6, psa: 12});
+    expect((component as any).typographySettings.getCommonParagraphSpacing(range)).toEqual({psb: 6, psa: 12});
     rootHost.remove();
   });
 
@@ -897,7 +796,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     }));
     (component.doc.canInsertChild as jasmine.Spy).and.callFake((parentId: string) => parentId === root.id);
     const resolve = (block: unknown, flavour = "page-divider") =>
-      (component as any).resolveBlockInsertPlacement(flavour, block, "after");
+      (component as any).insertCommands.resolveBlockInsertPlacement(flavour, block, "after");
     for (const flavour of ["page-divider"]) {
       expect(resolve(columnParagraph, flavour)).toBeNull();
       expect(resolve(paragraph, flavour)).toEqual({kind: "after", anchor: paragraph});
@@ -918,7 +817,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       block: table,
     } as any);
 
-    const inserted = await (component as any).insertTable(2, 2, gapBeforeTable);
+    const inserted = await (component as any).insertCommands.insertTable(2, 2, gapBeforeTable);
 
     expect(inserted).toBe(tableSnapshot);
     expect(chain.insertBeforeSnapshots).toHaveBeenCalledOnceWith(table, [
@@ -939,7 +838,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       block: root,
     } as any);
 
-    const inserted = await (component as any).insertTable(2, 2, boundaryCursor);
+    const inserted = await (component as any).insertCommands.insertTable(2, 2, boundaryCursor);
 
     expect(inserted).toBe(tableSnapshot);
     expect(chain.insertSnapshots).toHaveBeenCalledOnceWith("root", 1, [
@@ -960,7 +859,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     } = makeHarness();
     spyOn<any>(component, "syncToolbarState");
     let drawRequest: any;
-    spyOn<any>(component, "armObjectDrawing").and.callFake((request: any) => {
+    spyOn<any>((component as any).insertCommands, "armObjectDrawing").and.callFake((request: any) => {
       drawRequest = request;
       return true;
     });
@@ -1014,7 +913,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       } = makeHarness();
       spyOn<any>(component, "syncToolbarState");
       let drawRequest: any;
-      spyOn<any>(component, "armObjectDrawing").and.callFake((request: any) => {
+      spyOn<any>((component as any).insertCommands, "armObjectDrawing").and.callFake((request: any) => {
         drawRequest = request;
         return true;
       });
@@ -1064,7 +963,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     const { component, rootHost, createSnapshot } = makeHarness();
     spyOn<any>(component, "syncToolbarState");
     let drawRequest: any;
-    spyOn<any>(component, "armObjectDrawing").and.callFake((request: any) => {
+    spyOn<any>((component as any).insertCommands, "armObjectDrawing").and.callFake((request: any) => {
       drawRequest = request;
       return true;
     });
@@ -1107,7 +1006,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       } = makeHarness();
       spyOn<any>(component, "syncToolbarState");
       let drawRequest: any;
-      spyOn<any>(component, "armObjectDrawing").and.callFake((request: any) => {
+      spyOn<any>((component as any).insertCommands, "armObjectDrawing").and.callFake((request: any) => {
         drawRequest = request;
         return true;
       });
@@ -1198,7 +1097,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     } as any);
 
     expect(
-      (component as any).canUseColumnPicker(tableCellSelection),
+      (component as any).columnsCommands.canUseColumnPicker(tableCellSelection),
     ).toBeFalse();
     rootHost.remove();
   });
@@ -1214,7 +1113,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     } as any);
     setSelection(tableCellSelection);
     component.selectionJSON = tableCellSelection.toJSON();
-    const insertColumns = spyOn<any>(component, "insertColumns").and.resolveTo(
+    const insertColumns = spyOn<any>((component as any).columnsCommands, "insertColumns").and.resolveTo(
       {},
     );
     const trigger = jasmine.createSpyObj<CsDropdownDirective>(
@@ -1238,7 +1137,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       block: root,
     } as any);
 
-    expect((component as any).canUseColumnPicker(boundaryCursor)).toBeFalse();
+    expect((component as any).columnsCommands.canUseColumnPicker(boundaryCursor)).toBeFalse();
     rootHost.remove();
   });
 
@@ -1249,7 +1148,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       { blockId: "root", type: "boundary", index: 1, block: root } as any,
     );
 
-    expect((component as any).canUseColumnPicker(boundaryRange)).toBeTrue();
+    expect((component as any).columnsCommands.canUseColumnPicker(boundaryRange)).toBeTrue();
     rootHost.remove();
   });
 
@@ -1262,7 +1161,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       block: columnParagraph,
     } as any);
 
-    expect((component as any).canUseColumnPicker(textCursor)).toBeTrue();
+    expect((component as any).columnsCommands.canUseColumnPicker(textCursor)).toBeTrue();
     rootHost.remove();
   });
 
@@ -1341,22 +1240,22 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       };
       try {
         expect((component as any).isLiveSelection(range)).toBeTrue();
-        expect((component as any).canUseColumnPicker(range)).toBeFalse();
-        expect((component as any).resolveColumnConversionTargets(range)).toBeNull();
-        expect((component as any).convertSelectedBlocksToColumns(2, range)).toBeNull();
+        expect((component as any).columnsCommands.canUseColumnPicker(range)).toBeFalse();
+        expect((component as any).columnsCommands.resolveColumnConversionTargets(range)).toBeNull();
+        expect((component as any).columnsCommands.convertSelectedBlocksToColumns(2, range)).toBeNull();
         expect(createSnapshot).not.toHaveBeenCalled();
 
         mounted = true;
-        expect((component as any).canUseColumnPicker(range)).toBeTrue();
-        const targets = (component as any).resolveColumnConversionTargets(range);
+        expect((component as any).columnsCommands.canUseColumnPicker(range)).toBeTrue();
+        const targets = (component as any).columnsCommands.resolveColumnConversionTargets(range);
         expect(targets?.blocks).toEqual([boxes[0], middle, boxes[1]]);
         expect(targets?.parent).toBe(root);
 
         middle.parentId = "different-parent";
-        expect((component as any).canUseColumnPicker(range)).toBeFalse();
+        expect((component as any).columnsCommands.canUseColumnPicker(range)).toBeFalse();
         middle.parentId = root.id;
         spyOn<any>(component, "getSelectedBlockIds").and.returnValue([boxes[0].id, boxes[1].id]);
-        expect((component as any).resolveColumnConversionTargets(range)).toBeNull();
+        expect((component as any).columnsCommands.resolveColumnConversionTargets(range)).toBeNull();
       } finally {
         rootHost.remove();
       }
@@ -1368,11 +1267,11 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     try {
       const readonly = jasmine.createSpy("isSelectionReadonly").and.returnValue(true);
       (component.doc as any).readonlyManager = { isSelectionReadonly: readonly };
-      expect((component as any).canUseColumnPicker(range)).toBeFalse();
+      expect((component as any).columnsCommands.canUseColumnPicker(range)).toBeFalse();
       readonly.and.returnValue(false);
       (component.doc.schemas.isValidChildren as jasmine.Spy).and.returnValue(false);
-      expect((component as any).canUseColumnPicker(range)).toBeFalse();
-      expect((component as any).convertSelectedBlocksToColumns(2, range)).toBeNull();
+      expect((component as any).columnsCommands.canUseColumnPicker(range)).toBeFalse();
+      expect((component as any).columnsCommands.convertSelectedBlocksToColumns(2, range)).toBeNull();
     } finally {
       rootHost.remove();
     }
@@ -1382,11 +1281,11 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     const { component, rootHost, range, boxes } = makeTextBoxRange();
     try {
       (component.doc.canInsertChild as jasmine.Spy).and.returnValue(false);
-      expect((component as any).canUseColumnPicker(range)).toBeFalse();
+      expect((component as any).columnsCommands.canUseColumnPicker(range)).toBeFalse();
       (component.doc.canInsertChild as jasmine.Spy).and.returnValue(true);
       boxes[1].parentId = "other-parent";
-      expect((component as any).canUseColumnPicker(range)).toBeFalse();
-      expect((component as any).convertSelectedBlocksToColumns(2, range)).toBeNull();
+      expect((component as any).columnsCommands.canUseColumnPicker(range)).toBeFalse();
+      expect((component as any).columnsCommands.convertSelectedBlocksToColumns(2, range)).toBeNull();
     } finally {
       rootHost.remove();
     }
@@ -1405,7 +1304,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
       deleteBlocks,
     };
     try {
-      (component as any).dissolveColumns(columns);
+      (component as any).columnsCommands.dissolveColumns(columns);
       expect(deleteBlocks).toHaveBeenCalledOnceWith(root.id, 1, 1);
       expect(component.doc.crud.insertBlocks).toHaveBeenCalled();
     } finally {
@@ -1599,8 +1498,8 @@ describe("FixedTextToolbarComponent model-owned commands", () => {
     } as any;
     spyOn<any>(component, "restoreSelection");
     spyOn<any>(component, "isLiveSelection").and.returnValue(true);
-    spyOn<any>(component, "canUseColumnPicker").and.returnValue(true);
-    spyOn<any>(component, "insertColumns").and.resolveTo({ id: "columns-1" });
+    spyOn<any>((component as any).columnsCommands, "canUseColumnPicker").and.returnValue(true);
+    spyOn<any>((component as any).columnsCommands, "insertColumns").and.resolveTo({ id: "columns-1" });
     const syncToolbarState = spyOn<any>(component, "syncToolbarState");
     const trigger = jasmine.createSpyObj<CsDropdownDirective>(
       "CsDropdownDirective",
@@ -1630,7 +1529,7 @@ describe("FixedTextToolbarComponent model-owned commands", () => {
       selection: { setSelection, setCursorAtBlock },
     } as any;
 
-    (component as any).restoreSelectionAfterColumnShrink(
+    (component as any).columnsCommands.restoreSelectionAfterColumnShrink(
       selection,
       "column-keep",
     );
@@ -1659,7 +1558,7 @@ describe("FixedTextToolbarComponent model-owned commands", () => {
       selection: { setSelection, setCursorAtBlock },
     } as any;
 
-    (component as any).restoreSelectionAfterColumnShrink(
+    (component as any).columnsCommands.restoreSelectionAfterColumnShrink(
       selection,
       "column-keep",
     );

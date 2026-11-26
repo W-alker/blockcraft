@@ -1,0 +1,1459 @@
+
+    <div class="toolbar-surface">
+      <div class="toolbar-head">
+        <div class="toolbar-head__actions">
+          <button
+            class="toolbar-btn toolbar-btn--dropdown"
+            title="更多格式"
+            aria-label="更多格式"
+            aria-haspopup="menu"
+            [disabled]="readonly"
+            csDropdown
+            csTrigger="hover"
+            csMatchTriggerWidth
+            csOverlayClassName="bc-fixed-toolbar-dropdown"
+            [csDropdownMenu]="responsiveMorePicker"
+            [csDisabled]="readonly"
+            [csClickHide]="false"
+            csPlacement="bottom"
+            #responsiveMoreTrigger="csDropdown"
+          >
+            <i class="bc_icon bc_gengduo" aria-hidden="true"></i>
+          </button>
+        </div>
+        <button
+          class="toolbar-btn toolbar-mode-switch"
+          #modeTooltip="csTooltip"
+          [csTooltip]="
+            toolbarMode === 'simple' ? '展开为双层工具栏' : '收起为简略工具栏'
+          "
+          [attr.aria-label]="
+            toolbarMode === 'simple' ? '展开为双层工具栏' : '收起为简略工具栏'
+          "
+          [attr.aria-expanded]="toolbarMode === 'full'"
+          (mousedown)="onActionMouseDown($event)"
+          (click)="modeTooltip.hide(); setToolbarMode(toolbarMode === 'simple' ? 'full' : 'simple')"
+        >
+          <i class="bc_icon bc_xiajaintou" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="toolbar-body">
+        <div class="toolbar-section toolbar-section--text">
+          <ng-content select="[fixed-toolbar-prefix]"></ng-content>
+          <div
+            class="toolbar-group toolbar-group--history"
+            role="group"
+            aria-label="编辑操作"
+          >
+            <div class="toolbar-group__controls">
+              <button
+                class="toolbar-btn"
+                csTooltip="撤销"
+                aria-label="撤销"
+                (mousedown)="onActionMouseDown($event)"
+                (click)="undo()"
+                [disabled]="!doc?.crud?.undoManager?.isCanUndo()"
+              >
+                <i class="bc_icon bc_chehui"></i>
+              </button>
+              <button
+                class="toolbar-btn"
+                csTooltip="重做"
+                [csTooltipPlacement]="toolbarMode === 'full' ? 'bottom' : 'top'"
+                aria-label="重做"
+                (mousedown)="onActionMouseDown($event)"
+                (click)="redo()"
+                [disabled]="!doc?.crud?.undoManager?.isCanRedo()"
+              >
+                <i class="bc_icon bc_huitui"></i>
+              </button>
+              <button
+                class="toolbar-btn toolbar-format-utility"
+                [class.toolbar-priority-hidden]="
+                  overflowedGroups.has('utilities')
+                "
+                [class.active]="formatBrushActive"
+                [attr.aria-pressed]="formatBrushActive"
+                [csTooltip]="formatBrushTitle"
+                #formatBrushTooltip="csTooltip"
+                [attr.aria-label]="formatBrushTitle"
+                [disabled]="
+                  readonly || (!formatBrushActive && !canCaptureFormatBrush())
+                "
+                (mousedown)="onActionMouseDown($event)"
+                (click)="formatBrushTooltip.hide(); toggleFormatBrush($event)"
+              >
+                <i class="bc_icon bc_geshishua"></i>
+              </button>
+              <button
+                class="toolbar-btn toolbar-format-utility"
+                [class.toolbar-priority-hidden]="
+                  overflowedGroups.has('utilities')
+                "
+                csTooltip="清除格式"
+                [csTooltipPlacement]="toolbarMode === 'full' ? 'bottom' : 'top'"
+                aria-label="清除格式"
+                [disabled]="readonly || !allEditable"
+                (mousedown)="onActionMouseDown($event)"
+                (click)="clearFormat()"
+              >
+                <i class="bc_icon bc_quxiao"></i>
+              </button>
+            </div>
+          </div>
+          <div
+            class="toolbar-group toolbar-group--font"
+            role="group"
+            aria-label="文本"
+          >
+            <div class="toolbar-group__controls">
+              <div class="toolbar-row">
+                <button
+                  class="toolbar-btn toolbar-btn--style"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('style')
+                  "
+                  [disabled]="readonly || !canTransformBlocks"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="styleDropdown"
+                  [csDisabled]="readonly || !canTransformBlocks"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #styleTrigger="csDropdown"
+                >
+                  <i
+                    [class]="[
+                      'bc_icon',
+                      activeStyleItem.icon,
+                      'toolbar-btn__leading',
+                    ]"
+                  ></i>
+                  <span>{{ activeStyleItem.intro }}</span>
+                  <i class="bc_icon bc_xiajaintou"></i>
+                </button>
+                <span class="toolbar-font-combo">
+                  <button
+                    class="toolbar-btn toolbar-font-combo__control toolbar-btn--font-family"
+                    title="字体"
+                    aria-haspopup="menu"
+                    [disabled]="readonly || !allEditable"
+                    csDropdown
+                    csTrigger="hover"
+                    csMatchTriggerWidth
+                    csOverlayClassName="bc-fixed-toolbar-dropdown"
+                    [csDropdownMenu]="fontFamilyPicker"
+                    [csDisabled]="readonly || !allEditable"
+                    [csClickHide]="false"
+                    csPlacement="bottom"
+                    #fontFamilyTrigger="csDropdown"
+                  >
+                    <span>{{ activeFontFamilyLabel }}</span>
+                    <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                  </button>
+
+                  <button
+                    class="toolbar-btn toolbar-font-combo__control toolbar-btn--font-size"
+                    title="字号"
+                    aria-haspopup="menu"
+                    [disabled]="readonly || !canSetFontScale"
+                    csDropdown
+                    csTrigger="hover"
+                    csMatchTriggerWidth
+                    csOverlayClassName="bc-fixed-toolbar-dropdown bc-fixed-toolbar-font-picker"
+                    [csOverlayStyle]="fontSizeDropdownStyle"
+                    [csDropdownMenu]="fontSizePicker"
+                    [csDisabled]="readonly || !canSetFontScale"
+                    [csClickHide]="false"
+                    csPlacement="bottom"
+                    #fontSizeTrigger="csDropdown"
+                  >
+                    <span>{{ activeFontSizeLabel }}</span>
+                    <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                  </button>
+                </span>
+                <button
+                  class="toolbar-btn toolbar-settings-entry toolbar-settings-entry--text"
+                  [hidden]="toolbarMode === 'simple'"
+                  csTooltip="文本设置"
+                  #textSettingsTooltip="csTooltip"
+                  [csTooltipPlacement]="toolbarMode === 'full' && toolbarLayout !== 'wide' ? 'bottom' : 'top'"
+                  aria-label="文本设置"
+                  aria-haspopup="dialog"
+                  [disabled]="readonly || !canSetFontScale"
+                  (mousedown)="onActionMouseDown($event)"
+                  (click)="openSettings('text', $event); textSettingsTooltip.hide()"
+                >
+                  <i class="bc_icon bc_zitishezhi" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="toolbar-row">
+                @for (item of inlineToggleActions; track item.value) {
+                  <button
+                    class="toolbar-btn"
+                    [attr.data-inline-action]="item.value"
+                    [class.active]="isAttrActive(item.value)"
+                    [csTooltip]="item.title"
+                    [csTooltipPlacement]="fontActionsTooltipPlacement"
+                    [attr.aria-label]="item.title"
+                    [disabled]="readonly || !allEditable"
+                    (mousedown)="onActionMouseDown($event)"
+                    (click)="toggleInlineAttr(item.value)"
+                  >
+                    <i [class]="['bc_icon', item.icon]"></i>
+                  </button>
+                }
+
+                <span
+                  class="toolbar-split toolbar-control--wide-only"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('script')
+                  "
+                  [class.active]="isAttrActive('sup') || isAttrActive('sub')"
+                  [class.toolbar-split--disabled]="readonly || !allEditable"
+                  [class.toolbar-split--open]="scriptDropdownOpen"
+                >
+                  <button
+                    class="toolbar-btn toolbar-split__main"
+                    [csTooltip]="activeScriptAction.title"
+                    [csTooltipPlacement]="fontActionsTooltipPlacement"
+                    [attr.aria-label]="activeScriptAction.title"
+                    [disabled]="readonly || !allEditable"
+                    (mousedown)="onActionMouseDown($event)"
+                    (click)="toggleScriptAttr(activeScriptAction.value)"
+                  >
+                    <i [class]="['bc_icon', activeScriptAction.icon]"></i>
+                  </button>
+                  <button
+                    class="toolbar-btn toolbar-split__caret"
+                    title="选择上标或下标"
+                    aria-label="选择上标或下标"
+                    aria-haspopup="menu"
+                    [disabled]="readonly || !allEditable"
+                    csDropdown
+                    csTrigger="hover"
+                    csMatchTriggerWidth
+                    csOverlayClassName="bc-fixed-toolbar-dropdown"
+                    [csDropdownMenu]="scriptPicker"
+                    [csDisabled]="readonly || !allEditable"
+                    [csClickHide]="false"
+                    csPlacement="bottom"
+                    (csOpenChange)="scriptDropdownOpen = $event"
+                    #scriptTrigger="csDropdown"
+                  >
+                    <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                  </button>
+                </span>
+
+                <button
+                  type="button"
+                  class="toolbar-btn toolbar-color-control toolbar-color-control--text"
+                  csTooltip="文字颜色"
+                  [csTooltipPlacement]="fontActionsTooltipPlacement"
+                  #textColorTooltip="csTooltip"
+                  [csTooltipDisabled]="activeColorPanel === 'color'"
+                  aria-label="文字颜色"
+                  [disabled]="readonly || !allEditable"
+                  (mousedown)="onColorTriggerMouseDown($event)"
+                  csDropdown
+                  csTrigger="click"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown bc-fixed-toolbar-color-dropdown"
+                  [csDropdownMenu]="textColorPicker"
+                  (csOpenChange)="textColorTooltip.hide(); onColorPanelOpenChange('color', $event)"
+                  #textColorTrigger="csDropdown"
+                  [csDisabled]="readonly || !allEditable"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                >
+                  <cs-icon csType="text-field" [csSize]="16" aria-hidden="true" />
+                  <span class="toolbar-color-indicator" aria-hidden="true"
+                    [style.background-color]="activeColors['color'] || 'var(--bc-color)'"></span>
+                </button>
+
+                <button
+                  type="button"
+                  class="toolbar-btn toolbar-color-control toolbar-color-control--background"
+                  csTooltip="背景颜色"
+                  [csTooltipPlacement]="fontActionsTooltipPlacement"
+                  #backgroundColorTooltip="csTooltip"
+                  [csTooltipDisabled]="activeColorPanel === 'backColor'"
+                  aria-label="背景颜色"
+                  [disabled]="readonly || !allEditable"
+                  (mousedown)="onColorTriggerMouseDown($event)"
+                  csDropdown
+                  csTrigger="click"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown bc-fixed-toolbar-color-dropdown"
+                  [csDropdownMenu]="backgroundColorPicker"
+                  (csOpenChange)="backgroundColorTooltip.hide(); onColorPanelOpenChange('backColor', $event)"
+                  #backgroundColorTrigger="csDropdown"
+                  [csDisabled]="readonly || !allEditable"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                >
+                  <i class="bc_icon bc_tianchongyanse" aria-hidden="true"></i>
+                  <span class="toolbar-color-indicator" aria-hidden="true"
+                    [style.background-color]="activeColors['backColor'] || 'transparent'"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div
+            class="toolbar-group toolbar-group--paragraph"
+            [class.toolbar-group--spacing-collapsed]="overflowedGroups.has('spacing')"
+            role="group"
+            aria-label="段落"
+          >
+            <div class="toolbar-group__controls">
+              <div class="toolbar-row">
+                @for (item of listActions; track item.value) {
+                  @if (item.value !== "ordered") {
+                    <button
+                      class="toolbar-btn toolbar-list-control"
+                      [attr.data-list-action]="item.value"
+                      [class.active]="activeFlavour === item.value"
+                      [csTooltip]="item.title"
+                      [csTooltipPlacement]="toolbarMode === 'full' && toolbarLayout === 'wide' && overflowedGroups.has('spacing') && item.value === 'bullet' ? 'bottom' : 'top'"
+                      [attr.aria-label]="item.title"
+                      [disabled]="readonly || !canTransformBlocks"
+                      (mousedown)="onActionMouseDown($event)"
+                      (click)="setList(item.value)"
+                    >
+                      <i [class]="['bc_icon', item.icon]"></i>
+                    </button>
+                  }
+                }
+
+                <span
+                  class="toolbar-split toolbar-list-control"
+                  [class.active]="activeFlavour === 'ordered'"
+                  [class.toolbar-split--disabled]="
+                    readonly || !canTransformBlocks
+                  "
+                  [class.toolbar-split--open]="orderedMarkerDropdownOpen"
+                >
+                  <button
+                    class="toolbar-btn toolbar-split__main"
+                    csTooltip="有序列表"
+                    [csTooltipPlacement]="toolbarMode === 'full' && toolbarLayout === 'balanced' ? 'bottom' : 'top'"
+                    aria-label="有序列表"
+                    [disabled]="readonly || !canTransformBlocks"
+                    (mousedown)="onActionMouseDown($event)"
+                    (click)="setList('ordered')"
+                  >
+                    <i class="bc_icon bc_youxuliebiao"></i>
+                  </button>
+                  <button
+                    class="toolbar-btn toolbar-split__caret"
+                    title="编号样式"
+                    aria-label="选择编号样式"
+                    aria-haspopup="menu"
+                    [disabled]="readonly || !canTransformBlocks"
+                    csDropdown
+                    csTrigger="hover"
+                    csMatchTriggerWidth
+                    csOverlayClassName="bc-fixed-toolbar-dropdown"
+                    [csDropdownMenu]="orderedMarkerPicker"
+                    [csDisabled]="readonly || !canTransformBlocks"
+                    [csClickHide]="false"
+                    csPlacement="bottom"
+                    (csOpenChange)="orderedMarkerDropdownOpen = $event"
+                    #orderedMarkerTrigger="csDropdown"
+                  >
+                    <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                  </button>
+                </span>
+
+                <button
+                  class="toolbar-btn toolbar-btn--dropdown toolbar-align-control"
+                  [title]="allEditable ? activeAlignAction.title : '段落设置'"
+                  [attr.aria-label]="
+                    allEditable
+                      ? '对齐方式：' + activeAlignAction.title
+                      : '段落设置'
+                  "
+                  aria-haspopup="menu"
+                  [disabled]="readonly || !canSetParagraphSpacing"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="alignDropdown"
+                  [csDisabled]="readonly || !canSetParagraphSpacing"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #alignTrigger="csDropdown"
+                >
+                  <i
+                    [class]="[
+                      'bc_icon',
+                      allEditable
+                        ? activeAlignAction.icon
+                        : 'bc_version_settings',
+                    ]"
+                  ></i>
+                  <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                </button>
+              </div>
+              <div class="toolbar-row">
+                <button
+                  class="toolbar-btn toolbar-btn--dropdown toolbar-control--wide-only toolbar-letter-spacing"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('spacing')
+                  "
+                  [title]="'字符间距：' + activeLetterSpacingLabel"
+                  [attr.aria-label]="'字符间距：' + activeLetterSpacingLabel"
+                  aria-haspopup="menu"
+                  [disabled]="readonly || !allEditable"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="letterSpacingPicker"
+                  [csDisabled]="readonly || !allEditable"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #letterSpacingTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_zijianju"></i>
+                  <span class="toolbar-btn__value">{{
+                    activeLetterSpacingLabel
+                  }}</span>
+                  <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                </button>
+
+                <button
+                  class="toolbar-btn toolbar-btn--dropdown toolbar-control--wide-only toolbar-line-height"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('spacing')
+                  "
+                  [title]="'行距：' + activeLineHeightLabel"
+                  [attr.aria-label]="'行距：' + activeLineHeightLabel"
+                  aria-haspopup="menu"
+                  [disabled]="readonly || !canSetLineHeight"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="lineHeightPicker"
+                  [csDisabled]="readonly || !canSetLineHeight"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #lineHeightTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_hangjianju"></i>
+                  <span class="toolbar-btn__value">{{
+                    activeLineHeightLabel
+                  }}</span>
+                  <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                </button>
+                <button
+                  class="toolbar-btn toolbar-settings-entry toolbar-settings-entry--paragraph"
+                  [hidden]="toolbarMode === 'simple'"
+                  csTooltip="段落设置"
+                  #paragraphSettingsTooltip="csTooltip"
+                  csTooltipPlacement="bottom"
+                  aria-label="段落设置"
+                  aria-haspopup="dialog"
+                  [disabled]="readonly || !canSetParagraphSpacing"
+                  (mousedown)="onActionMouseDown($event)"
+                  (click)="openSettings('paragraph', $event); paragraphSettingsTooltip.hide()"
+                >
+                  <i class="bc_icon bc_duanla" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div
+            class="toolbar-group toolbar-group--reference"
+            [class.toolbar-group--formula-collapsed]="overflowedGroups.has('formula')"
+            [class.toolbar-control--wide-only]="toolbarMode === 'full'"
+            [class.toolbar-priority-hidden]="overflowedGroups.has('reference')"
+            role="group"
+            aria-label="引用"
+          >
+            <div class="toolbar-group__controls">
+              <button
+                class="toolbar-btn"
+                [class.active]="isAttrActive('link')"
+                [attr.aria-pressed]="isAttrActive('link')"
+                csTooltip="链接"
+                aria-label="链接"
+                [disabled]="
+                  readonly || !allEditable || !isLinkAble
+                "
+                (mousedown)="onActionMouseDown($event)"
+                (click)="onLinkAction()"
+              >
+                <i class="bc_icon bc_lianjie"></i>
+              </button>
+
+              <button
+                class="toolbar-btn toolbar-control--wide-only"
+                [class.toolbar-priority-hidden]="overflowedGroups.has('formula')"
+                [class.active]="formulaActive"
+                [attr.aria-pressed]="formulaActive"
+                csTooltip="行内公式"
+                [csTooltipPlacement]="toolbarMode === 'full' ? 'bottom' : 'top'"
+                aria-label="行内公式"
+                [disabled]="
+                  readonly || !allEditable || !isLinkAble
+                "
+                (mousedown)="onActionMouseDown($event)"
+                (click)="insertFormula()"
+              >
+                <i class="bc_icon bc_gongshi"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="toolbar-section toolbar-section--insert">
+          <div
+            class="toolbar-group toolbar-group--insert"
+            role="group"
+            aria-label="插入"
+          >
+            <div class="toolbar-group__controls">
+              <div class="toolbar-row">
+                <button
+                  class="toolbar-btn toolbar-insert-shortcut toolbar-insert-shortcut--image"
+                  csTooltip="插入图片"
+                  aria-label="插入图片"
+                  [disabled]="readonly || !canInsertBlock('image')"
+                  (mousedown)="onActionMouseDown($event)"
+                  (click)="insertSchemaBlock('image')"
+                >
+                  <i class="bc_icon bc_tupian-color"></i
+                  ><span class="toolbar-insert-label">图片</span></button
+                ><button
+                  class="toolbar-btn toolbar-insert-shortcut toolbar-insert-shortcut--table toolbar-btn--dropdown"
+                  title="插入表格"
+                  [disabled]="readonly || !canInsertBlock('table')"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="quickTablePicker"
+                  [csDisabled]="readonly || !canInsertBlock('table')"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #quickTableTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_column-vertical"></i
+                  ><span class="toolbar-insert-label">表格</span>
+                  <i
+                    class="bc_icon bc_xiajaintou toolbar-btn__caret"
+                  ></i></button
+                ><button
+                  class="toolbar-btn toolbar-insert-shortcut toolbar-insert-shortcut--shape toolbar-btn--dropdown"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('shape')
+                  "
+                  title="插入形状"
+                  aria-label="插入形状"
+                  [hidden]="!doc.schemas.has('shape')"
+                  [disabled]="readonly"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="shapePicker"
+                  [csDisabled]="readonly"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #shapeTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_tuxing"></i
+                  ><span class="toolbar-insert-label">形状</span>
+                  <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                </button>
+                <button
+                  class="toolbar-btn toolbar-insert-shortcut toolbar-insert-shortcut--media toolbar-btn--dropdown"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('media')
+                  "
+                  title="插入视频或音频"
+                  [disabled]="
+                    readonly ||
+                    (!canInsertBlock('video') && !canInsertBlock('audio'))
+                  "
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="mediaTypePicker"
+                  [csDisabled]="
+                    readonly ||
+                    (!canInsertBlock('video') && !canInsertBlock('audio'))
+                  "
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #mediaTypeTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_shipin"></i
+                  ><span class="toolbar-insert-label">音视频</span>
+                  <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                </button>
+              </div>
+              <div class="toolbar-row">
+                <button
+                  class="toolbar-btn toolbar-insert-shortcut toolbar-insert-shortcut--textbox toolbar-btn--dropdown"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('textbox')
+                  "
+                  title="插入文本框"
+                  aria-label="插入文本框"
+                  [hidden]="!doc.schemas.has('text-box')"
+                  [disabled]="readonly"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="textBoxPicker"
+                  [csDisabled]="readonly"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #textBoxTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_wenbenkuang"></i
+                  ><span class="toolbar-insert-label">文本框</span>
+                  <i
+                    class="bc_icon bc_xiajaintou toolbar-btn__caret"
+                  ></i></button
+                ><button
+                  class="toolbar-btn toolbar-insert-shortcut toolbar-insert-shortcut--wordart toolbar-btn--dropdown"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('wordart')
+                  "
+                  title="插入艺术字"
+                  aria-label="插入艺术字"
+                  [hidden]="!doc.schemas.has('word-art')"
+                  [disabled]="readonly"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="wordArtPicker"
+                  [csDisabled]="readonly"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #wordArtTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_yishuzishengcheng"></i
+                  ><span class="toolbar-insert-label">艺术字</span>
+                  <i
+                    class="bc_icon bc_xiajaintou toolbar-btn__caret"
+                  ></i></button
+                ><button
+                  class="toolbar-btn toolbar-insert-shortcut toolbar-insert-shortcut--columns toolbar-btn--dropdown"
+                  [class.toolbar-priority-hidden]="
+                    overflowedGroups.has('columns')
+                  "
+                  title="分栏"
+                  [disabled]="readonly || !canUseColumns"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="columnCountPicker"
+                  [csDisabled]="readonly || !canUseColumns"
+                  [csClickHide]="false"
+                  csPlacement="bottom"
+                  #columnCountTrigger="csDropdown"
+                >
+                  <i class="bc_icon bc_fenlan"></i
+                  ><span class="toolbar-insert-label">分栏</span>
+                  <i
+                    class="bc_icon bc_xiajaintou toolbar-btn__caret"
+                  ></i></button
+                ><button
+                  class="toolbar-btn toolbar-insert-menu"
+                  title="插入"
+                  aria-label="插入"
+                  csDropdown
+                  csTrigger="hover"
+                  csMatchTriggerWidth
+                  csOverlayClassName="bc-fixed-toolbar-dropdown"
+                  [csDropdownMenu]="insertMorePicker"
+                  [csDisabled]="readonly"
+                  [disabled]="readonly"
+                  [csClickHide]="false"
+                  #insertMoreTrigger="csDropdown"
+                >
+                  插入<i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          @if (extensionActions.length) {
+            <div
+              class="toolbar-group toolbar-group--extensions"
+              role="group"
+              aria-label="扩展"
+            >
+              <div class="toolbar-group__controls">
+                <span class="toolbar-divider"></span>
+
+                @for (item of extensionActions; track item.key) {
+                  @if (item.dividerBefore) {
+                    <span class="toolbar-divider"></span>
+                  }
+
+                  <button
+                    class="toolbar-btn"
+                    [class.active]="!!item.active"
+                    [csTooltip]="item.title"
+                    [attr.aria-label]="item.title"
+                    [disabled]="readonly || !!item.disabled"
+                    (mousedown)="onActionMouseDown($event)"
+                    (click)="onExtensionAction(item)"
+                  >
+                    <i [class]="['bc_icon', item.icon]"></i>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          <ng-content></ng-content>
+          <ng-content select="[fixed-toolbar-suffix]"></ng-content>
+        </div>
+      </div>
+    </div>
+    <cs-dropdown-menu #insertMorePicker="csDropdownMenu"
+      ><div
+        csMenu
+        aria-label="插入内容"
+        (mousedown)="onToolbarMouseDown($event)"
+        (csClick)="onMenuAction($event, insertMoreTrigger)"
+      >
+        <div
+          csMenuItem
+          [csDisabled]="readonly || !canInsertBlock('image')"
+          data-toolbar-command="insert-image"
+        >
+          图片
+        </div>
+        <div
+          csSubmenu
+          csTitle="形状"
+          [hidden]="!doc.schemas.has('shape')"
+          [csDisabled]="readonly || !doc.schemas.has('shape')"
+          csMenuClassName="bc-fixed-toolbar-submenu bc-fixed-toolbar-picker-submenu"
+          #insertShapeTrigger="csSubmenu"
+        >
+          <bc-shape-picker
+            (pick)="
+              insertMoreTrigger.close(); insertShape($event, insertShapeTrigger)
+            "
+          />
+        </div>
+        <div
+          csSubmenu
+          csTitle="文本框"
+          [hidden]="!doc.schemas.has('text-box')"
+          [csDisabled]="readonly || !doc.schemas.has('text-box')"
+          csMenuClassName="bc-fixed-toolbar-submenu bc-fixed-toolbar-picker-submenu"
+          #insertTextBoxTrigger="csSubmenu"
+        >
+          <bc-text-box-preset-picker
+            (pick)="
+              insertMoreTrigger.close();
+              insertTextBox($event, insertTextBoxTrigger)
+            "
+          />
+        </div>
+        <div
+          csSubmenu
+          csTitle="艺术字"
+          [hidden]="!doc.schemas.has('word-art')"
+          [csDisabled]="readonly || !doc.schemas.has('word-art')"
+          csMenuClassName="bc-fixed-toolbar-submenu bc-fixed-toolbar-picker-submenu"
+          #insertWordArtTrigger="csSubmenu"
+        >
+          <bc-word-art-preset-picker
+            (pick)="
+              insertMoreTrigger.close();
+              insertWordArt($event, insertWordArtTrigger)
+            "
+          />
+        </div>
+        <div
+          csSubmenu
+          csTitle="表格"
+          [csDisabled]="readonly || !canInsertBlock('table')"
+          csMenuClassName="bc-fixed-toolbar-submenu bc-fixed-toolbar-picker-submenu"
+          #insertTableTrigger="csSubmenu"
+        >
+          <bc-table-size-picker
+            (pick)="
+              insertMoreTrigger.close();
+              insertQuickTable($event, insertTableTrigger)
+            "
+          />
+        </div>
+        <div
+          csSubmenu
+          csTitle="分栏"
+          [csDisabled]="readonly || !canUseColumns"
+          csMenuClassName="bc-fixed-toolbar-submenu bc-fixed-toolbar-picker-submenu"
+          #insertColumnsTrigger="csSubmenu"
+        >
+          <bc-column-count-picker
+            [current]="columnPickerCurrent"
+            (pick)="
+              insertMoreTrigger.close();
+              insertColumnsBlock($event, insertColumnsTrigger)
+            "
+          />
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="readonly || !canInsertBlock('video')"
+          data-toolbar-command="insert-video"
+        >
+          视频
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="readonly || !canInsertBlock('audio')"
+          data-toolbar-command="insert-audio"
+        >
+          音频
+        </div>
+      </div></cs-dropdown-menu
+    >
+    <cs-dropdown-menu #quickTablePicker="csDropdownMenu">
+      <bc-table-size-picker
+        (pick)="insertQuickTable($event, quickTableTrigger)"
+      ></bc-table-size-picker>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #columnCountPicker="csDropdownMenu">
+      <bc-column-count-picker
+        [current]="columnPickerCurrent"
+        (pick)="insertColumnsBlock($event, columnCountTrigger)"
+      ></bc-column-count-picker>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #mediaTypePicker="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onMediaTypePicked($event, mediaTypeTrigger)"
+        [gapAround]="8"
+      >
+        <bc-float-toolbar-item name="media" value="video" icon="bc_shipin">
+          插入视频
+        </bc-float-toolbar-item>
+        <bc-float-toolbar-item name="media" value="audio" icon="bc_yinpin">
+          插入音频
+        </bc-float-toolbar-item>
+      </bc-float-toolbar>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #shapePicker="csDropdownMenu">
+      <bc-shape-picker
+        ariaLabel="选择要插入的形状"
+        (pick)="insertShape($event, shapeTrigger)"
+      ></bc-shape-picker>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #wordArtPicker="csDropdownMenu">
+      <bc-word-art-preset-picker
+        (pick)="insertWordArt($event, wordArtTrigger)"
+      ></bc-word-art-preset-picker>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #orderedMarkerPicker="csDropdownMenu">
+      <bc-ordered-marker-picker
+        [current]="activeOrderedMarkerStyle"
+        (pick)="applyOrderedMarker($event, orderedMarkerTrigger)"
+      />
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #scriptPicker="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onScriptItemClicked($event, scriptTrigger)"
+        [gapAround]="8"
+      >
+        @for (item of scriptActions; track item.value) {
+          <bc-float-toolbar-item
+            name="script"
+            [value]="item.value"
+            [icon]="item.icon"
+            [active]="isAttrActive(item.value)"
+            >{{ item.title }}</bc-float-toolbar-item
+          >
+        }
+      </bc-float-toolbar>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #textBoxPicker="csDropdownMenu">
+      <bc-text-box-preset-picker
+        (pick)="insertTextBox($event, textBoxTrigger)"
+      ></bc-text-box-preset-picker>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #responsiveMorePicker="csDropdownMenu">
+      <div
+        csMenu
+        class="responsive-more-menu"
+        aria-label="更多格式"
+        (mousedown)="onToolbarMouseDown($event)"
+        (csClick)="onMenuAction($event, responsiveMoreTrigger)"
+      >
+        <div
+          csSubmenu
+          csTitle="编号样式"
+          [csDisabled]="readonly || !canTransformBlocks"
+          csMenuClassName="bc-fixed-toolbar-submenu"
+          #moreOrderedTrigger="csSubmenu"
+        >
+          <bc-ordered-marker-picker
+            [current]="activeOrderedMarkerStyle"
+            (pick)="
+              responsiveMoreTrigger.close();
+              applyOrderedMarker($event, moreOrderedTrigger)
+            "
+          />
+        </div>
+        <div
+          csSubmenu
+          csTitle="文字格式"
+          [csDisabled]="readonly || !allEditable"
+          csMenuClassName="bc-fixed-toolbar-submenu"
+          #inlineMoreTrigger="csSubmenu"
+        >
+          <bc-float-toolbar
+            direction="column"
+            [gapAround]="0"
+            (onItemClick)="
+              responsiveMoreTrigger.close();
+              onNarrowInlineItemClicked($event, inlineMoreTrigger)
+            "
+          >
+            @for (item of narrowInlineActions; track item.value) {
+              <bc-float-toolbar-item
+                name="inline-format"
+                [value]="item.value"
+                [icon]="item.icon"
+                [active]="isAttrActive(item.value)"
+                >{{ item.title }}</bc-float-toolbar-item
+              >
+            }
+          </bc-float-toolbar>
+        </div>
+        <div
+          csSubmenu
+          csTitle="段落样式与列表"
+          [csDisabled]="readonly || !canTransformBlocks"
+          csMenuClassName="bc-fixed-toolbar-submenu"
+          #styleMoreTrigger="csSubmenu"
+        >
+          <bc-float-toolbar direction="column" [gapAround]="0">
+            @for (item of headingMenuList; track item.value) {
+              <bc-float-toolbar-item
+                [name]="item.name"
+                [active]="isHeadingItemActive(item)"
+                [value]="item.value"
+                [icon]="item.icon"
+                #moreHeadingItem
+                (click)="
+                  responsiveMoreTrigger.close();
+                  onStyleItemClicked(moreHeadingItem, styleMoreTrigger)
+                "
+                >{{ item.intro }}</bc-float-toolbar-item
+              >
+            }
+            @for (item of listActions; track item.value) {
+              <bc-float-toolbar-item
+                [icon]="item.icon"
+                (click)="
+                  responsiveMoreTrigger.close();
+                  styleMoreTrigger.close();
+                  setList(item.value)
+                "
+                >{{ item.title }}</bc-float-toolbar-item
+              >
+            }
+          </bc-float-toolbar>
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="!doc?.crud?.undoManager?.isCanUndo()"
+          data-toolbar-command="undo"
+        >
+          撤销
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="!doc?.crud?.undoManager?.isCanRedo()"
+          data-toolbar-command="redo"
+        >
+          重做
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="readonly || !allEditable"
+          data-toolbar-command="clear-format"
+        >
+          清除格式
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="
+            readonly || (!formatBrushActive && !canCaptureFormatBrush())
+          "
+          data-toolbar-command="format-brush"
+        >
+          格式刷
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="
+            readonly || !allEditable || !isLinkAble
+          "
+          [csSelected]="isAttrActive('link')"
+          (mousedown)="onActionMouseDown($event)"
+          data-toolbar-command="link"
+        >
+          链接
+        </div>
+        <div
+          csMenuItem
+          [csDisabled]="
+            readonly || !allEditable || !isLinkAble
+          "
+          [csSelected]="formulaActive"
+          (mousedown)="onActionMouseDown($event)"
+          data-toolbar-command="formula"
+        >
+          行内公式
+        </div>
+        @for (item of extensionActions; track item.key) {
+          <div
+            csMenuItem
+            [csDisabled]="readonly || !!item.disabled"
+            data-toolbar-command="extension"
+            [attr.data-extension-key]="item.key"
+          >
+            {{ item.title }}
+          </div>
+        }
+
+        <ng-template #compactFontFamilyTitle>
+          <span class="responsive-more-menu__title">
+            <i class="bc_icon bc_wenben"></i>
+            <span>字体</span>
+          </span>
+        </ng-template>
+        <div
+          csSubmenu
+          [csTitle]="compactFontFamilyTitle"
+          [csDisabled]="readonly || !allEditable"
+          csTriggerSubMenuAction="hover"
+          csMenuClassName="bc-fixed-toolbar-submenu"
+          #compactFontFamilyTrigger="csSubmenu"
+        >
+          <bc-float-toolbar
+            [direction]="'column'"
+            (onItemClick)="
+              onFontFamilyItemClicked(
+                $event,
+                compactFontFamilyTrigger,
+                responsiveMoreTrigger
+              )
+            "
+            [gapAround]="0"
+            styles="box-sizing: border-box; width: 100%; min-width: 184px; max-width: calc(100vw - 24px); max-height: min(60vh, 420px); overflow-x: hidden; overflow-y: auto"
+          >
+            <bc-float-toolbar-item
+              name="font-family"
+              [value]="null"
+              [active]="activeTypography.ff === null"
+              >默认字体</bc-float-toolbar-item
+            >
+            @for (font of fontFamilies; track font.id) {
+              <bc-float-toolbar-item
+                name="font-family"
+                [value]="font.id"
+                [active]="activeTypography.ff === font.id"
+                [style.font-family]="font.css"
+                >{{ font.label }}</bc-float-toolbar-item
+              >
+            }
+            <span class="bc-float-toolbar__divider"></span>
+            <bc-float-toolbar-item
+              name="more-font-settings"
+              value="font-family"
+              icon="bc_version_settings"
+              >更多设置…</bc-float-toolbar-item
+            >
+          </bc-float-toolbar>
+        </div>
+
+        <ng-template #compactFontScaleTitle>
+          <span class="responsive-more-menu__title">
+            <i class="bc_icon bc_zihao"></i>
+            <span>字号</span>
+          </span>
+        </ng-template>
+        <div
+          csSubmenu
+          [csTitle]="compactFontScaleTitle"
+          [csDisabled]="readonly || !canSetFontScale"
+          csTriggerSubMenuAction="hover"
+          csMenuClassName="bc-fixed-toolbar-submenu bc-fixed-toolbar-font-size-submenu"
+          #compactFontScaleTrigger="csSubmenu"
+        >
+          <bc-float-toolbar
+            [direction]="'column'"
+            (onItemClick)="
+              onFontSizeItemClicked(
+                $event,
+                compactFontScaleTrigger,
+                responsiveMoreTrigger
+              )
+            "
+            [gapAround]="0"
+            styles="max-height: min(60vh, 420px); overflow-x: hidden; overflow-y: auto"
+          >
+            @for (size of quickFontSizePresets; track size) {
+              <bc-float-toolbar-item
+                name="font-size"
+                [value]="size"
+                [active]="activeFontSizePixels === size"
+                >{{ size }}</bc-float-toolbar-item
+              >
+            }
+            <span class="bc-float-toolbar__divider"></span>
+            <bc-float-toolbar-item
+              name="more-font-settings"
+              value="font-size"
+              icon="bc_version_settings"
+              >更多设置…</bc-float-toolbar-item
+            >
+          </bc-float-toolbar>
+        </div>
+
+        <ng-template #compactLetterSpacingTitle>
+          <span class="responsive-more-menu__title">
+            <i class="bc_icon bc_zijianju"></i>
+            <span>字符间距</span>
+          </span>
+        </ng-template>
+        <div
+          csSubmenu
+          [csTitle]="compactLetterSpacingTitle"
+          [csDisabled]="readonly || !allEditable"
+          csTriggerSubMenuAction="hover"
+          csMenuClassName="bc-fixed-toolbar-submenu"
+          #compactLetterSpacingTrigger="csSubmenu"
+        >
+          <bc-float-toolbar
+            [direction]="'column'"
+            (onItemClick)="
+              onLetterSpacingItemClicked(
+                $event,
+                compactLetterSpacingTrigger,
+                responsiveMoreTrigger
+              )
+            "
+            [gapAround]="0"
+            styles="max-height: min(60vh, 420px); overflow-x: hidden; overflow-y: auto"
+          >
+            <bc-float-toolbar-item
+              name="letter-spacing"
+              [value]="null"
+              [active]="activeTypography.ls === null"
+              >默认（0em）</bc-float-toolbar-item
+            >
+            @for (spacing of quickLetterSpacingPresets; track spacing) {
+              <bc-float-toolbar-item
+                name="letter-spacing"
+                [value]="spacing"
+                [active]="activeTypography.ls === spacing"
+                >{{ letterSpacingOptionLabel(spacing) }}</bc-float-toolbar-item
+              >
+            }
+            <span class="bc-float-toolbar__divider"></span>
+            <bc-float-toolbar-item
+              name="more-font-settings"
+              value="letter-spacing"
+              icon="bc_version_settings"
+              >更多设置…</bc-float-toolbar-item
+            >
+          </bc-float-toolbar>
+        </div>
+
+        <ng-template #compactLineHeightTitle>
+          <span class="responsive-more-menu__title">
+            <i class="bc_icon bc_hangjianju"></i>
+            <span>行间距</span>
+          </span>
+        </ng-template>
+        <div
+          csSubmenu
+          [csTitle]="compactLineHeightTitle"
+          [csDisabled]="readonly || !canSetLineHeight"
+          csTriggerSubMenuAction="hover"
+          csMenuClassName="bc-fixed-toolbar-submenu"
+          #compactLineHeightTrigger="csSubmenu"
+        >
+          <bc-float-toolbar
+            [direction]="'column'"
+            (onItemClick)="
+              onLineHeightItemClicked(
+                $event,
+                compactLineHeightTrigger,
+                responsiveMoreTrigger
+              )
+            "
+            [gapAround]="0"
+          >
+            <bc-float-toolbar-item
+              name="line-height"
+              [value]="null"
+              [active]="activeParagraphTypography.lh === null"
+              >默认</bc-float-toolbar-item
+            >
+            @for (lineHeight of lineHeightPresets; track lineHeight) {
+              <bc-float-toolbar-item
+                name="line-height"
+                [value]="lineHeight"
+                [active]="activeParagraphTypography.lh === lineHeight"
+                >{{ lineHeight }} 倍</bc-float-toolbar-item
+              >
+            }
+            <span class="bc-float-toolbar__divider"></span>
+            <bc-float-toolbar-item
+              name="more-paragraph-settings"
+              value="line-height"
+              icon="bc_version_settings"
+              >更多设置…</bc-float-toolbar-item
+            >
+          </bc-float-toolbar>
+        </div>
+      </div>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #textColorPicker="csDropdownMenu">
+      <div class="toolbar-color-menu" aria-label="文字颜色面板" (mousedown)="$event.stopPropagation()">
+        @if (activeColorPanel === 'color') {
+          <cs-color-picker-panel csMode="palette"
+            [csValue]="activeColors['color'] === 'var(--bc-color)' ? null : activeColors['color']"
+            [csDisabled]="readonly || !allEditable" [csShowAlpha]="false"
+            csClearText="自动" [(csRecentColors)]="recentTextColors"
+            (csChangeComplete)="onColorPicked({type: 'color', color: $event.value})" />
+        }
+      </div>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #backgroundColorPicker="csDropdownMenu">
+      <div class="toolbar-color-menu" aria-label="背景颜色面板" (mousedown)="$event.stopPropagation()">
+        @if (activeColorPanel === 'backColor') {
+          <cs-color-picker-panel csMode="palette"
+            [csValue]="activeColors['backColor'] === 'transparent' ? null : activeColors['backColor']"
+            [csDisabled]="readonly || !allEditable" [csShowAlpha]="false"
+            csClearText="无背景色" [(csRecentColors)]="recentBackgroundColors"
+            (csChangeComplete)="onColorPicked({type: 'backColor', color: $event.value})" />
+          <div class="bc-color-group">
+            <div class="bc-color-group-title">背景图形</div>
+            <div class="bg-list">
+              @for (item of bgGraphList; track item.attr) {
+                <button type="button"
+                  class="bg-graph-item"
+                  [class]="item.class"
+                  [class.active]="activeAttrs.get('bg') == item.attr"
+                  [attr.aria-label]="item.title"
+                  [csTooltip]="item.title"
+                  [attr.aria-pressed]="activeAttrs.get('bg') == item.attr"
+                  (click)="onBgGraphPicked(item.attr)"
+                >
+                  <span
+                    [style.background-color]="
+                      activeColors['backColor'] || '#f4a1a1'
+                    "
+                    [style.color]="activeColors['color'] || '#ffffff'"
+                    >文本</span
+                  >
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #fontFamilyPicker="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onFontFamilyItemClicked($event, fontFamilyTrigger)"
+        [gapAround]="0"
+        styles="box-sizing: border-box; width: max-content; min-width: 100%; max-width: calc(100vw - 24px); max-height: min(60vh, 420px); overflow-x: hidden; overflow-y: auto"
+      >
+        <bc-float-toolbar-item
+          name="font-family"
+          [value]="null"
+          [active]="activeTypography.ff === null"
+          title="默认字体"
+          ><span>默认字体</span></bc-float-toolbar-item
+        >
+        @for (font of fontFamilies; track font.id) {
+          <bc-float-toolbar-item
+            name="font-family"
+            [value]="font.id"
+            [active]="activeTypography.ff === font.id"
+            [style.font-family]="font.css"
+            [title]="font.label"
+            [attr.aria-label]="font.label"
+            ><span>{{ font.label }}</span></bc-float-toolbar-item
+          >
+        }
+        <span class="bc-float-toolbar__divider"></span>
+        <bc-float-toolbar-item
+          name="more-font-settings"
+          value="font-family"
+          icon="bc_version_settings"
+          title="更多设置…"
+          aria-label="更多设置…"
+          ><span>更多设置…</span></bc-float-toolbar-item
+        >
+      </bc-float-toolbar>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #fontSizePicker="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onFontSizeItemClicked($event, fontSizeTrigger)"
+        [gapAround]="0"
+        styles="box-sizing: border-box; width: 100%; max-height: min(60vh, 420px); overflow-x: hidden; overflow-y: auto"
+      >
+        @for (size of quickFontSizePresets; track size) {
+          <bc-float-toolbar-item
+            name="font-size"
+            [value]="size"
+            [active]="activeFontSizePixels === size"
+            >{{ size }}</bc-float-toolbar-item
+          >
+        }
+        <span class="bc-float-toolbar__divider"></span>
+        <bc-float-toolbar-item
+          name="more-font-settings"
+          value="font-size"
+          icon="bc_version_settings"
+          title="更多设置…"
+          aria-label="更多设置…"
+        ></bc-float-toolbar-item>
+      </bc-float-toolbar>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #letterSpacingPicker="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onLetterSpacingItemClicked($event, letterSpacingTrigger)"
+        [gapAround]="8"
+        styles="box-sizing: border-box; width: 100%; max-height: min(60vh, 420px); overflow-x: hidden; overflow-y: auto"
+      >
+        <bc-float-toolbar-item
+          name="letter-spacing"
+          [value]="null"
+          [active]="activeTypography.ls === null"
+          >默认（0em）</bc-float-toolbar-item
+        >
+        @for (spacing of quickLetterSpacingPresets; track spacing) {
+          <bc-float-toolbar-item
+            name="letter-spacing"
+            [value]="spacing"
+            [active]="activeTypography.ls === spacing"
+            >{{ letterSpacingOptionLabel(spacing) }}</bc-float-toolbar-item
+          >
+        }
+        <span class="bc-float-toolbar__divider"></span>
+        <bc-float-toolbar-item
+          name="more-font-settings"
+          value="letter-spacing"
+          icon="bc_version_settings"
+          >更多设置…</bc-float-toolbar-item
+        >
+      </bc-float-toolbar>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #lineHeightPicker="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onLineHeightItemClicked($event, lineHeightTrigger)"
+        [gapAround]="8"
+      >
+        <bc-float-toolbar-item
+          name="line-height"
+          [value]="null"
+          [active]="activeParagraphTypography.lh === null"
+          >默认</bc-float-toolbar-item
+        >
+        @for (lineHeight of lineHeightPresets; track lineHeight) {
+          <bc-float-toolbar-item
+            name="line-height"
+            [value]="lineHeight"
+            [active]="activeParagraphTypography.lh === lineHeight"
+            >{{ lineHeight }} 倍</bc-float-toolbar-item
+          >
+        }
+        <span class="bc-float-toolbar__divider"></span>
+        <bc-float-toolbar-item
+          name="more-paragraph-settings"
+          value="line-height"
+          icon="bc_version_settings"
+          >更多设置…</bc-float-toolbar-item
+        >
+      </bc-float-toolbar>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #alignDropdown="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onAlignItemClicked($event, alignTrigger)"
+        [gapAround]="8"
+      >
+        @if (allEditable) {
+          @for (item of alignActions; track item.value) {
+            <bc-float-toolbar-item
+              name="align"
+              [value]="item.value"
+              [icon]="item.icon"
+              [active]="isAlignActive(item.value)"
+              >{{ item.title }}</bc-float-toolbar-item
+            >
+          }
+          <span class="bc-float-toolbar__divider"></span>
+        }
+        <bc-float-toolbar-item
+          name="more-paragraph-settings"
+          [value]="allEditable ? 'paragraph-align' : 'paragraph-spacing'"
+          icon="bc_version_settings"
+          >{{ allEditable ? "更多设置…" : "段落设置…" }}</bc-float-toolbar-item
+        >
+      </bc-float-toolbar>
+    </cs-dropdown-menu>
+
+    <cs-dropdown-menu #styleDropdown="csDropdownMenu">
+      <bc-float-toolbar
+        [direction]="'column'"
+        (onItemClick)="onStyleItemClicked($event, styleTrigger)"
+        [gapAround]="8"
+      >
+        @for (item of headingMenuList; track item.value) {
+          <bc-float-toolbar-item
+            [name]="item.name"
+            [value]="item.value"
+            [icon]="item.icon"
+            [active]="isHeadingItemActive(item)"
+            >{{ item.intro }}
+          </bc-float-toolbar-item>
+        }
+      </bc-float-toolbar>
+    </cs-dropdown-menu>

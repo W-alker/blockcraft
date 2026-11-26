@@ -2,9 +2,22 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-24
+> Last updated: 2026-11-26
 
 These plugins provide floating toolbars that appear when specific block types are selected.
+
+## 固定工具栏内部职责（未发布）
+
+`FixedTextToolbarComponent` 保留现有 selector、Input/Output、构造参数和命令入口；模板与样式分别位于 `fixed-toolbar.component.html`、`fixed-toolbar.component.scss`，不新增 Angular 子组件或 DOM 包装层。
+
+内部模块均位于 `plugins/fixed-toolbar/widgets/`，不从公共 barrel 导出：
+
+- `FixedToolbarLayoutController` 持有响应式档位、溢出分组、ResizeObserver 和帧调度，并在销毁时清理。
+- `FormatBrushController` 持有格式副本、单次/连续刷会话及异步应用保护；继续通过 `TextToolbarHelper` 和原 Undo 分组写入。
+- `ToolbarInsertController` 编排插入位置与对象绘制，复用 `ObjectDrawInsertController`；`ToolbarColumnsCommands` 持有分栏增减、转换、解散与选区恢复算法。
+- `ToolbarStateReader` 只读计算按钮状态和共同格式，并维护排版上下文 ID；组件仍负责弹窗临时取焦时保留书签及状态、应用回显和变更检测。
+
+命令按需读取当前 `doc` 和组件权限，不增加模型订阅、DOM 测量或事务；字体/段落设置和临时选区继续复用 `TypographySettingsController`、`ToolbarSelectionSession`。宿主无需调整接入或数据。
 
 ## 固定工具栏格式刷（未发布）
 

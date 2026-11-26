@@ -2,7 +2,15 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-25 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-26 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 固定工具栏内部职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或行为变化，不修改版本号）。
+- What changed / Why: 外提固定工具栏 HTML/SCSS，按实例分离响应式布局、格式刷、插入、分栏命令与状态读取，收束原组件中的状态及生命周期职责。
+- Behavior Changes: 无。保留原 selector、Input/Output、构造参数、命令入口、DOM 层级、样式、选区/权限校验、事务及撤销分组；新内部模块不从公共 barrel 导出，不新增订阅或测量路径。
+- Migration Recipe: 无需修改宿主接入、配置或文档数据。
+- Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
 
 ## 未发布 — 连续标题组结束后切页（2026-11-25）
 
