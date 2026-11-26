@@ -50,6 +50,8 @@ export interface InlineImageResizeHandleEvent {
       top: 0;
       width: 20px;
       height: 100%;
+      box-sizing: border-box;
+      padding: 0 2px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -66,30 +68,35 @@ export interface InlineImageResizeHandleEvent {
     }
 
     .inline-image-resizer__bar--left {
-      left: -10px;
+      left: 0;
+      justify-content: flex-start;
     }
 
     .inline-image-resizer__bar--right {
-      right: -10px;
+      right: 0;
+      justify-content: flex-end;
     }
 
     .inline-image-resizer__bar-inner {
-      width: 6px;
-      height: 48px;
-      max-height: 60%;
-      min-height: 24px;
-      border-radius: 3px;
-      background: var(--bc-active-color, #4857e2);
-      opacity: 0.75;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-      transition: opacity 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+      width: 4px;
+      height: 28px;
+      max-height: 40%;
+      border-radius: 2px;
+      background: var(--bc-active-color);
+      opacity: 0.8;
+      transition: opacity 0.15s ease;
     }
 
     .inline-image-resizer__bar:hover .inline-image-resizer__bar-inner,
     .inline-image-resizer__bar:active .inline-image-resizer__bar-inner {
       opacity: 1;
-      transform: scaleY(1.15);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .inline-image-resizer__bar,
+      .inline-image-resizer__bar-inner {
+        transition: none;
+      }
     }
   `],
 })
@@ -113,6 +120,7 @@ export class InlineImageResizerComponent implements AfterViewInit, OnDestroy {
     this._hoverLeave = () => host.classList.remove('visible');
     this._hoverTarget.addEventListener('mouseenter', this._hoverEnter);
     this._hoverTarget.addEventListener('mouseleave', this._hoverLeave);
+    if (this._hoverTarget.matches(':hover')) this._hoverEnter();
   }
 
   ngOnDestroy(): void {

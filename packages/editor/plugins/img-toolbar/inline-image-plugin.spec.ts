@@ -397,6 +397,32 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     }
   });
 
+  it('keeps a sub-threshold pointer move in the focus state without painting a drag copy', fakeAsync(() => {
+    const h = makeHarness(false, true);
+    h.plugin.init();
+    try {
+      h.image.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, cancelable: true, button: 0, isPrimary: true,
+        pointerId: 35, clientX: 245, clientY: 100,
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        pointerId: 35, clientX: 246, clientY: 100,
+      }));
+      tick(17);
+      const proxy = document.querySelector<HTMLElement>('[data-bc-inline-image-drag-proxy]')!;
+      expect(proxy.style.visibility).toBe('hidden');
+      expect(proxy.querySelector('[data-bc-inline-image-resizer]')).toBeNull();
+      expect(h.shell.hasAttribute('data-bc-inline-image-dragging')).toBeFalse();
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        pointerId: 35, clientX: 246, clientY: 100,
+      }));
+      expect(h.doc.crud.transact).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).toBeNull();
+    } finally {
+      h.destroy();
+    }
+  }));
+
   it('reuses active controls when pointerdown and mousedown select the same image', () => {
     const h = makeHarness(false, true);
     h.plugin.init();
@@ -957,6 +983,8 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     expect(proxy).not.toBeNull();
     expect(proxy!.getAttribute('aria-hidden')).toBe('true');
     expect(proxy!.style.transform).toBe('translate3d(155px, 30px, 0px)');
+    expect(proxy!.querySelector('[data-bc-inline-image-resizer]')).toBeNull();
+    expect(h.shell.hasAttribute('data-bc-inline-image-dragging')).toBeTrue();
     expect(h.shell.hasAttribute('data-bc-inline-float-preview')).toBeTrue();
     const releaseLayout = h.paragraphBlock.runtime.acquireFloatLayoutFreeze
       .calls.mostRecent().returnValue;
@@ -982,6 +1010,7 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
       ],
     );
     expect(h.shell.hasAttribute('data-bc-inline-float-preview')).toBeFalse();
+    expect(h.shell.hasAttribute('data-bc-inline-image-dragging')).toBeFalse();
     expect(h.frame.style.transform).toBe('');
     expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).toBeNull();
     expect(releaseLayout).toHaveBeenCalledTimes(1);

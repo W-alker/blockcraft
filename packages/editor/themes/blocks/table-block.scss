@@ -1,7 +1,10 @@
 [data-blockcraft-root="true"] {
   @keyframes bc_ani_table_selected {
+    from {
+      box-shadow: inset 0 0 0 100vmax transparent;
+    }
     to {
-      background-color: var(--bc-select-background-color);
+      box-shadow: inset 0 0 0 100vmax var(--bc-select-background-color);
     }
   }
 
@@ -213,40 +216,24 @@
 
       table {
         position: relative;
-
-        &::after {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: calc(100% - 2px);
-          z-index: 3;
-          pointer-events: none;
-
-          animation: bc_ani_table_selected 0.15s ease forwards;
-        }
-
+        outline: 1px solid var(--bc-active-color);
+        outline-offset: -1px;
+        animation: bc_ani_table_selected 0.15s ease forwards;
       }
 
     }
 
     &:not(.selected) {
-      td.table-cell-block.bc-table-cell-focused::before {
-        content: ''; position: absolute; inset: 0; pointer-events: none;
-        border: 1px solid var(--bc-active-color); z-index: 3;
+      td.table-cell-block.bc-table-cell-focused {
+        // Generated positioned content can perturb native auto column sizing
+        // around inline floats. Paint focus without adding a layout box.
+        outline: 1px solid var(--bc-active-color);
+        outline-offset: -1px;
       }
 
-      td.table-cell-block.bc-table-cell-selected::after {
-        z-index: 200;
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        pointer-events: none;
-
+      td.table-cell-block.bc-table-cell-selected {
+        // Paint the selection on the cell itself. Even a percentage-sized
+        // positioned pseudo-element can perturb native auto column sizing.
         animation: bc_ani_table_selected 0.15s ease forwards;
       }
     }
@@ -739,6 +726,6 @@ body.bc-table-fullscreen-lock
 
 @media (prefers-reduced-motion: reduce) {
   [data-blockcraft-root="true"] .table-block {
-    td.bc-table-cell-selected::after, &.selected table::after { animation-duration: 0s; }
+    td.bc-table-cell-selected, &.selected table { animation-duration: 0s; }
   }
 }

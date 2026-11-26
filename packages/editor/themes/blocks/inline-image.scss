@@ -133,9 +133,18 @@
 }
 
 [data-blockcraft-root="true"] .bc-inline-image-shell--selected .bc-inline-image-frame {
-  outline: 2px solid var(--bc-active-color);
-  outline-offset: 2px;
-  border-radius: 3px;
+  outline: 1px solid color-mix(in srgb, var(--bc-active-color) 65%, transparent);
+  outline-offset: -1px;
+}
+
+[data-blockcraft-root="true"] .bc-inline-image-shell[data-bc-inline-image-dragging] {
+  > .bc-inline-image-frame {
+    outline: none;
+  }
+
+  inline-image-resizer {
+    visibility: hidden;
+  }
 }
 
 [data-blockcraft-root="true"] .bc-inline-image {

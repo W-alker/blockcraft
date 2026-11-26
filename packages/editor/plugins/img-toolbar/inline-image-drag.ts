@@ -71,7 +71,8 @@ export class InlineImageDragProxy {
     if (activeColor) proxy.style.setProperty('--bc-active-color', activeColor);
 
     const visual = frame.cloneNode(true) as HTMLElement;
-    visual.querySelectorAll('block-resizer').forEach(node => node.remove());
+    visual.querySelectorAll('block-resizer, [data-bc-inline-image-resizer]')
+      .forEach(node => node.remove());
     visual.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
     visual.querySelectorAll<HTMLElement>(
       'button, input, select, textarea, [tabindex]',

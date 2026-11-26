@@ -284,33 +284,13 @@ export class InlineImageResizeSession {
     proxy.style.pointerEvents = 'none';
     proxy.style.userSelect = 'none';
     proxy.style.overflow = 'visible';
-    proxy.style.border = '2px solid var(--bc-active-color, #4857e2)';
+    proxy.style.border = '1px solid var(--bc-active-color, #4857e2)';
     proxy.style.borderRadius = '3px';
     proxy.style.willChange = 'left, width, height';
     const activeColor = this._ownerWindow.getComputedStyle(this._options.frame)
       .getPropertyValue('--bc-active-color')
       .trim();
     if (activeColor) proxy.style.setProperty('--bc-active-color', activeColor);
-
-    for (const [horizontal, vertical] of [
-      ['left', 'top'],
-      ['right', 'top'],
-      ['left', 'bottom'],
-      ['right', 'bottom'],
-    ] as const) {
-      const corner = this._ownerDocument.createElement('span');
-      corner.setAttribute('data-bc-inline-image-resize-corner', '');
-      corner.style.position = 'absolute';
-      corner.style[horizontal] = '-5px';
-      corner.style[vertical] = '-5px';
-      corner.style.width = '8px';
-      corner.style.height = '8px';
-      corner.style.boxSizing = 'border-box';
-      corner.style.border = '2px solid var(--bc-active-color, #4857e2)';
-      corner.style.borderRadius = '50%';
-      corner.style.background = '#fff';
-      proxy.appendChild(corner);
-    }
 
     const label = this._ownerDocument.createElement('span');
     label.setAttribute(INLINE_IMAGE_RESIZE_LABEL_ATTRIBUTE, '');

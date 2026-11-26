@@ -923,6 +923,8 @@ export class ImgToolbarPlugin extends DocPlugin {
     let moved = false;
     let cleaned = false;
     let released = false;
+    const toolbarElement = this._inlineToolbarRef?.overlayElement;
+    const toolbarVisibility = toolbarElement?.style.visibility ?? '';
     const zone = this.doc.injector.get(NgZone);
 
     const cleanup = () => {
@@ -935,6 +937,8 @@ export class ImgToolbarPlugin extends DocPlugin {
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('selectstart', onSelectStart, true);
       context.shell.removeAttribute(INLINE_FLOAT_PREVIEW_ATTRIBUTE);
+      context.shell.removeAttribute('data-bc-inline-image-dragging');
+      if (toolbarElement) toolbarElement.style.visibility = toolbarVisibility;
       proxy.destroy();
       try {
         if (frame.hasPointerCapture(pointerId)) {
@@ -966,10 +970,17 @@ export class ImgToolbarPlugin extends DocPlugin {
     const onPointerMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
       moveEvent.preventDefault();
-      moved = moved || Math.hypot(
-        moveEvent.clientX - startClientX,
-        moveEvent.clientY - startClientY,
-      ) >= 2;
+      // The same threshold owns both the visible drag state and the commit.
+      // Tiny pointer noise during a click must not paint a second image.
+      if (!moved) {
+        moved = Math.hypot(
+          moveEvent.clientX - startClientX,
+          moveEvent.clientY - startClientY,
+        ) >= 2;
+        if (!moved) return;
+        context.shell.setAttribute('data-bc-inline-image-dragging', '');
+        if (toolbarElement) toolbarElement.style.visibility = 'hidden';
+      }
       proxy.move(moveEvent.clientX, moveEvent.clientY);
     };
     const onPointerUp = (upEvent: PointerEvent) => {
@@ -978,7 +989,7 @@ export class ImgToolbarPlugin extends DocPlugin {
         upEvent.clientX - startClientX,
         upEvent.clientY - startClientY,
       ) >= 2;
-      proxy.move(upEvent.clientX, upEvent.clientY);
+      if (moved) proxy.move(upEvent.clientX, upEvent.clientY);
       const proxyPosition = proxy.position();
       cleanup();
       if (!moved) {
