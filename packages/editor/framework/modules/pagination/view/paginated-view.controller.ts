@@ -36,6 +36,7 @@ import {
   hasPendingRootIdlePrefetchMeasurements,
   invalidateRootIdlePrefetch,
   pendingRootIdlePrefetchMeasurementIds,
+  prepareRootLayoutProjectionUpdate,
   registerRootLayoutProjection,
   reportRootIdlePrefetchMeasurements,
   subscribeRootIdlePrefetchHandoffs,
@@ -566,9 +567,16 @@ export class PaginatedViewController {
       this._stableLayoutReusableForExport = false;
     }
     const previousInlineIds = this._inlineBreaks.layoutOwnedIds;
-    const inlineUpdate = this._inlineBreaks.beginUpdate();
+    // beginUpdate removes the published text/container page gaps for natural
+    // measurement. The projection's later willChange$ is already too late to
+    // capture a DOM anchor: every following block is temporarily shifted up.
+    const releaseProjectionUpdate = this.options.sparseView && previousInlineIds.size
+      ? prepareRootLayoutProjectionUpdate(this.doc.virtualization)
+      : undefined;
+    let inlineUpdate: ReturnType<InlineBreakApplier['beginUpdate']> | undefined;
     let inlineUpdateCommitted = false;
     try {
+      inlineUpdate = this._inlineBreaks.beginUpdate();
       let measurementRevision: number | null = null;
       try {
         // Root order is synchronized on enable and by the model structure
@@ -628,16 +636,20 @@ export class PaginatedViewController {
     } finally {
       // 只有完整发布成功才提交新行内投影；任一后续 applier 抛错时恢复
       // 旧 stable 对应的页缝，避免数据快照与 live DOM 各处于一版。
-      if (!inlineUpdateCommitted) {
-        inlineUpdate.rollback();
-        this._handleInlineProjectionFailures(
-          this._inlineBreaks.syncMounted(this._mountedRootIds()),
-        );
+      try {
+        if (inlineUpdate && !inlineUpdateCommitted) {
+          inlineUpdate.rollback();
+          this._handleInlineProjectionFailures(
+            this._inlineBreaks.syncMounted(this._mountedRootIds()),
+          );
+        }
+        this._heightSource.captureLayoutOwnedResize(new Set([
+          ...previousInlineIds,
+          ...this._inlineBreaks.layoutOwnedIds,
+        ]));
+      } finally {
+        releaseProjectionUpdate?.();
       }
-      this._heightSource.captureLayoutOwnedResize(new Set([
-        ...previousInlineIds,
-        ...this._inlineBreaks.layoutOwnedIds,
-      ]));
     }
   }
 

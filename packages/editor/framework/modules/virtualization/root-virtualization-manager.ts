@@ -282,6 +282,7 @@ type LayoutProjectionRegistrar = (
 type IdlePrefetchHandoffListener = (rootIds: readonly string[]) => void
 
 const layoutProjectionRegistrars = new WeakMap<object, LayoutProjectionRegistrar>()
+const layoutProjectionUpdatePreparers = new WeakMap<object, () => () => void>()
 const idlePrefetchHandoffListeners = new WeakMap<
   object,
   Set<IdlePrefetchHandoffListener>
@@ -524,6 +525,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       this,
       (projection, hooks) => this.registerLayoutProjection(projection, hooks),
     )
+    layoutProjectionUpdatePreparers.set(this, () => this.prepareLayoutProjectionUpdate())
     idlePrefetchHandoffListeners.set(this, new Set())
     idlePrefetchMeasurementReporters.set(
       this,
@@ -730,6 +732,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     this.disposed = true
     this.syncNativeScrollAnchoring()
     layoutProjectionRegistrars.delete(this)
+    layoutProjectionUpdatePreparers.delete(this)
     idlePrefetchHandoffListeners.delete(this)
     idlePrefetchMeasurementReporters.delete(this)
     idlePrefetchInvalidators.delete(this)
@@ -1124,6 +1127,34 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       active = false
       if (this.customLayoutProjection !== projection || this.disposed) return
       this.deactivateCustomLayoutProjection()
+    }
+  }
+
+  /** Capture against the published DOM before synchronous natural measurement removes page gaps. */
+  private prepareLayoutProjectionUpdate(): () => void {
+    const projection = this.customLayoutProjection
+    if (!projection || this.disposed || !this.scrollContainer || this.customProjectionHandoffInProgress) {
+      return () => undefined
+    }
+    const previousAnchor = this.pendingStructureAnchor
+    const revision = projection.revision
+    const hadScheduledReconcile = this.frame !== null
+    const anchor = this.pendingStructureAnchor ??= this.captureCurrentStructureAnchor()
+    this.cancelScheduledReconcile()
+    this.customProjectionHandoffInProgress = true
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      if (this.disposed || this.customLayoutProjection !== projection) return
+      // An equal-geometry measurement rolls back its temporary DOM changes and
+      // publishes no projection revision. Do not leave an unnecessary anchor
+      // transaction behind on that frequent mounted-window path.
+      if (projection.revision === revision && !previousAnchor && this.pendingStructureAnchor === anchor) {
+        this.pendingStructureAnchor = null
+      }
+      this.finishCustomProjectionHandoff()
+      if (hadScheduledReconcile || this.pendingStructureAnchor) this.schedule()
     }
   }
 
@@ -3995,6 +4026,13 @@ export function registerRootLayoutProjection(
     return compatible.registerLayoutProjection(projection, hooks)
   }
   throw new Error('Root layout projection registration is unavailable')
+}
+
+/** @internal Synchronous Pagination measurement/publication lease; not part of the public manager API. */
+export function prepareRootLayoutProjectionUpdate(
+  manager: RootVirtualizationManager | null | undefined,
+): () => void {
+  return (manager && layoutProjectionUpdatePreparers.get(manager)?.()) || (() => undefined)
 }
 
 /**

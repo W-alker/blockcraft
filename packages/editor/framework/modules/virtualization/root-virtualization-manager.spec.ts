@@ -5,6 +5,7 @@ import {HeightMap} from './height-map'
 import {ContinuousLayoutProjection} from './layout-projection'
 import type {VerticalLayoutProjection} from './layout-projection'
 import {
+  prepareRootLayoutProjectionUpdate,
   registerRootLayoutProjection,
   reportRootIdlePrefetchMeasurements,
   RootVirtualizationManager,
@@ -2436,6 +2437,76 @@ describe('RootVirtualizationManager', () => {
     h.manager.dispose()
     projection.dispose()
     willChange$.complete()
+  })
+
+  it('captures the published DOM before temporary page gaps disappear', async () => {
+    const h = createHarness()
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    const heights = new HeightMap()
+    heights.bulkInit(h.ids.map(() => 120))
+    const projection = customProjection(h.ids, heights)
+    const willChange$ = new Subject<{revision: number}>()
+    Object.defineProperty(projection, 'willChange$', {value: willChange$.asObservable()})
+    const release = registerRootLayoutProjection(h.manager, projection)
+    h.scrollContainer.scrollTop = 600
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+    await nextAnimationFrames(2)
+    let temporaryGapOffset = 0
+    const anchor = h.ensureRef('b5').instance.hostElement
+    ;(anchor.getBoundingClientRect as jasmine.Spy).and.callFake(() =>
+      createRect(600 - h.scrollContainer.scrollTop + temporaryGapOffset, 120),
+    )
+
+    const finish = prepareRootLayoutProjectionUpdate(h.manager)
+    temporaryGapOffset = -300
+    willChange$.next({revision: projection.revision + 1})
+    projection.notifyChange()
+    expect((h.manager as any).pendingStructureAnchor).toEqual({blockId: 'b5', relativeOffset: 0})
+    temporaryGapOffset = 0
+    finish()
+    finish()
+    await nextAnimationFrame()
+
+    expect(h.scrollContainer.scrollTop).toBe(600)
+    expect((h.manager as any).pendingStructureAnchor).toBeNull()
+    // A later explicit user scroll still supersedes the preserved anchor.
+    const finishNext = prepareRootLayoutProjectionUpdate(h.manager)
+    projection.notifyChange()
+    finishNext()
+    h.scrollContainer.scrollTop = 720
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+    await nextAnimationFrame()
+    expect(h.scrollContainer.scrollTop).toBe(720)
+    release()
+    h.manager.dispose()
+    projection.dispose()
+    willChange$.complete()
+  })
+
+  it('leaves continuous layout and equal-geometry measurement without a pending anchor', async () => {
+    const h = createHarness()
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    const capture = spyOn<any>(h.manager, 'captureCurrentStructureAnchor').and.callThrough()
+    prepareRootLayoutProjectionUpdate(h.manager)()
+    expect(capture).not.toHaveBeenCalled()
+    const heights = new HeightMap()
+    heights.bulkInit(h.ids.map(() => 120))
+    const projection = customProjection(h.ids, heights)
+    const release = registerRootLayoutProjection(h.manager, projection)
+    await nextAnimationFrames(2)
+    const finish = prepareRootLayoutProjectionUpdate(h.manager)
+    finish()
+    expect((h.manager as any).pendingStructureAnchor).toBeNull()
+    expect((h.manager as any).customProjectionHandoffInProgress).toBe(false)
+    expect((h.manager as any).frame).toBeNull()
+    // A failed publication can deactivate/dispose before its finally runs.
+    const finishDisposed = prepareRootLayoutProjectionUpdate(h.manager)
+    release()
+    h.manager.dispose()
+    expect(() => finishDisposed()).not.toThrow()
+    projection.dispose()
   })
 
   it('lets a newer viewport scroll replace a pending projection anchor', async () => {
