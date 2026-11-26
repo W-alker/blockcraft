@@ -116,7 +116,8 @@ test('智能调整收紧编号和金额，将正文宽度留给说明并降低�
   const before = await widths(page)
   const tableElement = page.locator('[data-block-id="column-fit-test"] table').first()
   const initialHeight = (await tableElement.boundingBox())!.height
-  await page.getByRole('button', {name: '智能调整列宽', exact: true}).click()
+  // 此 fixture 未安装菜单插件，直接验证列宽算法；真实菜单入口由 table-edge-controls 覆盖。
+  await page.evaluate(() => {const p=(window as any).__columnFit;return p.doc.getBlockById(p.tableId).optimizeColumnWidths()})
   await expect.poll(async () => (await widths(page))[3]).toBeGreaterThan(250)
   const fit = await widths(page)
   expect(fit[0]).toBeLessThan(90)
@@ -222,8 +223,11 @@ test('多列选区双击保持范围，分页文字占位不改变测量结果',
   })
   const cell = page.locator('[data-block-id="column-fit-test"] td').first()
   const box = (await cell.boundingBox())!
-  await page.mouse.move(box.x + box.width - 1, box.y + 20)
-  await page.mouse.dblclick(box.x + box.width - 1, box.y + 20)
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height - 4)
+  const handle = page.locator('[data-block-id="column-fit-test"] .table-col-resize-bar')
+  await expect(handle).toBeVisible()
+  const handleBox = (await handle.boundingBox())!
+  await handle.dblclick({position: {x: handleBox.width / 2, y: handleBox.height - 4}})
   await expect.poll(async () => (await widths(page))[1]).toBeGreaterThan(300)
   const fit = await widths(page)
   expect(fit[0]).toBeLessThan(90)

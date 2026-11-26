@@ -4,6 +4,54 @@
 >
 > Last updated: 2026-11-26 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 表格坐标换算内部职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或行为变化，不修改版本号）。
+- What changed / Why: 将浏览器缩放语义探测与 BCR/visual/layout/style 坐标换算迁入内部 `TableCoordinateSpace`，集中维护位置与尺寸的兼容规则。
+- Behavior Changes: 无。保留模块级惰性探测缓存、无 DOM 兜底、普通态/全屏态实时缩放来源、独立 position/size 换算和既有零缩放守卫；组件保留原委托入口，不新增探测、布局读取或订阅，不改事件协调、结构命令、公共/受保护成员及文档格式。
+- Migration Recipe: 宿主无需修改接入、配置或数据；内部坐标模块不作为新增扩展点导出。
+- Affected ai-skills files: `blockcraft-block.md`。
+
+## 未发布 — 表格行列拖排内部职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或行为变化，不修改版本号）。
+- What changed / Why: 将行列拖排与菜单移动的合并闭包、预览、落点吸附及原子提交迁入 `TableReorderController`，明确拖排职责边界；复制操作沿用同一闭包规则。
+- Behavior Changes: 无。保留公共方法及受保护会话字段形式、菜单命令的原组件虚派发、坐标换算、稳定 ID 校验、协同漂移补偿、列宽预校验和原有取消/清理顺序；不新增监听、订阅或布局测量，不改模板、样式、Undo 或文档格式。
+- Migration Recipe: 宿主无需修改接入、配置或数据；内部控制器、会话类型及能力适配器不作为新增扩展点导出。
+- Affected ai-skills files: `blockcraft-block.md`。
+
+## 未发布 — 表格单元格选区内部职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或正常交互行为变化，不修改版本号）。
+- What changed / Why: 将单元格拖选、矩形扩展和模型选区同步迁入 `TableCellSelectionController`，挂载单元格及分页续片的高亮差分归 `TableCellSelectionProjection`，明确手势与视图缓存的资源归属。
+- Behavior Changes: 正常交互不变。保留公共/受保护成员形式、原组件身份、同格原生选择、跨格接管、末目标刷新与提交顺序及矩形边条差分；`SelectionManager` 继续唯一持有模型选区。销毁额外解除原点 mouseleave 监听，避免已销毁实例继续晋升拖选，不提交未完成选区；不改模板、样式、Undo 或文档格式。
+- Migration Recipe: 宿主无需修改接入、配置或数据；内部控制器、投影器和能力适配器不作为新增扩展点导出。
+- Affected ai-skills files: `blockcraft-block.md`。
+
+## 未发布 — 表格边缘 UI 内部职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或行为变化，不修改版本号）。
+- What changed / Why: 将表格抓手、结构工具栏、菜单 ID 锚点、悬停定位及调度/清理迁入实例级 `TableEdgeUiController`，明确 UI 资源归属。
+- Behavior Changes: 无。保留公共方法和受保护字段形式、原组件绑定身份、稳定 ID 校验、选择与拖排交接、分页续片查询、刷新合并和资源释放顺序；不改模板、样式、默认交互或文档格式。
+- Migration Recipe: 宿主无需修改接入、配置或数据；内部控制器及能力适配器不作为新增扩展点导出。
+- Affected ai-skills files: `blockcraft-block.md`。
+
+## 未发布 — 表格列宽内部职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或行为变化，不修改版本号）。
+- What changed / Why: 将表格的自动列宽观察、内容测量、均分、拖宽预览与提交迁入实例级 `TableColumnSizingController`，明确异步测量及手势的状态和清理归属。
+- Behavior Changes: 无。保留列宽公共方法与受保护成员形式、原生事件优先权、稳定 cell ID 提交、Undo、只读/IME 守卫、协同失效和分批预算；复用原有观察器及坐标换算，不改模板、样式、默认值或文档格式。
+- Migration Recipe: 宿主无需修改接入、配置或数据；内部模块不作为新增扩展点导出。
+- Affected ai-skills files: `blockcraft-block.md`。
+
+## 未发布 — 表格分页测量与投影职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或行为变化，不修改版本号）。
+- What changed / Why: 从表格块迁出自然几何/安全锚点测量与分页投影，由内部测量器维护结构缓存，投影控制器统一持有续片、临时样式、锁高、全屏暂停和销毁恢复状态。
+- Behavior Changes: 无。保留原分页公共方法及访问注册、选择/命中/抓手协作、缩放、缓存与预算、异常恢复和禁用的续页表头策略；不更改模板、样式、模型数据、Undo 或协同路径，不新增订阅或测量入口。
+- Migration Recipe: 宿主无需修改接入、配置或文档数据；内部模块不作为新增扩展点导出。
+- Affected ai-skills files: `blockcraft-block.md`。
+
 ## 未发布 — 固定工具栏内部职责拆分（2026-11-26）
 
 - Severity: patch（内部架构重构，无外部接口或行为变化，不修改版本号）。

@@ -93,7 +93,7 @@ for (const [rows, cols] of [[20, 8], [100, 20]]) {
     await edgeUI(page).getByRole('button',{name:'行操作，拖动可移动行'}).click()
     await expect(edgeMenu(page)).toBeVisible()
     const runtimeLegacySettings=await page.evaluate(()=>{
-      const toolbar=(window as any).__tableEdge.table.toolbarRef?.instance
+      const toolbar=(window as any).__tableEdge.table.edgeUi.toolbarInstance
       // 全屏工具栏已合法复用列宽命令；旧面板以其已删除的订阅识别。
       return !!toolbar && ('_fullscreenSub' in toolbar || '_columnSizingSub' in toolbar)
     })

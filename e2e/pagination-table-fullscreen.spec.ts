@@ -141,9 +141,9 @@ test('paginated table fullscreen fills the viewport and keeps cell input editabl
     backgroundScrollLeft: projectionState.backgroundBefore.scrollLeft,
     backgroundScrollTop: projectionState.backgroundBefore.scrollTop,
     hostOverflowX: 'hidden',
-    hostOverflowY: 'auto',
+    hostOverflowY: 'hidden',
     tableOverflowX: 'auto',
-    tableOverflowY: 'hidden',
+    tableOverflowY: 'auto',
     tableMaxScrollLeft: 0,
     rootLeft: '0px',
     rootTransform: 'none',
@@ -187,7 +187,7 @@ test('paginated table fullscreen fills the viewport and keeps cell input editabl
     const debug = (window as unknown as {
       ng: {getComponent: (target: Element) => any}
     }).ng
-    const breaks = debug.getComponent(host)._lastPaginationBreaks as Array<{
+    const breaks = debug.getComponent(host).pagination._lastPaginationBreaks as Array<{
       kind?: string
     }>
     return {

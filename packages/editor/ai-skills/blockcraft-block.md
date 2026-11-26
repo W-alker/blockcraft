@@ -5,7 +5,55 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-11-24
+> Last updated: 2026-11-26
+
+## 表格坐标换算内部职责（未发布）
+
+`blocks/table-block/table-coordinate-space.ts` 的 `TableCoordinateSpace` 统一处理 BCR、visual、layout 和 inline style 之间的位置及尺寸换算。浏览器的 BCR 缩放、style position 缩放和 style size 缩放分别探测，继续使用原有的模块级惰性缓存，所有表格实例共享；构造实例时不探测 DOM，无 DOM 时的兜底不写入浏览器探测缓存。
+
+普通态实时读取文档 view scale，展开/全屏态实时读取表格局部 zoom；不缓存实例的缩放值，不把 position 和 size 合并成单一除数。组件保留原换算委托入口，列宽、分页、边缘 UI 与拖排继续沿用原调用路径。内部模块不从公共 barrel 导出，不新增布局读取、监听、订阅或公共扩展点；公共/受保护成员、模板、样式、模型、Undo 与协同契约不变。
+
+## 表格行列拖排内部职责（未发布）
+
+`blocks/table-block/table-reorder-controller.ts` 的 `TableReorderController` 统一处理行列拖排、菜单移动、合并闭包、落点吸附、预览几何与提交校验。通过 `table-reorder-context.ts` 读取实时模型、复用组件坐标换算和原命令入口；内部模块不从公共 barrel 导出。复制操作继续通过组件原有入口复用同一合并闭包规则。
+
+组件保留全部公共方法，以及供模板与子类使用的 `_rowReorder`、`_colReorder` 受保护字段形式。控制器通过适配器管理同一份会话记录，不另存副本；菜单移动仍经过组件的可覆盖拖排入口。行列栏继续持有原有的指针阈值、键盘取消和事件监听，控制器不新增订阅、观察器、帧调度或测量入口。
+
+提交仍在单次事务内按稳定行/单元格 ID 重新定位并校验源段连续性；列移动要求各行漂移一致，并在修改任何单元格之前校验列宽长度。取消与源区间内落点保持原有无操作语义；成功提交后的高亮、行列栏和菜单清理顺序不变。保留独立的 position/size 缩放换算、分页占位行排除及合并格安全边界；模板、样式、文档格式、Undo 和协同契约不变。
+
+## 表格单元格选区内部职责（未发布）
+
+`blocks/table-block/table-cell-selection-controller.ts` 的 `TableCellSelectionController` 管理单元格手势、矩形扩展、行列栏选择及模型选区同步；`table-cell-selection-projection.ts` 的 `TableCellSelectionProjection` 只维护已挂载单元格与分页续片的高亮差分。通过 `table-cell-selection-context.ts` 连接原组件入口；内部模块不从公共 barrel 导出。
+
+`SelectionManager` 仍是模型选区的唯一权威。手势坐标、矩形和高亮集合只是局部缓存与视图投影，不另建模型选区。组件保留原公共方法、受保护字段及 `selectCell` 箭头属性形式；适配器读写同一份兼容字段，模型写入和工具栏继续绑定原 `TableBlockComponent` 实例。
+
+同格文字选择仍由原生路径处理，跨格后先高亮再清除原生 Range；续页片段映射到 master cell。保留列宽命中优先权、每帧只消费最后一个拖选目标、mouseup 先刷新目标再提交的顺序，以及只处理矩形变化边条的预算。销毁时取消拖选帧、解除手势监听及原点 mouseleave 监听，不提交未完成选区。模板、样式、Undo、数据格式及选择公共契约不变。
+
+## 表格边缘 UI 内部职责（未发布）
+
+`blocks/table-block/table-edge-ui-controller.ts` 的 `TableEdgeUiController` 统一管理边缘抓手和结构工具栏的 Overlay、悬停/焦点状态、刷新帧、延迟动作及菜单 ID 锚点。通过 `table-edge-ui-context.ts` 读取模型、当前选区投影和分页续片，并调用组件原有的选择与拖排入口；不另建模型选区或拖排会话，不从公共 barrel 导出。
+
+组件保留全部公共方法、受保护的 `_tableMenu` 字段及公开行/列栏引用。控制器通过适配器管理原菜单记录、设置与释放栏引用，浮层和工具栏仍绑定原 `TableBlockComponent` 实例，命令、键盘及焦点路径不变。菜单动作仍在执行瞬间按稳定行/列 ID 校验连续性；续片定位只查询边界单元格，不扫描整表。
+
+原有单帧合并、Angular zone 边界、浮层关闭顺序、滚动可见范围、全屏切换、detach/reattach 和销毁顺序保持；释放边缘层时取消悬停定时器和待执行帧，并通过原关闭流释放监听。模板、样式、交互偏好及文档格式不变。
+
+## 表格列宽内部职责（未发布）
+
+`blocks/table-block/table-column-sizing-controller.ts` 的 `TableColumnSizingController` 统一持有自动列宽快照、列宽观察器、异步测量序号、拖宽会话和手柄锚点。通过 `table-column-sizing-context.ts` 读取当前模型与 DOM、复用组件坐标换算，并沿用组件的 props/Undo 写入入口，不从公共 barrel 导出。
+
+拖动期间只移动 body 级预览线，松手时按稳定 cell ID 重新解析列边界并提交；分页续片仍映射到 master cell。内容测量保留分批预算、编辑/协同失效、只读与 IME 守卫，租约和监听在 `finally` 中释放。组件继续按原顺序处理缩放取消、detach/reattach 观察及销毁；原生 mousedown 的列宽优先权仍先于分页遮罩和矩形选区。
+
+`TableBlockComponent` 的列宽公共方法、受保护的 `layoutColumnWidths` getter 和 `resizingCol$` 字段保持原形；Angular QueryList 和 ViewChild 留在组件。模板、样式、默认尺寸模式、选择模型、Undo 与协同格式不变，选区和分页状态不迁入列宽控制器。
+
+## 表格分页内部职责（未发布）
+
+表格分页实现位于 `blocks/table-block/` 的内部模块，不从公共 barrel 导出：
+
+- `TablePaginationMeasurer` 计算自然行几何、内容合并覆盖与超长单元格安全锚点；按 `TableModelGrid` 身份缓存 rowspan 事实，保留原有测量预算、缩放换算及整行溢出兜底。只有超页候选行请求局部锁高，几何变化后最多额外测量一次。
+- `TablePaginationController` 统一管理页缝、合并格续片、行内间隙、遮罩、临时样式、局部锁高及全屏普通流几何快照。页缝沿用组件受保护的 `_pageBreakGaps` 字段，通过适配器读写同一份记录，兼容子类字段覆盖；其余投影和恢复状态由控制器持有。自然测量前临时清除已有投影，并在 `finally` 中恢复；全屏期间记录最新断点，退出时重放。销毁时还原 DOM、释放行内投影和单元格覆盖。
+- `table-pagination-context.ts` 只提供表格模型查询、坐标换算及视图通知能力；`table-pagination-dom.ts` 复用原有分页节点构造、视图行识别与代理标记。组件通过续片和遮罩查询维持选择、命中及抓手定位，不另建分页状态。
+
+`TableBlockComponent.getPaginationGeometry()`、`applyPaginationBreaks()`、`clearPaginationBreaks()`、受保护的 `_pageBreakGaps` 入口及既有分页访问注册保持兼容；模板、样式、模型、Undo 与协同数据不变。保留原有同签名健康检查和缓存早退，不新增订阅、观察器、帧调度或测量路径。续页表头克隆继续保持原来的禁用状态。
 
 ## 缩放选框样式归属（未发布）
 

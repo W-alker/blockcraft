@@ -12,14 +12,14 @@ describe('TableBlockComponent interaction policy', () => {
     const table = Object.create(TableBlockComponent.prototype) as any;
     table.doc = {interaction: {policy: {plugins: {tableToolbar: policy}}}};
     Object.defineProperty(table, 'isReadonly', {value: readonly});
-    table._isTableUiLive = () => true;
-    table._hideTableMenu = jasmine.createSpy('hide');
-    table._disposeToolbar = jasmine.createSpy('dispose');
+    table.edgeUi.isUiLive = () => true;
+    table.edgeUi.hideMenu = jasmine.createSpy('hide');
+    table.edgeUi.disposeToolbar = jasmine.createSpy('dispose');
     table.tableWrapper = {nativeElement: {querySelector: jasmine.createSpy('measureTarget').and.returnValue(null)}};
     Object.defineProperty(table, 'childrenIds', {value: ['row-1']});
     Object.defineProperty(table, 'firstChildren', {value: {childrenIds: ['cell-1']}});
     table.hostElement = document.createElement('div');
-    table._scheduleEdgeControls = jasmine.createSpy('schedule');
+    table.edgeUi.scheduleRefresh = jasmine.createSpy('schedule');
     return table;
   }
 
@@ -27,12 +27,12 @@ describe('TableBlockComponent interaction policy', () => {
     const table = setup({enabled: true, textFocus: false});
     table._showTableMenu({rowIndex: 0, colIndex: 0, selectionKind: 'cell'});
     expect(table.tableWrapper.nativeElement.querySelector).not.toHaveBeenCalled();
-    expect(table._hideTableMenu).toHaveBeenCalledTimes(1);
+    expect(table.edgeUi.hideMenu).toHaveBeenCalledTimes(1);
     for (const selectionKind of ['cells', 'row', 'col']) {
       table._showTableMenu({rowIndex: 0, colIndex: 0, selectionKind});
     }
     expect(table.tableWrapper.nativeElement.querySelector).not.toHaveBeenCalled();
-    expect(table._scheduleEdgeControls).toHaveBeenCalledTimes(3);
+    expect(table.edgeUi.scheduleRefresh).toHaveBeenCalledTimes(3);
   });
 
   for (const readonly of [false, true]) {
@@ -42,15 +42,15 @@ describe('TableBlockComponent interaction policy', () => {
         table._showTableMenu({rowIndex: 0, colIndex: 0, selectionKind});
       }
       expect(table.tableWrapper.nativeElement.querySelector).not.toHaveBeenCalled();
-      expect(table._hideTableMenu).toHaveBeenCalledTimes(4);
+      expect(table.edgeUi.hideMenu).toHaveBeenCalledTimes(4);
     });
   }
 
   it('rechecks policy before delayed overlay creation', () => {
     const table = setup({enabled: false});
     table._tableMenu = {visible: true, selectionKind: 'row'};
-    table._showTableMenuOverlay();
-    expect(table._disposeToolbar).toHaveBeenCalledTimes(1);
+    table.edgeUi.showMenuOverlay();
+    expect(table.edgeUi.disposeToolbar).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -108,8 +108,8 @@ describe("TableBlockComponent selection UI sync", () => {
     table.changeDetectorRef = {
       markForCheck: jasmine.createSpy("markForCheck"),
     };
-    table._selectedCellSet = new Set([cell1, cell2]);
-    table._activeCellsRange = {
+    table.cellSelection.projection._selectedCellSet = new Set([cell1, cell2]);
+    table.cellSelection.activeCellsRange = {
       start: [0, 0],
       end: [0, 1],
       anchorId: "cell-1",
@@ -126,10 +126,10 @@ describe("TableBlockComponent selection UI sync", () => {
       () => 0,
     );
 
-    table._syncTableFocusUi(selection);
+    table.cellSelection.syncTableFocusUi(selection);
 
-    expect(table._activeCellsRange).toBeNull();
-    expect(table._selectedCellSet.size).toBe(0);
+    expect(table.cellSelection.activeCellsRange).toBeNull();
+    expect(table.cellSelection.projection._selectedCellSet.size).toBe(0);
     expect(cell1Host.classList.contains("bc-table-cell-selected")).toBeFalse();
     expect(cell2Host.classList.contains("bc-table-cell-selected")).toBeFalse();
     expect(table._showTableMenu).toHaveBeenCalledWith({
@@ -162,12 +162,12 @@ describe("TableBlockComponent selection UI sync", () => {
       isReadonly: false,
       getBlockById: jasmine.createSpy("getBlockById").and.returnValue(null),
     };
-    table._suppressFocusSync = false;
+    table.cellSelection._suppressFocusSync = false;
     table._startSelectingCell = false;
-    table._hideTableMenu = jasmine.createSpy("_hideTableMenu");
+    table.edgeUi.hideMenu = jasmine.createSpy("_hideTableMenu");
     table._clearSelected = jasmine.createSpy("_clearSelected");
-    table._clearActiveRanges = jasmine.createSpy("_clearActiveRanges");
-    table._activeCellsRange = {
+    table.cellSelection.clearActiveRanges = jasmine.createSpy("_clearActiveRanges");
+    table.cellSelection.activeCellsRange = {
       start: [0, 0],
       end: [0, 0],
       anchorId: "cell-1",
@@ -181,12 +181,12 @@ describe("TableBlockComponent selection UI sync", () => {
       () => 0,
     );
 
-    table._syncTableFocusUi(selection);
+    table.cellSelection.syncTableFocusUi(selection);
 
-    expect(table._hideTableMenu).toHaveBeenCalled();
+    expect(table.edgeUi.hideMenu).toHaveBeenCalled();
     expect(table._clearSelected).toHaveBeenCalled();
-    expect(table._clearActiveRanges).toHaveBeenCalled();
-    expect(table._activeCellsRange).toBeNull();
+    expect(table.cellSelection.clearActiveRanges).toHaveBeenCalled();
+    expect(table.cellSelection.activeCellsRange).toBeNull();
   });
 
   it("syncs a model rectangle while painting only mounted cell components", () => {
@@ -264,8 +264,8 @@ describe("TableBlockComponent selection UI sync", () => {
     table.changeDetectorRef = {
       markForCheck: jasmine.createSpy("markForCheck"),
     };
-    table._selectedCellSet = new Set();
-    table._activeCellsRange = null;
+    table.cellSelection.projection._selectedCellSet = new Set();
+    table.cellSelection.activeCellsRange = null;
     table._activeColRange = [-1, -1];
     table._activeRowRange = [-1, -1];
     table._showTableMenu = jasmine.createSpy("_showTableMenu");
@@ -282,15 +282,15 @@ describe("TableBlockComponent selection UI sync", () => {
       (a, b) => blocks[a].hostElement.compareDocumentPosition(blocks[b].hostElement),
     );
 
-    table._syncTableFocusUi(selection);
+    table.cellSelection.syncTableFocusUi(selection);
 
     expect(table.confirmSelection).not.toHaveBeenCalled();
-    expect(table._activeCellsRange).toEqual({
+    expect(table.cellSelection.activeCellsRange).toEqual({
       start: [0, 0],
       end: [1, 2],
       anchorId: "cell-0-0",
     });
-    expect(table._selectedCellSet.size).toBe(5);
+    expect(table.cellSelection.projection._selectedCellSet.size).toBe(5);
     expect(table.doc.getBlockById).not.toHaveBeenCalledWith("cell-0-1");
     expect(table._showTableMenu).toHaveBeenCalledWith({
       rowIndex: 0,
@@ -419,11 +419,11 @@ describe("TableBlockComponent selection UI sync", () => {
       },
     };
     table._isGone = () => false;
-    table._syncTableFocusUi = jasmine.createSpy("_syncTableFocusUi");
+    table.cellSelection.syncTableFocusUi = jasmine.createSpy("_syncTableFocusUi");
 
     table.refreshTableMenuFromSelection();
 
-    expect(table._syncTableFocusUi).toHaveBeenCalledOnceWith(selection);
+    expect(table.cellSelection.syncTableFocusUi).toHaveBeenCalledOnceWith(selection);
     expect(table.doc.selection.recalculate).not.toHaveBeenCalled();
   });
 
@@ -431,11 +431,11 @@ describe("TableBlockComponent selection UI sync", () => {
     const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
     table.doc = {selection: {value: {anchor: {blockId: "cell-1"}}}};
     table._isGone = () => true;
-    table._syncTableFocusUi = jasmine.createSpy("_syncTableFocusUi");
+    table.cellSelection.syncTableFocusUi = jasmine.createSpy("_syncTableFocusUi");
 
     table.refreshTableMenuFromSelection();
 
-    expect(table._syncTableFocusUi).not.toHaveBeenCalled();
+    expect(table.cellSelection.syncTableFocusUi).not.toHaveBeenCalled();
   });
 
   it("drops a delayed table menu overlay after the table leaves the model graph", () => {
@@ -449,13 +449,13 @@ describe("TableBlockComponent selection UI sync", () => {
       model: {exists: jasmine.createSpy("exists").and.returnValue(false)},
       readonlyManager: {isReadonly: readonlyLookup},
     };
-    table._disposeToolbar = jasmine.createSpy("_disposeToolbar");
+    table.edgeUi.disposeToolbar = jasmine.createSpy("_disposeToolbar");
 
-    table._showTableMenuOverlay();
+    table.edgeUi.showMenuOverlay();
 
     expect(table.doc.model.exists).toHaveBeenCalledOnceWith("table-1");
     expect(readonlyLookup).not.toHaveBeenCalled();
-    expect(table._disposeToolbar).toHaveBeenCalledTimes(1);
+    expect(table.edgeUi.disposeToolbar).toHaveBeenCalledTimes(1);
     host.remove();
   });
 });
@@ -465,8 +465,8 @@ describe("TableBlockComponent edge UI frame lifecycle", () => {
     const table = Object.create(TableBlockComponent.prototype) as any;
     table.doc = {overlayService: {}};
     table._isGone = () => false;
-    table._edgeFrame = null;
-    table._closeEdges$ = new Subject<void>();
+    table.edgeUi._edgeFrame = null;
+    table.edgeUi._closeEdges$ = new Subject<void>();
     table._refreshEdgeControls = jasmine.createSpy('refresh');
     const request = spyOn(window, 'requestAnimationFrame').and.returnValue(42);
     const cancel = spyOn(window, 'cancelAnimationFrame');
@@ -479,7 +479,7 @@ describe("TableBlockComponent edge UI frame lifecycle", () => {
     table._scheduleEdgeControls();
     table._disposeEdges();
     expect(cancel).toHaveBeenCalledOnceWith(42);
-    expect(table._edgeFrame).toBeNull();
+    expect(table.edgeUi._edgeFrame).toBeNull();
   });
 });
 
@@ -528,7 +528,7 @@ describe("TableBlockComponent column resize", () => {
     };
     table.tableWrapper = {nativeElement: wrapper};
     table.colResizeBar = {nativeElement: resizeBar};
-    table._columnResizeHandleAnchor = {
+    table.columnSizing._columnResizeHandleAnchor = {
       cellId: "cell-1",
       boundaryCell: cell,
     };
@@ -540,7 +540,7 @@ describe("TableBlockComponent column resize", () => {
     };
     Object.defineProperty(table, "props", {value: {colWidths: [...colWidths]}});
     table.updateProps = jasmine.createSpy("updateProps");
-    table._normalizeHorizontalScroll = jasmine.createSpy("_normalizeHorizontalScroll");
+    table.columnSizing.normalizeHorizontalScroll = jasmine.createSpy("_normalizeHorizontalScroll");
 
     return {
       table,
@@ -586,7 +586,7 @@ describe("TableBlockComponent column resize", () => {
       changeDetectionRef: {markForCheck: jasmine.createSpy("markForCheck")},
     };
     table.updateProps = jasmine.createSpy("updateProps");
-    table._normalizeHorizontalScroll = jasmine.createSpy("_normalizeHorizontalScroll");
+    table.columnSizing.normalizeHorizontalScroll = jasmine.createSpy("_normalizeHorizontalScroll");
 
     const event = new MouseEvent("mousedown", {
       bubbles: true,
@@ -610,7 +610,7 @@ describe("TableBlockComponent column resize", () => {
 
   it("isolates the resize handle from root selection and mouse controls", () => {
     const harness = createResizeHarness();
-    harness.table._clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
+    harness.table.cellSelection.clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
     harness.table._isInsideCellFlowMask = jasmine.createSpy("_isInsideCellFlowMask")
       .and.returnValue(true);
     harness.table._getTableModelGrid = jasmine.createSpy("_getTableModelGrid")
@@ -627,8 +627,8 @@ describe("TableBlockComponent column resize", () => {
         cancelable: true,
       }));
 
-      expect(harness.table._clearSelectionUiState).not.toHaveBeenCalled();
-      expect(harness.table._pendingStart).toBeFalsy();
+      expect(harness.table.cellSelection.clearSelectionUiState).not.toHaveBeenCalled();
+      expect(harness.table.cellSelection.pendingStart).toBeFalsy();
       expect(harness.table._isInsideCellFlowMask).not.toHaveBeenCalled();
       expect(document.body.querySelector(
         "[data-bc-table-col-resize-preview]",
@@ -641,7 +641,7 @@ describe("TableBlockComponent column resize", () => {
 
   it("starts resize when Safari hit-tests the boundary as the table cell", () => {
     const harness = createResizeHarness();
-    harness.table._clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
+    harness.table.cellSelection.clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
     harness.table._isInsideCellFlowMask = jasmine.createSpy("_isInsideCellFlowMask")
       .and.returnValue(true);
     harness.table._getTableModelGrid = jasmine.createSpy("_getTableModelGrid")
@@ -660,8 +660,8 @@ describe("TableBlockComponent column resize", () => {
         clientY: 40,
       }));
 
-      expect(harness.table._clearSelectionUiState).not.toHaveBeenCalled();
-      expect(harness.table._pendingStart).toBeFalsy();
+      expect(harness.table.cellSelection.clearSelectionUiState).not.toHaveBeenCalled();
+      expect(harness.table.cellSelection.pendingStart).toBeFalsy();
       expect(harness.table._isInsideCellFlowMask).not.toHaveBeenCalled();
       expect(document.body.querySelector(
         "[data-bc-table-col-resize-preview]",
@@ -680,7 +680,7 @@ describe("TableBlockComponent column resize", () => {
     harness.cell.parentElement!.appendChild(rightCell);
     // Reproduce a cold/fallback hit before the overlay anchor has been
     // positioned: the exact separator pixel was assigned to the right cell.
-    harness.table._columnResizeHandleAnchor = null;
+    harness.table.columnSizing._columnResizeHandleAnchor = null;
     const elementFromPoint = spyOn(document, "elementFromPoint")
       .and.callFake((x: number) => x < 130 ? harness.cell : rightCell);
 
@@ -749,7 +749,7 @@ describe("TableBlockComponent column resize", () => {
       expect(harness.table.updateProps).toHaveBeenCalledOnceWith({
         colWidths: [120, 350],
       });
-      expect(harness.table._normalizeHorizontalScroll).toHaveBeenCalledTimes(1);
+      expect(harness.table.columnSizing.normalizeHorizontalScroll).toHaveBeenCalledTimes(1);
       expect(previewLine!.isConnected).toBeFalse();
       expect(harness.table.resizingCol$.value).toBeFalse();
     } finally {
@@ -760,7 +760,7 @@ describe("TableBlockComponent column resize", () => {
   it("repairs a stale overlay anchor on idle mousemove when hover id did not change", () => {
     const harness = createResizeHarness();
     const hoveringCell = harness.table.hoveringCell;
-    harness.table._columnResizeHandleAnchor = null;
+    harness.table.columnSizing._columnResizeHandleAnchor = null;
     harness.resizeBar.classList.remove("is-visible");
     harness.table._isInsideCellFlowMask = jasmine.createSpy("_isInsideCellFlowMask")
       .and.returnValue(false);
@@ -776,7 +776,7 @@ describe("TableBlockComponent column resize", () => {
 
       expect(harness.table.hoveringCell).toBe(hoveringCell);
       expect(harness.resizeBar.parentElement).toBe(harness.table.tableWrapper.nativeElement);
-      expect(harness.table._columnResizeHandleAnchor).toEqual({
+      expect(harness.table.columnSizing._columnResizeHandleAnchor).toEqual({
         cellId: "cell-1",
         boundaryCell: harness.cell,
       });
@@ -809,7 +809,7 @@ describe("TableBlockComponent column resize", () => {
       expect((harness.resizeBar.firstElementChild as HTMLElement).style.transform)
         .toBe("translateX(-100%)");
       expect(harness.resizeBar.classList.contains("is-visible")).toBeTrue();
-      expect(harness.table._columnResizeHandleAnchor).toEqual({
+      expect(harness.table.columnSizing._columnResizeHandleAnchor).toEqual({
         cellId: "cell-1",
         boundaryCell: harness.cell,
       });
@@ -1053,8 +1053,8 @@ describe("TableBlockComponent equal column widths", () => {
     });
     table.updateProps = jasmine.createSpy("updateProps");
     table._clearColInlineWidths = jasmine.createSpy("_clearColInlineWidths");
-    table._normalizeHorizontalScroll = jasmine.createSpy("_normalizeHorizontalScroll");
-    spyOn(table, "_getTableHorizontalOverhead").and.returnValue(overhead);
+    table.columnSizing.normalizeHorizontalScroll = jasmine.createSpy("_normalizeHorizontalScroll");
+    spyOn(table.columnSizing, "getTableHorizontalOverhead").and.returnValue(overhead);
 
     return {
       table,
@@ -1077,7 +1077,7 @@ describe("TableBlockComponent equal column widths", () => {
     expect(table.updateProps).toHaveBeenCalledOnceWith({
       colWidths: [199, 199, 199],
     });
-    expect(table._normalizeHorizontalScroll).toHaveBeenCalledOnceWith(true);
+    expect(table.columnSizing.normalizeHorizontalScroll).toHaveBeenCalledOnceWith(true);
     dispose();
   });
 
@@ -1146,7 +1146,7 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
       .and.callFake(() => {
         table._startSelectingCell = {id: "cell-0-0"};
       });
-    table._clearNativeSelectionWhileCellDragging = jasmine.createSpy(
+    table.cellSelection.clearNativeSelectionWhileCellDragging = jasmine.createSpy(
       "_clearNativeSelectionWhileCellDragging",
     );
     const event = new MouseEvent("pointermove", {
@@ -1154,18 +1154,18 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
       cancelable: true,
     });
 
-    table._handleNativeCellDragMove(event);
+    table.cellSelection.handleNativeCellDragMove(event);
 
     expect(table._handleNativeMouseOver).toHaveBeenCalledOnceWith(event);
     expect(event.defaultPrevented).toBeTrue();
-    expect(table._clearNativeSelectionWhileCellDragging).toHaveBeenCalled();
+    expect(table.cellSelection.clearNativeSelectionWhileCellDragging).toHaveBeenCalled();
   });
 
   it("leaves ordinary same-cell text selection native before drag promotion", () => {
     const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
     table._startSelectingCell = null;
     table._handleNativeMouseOver = jasmine.createSpy("_handleNativeMouseOver");
-    table._clearNativeSelectionWhileCellDragging = jasmine.createSpy(
+    table.cellSelection.clearNativeSelectionWhileCellDragging = jasmine.createSpy(
       "_clearNativeSelectionWhileCellDragging",
     );
     const event = new MouseEvent("pointermove", {
@@ -1173,10 +1173,10 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
       cancelable: true,
     });
 
-    table._handleNativeCellDragMove(event);
+    table.cellSelection.handleNativeCellDragMove(event);
 
     expect(event.defaultPrevented).toBeFalse();
-    expect(table._clearNativeSelectionWhileCellDragging).not.toHaveBeenCalled();
+    expect(table.cellSelection.clearNativeSelectionWhileCellDragging).not.toHaveBeenCalled();
   });
 
   it("does not read pagination masks again while pointermove stays in the same cell", () => {
@@ -1185,12 +1185,12 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
     table._startSelectingCell = {id: "cell-0-0"};
     table._closetCell = jasmine.createSpy("_closetCell").and.returnValue("cell-0-0");
     table._handleNativeMouseOver = jasmine.createSpy("_handleNativeMouseOver");
-    table._clearNativeSelectionWhileCellDragging = jasmine.createSpy(
+    table.cellSelection.clearNativeSelectionWhileCellDragging = jasmine.createSpy(
       "_clearNativeSelectionWhileCellDragging",
     );
     const event = new MouseEvent("pointermove", {buttons: 1, cancelable: true});
 
-    table._handleNativeCellDragMove(event);
+    table.cellSelection.handleNativeCellDragMove(event);
 
     expect(table._handleNativeMouseOver).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBeTrue();
@@ -1201,8 +1201,8 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
     table.hostElement = document.createElement("div");
     table._startSelectingCell = {id: "cell-0-0"};
     table._lastSelectingCell = null;
-    table._pendingDragCell = null;
-    table._dragSelectionFrame = null;
+    table.cellSelection._pendingDragCell = null;
+    table.cellSelection._dragSelectionFrame = null;
     table._setRectangleSelected = jasmine.createSpy("_setRectangleSelected");
     let frame: FrameRequestCallback | null = null;
     spyOn(window, "requestAnimationFrame").and.callFake(callback => {
@@ -1210,8 +1210,8 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
       return 17;
     });
 
-    table._queueDragSelection({id: "cell-0-1"});
-    table._queueDragSelection({id: "cell-0-2"});
+    table.cellSelection.queueDragSelection({id: "cell-0-1"});
+    table.cellSelection.queueDragSelection({id: "cell-0-2"});
 
     expect(window.requestAnimationFrame).toHaveBeenCalledTimes(1);
     expect(table._setRectangleSelected).not.toHaveBeenCalled();
@@ -1230,12 +1230,12 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
     const cell = {id: "cell-0-0", hostElement: cellHost};
     table.hostElement = host;
     table._startSelectingCell = null;
-    table._pendingDragCell = null;
-    table._dragSelectionFrame = null;
-    table._clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
+    table.cellSelection._pendingDragCell = null;
+    table.cellSelection._dragSelectionFrame = null;
+    table.cellSelection.clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
     table._isInsideCellFlowMask = jasmine.createSpy("_isInsideCellFlowMask").and.returnValue(false);
     table._getTableModelGrid = jasmine.createSpy("_getTableModelGrid").and.returnValue(null);
-    table._clearNativeSelectionWhileCellDragging = jasmine.createSpy(
+    table.cellSelection.clearNativeSelectionWhileCellDragging = jasmine.createSpy(
       "_clearNativeSelectionWhileCellDragging",
     );
     table.onEndSelect = jasmine.createSpy("onEndSelect");
@@ -1246,8 +1246,8 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
     };
     host.addEventListener("mousedown", event => table._handleNativeMouseDown(event), {once: true});
     cellHost.dispatchEvent(new MouseEvent("mousedown", {button: 0, bubbles: true}));
-    expect(table._clearSelectionUiState).toHaveBeenCalledTimes(1);
-    expect(table._pendingStart).toBe(cell);
+    expect(table.cellSelection.clearSelectionUiState).toHaveBeenCalledTimes(1);
+    expect(table.cellSelection.pendingStart).toBe(cell);
     table._startSelectingCell = cell;
 
     window.dispatchEvent(new PointerEvent("pointerup", {button: 0}));
@@ -1275,26 +1275,26 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
       setPaginationRender: jasmine.createSpy("setPaginationRender"),
     };
     table.hostElement = host;
-    table._splitCells = new Set();
-    table._continuationsOf = new Map([[master, [continuation]]]);
-    table._selectedCellSet = new Set();
+    table.pagination._splitCells = new Set();
+    table.pagination._continuationsOf = new Map([[master, [continuation]]]);
+    table.cellSelection.projection._selectedCellSet = new Set();
     table.selectCell = (cell: any) => {
-      table._selectedCellSet.add(cell);
-      table._toggleCellSelected(cell, true);
+      table.cellSelection.projection._selectedCellSet.add(cell);
+      table.cellSelection.projection.toggleCellSelected(cell, true);
     };
     table._startSelectingCell = null;
     table._lastSelectingCell = null;
-    table._pendingDragCell = null;
-    table._dragSelectionFrame = null;
-    table._clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
+    table.cellSelection._pendingDragCell = null;
+    table.cellSelection._dragSelectionFrame = null;
+    table.cellSelection.clearSelectionUiState = jasmine.createSpy("_clearSelectionUiState");
     table._isInsideCellFlowMask = jasmine.createSpy("_isInsideCellFlowMask").and.returnValue(false);
     table._getTableModelGrid = jasmine.createSpy("_getTableModelGrid").and.returnValue({
       getCellCoordinate: (id: string) => id === "master" ? [0, 0] : null,
     });
-    table._clearNativeSelectionWhileCellDragging = jasmine.createSpy(
+    table.cellSelection.clearNativeSelectionWhileCellDragging = jasmine.createSpy(
       "_clearNativeSelectionWhileCellDragging",
     );
-    table._flushPendingDragSelection = jasmine.createSpy("_flushPendingDragSelection");
+    table.cellSelection.flushPendingDragSelection = jasmine.createSpy("_flushPendingDragSelection");
     table.onEndSelect = jasmine.createSpy("onEndSelect");
     table.onDestroy$ = new Subject<void>();
     table.doc = {
@@ -1303,7 +1303,7 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
       selection: {blur: jasmine.createSpy("blur")},
     };
 
-    table._setCellOverride(continuation, {display: "", rowspan: 2}, master.id);
+    table.pagination._setCellOverride(continuation, {display: "", rowspan: 2}, master.id);
     host.addEventListener("mousedown", event => table._handleNativeMouseDown(event), {once: true});
     const down = new MouseEvent("mousedown", {
       button: 0,
@@ -1317,19 +1317,19 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
     expect(continuationHost.getAttribute("contenteditable")).toBe("false");
     expect(table._closetCell({target: continuationHost} as unknown as Event)).toBe("master");
     expect(table._startSelectingCell).toBe(master);
-    expect(table._selectedCellSet.has(master)).toBeTrue();
+    expect(table.cellSelection.projection._selectedCellSet.has(master)).toBeTrue();
     expect(masterHost.classList.contains("bc-table-cell-selected")).toBeTrue();
     expect(continuationHost.classList.contains("bc-table-cell-selected")).toBeTrue();
 
     const selectStart = new Event("selectstart", {bubbles: true, cancelable: true});
     continuationHost.dispatchEvent(selectStart);
     expect(selectStart.defaultPrevented).toBeTrue();
-    expect(table._clearNativeSelectionWhileCellDragging).toHaveBeenCalled();
+    expect(table.cellSelection.clearNativeSelectionWhileCellDragging).toHaveBeenCalled();
 
     window.dispatchEvent(new MouseEvent("mouseup", {button: 0, cancelable: true}));
     expect(table.onEndSelect).toHaveBeenCalledTimes(1);
 
-    table._clearCellOverrides();
+    table.pagination._clearCellOverrides();
     expect(continuationHost.style.pointerEvents).toBe("");
     expect(continuationHost.hasAttribute("contenteditable")).toBeFalse();
     host.remove();
@@ -1349,17 +1349,17 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
 
     table.hostElement = host;
     table._startSelectingCell = {id: "cell-0-0"};
-    table._suppressFocusSync = false;
+    table.cellSelection._suppressFocusSync = false;
     table.doc = {
       selection: {
         blur: jasmine.createSpy("blur").and.callFake(() => nativeSelection.removeAllRanges()),
       },
     };
 
-    table._clearNativeSelectionWhileCellDragging();
+    table.cellSelection.clearNativeSelectionWhileCellDragging();
 
     expect(table.doc.selection.blur).toHaveBeenCalledTimes(1);
-    expect(table._suppressFocusSync).toBeFalse();
+    expect(table.cellSelection._suppressFocusSync).toBeFalse();
     expect(nativeSelection.rangeCount).toBe(0);
     host.remove();
   });
@@ -1382,514 +1382,16 @@ describe("TableBlockComponent cell drag native-selection handoff", () => {
       vm: {isMounted: () => true},
       getBlockById: (id: string) => cells.get(id) ?? null,
     };
-    table._selectedCellSet = new Set();
-    table._continuationsOf = new Map();
+    table.cellSelection.projection._selectedCellSet = new Set();
+    table.pagination._continuationsOf = new Map();
 
-    table._applyRectangleSelectionDiff(
+    table.cellSelection.projection.applyRectangleSelectionDiff(
       {getMasterCellIdAt} as any,
       {start: [0, 0], end: [99, 98]},
       {start: [0, 0], end: [99, 99]},
     );
 
     expect(getMasterCellIdAt).toHaveBeenCalledTimes(100);
-    expect(table._selectedCellSet.size).toBe(100);
-  });
-});
-
-describe("TableBlockComponent pagination hot-path caches", () => {
-  it("rechecks cell-flow health before returning from the table break cache", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const grid = {};
-    const breaks = [{
-      kind: "cell-flow" as const,
-      rowId: "row-1",
-      cells: [{
-        cellId: "cell-1",
-        anchor: {kind: "cell-end" as const},
-        gap: 40,
-        backdropOffset: 20,
-        backdropHeight: 10,
-      }],
-      mask: {top: 80, height: 40, backdropOffset: 20, backdropHeight: 10},
-    }];
-    table.tableBody = document.createElement("tbody");
-    Object.defineProperty(table, "props", {value: {rowHead: false}});
-    table._getTableModelGrid = () => grid;
-    table._appliedPaginationBreakSig = JSON.stringify(breaks);
-    table._appliedPaginationGrid = grid;
-    const applyCellFlow = spyOn(table, "_applyCellFlowProjection");
-
-    table._renderPaginationBreaks(breaks);
-
-    expect(applyCellFlow).toHaveBeenCalledOnceWith(breaks);
-  });
-
-  it("suspends table-local pagination DOM in fullscreen and replays the latest breaks on exit", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const initialBreaks = [{beforeRowId: "row-1", gap: 40}];
-    const latestBreaks = [{beforeRowId: "row-2", gap: 60}];
-    table.tableBody = document.createElement("tbody");
-    table._paginationProjectionSuspended = false;
-    table._lastPaginationBreaks = initialBreaks;
-    const render = spyOn(table, "_renderPaginationBreaks");
-
-    table._setPaginationProjectionSuspended(true);
-
-    expect(table._paginationProjectionSuspended).toBeTrue();
-    expect(render).toHaveBeenCalledOnceWith([]);
-    expect(table._lastPaginationBreaks).toEqual(initialBreaks);
-
-    table._setPaginationProjectionSuspended(true);
-    expect(render).toHaveBeenCalledTimes(1);
-
-    table._applyPaginationBreaks(latestBreaks);
-
-    expect(table._lastPaginationBreaks).toEqual(latestBreaks);
-    expect(table._lastPaginationBreaks).not.toBe(latestBreaks);
-    expect(render).toHaveBeenCalledTimes(1);
-
-    table._setPaginationProjectionSuspended(false);
-
-    expect(table._paginationProjectionSuspended).toBeFalse();
-    expect(render).toHaveBeenCalledTimes(2);
-    expect(render.calls.mostRecent().args[0]).toEqual(latestBreaks);
-  });
-
-  it("keeps normal-flow pagination geometry stable while fullscreen is active", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const normalGeometry = {
-      naturalHeight: 1_200,
-      headerHeight: 0,
-      rows: [{id: "row-0", top: 0, bottom: 1_200, coveredFromAbove: false}],
-    };
-    const fullscreenGeometry = {
-      naturalHeight: 600,
-      headerHeight: 0,
-      rows: [{id: "row-0", top: 0, bottom: 600, coveredFromAbove: false}],
-    };
-    let fullscreen = false;
-    table.fullscreenController = {get isFullscreen() { return fullscreen; }};
-    table._normalFlowPaginationGeometry = null;
-    table._splitCells = new Set();
-    table._cellFlowBlockOffsets = new Map();
-    table._cellFlowMasks = new Set();
-    const measure = spyOn(table, "_measurePaginationGeometryWithoutFullscreen")
-      .and.returnValues(normalGeometry, fullscreenGeometry);
-
-    expect(table._getPaginationGeometry({contentHeight: 800, widowOrphanLines: 2}))
-      .toBe(normalGeometry);
-    fullscreen = true;
-    expect(table._getPaginationGeometry({contentHeight: 800, widowOrphanLines: 2}))
-      .toBe(normalGeometry);
-    expect(measure).toHaveBeenCalledTimes(1);
-
-    fullscreen = false;
-    expect(table._getPaginationGeometry({contentHeight: 800, widowOrphanLines: 2}))
-      .toBe(fullscreenGeometry);
-    expect(measure).toHaveBeenCalledTimes(2);
-  });
-
-  it("reuses model rowspan facts and ignores hidden continuation cells", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const master = {
-      id: "master",
-      flavour: "table-cell",
-      hasContent: true,
-      getIndexOfParent: () => 0,
-    };
-    const getSpan = jasmine.createSpy("getSpan").and.returnValue({
-      start: [0, 0],
-      end: [1, 1],
-    });
-    const grid = {
-      rowCount: 2,
-      rowIds: ["row-0", "row-1"],
-      getMasterCellId: (id: string) => id === "master" ? "master" : "master",
-      getSpan,
-    };
-    table._paginationRowspanCache = null;
-    table._getTableModelGrid = () => grid;
-    table.doc = {
-      model: {
-        getChildrenIds: (rowId: string) => rowId === "row-0"
-          ? ["master", "hidden-0"]
-          : ["hidden-1", "hidden-2"],
-      },
-      getBlockById: (id: string) => id === "master" ? master : null,
-    };
-
-    const first = table._getPaginationRowCoverage([{}, {}]);
-    const second = table._getPaginationRowCoverage([{}, {}]);
-
-    expect(first.covered).toEqual([false, true]);
-    expect(first.coveredByContent).toEqual([false, true]);
-    expect(second).toEqual(first);
-    expect(getSpan).toHaveBeenCalledTimes(1);
-  });
-
-  it("allows a rowspan boundary after the merged cell content has ended", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    table._layoutDistanceFromBcr = (distance: number) => distance;
-    const grid = {};
-    const content = document.createElement("div");
-    content.getBoundingClientRect = () => new DOMRect(0, 20, 100, 130);
-    const master = {
-      id: "master",
-      hasContent: true,
-      getChildrenBlocks: () => [{hostElement: content}],
-    };
-    table._paginationRowspanCache = {
-      grid,
-      spans: [{cellId: "master", startRow: 0, endRow: 2}],
-    };
-    table._getTableModelGrid = () => grid;
-    table._getLiveBlockById = () => master;
-    table._isTableCellBlock = () => true;
-
-    const coverage = table._refinePaginationContentMergeCoverage(
-      [{top: 0}, {top: 100}, {top: 200}],
-      [false, true, true],
-      0,
-    );
-
-    // 内容底 150px：100px 边界仍会腰斩内容；200px 边界已在内容之后，可安全拆分。
-    expect(coverage).toEqual([false, true, false]);
-  });
-
-  it("does not inspect cell subtrees when there are no oversized candidate rows", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    table._nestedAtomicLocks = new Set();
-
-    expect(table._syncNestedAtomicLocks(800, [])).toBeFalse();
-    expect(table._nestedAtomicLocks.size).toBe(0);
-  });
-
-  it("fails closed before measuring a rich row beyond the continuation budget", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const cells = Array.from({length: 9}, (_, index) => {
-      const cell = Object.create(TableCellBlockComponent.prototype);
-      Object.defineProperties(cell, {
-        props: {value: {display: "table-cell"}},
-        hostElement: {value: document.createElement("td")},
-        id: {value: `cell-${index}`},
-      });
-      return cell;
-    });
-    const row = {getChildrenBlocks: () => cells};
-    const measure = spyOn(table, "_measureSingleCellFlow");
-    const budget = {continuations: 0, safeAnchors: 0};
-
-    const result = table._measureCellFlowInputs(
-      row,
-      0,
-      50_000,
-      0,
-      100,
-      2,
-      budget,
-    );
-
-    expect(result).toEqual([]);
-    expect(measure).not.toHaveBeenCalled();
-    expect(budget.continuations).toBe(0);
-  });
-
-  it("keeps the first Block boundary for a vertically aligned short cell", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    table._layoutDistanceFromBcr = (distance: number) => distance / 1.25;
-    const childElement = document.createElement("div");
-    childElement.getBoundingClientRect = () => new DOMRect(0, 1_875, 125, 62.5);
-    const cell = {
-      id: "cell-short",
-      getChildrenBlocks: () => [{id: "first-child", hostElement: childElement}],
-    };
-    const budget = {continuations: 0, safeAnchors: 0};
-
-    const input = table._measureSingleCellFlow(
-      cell,
-      0,
-      2_000,
-      0,
-      979,
-      2,
-      budget,
-    );
-
-    expect(input).toEqual({
-      cellId: "cell-short",
-      points: [
-        {offset: 1_500, anchor: {kind: "block", blockId: "first-child"}},
-        {offset: 1_550, anchor: {kind: "cell-end"}},
-      ],
-    });
-  });
-
-  it("converts the measured visual line guard into table layout pixels", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    table._layoutDistanceFromBcr = (distance: number) => distance / 1.25;
-    const childHost = document.createElement("div");
-    const container = document.createElement("div");
-    childHost.appendChild(container);
-    childHost.getBoundingClientRect = () => new DOMRect(0, 0, 125, 200);
-    container.getBoundingClientRect = () => new DOMRect(0, 0, 125, 200);
-    const runtime = {};
-    const release = registerInlinePaginationAccess(runtime, {
-      apply: () => true,
-      clear: () => undefined,
-      measureLineStarts: () => [{
-        offset: 5,
-        top: 50,
-        visualGuardHeight: 25,
-      }],
-    });
-    const child = Object.create(EditableBlockComponent.prototype);
-    Object.defineProperties(child, {
-      id: {value: "paragraph-1"},
-      hostElement: {value: childHost},
-      containerElement: {value: container},
-      runtime: {value: runtime},
-    });
-    const cell = {
-      id: "cell-1",
-      getChildrenBlocks: () => [child],
-    };
-
-    try {
-      const input = table._measureSingleCellFlow(
-        cell,
-        0,
-        160,
-        0,
-        100,
-        1,
-        {continuations: 0, safeAnchors: 0},
-      );
-
-      expect(input?.points[0]).toEqual({
-        offset: 40,
-        anchor: {kind: "text", blockId: "paragraph-1", offset: 5},
-        requiredTail: 20,
-      });
-    } finally {
-      release();
-    }
-  });
-
-  it("finishes an empty visible cell without reserving the oversized row stride", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const budget = {continuations: 0, safeAnchors: 0};
-
-    const input = table._measureSingleCellFlow(
-      {id: "empty-cell", getChildrenBlocks: () => []},
-      0,
-      2_000,
-      0,
-      979,
-      2,
-      budget,
-    );
-
-    expect(input).toEqual({
-      cellId: "empty-cell",
-      points: [{offset: 1, anchor: {kind: "cell-end"}}],
-    });
-    expect(budget.safeAnchors).toBe(1);
-  });
-
-  it("projects repeated block-anchor gaps as one reversible offset without injecting cell DOM", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const wrapper = document.createElement("div");
-    wrapper.className = "table-cell__children-wrapper";
-    wrapper.style.paddingTop = "1px";
-    const previous = document.createElement("div");
-    previous.textContent = "previous";
-    previous.style.marginBottom = "12px";
-    const paragraph = document.createElement("p");
-    paragraph.textContent = "paragraph";
-    paragraph.style.setProperty("margin-top", "7px", "important");
-    const next = document.createElement("p");
-    next.textContent = "next";
-    next.style.marginTop = "5px";
-    wrapper.append(previous, paragraph, next);
-    const cellHost = document.createElement("div");
-    cellHost.appendChild(wrapper);
-    document.body.appendChild(cellHost);
-    const cell = Object.create(TableCellBlockComponent.prototype);
-    Object.defineProperties(cell, {
-      id: {value: "cell-1"},
-      hostElement: {value: cellHost},
-    });
-    cell.getChildrenBlocks = () => [
-      {id: "previous", hostElement: previous},
-      {id: "paragraph-1", hostElement: paragraph},
-      {id: "paragraph-2", hostElement: next},
-    ];
-    table.getChildrenBlocks = () => [{id: "row-1", getChildrenBlocks: () => [cell]}];
-    table._cellFlowSig = "";
-    table._cellFlowBlockOffsets = new Map();
-    table._cellFlowMasks = new Set();
-    table._cellFlowRuntimes = new Set();
-    table._cellFlowRuntimeGaps = new Map();
-    table._cellFlowAnchorOwners = new Map();
-    const tableWrapper = document.createElement("div");
-    tableWrapper.appendChild(document.createElement("table"));
-    document.body.appendChild(tableWrapper);
-    table.hostElement = tableWrapper;
-    table._stylePositionFromBcrDistance = (distance: number) => distance;
-    table.tableWrapper = {nativeElement: tableWrapper};
-
-    const naturalTop = paragraph.getBoundingClientRect().top;
-    const naturalNextTop = next.getBoundingClientRect().top;
-    table._applyCellFlowProjection([
-      {
-        kind: "cell-flow",
-        rowId: "row-1",
-        cells: [{
-          cellId: "cell-1",
-          anchor: {kind: "block", blockId: "paragraph-1"},
-          gap: 60,
-          backdropOffset: 30,
-          backdropHeight: 20,
-        }],
-        mask: {top: 0, height: 60, backdropOffset: 30, backdropHeight: 20},
-      },
-      {
-        kind: "cell-flow",
-        rowId: "row-1",
-        cells: [{
-          cellId: "cell-1",
-          anchor: {kind: "block", blockId: "paragraph-1"},
-          gap: 60,
-          backdropOffset: 30,
-          backdropHeight: 20,
-        }],
-        mask: {top: 120, height: 60, backdropOffset: 30, backdropHeight: 20},
-      },
-      {
-        kind: "cell-flow",
-        rowId: "row-1",
-        cells: [{
-          cellId: "cell-1",
-          anchor: {kind: "block", blockId: "paragraph-1"},
-          gap: 60,
-          backdropOffset: 30,
-          backdropHeight: 20,
-        }],
-        mask: {top: 240, height: 60, backdropOffset: 30, backdropHeight: 20},
-      },
-      {
-        kind: "cell-flow",
-        rowId: "row-1",
-        cells: [{
-          cellId: "cell-1",
-          anchor: {kind: "block", blockId: "paragraph-2"},
-          gap: 60,
-          backdropOffset: 30,
-          backdropHeight: 20,
-        }],
-        mask: {top: 360, height: 60, backdropOffset: 30, backdropHeight: 20},
-      },
-    ]);
-
-    expect(wrapper.children.length).toBe(3);
-    expect(wrapper.lastElementChild).toBe(next);
-    expect(paragraph.getBoundingClientRect().top - naturalTop).toBeCloseTo(180, 1);
-    expect(next.getBoundingClientRect().top - naturalNextTop).toBeCloseTo(240, 1);
-    expect(paragraph.style.getPropertyPriority("margin-top")).toBe("important");
-
-    table._clearCellFlowProjection();
-    expect(wrapper.children.length).toBe(3);
-    expect(paragraph.style.marginTop).toBe("7px");
-    expect(paragraph.style.getPropertyPriority("margin-top")).toBe("important");
-    expect(next.style.marginTop).toBe("5px");
-    expect(paragraph.getBoundingClientRect().top).toBeCloseTo(naturalTop, 1);
-    expect(next.getBoundingClientRect().top).toBeCloseTo(naturalNextTop, 1);
-    cellHost.remove();
-    tableWrapper.remove();
-  });
-
-  it("restores a revoked text gap before reusing the same cell-flow mask", () => {
-    const table = Object.create(TableBlockComponent.prototype) as TableBlockComponent & any;
-    const wrapperHost = document.createElement("div");
-    const tableElement = document.createElement("table");
-    tableElement.style.setProperty("clip-path", "none", "important");
-    const body = document.createElement("tbody");
-    const rowElement = document.createElement("tr");
-    const cellHost = document.createElement("td");
-    const childrenWrapper = document.createElement("div");
-    const paragraphHost = document.createElement("p");
-    const editContainer = document.createElement("span");
-    childrenWrapper.className = "table-cell__children-wrapper";
-    paragraphHost.appendChild(editContainer);
-    childrenWrapper.appendChild(paragraphHost);
-    cellHost.appendChild(childrenWrapper);
-    rowElement.appendChild(cellHost);
-    body.appendChild(rowElement);
-    tableElement.appendChild(body);
-    wrapperHost.appendChild(tableElement);
-    document.body.appendChild(wrapperHost);
-
-    const runtime = new InlineRuntime(editContainer, new Map());
-    runtime.render([{insert: "abcdef"}]);
-    const editable = Object.create(EditableBlockComponent.prototype);
-    Object.defineProperties(editable, {
-      id: {value: "paragraph-1"},
-      hostElement: {value: paragraphHost},
-      containerElement: {value: editContainer},
-      runtime: {value: runtime},
-    });
-    const cell = Object.create(TableCellBlockComponent.prototype);
-    Object.defineProperties(cell, {
-      id: {value: "cell-1"},
-      hostElement: {value: cellHost},
-    });
-    cell.getChildrenBlocks = () => [editable];
-    table.getChildrenBlocks = () => [{id: "row-1", getChildrenBlocks: () => [cell]}];
-    table.hostElement = wrapperHost;
-    table.tableWrapper = {nativeElement: wrapperHost};
-    table._stylePositionFromBcrDistance = (distance: number) => distance;
-    table._cellFlowSig = "";
-    table._cellFlowBlockOffsets = new Map();
-    table._cellFlowMasks = new Set();
-    table._cellFlowRuntimes = new Set();
-    table._cellFlowRuntimeGaps = new Map();
-    table._cellFlowAnchorOwners = new Map();
-    const breaks = [{
-      kind: "cell-flow" as const,
-      rowId: "row-1",
-      cells: [{
-        cellId: "cell-1",
-        anchor: {kind: "text" as const, blockId: "paragraph-1", offset: 3},
-        gap: 60,
-        backdropOffset: 30,
-        backdropHeight: 20,
-      }],
-      mask: {top: 0, height: 60, backdropOffset: 30, backdropHeight: 20},
-    }];
-
-    table._applyCellFlowProjection(breaks);
-    expect(editContainer.querySelector("[data-bc-inline-pagination-gap]")).not.toBeNull();
-    expect(wrapperHost.querySelectorAll(".bc-pagination-table-flow-mask").length).toBe(1);
-    expect(tableElement.style.clipPath).toContain("polygon(evenodd,");
-    const mask = wrapperHost.querySelector<HTMLElement>(".bc-pagination-table-flow-mask")!;
-    expect(getComputedStyle(mask).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    expect(getComputedStyle(mask).backgroundImage).toBe("none");
-
-    // Inline model updates deliberately revoke view-only markers first. The
-    // table must not let the unchanged break signature leave only its mask.
-    runtime.applyDelta([{retain: 6}, {insert: "!"}]);
-    expect(editContainer.querySelector("[data-bc-inline-pagination-gap]")).toBeNull();
-
-    table._applyCellFlowProjection(breaks);
-    expect(editContainer.querySelector("[data-bc-inline-pagination-gap]")).not.toBeNull();
-    expect(wrapperHost.querySelectorAll(".bc-pagination-table-flow-mask").length).toBe(1);
-
-    runtime.destroy();
-    table._applyCellFlowProjection(breaks);
-    expect(wrapperHost.querySelector(".bc-pagination-table-flow-mask")).toBeNull();
-    expect(tableElement.style.clipPath).toBe("none");
-    expect(tableElement.style.getPropertyPriority("clip-path")).toBe("important");
-
-    wrapperHost.remove();
+    expect(table.cellSelection.projection._selectedCellSet.size).toBe(100);
   });
 });

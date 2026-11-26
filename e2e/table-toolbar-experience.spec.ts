@@ -101,7 +101,9 @@ test('专注模式保留表格基础操作，正文输入安静，关闭表格�
   const actions=page.getByRole('group',{name:'表格快捷操作'})
   const auto=actions.getByRole('button',{name:'自动列宽',exact:true})
   await expect(actions).toBeVisible()
-  await expect(page.getByRole('button',{name:'表格操作',exact:true})).toHaveCount(0)
+  // 正文块操作是独立的默认开启偏好，不随“专注内容”档位关闭。
+  await text.hover()
+  await expect(page.getByRole('button',{name:'表格操作',exact:true})).toBeVisible()
   const initial=await page.evaluate(()=>(window as any).tableExperience.table.isAutoColumnWidth)
   await auto.click()
   await expect(auto).toHaveAttribute('aria-pressed',String(!initial))

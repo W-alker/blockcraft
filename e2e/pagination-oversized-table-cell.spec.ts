@@ -304,7 +304,8 @@ for (const kind of ['cell-flow', 'rows'] as const) {
         const table = host.locator('table')
         expect(await table.evaluate(el => getComputedStyle(el).clipPath)).not.toBe('none')
         // 复用真实全屏入口；退出后应恢复分页裁切，关闭分页则彻底撤销。
-        await host.getByRole('button', {name: '全屏', exact: true}).click()
+        await host.locator('td').first().hover({position: {x: 20, y: 20}})
+        await page.locator('bc-table-edge-controls').getByRole('button', {name: '全屏表格', exact: true}).click()
         await expect(table).toHaveCSS('clip-path', 'none')
         await page.keyboard.press('Escape')
         await expect.poll(() => table.evaluate(el => getComputedStyle(el).clipPath)).not.toBe('none')
