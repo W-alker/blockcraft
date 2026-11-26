@@ -326,7 +326,7 @@ test('单行布局只保留一个图标，长文件名和窄容器不溢出', as
   await page.screenshot({path: testInfo.outputPath('attachment-compact-dark.png')});
 });
 
-test('紧凑布局保留本地上传进度、完成状态和远端同步状态', async ({page}, testInfo) => {
+test('紧凑布局保留本地上传进度、完成状态和未就绪附件恢复入口', async ({page}, testInfo) => {
   await page.evaluate(() => {
     const p = (window as any).readonlyAttachmentProbe;
     p.doc.toggleReadonly(false);
@@ -361,8 +361,9 @@ test('紧凑布局保留本地上传进度、完成状态和远端同步状态',
     block._fileService.getFileByObjectURL = () => undefined;
     block.updateProps({url: 'blob:remote-upload'});
   });
-  await expect(block.locator('.attachment-block__size')).toHaveText('同步中...');
-  await expect(block.locator('.attachment-block__spinner')).toBeVisible();
+  await expect(block.locator('.attachment-block__size')).toHaveText('附件未就绪');
+  await expect(block.locator('.attachment-block__spinner')).toHaveCount(0);
+  await expect(block.getByRole('button', {name: '重新上传'})).toBeVisible();
 });
 
 for (const mode of ['editor', 'snapshot'] as const) {

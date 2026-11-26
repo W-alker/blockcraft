@@ -15,11 +15,10 @@ import {splitAttachmentName} from './attachment-name';
         <span>上传文件</span>
       </div>
     } @else {
-      @let peerUploading = isPeerUploading;
+      @let unavailable = isPeerUploading || failedUrl === props.url;
+      @let uploading = uploadAttempt?.url === props.url && uploadProgress !== 100;
       <div class="attachment-block__icon-wrapper">
-        @if (peerUploading) {
-          <div class="attachment-block__spinner"></div>
-        } @else if (uploadProgress !== 100) {
+        @if (!unavailable && uploading) {
           <div class="attachment-block__progress">
             <svg viewBox="0 0 36 36" aria-hidden="true">
               <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--bc-border-color)" stroke-width="3"/>
@@ -37,8 +36,13 @@ import {splitAttachmentName} from './attachment-name';
         @let fileName = splitAttachmentName(props.name);
         <div class="attachment-block__name" spellcheck="false" [title]="props.name"><span class="attachment-block__name-stem">{{ fileName.stem }}</span><span class="attachment-block__name-extension">{{ fileName.extension }}</span></div>
       </div>
-      @if (peerUploading || uploadProgress !== 100 || props.size != null) {
-        <div class="attachment-block__size">{{ peerUploading ? '同步中...' : uploadProgress !== 100 ? '上传中...' : (props.size | fileSize) }}</div>
+      @if (unavailable || uploading || props.size != null) {
+        <div class="attachment-block__size">{{ unavailable ? (failedUrl === props.url ? '上传失败' : '附件未就绪') : uploading ? '上传中...' : (props.size | fileSize) }}</div>
+      }
+      @if (unavailable && !isReadonly) {
+        <button type="button" class="attachment-block__retry"
+                (mousedown)="$event.stopPropagation()"
+                (click)="$event.stopPropagation(); inputLocalFile()">重新上传</button>
       }
     }
   `,
@@ -48,7 +52,9 @@ import {splitAttachmentName} from './attachment-name';
 })
 export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlockModel> {
   protected uploadProgress = 100;
+  protected failedUrl?: string;
   protected readonly splitAttachmentName = splitAttachmentName;
+  protected uploadAttempt?: {url: string};
 
   protected get fileIcon(): string {
     return getAttachmentFileIcon(this.props.type, this.props.name);
@@ -70,15 +76,18 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
     if (!this.props.url) return;
 
     if (!this.props.url.startsWith('http') && !this.props.url.startsWith('data:')) {
-      this.uploadFile(this.props.url);
+      const url = this.props.url;
+      // 初始挂载期间文档暂时只读；等宿主发布最终权限后再恢复本地上传。
+      queueMicrotask(() => this.uploadFile(url));
     }
   }
 
   inputLocalFile = async () => {
     if (this.isReadonly) return;
+    const previousUrl = this.props.url;
     try {
       const files = await this.fileService.inputFiles();
-      if (this._isGone() || this.isReadonly) return;
+      if (this._isGone() || this.isReadonly || this.props.url !== previousUrl) return;
       if (!files || files.length === 0) return;
       const file = files[0];
 
@@ -102,23 +111,29 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
   };
 
   uploadFile(url: string) {
-    if (!this.fileService.isLocalObjectURL(url)) return;
+    if (this._isGone() || this.isReadonly || this.props.url !== url || !this.fileService.isLocalObjectURL(url)) return;
+    if (this.uploadAttempt?.url === url) return;
 
     const file = this.fileService.getFileByObjectURL(url);
-    if (!file) return; // 协同端上传，不处理
+    // 缺少 File 既可能是协同上传，也可能是重新打开后丢失了本地文件。
+    // 仅展示未就绪和重新选择入口，不清空共享数据，仍接收远端完成通知。
+    if (!file) return;
 
+    const attempt = this.uploadAttempt = {url};
+    const canApply = () => !this._isGone() && !this.isReadonly &&
+      this.uploadAttempt === attempt && this.props.url === url;
+    this.failedUrl = undefined;
     this.uploadProgress = 0;
     this.changeDetectorRef.markForCheck();
 
-    this.fileService.uploadAttachment(file, (p) => {
+    Promise.resolve().then(() => this.fileService.uploadAttachment(file, (p) => {
       // 上传期间块可能被本地/远端删除：detectChanges on destroyed view 会抛错
-      if (this._isGone() || this.isReadonly) return;
-      this.uploadProgress = p;
+      if (!canApply()) return;
+      this.uploadProgress = Math.min(p, 99);
       this.changeDetectorRef.detectChanges();
-    }).then(info => {
-      this.fileService.removeObjectURL(url);
+    })).then(info => {
       // 块已删：跳过 setInitProps（否则写入 detached Y.Map，undo 时复活孤儿块）
-      if (this._isGone() || this.isReadonly) return;
+      if (!canApply()) return;
       this.setInitProps({
         url: info.url,
         name: info.name,
@@ -129,12 +144,14 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
       this.uploadProgress = 100;
       this.changeDetectorRef.markForCheck();
     }).catch(() => {
-      this.fileService.removeObjectURL(url);
+      if (!canApply()) return;
       this.doc.messageService.warn('上传失败');
-      if (this._isGone() || this.isReadonly) return;
-      this.setInitProps({url: '', name: '', size: 0, type: '', icon: ''});
+      this.failedUrl = url;
       this.uploadProgress = 100;
       this.changeDetectorRef.markForCheck();
+    }).finally(() => {
+      this.fileService.removeObjectURL(url);
+      if (this.uploadAttempt === attempt) this.uploadAttempt = undefined;
     });
   }
 }

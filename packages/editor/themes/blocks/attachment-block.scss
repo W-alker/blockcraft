@@ -85,6 +85,20 @@
       color: var(--bc-color-light);
     }
 
+    .attachment-block__retry {
+      flex-shrink: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--bc-active-color);
+      font: inherit;
+      font-size: var(--bc-fs-xs);
+      cursor: pointer;
+
+      &:hover { text-decoration: underline; }
+      &:focus-visible { outline: 2px solid var(--bc-active-color); }
+    }
+
     &__icon-wrapper {
       width: 28px;
       height: 34px;
