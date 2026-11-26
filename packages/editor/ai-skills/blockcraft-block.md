@@ -7,13 +7,13 @@
 >
 > Last updated: 2026-11-26
 
-## 表格坐标换算内部职责（未发布）
+## 表格坐标换算内部职责（0.12.25）
 
 `blocks/table-block/table-coordinate-space.ts` 的 `TableCoordinateSpace` 统一处理 BCR、visual、layout 和 inline style 之间的位置及尺寸换算。浏览器的 BCR 缩放、style position 缩放和 style size 缩放分别探测，继续使用原有的模块级惰性缓存，所有表格实例共享；构造实例时不探测 DOM，无 DOM 时的兜底不写入浏览器探测缓存。
 
 普通态实时读取文档 view scale，展开/全屏态实时读取表格局部 zoom；不缓存实例的缩放值，不把 position 和 size 合并成单一除数。组件保留原换算委托入口，列宽、分页、边缘 UI 与拖排继续沿用原调用路径。内部模块不从公共 barrel 导出，不新增布局读取、监听、订阅或公共扩展点；公共/受保护成员、模板、样式、模型、Undo 与协同契约不变。
 
-## 表格行列拖排内部职责（未发布）
+## 表格行列拖排内部职责（0.12.25）
 
 `blocks/table-block/table-reorder-controller.ts` 的 `TableReorderController` 统一处理行列拖排、菜单移动、合并闭包、落点吸附、预览几何与提交校验。通过 `table-reorder-context.ts` 读取实时模型、复用组件坐标换算和原命令入口；内部模块不从公共 barrel 导出。复制操作继续通过组件原有入口复用同一合并闭包规则。
 
@@ -21,7 +21,7 @@
 
 提交仍在单次事务内按稳定行/单元格 ID 重新定位并校验源段连续性；列移动要求各行漂移一致，并在修改任何单元格之前校验列宽长度。取消与源区间内落点保持原有无操作语义；成功提交后的高亮、行列栏和菜单清理顺序不变。保留独立的 position/size 缩放换算、分页占位行排除及合并格安全边界；模板、样式、文档格式、Undo 和协同契约不变。
 
-## 表格单元格选区内部职责（未发布）
+## 表格单元格选区内部职责（0.12.25）
 
 `blocks/table-block/table-cell-selection-controller.ts` 的 `TableCellSelectionController` 管理单元格手势、矩形扩展、行列栏选择及模型选区同步；`table-cell-selection-projection.ts` 的 `TableCellSelectionProjection` 只维护已挂载单元格与分页续片的高亮差分。通过 `table-cell-selection-context.ts` 连接原组件入口；内部模块不从公共 barrel 导出。
 
@@ -29,7 +29,7 @@
 
 同格文字选择仍由原生路径处理，跨格后先高亮再清除原生 Range；续页片段映射到 master cell。保留列宽命中优先权、每帧只消费最后一个拖选目标、mouseup 先刷新目标再提交的顺序，以及只处理矩形变化边条的预算。销毁时取消拖选帧、解除手势监听及原点 mouseleave 监听，不提交未完成选区。模板、样式、Undo、数据格式及选择公共契约不变。
 
-## 表格边缘 UI 内部职责（未发布）
+## 表格边缘 UI 内部职责（0.12.25）
 
 `blocks/table-block/table-edge-ui-controller.ts` 的 `TableEdgeUiController` 统一管理边缘抓手和结构工具栏的 Overlay、悬停/焦点状态、刷新帧、延迟动作及菜单 ID 锚点。通过 `table-edge-ui-context.ts` 读取模型、当前选区投影和分页续片，并调用组件原有的选择与拖排入口；不另建模型选区或拖排会话，不从公共 barrel 导出。
 
@@ -37,7 +37,7 @@
 
 原有单帧合并、Angular zone 边界、浮层关闭顺序、滚动可见范围、全屏切换、detach/reattach 和销毁顺序保持；释放边缘层时取消悬停定时器和待执行帧，并通过原关闭流释放监听。模板、样式、交互偏好及文档格式不变。
 
-## 表格列宽内部职责（未发布）
+## 表格列宽内部职责（0.12.25）
 
 `blocks/table-block/table-column-sizing-controller.ts` 的 `TableColumnSizingController` 统一持有自动列宽快照、列宽观察器、异步测量序号、拖宽会话和手柄锚点。通过 `table-column-sizing-context.ts` 读取当前模型与 DOM、复用组件坐标换算，并沿用组件的 props/Undo 写入入口，不从公共 barrel 导出。
 
@@ -45,7 +45,7 @@
 
 `TableBlockComponent` 的列宽公共方法、受保护的 `layoutColumnWidths` getter 和 `resizingCol$` 字段保持原形；Angular QueryList 和 ViewChild 留在组件。模板、样式、默认尺寸模式、选择模型、Undo 与协同格式不变，选区和分页状态不迁入列宽控制器。
 
-## 表格分页内部职责（未发布）
+## 表格分页内部职责（0.12.25）
 
 表格分页实现位于 `blocks/table-block/` 的内部模块，不从公共 barrel 导出：
 

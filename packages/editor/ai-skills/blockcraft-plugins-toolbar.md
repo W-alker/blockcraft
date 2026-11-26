@@ -6,7 +6,7 @@
 
 These plugins provide floating toolbars that appear when specific block types are selected.
 
-## 固定工具栏内部职责（未发布）
+## 固定工具栏内部职责（0.12.25）
 
 `FixedTextToolbarComponent` 保留现有 selector、Input/Output、构造参数和命令入口；模板与样式分别位于 `fixed-toolbar.component.html`、`fixed-toolbar.component.scss`，不新增 Angular 子组件或 DOM 包装层。
 
