@@ -15,12 +15,6 @@ export interface InlinePaginationGap {
   backdropHeight: number
 }
 
-interface InlinePaginationShiftSnapshot {
-  element: HTMLElement
-  position: {value: string; priority: string}
-  top: {value: string; priority: string}
-}
-
 /**
  * 可逆的行内分页 DOM 投影。它只拆分真实 TextBlot 并插入零模型长度节点，
  * revoke 后恢复规范 DOM 顺序并合并所有临时文本段。
@@ -29,7 +23,6 @@ interface InlinePaginationShiftSnapshot {
  */
 export class InlinePaginationProjection {
   private _splits: Array<readonly [TextBlot, TextBlot]> = []
-  private _shiftSnapshots: InlinePaginationShiftSnapshot[] = []
   private _markers: HTMLElement[] = []
   private _signature = ''
   private _containerWidthSnapshot?: {value: string; priority: string}
@@ -66,7 +59,7 @@ export class InlinePaginationProjection {
         const split = this._scroll.splitTextForLayout(offset)
         if (split) this._splits.push(split)
       }
-      this._applyRelativeFlow(normalized, layout.paddingBottom)
+      this._applyFlow(normalized, layout.paddingBottom)
       this._signature = signature
       return true
     } catch {
@@ -78,7 +71,6 @@ export class InlinePaginationProjection {
   revoke(): void {
     if (
       !this._markers.length
-      && !this._shiftSnapshots.length
       && !this._splits.length
       && !this._signature
       && !this._containerWidthSnapshot
@@ -91,19 +83,19 @@ export class InlinePaginationProjection {
     this._scroll.restoreCanonicalDomOrder()
     for (const marker of this._markers) marker.remove()
     this._markers = []
-    for (let index = this._shiftSnapshots.length - 1; index >= 0; index--) {
-      const snapshot = this._shiftSnapshots[index]
-      this._restoreStyleProperty(snapshot.element, 'position', snapshot.position)
-      this._restoreStyleProperty(snapshot.element, 'top', snapshot.top)
-    }
-    this._shiftSnapshots = []
     for (let index = this._splits.length - 1; index >= 0; index--) {
       this._scroll.mergeLayoutTextSplit(this._splits[index])
     }
     this._splits = []
     this._signature = ''
     this._autoTableSizing = false
-    this._restoreContainerPadding()
+    const padding = this._containerPaddingSnapshot
+    this._containerPaddingSnapshot = undefined
+    if (padding?.value) {
+      this._scroll.domNode.style.setProperty('padding-bottom', padding.value, padding.priority)
+    } else if (padding) {
+      this._scroll.domNode.style.removeProperty('padding-bottom')
+    }
     this._restoreContainerWidth()
   }
 
@@ -143,94 +135,51 @@ export class InlinePaginationProjection {
   }
 
   /**
-   * Move only the painted continuation fragments. The hidden marker cannot
-   * participate in inline formatting; bottom padding contributes the same
-   * total height to the row.
+   * A full-line float advances actual line boxes instead of painting text at a
+   * relative offset. WebKit's native selection/AX line walk must see the same
+   * coordinates that are painted. Keep its border box zero-width so a Range
+   * cannot mistake this zero-model-length spacer for a glyph or inline Embed.
+   * The inline margin reserves a full line without ending the paragraph's
+   * formatting context (including justification, indentation and hard breaks).
    */
-  private _applyRelativeFlow(gaps: readonly InlinePaginationGap[], paddingBottom: number): void {
+  private _applyFlow(gaps: readonly InlinePaginationGap[], paddingBottom: number): void {
     const container = this._scroll.domNode
     const leaves = this._scroll.leaves
-    const anchors = new Map<number, Node | null>()
-    const breakNode = this._scroll.children.find(
-      child => child.type === 'break',
-    )?.domNode ?? null
+    const breakNode = this._scroll.children.find(child => child.type === 'break')?.domNode ?? null
     let leafIndex = 0
-    let leafOffset = 0
-    let cumulativeShift = 0
-    let gapIndex = 0
-    for (const target of [...new Set(gaps.map(gap => gap.offset))]) {
-      while (leafIndex < leaves.length && leafOffset < target) {
-        leafOffset += leaves[leafIndex].length
-        leafIndex++
-      }
-      if (leafOffset !== target) {
-        throw new Error(`Inline pagination offset ${target} is not projectable`)
-      }
-      anchors.set(target, leaves[leafIndex]?.domNode ?? breakNode)
-    }
-
-    for (const leaf of leaves) {
-      const start = this._scroll.offsetOf(leaf)
-      while (gapIndex < gaps.length && gaps[gapIndex].offset <= start) {
-        cumulativeShift += gaps[gapIndex].height
-        gapIndex++
-      }
-      if (cumulativeShift <= 0) continue
-      const element = leaf.domNode as HTMLElement
-      this._shiftSnapshots.push({
-        element,
-        position: this._snapshotStyleProperty(element, 'position'),
-        top: this._snapshotStyleProperty(element, 'top'),
-      })
-      element.style.setProperty('position', 'relative')
-      element.style.setProperty('top', `${cumulativeShift}px`)
-    }
-
-    const totalGap = gaps.reduce((sum, gap) => sum + gap.height, 0)
-    this._containerPaddingSnapshot = this._snapshotStyleProperty(
-      container,
-      'padding-bottom',
-    )
-    container.style.setProperty(
-      'padding-bottom',
-      `${paddingBottom + totalGap}px`,
-    )
-
+    let offset = 0
+    let trailingGap = 0
     for (const gap of gaps) {
+      while (leafIndex < leaves.length && offset < gap.offset) {
+        offset += leaves[leafIndex++].length
+      }
+      if (offset !== gap.offset) {
+        throw new Error(`Inline pagination offset ${gap.offset} is not projectable`)
+      }
+      const anchor = gap.offset === 0 && this._scroll.leadingGapNode?.parentNode === container
+        ? this._scroll.leadingGapNode
+        : leaves[leafIndex]?.domNode ?? breakNode
       const marker = buildInlinePaginationGapMarker(gap)
-      marker.style.display = 'none'
-      container.insertBefore(marker, anchors.get(gap.offset) ?? null)
+      marker.style.width = '0'
+      if (gap.offset === this._scroll.textLength) {
+        // No following line can contain a terminal float. Preserve the old
+        // height-only end-gap behavior without shifting any painted text.
+        trailingGap += gap.height
+        marker.style.display = 'none'
+      } else {
+        marker.style.cssFloat = 'left'
+        marker.style.marginInlineStart = '100%'
+      }
+      container.insertBefore(marker, anchor)
       this._markers.push(marker)
     }
-  }
-
-  private _snapshotStyleProperty(
-    element: HTMLElement,
-    property: string,
-  ): {value: string; priority: string} {
-    return {
-      value: element.style.getPropertyValue(property),
-      priority: element.style.getPropertyPriority(property),
+    if (trailingGap > 0) {
+      this._containerPaddingSnapshot = {
+        value: container.style.getPropertyValue('padding-bottom'),
+        priority: container.style.getPropertyPriority('padding-bottom'),
+      }
+      container.style.setProperty('padding-bottom', `${paddingBottom + trailingGap}px`)
     }
-  }
-
-  private _restoreStyleProperty(
-    element: HTMLElement,
-    property: string,
-    snapshot: {value: string; priority: string},
-  ): void {
-    if (snapshot.value) {
-      element.style.setProperty(property, snapshot.value, snapshot.priority)
-    } else {
-      element.style.removeProperty(property)
-    }
-  }
-
-  private _restoreContainerPadding(): void {
-    const snapshot = this._containerPaddingSnapshot
-    if (!snapshot) return
-    this._containerPaddingSnapshot = undefined
-    this._restoreStyleProperty(this._scroll.domNode, 'padding-bottom', snapshot)
   }
 
   private _isHealthy(expectedMarkerCount: number): boolean {

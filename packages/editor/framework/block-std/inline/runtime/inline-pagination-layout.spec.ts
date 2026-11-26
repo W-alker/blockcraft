@@ -26,7 +26,7 @@ describe('inline pagination layout batches', () => {
     }
   })
 
-  it('uses numeric width and padding snapshots without style reads during writes', () => {
+  it('uses numeric width and terminal padding snapshots without style reads during writes', () => {
     const first = createRuntime()
     const second = createRuntime(180.4)
     const widths = runtimes.map(runtime => runtime.container.getBoundingClientRect().width)
@@ -36,13 +36,13 @@ describe('inline pagination layout batches', () => {
       const preparedReads = reads.calls.count()
       expect(preparedReads).toBe(2)
       expect(applyInlinePaginationGaps(first, [gap])).toBeTrue()
-      expect(applyInlinePaginationGaps(second, [gap])).toBeTrue()
+      expect(applyInlinePaginationGaps(second, [{...gap, offset: second.textLength}])).toBeTrue()
       expect(reads.calls.count()).toBe(preparedReads)
     })
 
     runtimes.forEach((runtime, index) => {
       expect(runtime.container.getBoundingClientRect().width).toBeCloseTo(widths[index], 2)
-      expect(runtime.container.style.paddingBottom).toBe('125.25px')
+      expect(runtime.container.style.paddingBottom).toBe(index === 0 ? '5.25px' : '125.25px')
       expect(runtime.textLength).toBe(720)
     })
   })
@@ -58,7 +58,7 @@ describe('inline pagination layout batches', () => {
     expect(applyInlinePaginationGaps(runtime, [gap])).toBeTrue()
 
     expect(runtime.container.getBoundingClientRect().width).toBeCloseTo(width, 2)
-    expect(runtime.container.style.paddingBottom).toBe('127.5px')
+    expect(runtime.container.style.paddingBottom).toBe('7.5px')
     clearInlinePaginationGaps(runtime)
     expect(runtime.container.style.width).toBe('120.4px')
     expect(runtime.container.style.paddingBottom).toBe('7.5px')
@@ -76,14 +76,15 @@ describe('inline pagination layout batches', () => {
     expect(applyInlinePaginationGaps(runtime, [gap])).toBeTrue()
 
     expect(runtime.container.getBoundingClientRect().width).toBeCloseTo(width, 2)
-    expect(runtime.container.style.paddingBottom).toBe('129px')
+    expect(runtime.container.style.paddingBottom).toBe('9px')
   })
 
-  it('does not prepare padding that already contains an active page gap', () => {
+  it('does not prepare padding that already contains a terminal page gap', () => {
     const runtime = createRuntime()
-    applyInlinePaginationGaps(runtime, [gap])
+    const terminalGap = {...gap, offset: runtime.textLength}
+    applyInlinePaginationGaps(runtime, [terminalGap])
     withPreparedInlinePaginationLayouts([runtime], () => {
-      expect(applyInlinePaginationGaps(runtime, [{...gap, height: 180}])).toBeTrue()
+      expect(applyInlinePaginationGaps(runtime, [{...terminalGap, height: 180}])).toBeTrue()
     })
 
     expect(runtime.container.style.paddingBottom).toBe('185.25px')

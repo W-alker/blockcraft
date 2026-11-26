@@ -91,3 +91,54 @@ describe('inline pagination layout width', () => {
     }
   }
 })
+
+describe('inline pagination flow geometry', () => {
+  for (const scenario of [
+    {name: 'soft wrap', height: 120},
+    {name: 'short gap', height: 10},
+    {name: 'hard break', height: 120},
+    {name: 'paragraph start', height: 120},
+    {name: 'paragraph end', height: 120},
+    {name: 'justified wrap', height: 120},
+  ]) {
+    it(`keeps canonical line geometry for ${scenario.name}`, () => {
+      const container = document.createElement('div')
+      container.style.cssText = 'width:180px;font:16px/24px monospace;white-space:break-spaces;word-break:break-all'
+      if (scenario.name === 'justified wrap') container.style.textAlign = 'justify'
+      if (scenario.name === 'paragraph start') container.style.textIndent = '32px'
+      document.body.appendChild(container)
+      const scroll = new ScrollBlot(container, new Map())
+      const text = scenario.name === 'hard break' ? 'abcd\nefghijklmnopqrstuv' : 'alpha beta gamma delta epsilon zeta eta theta'.repeat(4)
+      scroll.build([{insert: text}])
+      const mapper = new InlinePositionMapper()
+      mapper.setScrollBlot(scroll)
+      const rectAt = (offset: number) => mapper.modelRangeToClientRects(container, offset, offset + 1)
+        .filter(rect => rect.width > 0.01).pop()!
+      const firstTop = rectAt(0).top
+      const offset = scenario.name === 'paragraph start' ? 0
+        : scenario.name === 'paragraph end' ? text.length
+        : scenario.name === 'hard break' ? 5
+        : Array.from({length: text.length - 1}, (_, index) => index + 1)
+          .find(index => rectAt(index).top > firstTop + 1)!
+      const previous = offset > 0 ? rectAt(offset - 1) : undefined
+      const next = offset < text.length ? rectAt(offset) : undefined
+      const height = container.getBoundingClientRect().height
+      const projection = new InlinePaginationProjection(scroll)
+      try {
+        expect(projection.apply([{offset, height: scenario.height, backdropOffset: 0, backdropHeight: 0}])).toBeTrue()
+        if (previous) {
+          expect(rectAt(offset - 1).top).toBeCloseTo(previous.top, 1)
+          expect(rectAt(offset - 1).right).toBeCloseTo(previous.right, 1)
+        }
+        if (next) {
+          expect(rectAt(offset).top).toBeCloseTo(next.top + scenario.height, 1)
+          expect(rectAt(offset).left).toBeCloseTo(next.left, 1)
+        }
+        expect(container.getBoundingClientRect().height).toBeCloseTo(height + scenario.height, 1)
+      } finally {
+        projection.revoke()
+        container.remove()
+      }
+    })
+  }
+})
