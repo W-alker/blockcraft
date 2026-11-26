@@ -2,6 +2,7 @@ import {ChangeDetectionStrategy, Component, ElementRef, ViewChild} from '@angula
 import {CsButtonComponent} from '@cses/ui';
 import {BaseBlockComponent, DOC_FILE_SERVICE_TOKEN, DocFileService} from '../../framework';
 import {AudioBlockModel} from './index';
+import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
 
 @Component({
   selector: 'div.audio-block',
@@ -265,37 +266,40 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
     const file = this.fileService.getFileByObjectURL(url);
     if (!file) return; // 协同端上传，不处理
 
+    const upload = trackPendingFileUpload(this.doc, this.id, 'url', url);
+    const canApply = () => !upload.cancelled && !this._isGone() && !this.isReadonly && this.props.url === url;
     this.uploadInProgress = true;
     this.uploadProgress = 0;
     this.changeDetectorRef.markForCheck();
 
-    this.fileService.uploadAttachment(file, (p) => {
+    Promise.resolve().then(() => this.fileService.uploadAttachment(file, (p) => {
       // 上传期间块可能被本地/远端删除：detectChanges on destroyed view 会抛错
-      if (this._isGone() || this.isReadonly) return;
+      if (!canApply()) return;
       const nextProgress = Math.min(100, Math.max(0, Math.round(p)));
       if (nextProgress === this.uploadProgress) return;
       this.uploadProgress = nextProgress;
       this.changeDetectorRef.detectChanges();
-    }).then(info => {
+    }, {signal: upload.signal})).then(info => {
       this.fileService.removeObjectURL(url);
       this.uploadInProgress = false;
       // 块已删：跳过 setInitProps（否则写入 detached Y.Map，undo 时复活孤儿块）
-      if (this._isGone() || this.isReadonly) return;
+      if (!canApply()) return;
       this.setInitProps({
         url: info.url,
         name: info.name,
         size: info.size,
       });
+      upload.complete();
       this.uploadProgress = 100;
       this.changeDetectorRef.markForCheck();
     }).catch(() => {
       this.fileService.removeObjectURL(url);
       this.uploadInProgress = false;
+      if (!canApply()) return;
       this.doc.messageService.warn('音频上传失败');
-      if (this._isGone() || this.isReadonly) return;
       this.setInitProps({url: '', name: '', size: 0});
       this.uploadProgress = 100;
       this.changeDetectorRef.markForCheck();
-    });
+    }).finally(() => upload.settle());
   }
 }

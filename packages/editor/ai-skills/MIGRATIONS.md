@@ -4,6 +4,16 @@
 >
 > Last updated: 2026-11-26 | Tracks `@ccc/blockcraft` npm releases.
 
+## 0.12.26 — 文档关闭清理本机未完成上传（2026-11-26）
+
+- Severity: patch（按用户要求修复关闭后的上传占位，并发布兼容的可选取消参数）。
+- What changed / Why: 图片、视频、音频、附件共用本机上传登记，在整篇文档销毁前清理仍未落地的地址，避免正常关闭后留下永久上传占位。
+- New APIs: `DocFileUploadOptions.signal?: AbortSignal`；`DocFilePort` / `DocFileService` 三个上传方法新增可选第三参数 `options?: DocFileUploadOptions`。
+- Behavior Changes: 关闭时清空已登记本机上传的 `src` / `url` 并发送取消信号，不新增 Undo 历史；保留其他属性、成功资源、替换后的地址、协同端上传、只读和锁定数据。普通块视图销毁不清理共享地址；迟到回调不能重新写回。视频内存复用按取消作用域隔离。
+- Migration Recipe: 现有两个参数上传实现继续兼容；需要真正取消请求的宿主将 `options?.signal` 转交底层上传器。必须先 `doc.destroy()`，再关闭协同、本地持久化及 `Y.Doc`；强杀进程及历史无归属临时地址不由此机制恢复。
+- Deprecations: 无。
+- Affected ai-skills files: `blockcraft-app.md`、`blockcraft-block.md`。
+
 ## 0.12.25 — 表格坐标换算内部职责拆分（2026-11-26）
 
 - Severity: patch（内部架构重构，无外部接口或行为变化）。

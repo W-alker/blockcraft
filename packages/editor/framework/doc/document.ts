@@ -1,4 +1,5 @@
 import { DocCRUD } from "./crud";
+import {clearPendingFileUploads} from './pending-file-uploads';
 import {DocumentInteraction} from './interaction-mode'
 import type {EditorInteractionMode, EditorInteractionConfig} from './interaction-policy'
 import type {DocumentCompositionSession} from './composition'
@@ -502,6 +503,7 @@ export class BlockCraftDoc {
   }
 
   destroy() {
+    clearPendingFileUploads(this);
     this.blockNavigation.destroy()
     if (!this._root) {
       this._disposeSubsystems()

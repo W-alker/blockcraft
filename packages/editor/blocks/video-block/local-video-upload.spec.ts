@@ -34,6 +34,23 @@ describe('LocalVideoUpload', () => {
     expect(host.uploadImg).toHaveBeenCalledTimes(1)
   })
 
+  it('shares remounts within one cancellation scope without coupling two documents', async () => {
+    const host = service()
+    const clip = file()
+    const first = new AbortController()
+    const second = new AbortController()
+    const a = getLocalVideoUpload(host, clip, {signal: first.signal})
+    expect(getLocalVideoUpload(host, clip, {signal: first.signal})).toBe(a)
+    const b = getLocalVideoUpload(host, clip, {signal: second.signal})
+    expect(b).not.toBe(a)
+    await Promise.all([a.video, b.video])
+    expect(host.uploadVideo).toHaveBeenCalledTimes(2)
+    expect((host.uploadVideo as jasmine.Spy).calls.argsFor(0)[2].signal).toBe(first.signal)
+    expect((host.uploadVideo as jasmine.Spy).calls.argsFor(1)[2].signal).toBe(second.signal)
+    first.abort()
+    expect(second.signal.aborted).toBeFalse()
+  })
+
   it('isolates thumbnail errors from a successful video upload', async () => {
     const host = service()
     const task = new LocalVideoUpload(host, file(), () => Promise.reject(new Error('decoder failed')))

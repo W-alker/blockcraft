@@ -1,6 +1,22 @@
 import {MyDocFileService} from './doc-file-service';
 
 describe('default file service compatibility', () => {
+  it('cancels upload timers without reporting more progress or creating a completed URL', async () => {
+    jasmine.clock().install();
+    try {
+      const service = new MyDocFileService();
+      const controller = new AbortController();
+      const progress = jasmine.createSpy('progress');
+      const create = spyOn(URL, 'createObjectURL');
+      const pending = service.uploadImg(new File(['image'], 'image.png'), progress, {signal: controller.signal});
+      controller.abort();
+      await expectAsync(pending).toBeRejectedWith(jasmine.objectContaining({name: 'AbortError'}));
+      jasmine.clock().tick(2500);
+      expect(progress).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    } finally { jasmine.clock().uninstall(); }
+  });
+
   it('keeps the internal ObjectURL key distinct from the browser preview URL and revokes it once', () => {
     const service = new MyDocFileService();
     const file = new File(['image'], 'image.png', {type: 'image/png'});

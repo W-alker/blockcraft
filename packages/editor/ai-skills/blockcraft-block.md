@@ -7,6 +7,15 @@
 >
 > Last updated: 2026-11-26
 
+## 文件块的文档关闭清理（0.12.26）
+
+内置图片、视频、音频、附件在取得本机 File 后登记当前上传地址；成功落到文档后注销登记。
+文档销毁前统一取消未完成任务并清空仍匹配的地址，保留其他属性，不新增 Undo 历史；不根据 URL 协议猜测成功与否。
+登记独立于块视图，因此块虚拟化回收不清空地址，已经回收的视图也不妨碍文档关闭清理。
+协同端没有本机 File 的上传不登记；已替换地址、成功资源、只读与锁定数据不清空。
+上传调用通过文件服务的可选 `DocFileUploadOptions.signal` 取消底层请求，完成/失败回调须检查任务取消状态和地址身份。
+宿主的销毁顺序与取消能力兼容规则见 `blockcraft-app.md`。
+
 ## 表格坐标换算内部职责（0.12.25）
 
 `blocks/table-block/table-coordinate-space.ts` 的 `TableCoordinateSpace` 统一处理 BCR、visual、layout 和 inline style 之间的位置及尺寸换算。浏览器的 BCR 缩放、style position 缩放和 style size 缩放分别探测，继续使用原有的模块级惰性缓存，所有表格实例共享；构造实例时不探测 DOM，无 DOM 时的兜底不写入浏览器探测缓存。

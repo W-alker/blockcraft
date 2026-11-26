@@ -16,6 +16,7 @@ import {BcResourcePlaceholderDirective} from '../../components/resource-placehol
 import type {ResourceIntrinsicSize} from '@ccc/blockcraft/global/resource-placeholder';
 import {takeUntil} from 'rxjs';
 import {getLocalVideoUpload} from './local-video-upload';
+import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
 
 @Component({
   selector: 'div.video-block',
@@ -196,9 +197,15 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
     super.ngOnInit();
     this.processEmbedContent();
 
-    if (!this.isReadonly && this.props.url && this.props.sourceType === 'local') {
+    if (this.props.url && this.props.sourceType === 'local') {
       if (!this.props.url.startsWith('http')) {
-        this.uploadFile(this.props.url);
+        const url = this.props.url;
+        if (this.fileService.isLocalObjectURL(url) && this.fileService.getFileByObjectURL(url)) {
+          trackPendingFileUpload(this.doc, this.id, 'url', url);
+        }
+        queueMicrotask(() => {
+          if (this.props.url === url) void this.uploadFile(url);
+        });
       }
     }
 
@@ -448,13 +455,14 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
     const file = this.fileService.getFileByObjectURL(url);
     if (!file) return; // 协同端没有本地 File，不提帧、不上传
 
+    const upload = trackPendingFileUpload(this.doc, this.id, 'url', url);
     const attempt = this._uploadAttempt = {url};
     const initialPoster = this.props.poster;
     let expectedUrl = url;
     let sourceChanged = false;
     let posterChanged = false;
     let writingVideo = false;
-    const canApplyVideo = () => !this._isGone() && !this.isReadonly &&
+    const canApplyVideo = () => !upload.cancelled && !this._isGone() && !this.isReadonly &&
       this._uploadAttempt === attempt && !sourceChanged && this.props.url === expectedUrl;
     const canApplyPoster = () => canApplyVideo() && !posterChanged &&
       this.props.poster === initialPoster && !initialPoster;
@@ -462,7 +470,7 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
       if (keys.has('url') && !writingVideo && this.props.url !== expectedUrl) sourceChanged = true;
       if (keys.has('poster') && this.props.poster !== initialPoster) posterChanged = true;
     });
-    const task = getLocalVideoUpload(this.fileService, file);
+    const task = getLocalVideoUpload(this.fileService, file, {signal: upload.signal});
     // 可选任务与视频上传并行；已指定封面的文件不再提帧。
     const posterFile = initialPoster ? Promise.resolve(undefined) : task.preparePoster();
     const unsubscribeProgress = task.subscribeProgress(progress => {
@@ -493,6 +501,7 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
       if (!canApplyVideo()) return;
       writingVideo = true;
       this.setInitProps({url: info.url, name: info.name, size: info.size, type: info.type});
+      upload.complete();
       expectedUrl = info.url;
       writingVideo = false;
       this.uploadProgress = 100;
@@ -506,6 +515,7 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
       this.setInitProps({poster: posterUrl});
       this.changeDetectorRef.markForCheck();
     } finally {
+      upload.settle();
       changes.unsubscribe();
       destroy.unsubscribe();
       unsubscribeProgress();

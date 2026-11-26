@@ -58,11 +58,15 @@ describe('VideoBlockComponent poster upload lifecycle', () => {
     }
     const component = Object.create(VideoBlockComponent.prototype) as any
     component._props = {url: 'local://video', sourceType: 'local', poster}
+    component._native = {id: 'video', props: component._props}
     Object.defineProperty(component, 'isReadonly', {value: false, writable: true})
     component._isGone = jasmine.createSpy().and.returnValue(false)
     component.onPropsChange = new EventEmitter()
     component.onDestroy$ = new Subject()
-    component.doc = {injector: {get: () => service}, messageService: {warn: jasmine.createSpy()}}
+    component.doc = {
+      injector: {get: () => service}, messageService: {warn: jasmine.createSpy()},
+      model: {getPrimitiveProp: (_id: string, key: string) => component.props[key]},
+    }
     component.changeDetectorRef = {markForCheck: jasmine.createSpy()}
     component.processEmbedContent = jasmine.createSpy()
     component.setInitProps = jasmine.createSpy().and.callFake((patch: object) => {

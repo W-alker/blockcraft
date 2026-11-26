@@ -1,14 +1,14 @@
 import {downloadFile} from '@ccc/blockcraft/global/utils';
-import type {DocFilePort, DocAttachmentInfo, UploadProgressCallback} from '@ccc/blockcraft/framework/ports';
-export type {DocFilePort, DocAttachmentInfo, UploadProgressCallback} from '@ccc/blockcraft/framework/ports';
+import type {DocFilePort, DocAttachmentInfo, UploadProgressCallback, DocFileUploadOptions} from '@ccc/blockcraft/framework/ports';
+export type {DocFilePort, DocAttachmentInfo, UploadProgressCallback, DocFileUploadOptions} from '@ccc/blockcraft/framework/ports';
 export {DOC_FILE_SERVICE_TOKEN} from '../angular/host-service-tokens';
 
 export abstract class DocFileService implements DocFilePort {
-  abstract uploadImg(file: File, onProgress?: UploadProgressCallback): Promise<string>
+  abstract uploadImg(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<string>
 
-  abstract uploadVideo(file: File, onProgress?: UploadProgressCallback): Promise<DocAttachmentInfo>
+  abstract uploadVideo(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<DocAttachmentInfo>
 
-  abstract uploadAttachment(file: File, onProgress?: UploadProgressCallback): Promise<DocAttachmentInfo>
+  abstract uploadAttachment(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<DocAttachmentInfo>
 
   abstract previewAttachment(options: any): void
 

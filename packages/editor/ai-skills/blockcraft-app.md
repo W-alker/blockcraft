@@ -2,7 +2,23 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-19
+> Last updated: 2026-11-26
+
+## 关闭文档时的本机未完成上传（0.12.26）
+
+`doc.destroy()` 在销毁块视图、模型与 CRUD 前，以不进入 Undo 的 Yjs 事务清空已登记的本机未完成上传地址。
+图片清空 `src`，视频、音频与附件清空 `url`，保留块、名称、尺寸等其他数据；已替换地址、成功上传、
+协同端未持有 File 的上传、只读文档与锁定块不被清空。登记不依赖视图持续挂载；普通虚拟化回收不执行清理。
+该行为不推断历史临时地址的归属，也不是跨进程崩溃恢复协议。
+
+宿主必须先调用 `doc.destroy()`，再关闭协同 Provider、IndexedDB 持久化与 `Y.Doc`，使清理事务仍能被同步和保存。
+直接强杀进程无法保证执行此生命周期。宿主关闭链路仍需验证本地持久化及网络发送的实际完成情况。
+
+`DocFilePort` / `DocFileService` 的 `uploadImg`、`uploadVideo`、`uploadAttachment` 增加可选第三参数
+`options?: DocFileUploadOptions`（`signal?: AbortSignal`）。内置文件块传递本机任务的取消信号，关闭文档时触发取消。
+宿主应将信号传给实际上传请求；旧的两个参数实现保持兼容，但不会因此自动取消网络请求。
+不论宿主是否支持取消，已关闭任务的迟到回调都不得重新写回地址；请求结束时仍通过文件服务释放临时 URL。
+内置 Playground 文件服务支持取消其模拟上传定时器。视频复用按 File 与取消作用域隔离，关闭一个文档不取消另一个文档的任务。
 
 ## 宿主自定义对象窗格与选择模式（未发布）
 

@@ -17,6 +17,7 @@ import {BcResourcePlaceholderDirective} from '../../components/resource-placehol
 import type {ResourceIntrinsicSize} from '@ccc/blockcraft/global/resource-placeholder';
 import {takeUntil} from 'rxjs';
 import {isAutoWidthTableMedia} from '../table-block/table-auto-width-media';
+import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
 
 export function deriveInitialImageObjectSize(
   size: ResourceIntrinsicSize,
@@ -386,6 +387,8 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
     const file = this.fileService.getFileByObjectURL(url);
     if (!file) return;
 
+    const upload = trackPendingFileUpload(this.doc, this.id, 'src', url);
+    const canApply = () => !upload.cancelled && !this._isGone() && !this.isReadonly && this.props.src === url;
     const hasLegacyWidth =
       typeof this.props.width === 'number' &&
       Number.isFinite(this.props.width) &&
@@ -402,23 +405,24 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
     this.uploadProgress = 0;
     this.changeDetectorRef.markForCheck();
 
-    this.fileService.uploadImg(file, (p) => {
+    Promise.resolve().then(() => this.fileService.uploadImg(file, (p) => {
       // 上传期间块可能被本地/远端删除：detectChanges on destroyed view 会抛错
-      if (this._isGone() || this.isReadonly) return;
+      if (!canApply()) return;
       this.uploadProgress = p;
       this.changeDetectorRef.detectChanges();
-    }).then(resultUrl => {
+    }, {signal: upload.signal})).then(resultUrl => {
       this.fileService.removeObjectURL(url);
       // 块已删：跳过 setInitProps（否则写入 detached Y.Map，undo 时复活孤儿块）
-      if (this._isGone() || this.isReadonly) return;
+      if (!canApply()) return;
       this.setInitProps({src: resultUrl});
+      upload.complete();
       this.uploadProgress = 100;
       this._previewUri = '';
       this.changeDetectorRef.markForCheck();
     }).catch(() => {
       this.fileService.removeObjectURL(url);
+      if (!canApply()) return;
       this.doc.messageService.warn('图片上传失败');
-      if (this._isGone() || this.isReadonly) return;
       this._awaitingLocalPreviewSize = false
       this._pendingIntrinsicSize = null
       this.setInitProps({
@@ -431,7 +435,7 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
       this.uploadProgress = 100;
       this._previewUri = '';
       this.changeDetectorRef.markForCheck();
-    });
+    }).finally(() => upload.settle());
   }
 
   protected get rotation(): number {

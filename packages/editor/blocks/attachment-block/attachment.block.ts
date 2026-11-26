@@ -5,6 +5,7 @@ import {AttachmentBlockModel} from "./index";
 import {FileSizePipe} from "./file-size.pipe";
 import {getAttachmentFileIcon, getAttachmentIcon} from "./icons";
 import {splitAttachmentName} from './attachment-name';
+import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
 
 @Component({
   selector: 'div.attachment-block',
@@ -77,6 +78,9 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
 
     if (!this.props.url.startsWith('http') && !this.props.url.startsWith('data:')) {
       const url = this.props.url;
+      if (this.fileService.isLocalObjectURL(url) && this.fileService.getFileByObjectURL(url)) {
+        trackPendingFileUpload(this.doc, this.id, 'url', url);
+      }
       // 初始挂载期间文档暂时只读；等宿主发布最终权限后再恢复本地上传。
       queueMicrotask(() => this.uploadFile(url));
     }
@@ -119,8 +123,9 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
     // 仅展示未就绪和重新选择入口，不清空共享数据，仍接收远端完成通知。
     if (!file) return;
 
+    const upload = trackPendingFileUpload(this.doc, this.id, 'url', url);
     const attempt = this.uploadAttempt = {url};
-    const canApply = () => !this._isGone() && !this.isReadonly &&
+    const canApply = () => !upload.cancelled && !this._isGone() && !this.isReadonly &&
       this.uploadAttempt === attempt && this.props.url === url;
     this.failedUrl = undefined;
     this.uploadProgress = 0;
@@ -131,7 +136,7 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
       if (!canApply()) return;
       this.uploadProgress = Math.min(p, 99);
       this.changeDetectorRef.detectChanges();
-    })).then(info => {
+    }, {signal: upload.signal})).then(info => {
       // 块已删：跳过 setInitProps（否则写入 detached Y.Map，undo 时复活孤儿块）
       if (!canApply()) return;
       this.setInitProps({
@@ -141,6 +146,7 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
         type: info.type,
         icon: getAttachmentIcon(info.type),
       });
+      upload.complete();
       this.uploadProgress = 100;
       this.changeDetectorRef.markForCheck();
     }).catch(() => {
@@ -151,6 +157,7 @@ export class AttachmentBlockComponent extends BaseBlockComponent<AttachmentBlock
       this.changeDetectorRef.markForCheck();
     }).finally(() => {
       this.fileService.removeObjectURL(url);
+      upload.settle();
       if (this.uploadAttempt === attempt) this.uploadAttempt = undefined;
     });
   }

@@ -7,13 +7,18 @@ export interface DocAttachmentInfo {
 
 export type UploadProgressCallback = (progress: number) => void
 
+export interface DocFileUploadOptions {
+  /** 宿主支持时取消实际请求；不支持取消的旧实现仍可忽略此可选参数。 */
+  signal?: AbortSignal
+}
+
 /** 宿主文件能力；浏览器动作与默认行为由实现提供。 */
 export interface DocFilePort {
-  uploadImg(file: File, onProgress?: UploadProgressCallback): Promise<string>
+  uploadImg(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<string>
 
-  uploadVideo(file: File, onProgress?: UploadProgressCallback): Promise<DocAttachmentInfo>
+  uploadVideo(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<DocAttachmentInfo>
 
-  uploadAttachment(file: File, onProgress?: UploadProgressCallback): Promise<DocAttachmentInfo>
+  uploadAttachment(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<DocAttachmentInfo>
 
   previewAttachment(options: any): void
 
