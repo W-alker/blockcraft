@@ -46,8 +46,8 @@ export class RootBlockNavigationController {
 
   constructor(private readonly host: RootBlockNavigationHost) {}
 
-  get activeBlockId(): string | null {
-    return this.blockNavigationTask?.blockId ?? null
+  get activeTask(): Readonly<Pick<BlockNavigationTask, 'blockId'>> | null {
+    return this.blockNavigationTask
   }
 
   resumePending(): void {

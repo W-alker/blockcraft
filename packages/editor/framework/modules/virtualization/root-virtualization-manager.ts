@@ -256,7 +256,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       get fullDocumentViewLeaseCount() { return manager.fullDocumentViewLeaseCount },
       get customProjectionHandoffInProgress() { return manager.customProjectionHandoffInProgress },
       get customProjectionValidationPending() { return manager.customProjectionValidationPending },
-      get hasBlockNavigation() { return manager.navigation.activeBlockId !== null },
+      get hasBlockNavigation() { return manager.navigation.activeTask !== null },
       pins: this.pins,
       heightObserver: this.heightObserver,
       schedule: () => this.schedule(),
@@ -997,8 +997,8 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     )
     this.appendPlacementTargets(absoluteTargets, this.projectionBlockIds)
     this.appendSelectionPlacementTargets(absoluteTargets)
-    const navigationBlockId = this.navigation.activeBlockId
-    if (navigationBlockId !== null) this.appendPlacementTargets(absoluteTargets, [navigationBlockId])
+    const navigationTask = this.navigation.activeTask
+    if (navigationTask) this.appendPlacementTargets(absoluteTargets, [navigationTask.blockId])
     for (const ids of this.blockViewLeases.values()) this.appendPlacementTargets(absoluteTargets, ids)
     if (this.fullMountFallback || this.fullDocumentViewLeaseCount) {
       this.appendPlacementTargets(absoluteTargets, [...this.absolutePlacementRootIds])
@@ -1096,7 +1096,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       !settledSparseRoot &&
       !this.pendingStructureAnchor &&
       !this.customProjectionValidationPending &&
-      this.navigation.activeBlockId === null &&
+      !this.navigation.activeTask &&
       this.reconcileFailureCount === 0 &&
       this.idlePrefetch.idlePrefetchInvalidatedRootIds.size === 0 &&
       this.reconciledInvalidationRevision === invalidationRevision &&
@@ -1735,7 +1735,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     if (
       this.pendingStructureAnchor &&
       this.scrollContainer &&
-      this.navigation.activeBlockId === null &&
+      !this.navigation.activeTask &&
       !this.customProjectionHandoffInProgress &&
       Math.abs(this.scrollContainer.scrollTop - this.structureAnchorScrollTop) > 0.5
     ) {
@@ -1917,7 +1917,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       !anchor ||
       !this.scrollContainer ||
       this.fullMountFallback ||
-      this.navigation.activeBlockId !== null ||
+      this.navigation.activeTask ||
       this.pendingStructureAnchor
     ) {
       return

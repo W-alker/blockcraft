@@ -3528,6 +3528,35 @@ describe('RootVirtualizationManager', () => {
     projection.dispose()
   })
 
+  for (const blockId of [null, undefined]) {
+    it(`keeps a ${String(blockId)}-ID pending navigation active while custom geometry is deferred`, async () => {
+      const h = createHarness()
+      h.manager.init(h.scrollContainer)
+      await nextAnimationFrame()
+      const heights = new HeightMap()
+      heights.bulkInit(h.ids.map(() => 120))
+      const projection = customProjection(h.ids, heights)
+      registerRootLayoutProjection(h.manager, projection, {
+        isValidationDeferred: () => true,
+      })
+      h.replaceRootIds([...h.ids].reverse(), [...h.ids], ['root'])
+      const pending = h.manager.scrollToBlock(blockId as unknown as string)
+      const anchor = (h.manager as any).pendingStructureAnchor
+      const captureAnchor = spyOn<any>(h.manager, 'captureCurrentStructureAnchor').and.callThrough()
+      expect(anchor).not.toBeNull()
+
+      h.scrollContainer.scrollTop += 96
+      h.scrollContainer.dispatchEvent(new Event('scroll'))
+
+      expect(captureAnchor).not.toHaveBeenCalled()
+      expect((h.manager as any).pendingStructureAnchor).toBe(anchor)
+      expect((h.manager as any).idlePrefetch.host.hasBlockNavigation).toBeTrue()
+      h.manager.dispose()
+      expect(await pending).toBeFalse()
+      projection.dispose()
+    })
+  }
+
   it('fails closed for a missing target and settles pending navigation on dispose', async () => {
     const h = createHarness()
     const target = h.ensureRef('b12').instance.hostElement

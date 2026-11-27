@@ -112,8 +112,8 @@ are atomic, except for direct children of a root placement layer.
 - `RootBlockNavigationController`（`root-block-navigation-controller.ts`）持有导航任务、
   临时导航 pin 和有界校正帧。管理器的 `scrollToBlock()` 仍同步启动导航并直接返回原任务
   Promise；任务替换、初始化后启动待处理导航、稳定 ID 重解和销毁取消均沿用原时序。主类通过
-  `activeBlockId !== null` 判断活动任务，保留空字符串 pending ID 的存在语义；模型、
-  挂载与投影能力由实时端口提供，不另建调度器或缓存根索引。
+  只读 `activeTask` 视图判断活动任务，保留原任务对象的存在语义，不以目标 ID 的空值
+  替代任务存在性；模型、挂载与投影能力由实时端口提供，不另建调度器或缓存根索引。
 
 内部模块通过实时只读视图和明确操作接口协作，不捕获会被替换的根数组、索引或投影。
 测量确认可能同步释放 sweep 租约，必须保持原调用栈；不能改为异步回调。普通 scroll
