@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-24
+> Last updated: 2026-11-27
 
 ## 编辑交互模式与工具栏（未发布）
 
@@ -24,6 +24,23 @@
 
 ```typescript
 doc.interaction.configure({preset: 'mixed', overrides: {plugins: {textToolbar: {openDelay: 650}}}});
+```
+
+## 只读动作的显示策略（0.12.28）
+
+`FloatTextToolbarPlugin({readonlyDisplayPolicy})` 默认使用 `'follow-editing'`，保留原来的 AND 开关语义。
+显式选择 `'independent'` 时，仅只读文档或锁定选区上的 `readonlyExtraItems` 独立于 `enabled`、
+`setEnabled()` 和 `textToolbar.enabled`；切换编辑档位或浮层偏好不会关闭这些只读动作或取消其等待。
+可编辑选区仍服从原有编辑开关，宿主不需要覆盖 `doc.interaction` 或在读写切换时同步开关。
+两种策略共用 `textToolbar.openDelay`、选区校验、权限 visible、浮层定位与销毁；改变等待时间仍取消旧任务。
+只读动作没有内置业务授权，显示前和点击前仍检查 `visible`；不会放开格式快捷键或文档写入。
+
+```typescript
+new FloatTextToolbarPlugin({
+  enabled: false,
+  readonlyDisplayPolicy: 'independent',
+  readonlyExtraItems: [{name: 'comment', value: 'comment', label: '添加评论', visible: () => canComment()}]
+});
 ```
 
 ## 应用标题时恢复默认字号与行高
@@ -88,6 +105,9 @@ new FloatTextToolbarPlugin(options?: FloatTextToolbarPluginOptions)
 
 | Option             | Type                     | Default | Description                       |
 | ------------------ | ------------------------ | ------- | --------------------------------- |
+| `enabled`          | `boolean`               | `true`  | 编辑浮层开关；默认同时约束只读动作 |
+| `readonlyExtraItems` | `IToolbarMenuItem[]`   | `[]`    | 只读选区的显式动作 |
+| `readonlyDisplayPolicy` | `'follow-editing' \| 'independent'` | `'follow-editing'` | 只读动作是否跟随编辑显示开关 |
 | `extraItems`       | `IToolbarMenuItem[]`     | `[]`    | Extra buttons appended to toolbar |
 | `onExtraItemClick` | `(item, doc) => boolean` | —       | Handler for custom button clicks  |
 

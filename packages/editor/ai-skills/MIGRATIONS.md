@@ -4,6 +4,16 @@
 >
 > Last updated: 2026-11-27 | Tracks `@ccc/blockcraft` npm releases.
 
+## 0.12.28 — 只读浮动动作独立显示策略（2026-11-27）
+
+- Severity: patch（按用户指定发布兼容的可选显示策略）。
+- New APIs: `FloatTextToolbarPluginOptions.readonlyDisplayPolicy?: 'follow-editing' | 'independent'`。
+- What changed / Why: 让阅读协作动作拥有独立的显示决策，宿主无需改写编辑档位或同步两个显示开关。
+- Behavior Changes: 默认 `follow-editing` 完整保留既有门禁；显式 `independent` 只在只读文档或锁定选区绕过 `enabled`、`setEnabled()` 和 `textToolbar.enabled`，保留延迟、选区存活、动作可见性、权限重检、只读写入保护及浮层生命周期。
+- Migration Recipe: 需要独立只读动作的宿主显式配置 `readonlyDisplayPolicy: 'independent'`，移除临时编辑策略覆盖；其他调用方无需修改。无需迁移文档数据。
+- Affected ai-skills files: `blockcraft-plugins-formatting.md`。
+
+
 ## 未发布 — 根虚拟化管理器内部职责拆分（2026-11-26）
 
 - Severity: patch（内部架构重构，无外部接口或行为变化；不调整版本号）。

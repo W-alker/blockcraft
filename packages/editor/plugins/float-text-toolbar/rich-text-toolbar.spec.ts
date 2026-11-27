@@ -146,6 +146,127 @@ describe('floating toolbar readonly actions', () => {
     t.plugin.destroy();
   }));
 
+  for (const readonlyDisplayPolicy of [undefined, 'follow-editing']) {
+    it(`preserves legacy readonly gating for ${readonlyDisplayPolicy ?? 'default'} policy`, fakeAsync(() => {
+      const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy, enabled: false});
+      t.plugin.openToolbar();
+      t.changes.next(t.selection);
+      tick(300);
+      expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+      t.plugin.setEnabled(true);
+      t.policy.enabled = false;
+      t.policyChanges.next();
+      t.plugin.openToolbar();
+      t.changes.next(t.selection);
+      tick(300);
+      expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+      t.plugin.destroy();
+    }));
+  }
+
+  it('independent readonly actions bypass both editing gates without reading formatting state', fakeAsync(() => {
+    const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent', enabled: false});
+    t.policy.enabled = false;
+    t.policyChanges.next();
+    t.changes.next(t.selection);
+    tick(199);
+    expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    tick(1);
+    expect(t.componentRef.setInput).toHaveBeenCalledWith('readonly', true);
+    expect(t.componentRef.setInput).toHaveBeenCalledWith('extraItems', [comment]);
+    expect(t.plugin.utils.getCurrentCommonAttrs).not.toHaveBeenCalled();
+    t.clicks.next(comment);
+    expect(t.handler).toHaveBeenCalledOnceWith(comment, t.doc);
+    t.plugin.destroy();
+  }));
+
+  it('defers lock-range inspection until the latest selection settles', fakeAsync(() => {
+    const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent', enabled: false});
+    t.doc.isReadonly = false;
+    const locks = spyOn(t.doc.readonlyManager, 'isSelectionReadonly').and.returnValue(false);
+    for (let count = 0; count < 10; count++) {
+      t.changes.next(t.selection);
+      tick(10);
+    }
+    expect(locks).not.toHaveBeenCalled();
+    tick(200);
+    expect(locks).toHaveBeenCalledTimes(1);
+    expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    t.plugin.destroy();
+  }));
+
+  it('editing gate changes leave pending and open independent readonly actions intact', fakeAsync(() => {
+    const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent'});
+    t.changes.next(t.selection);
+    tick(100);
+    t.plugin.setEnabled(false);
+    t.policy.enabled = false;
+    t.policyChanges.next();
+    tick(100);
+    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    t.plugin.setEnabled(true);
+    t.plugin.setEnabled(false);
+    t.policy.enabled = true;
+    t.policyChanges.next();
+    t.policy.enabled = false;
+    t.policyChanges.next();
+    expect(t.overlayRef.dispose).not.toHaveBeenCalled();
+    t.clicks.next(comment);
+    expect(t.handler).toHaveBeenCalledOnceWith(comment, t.doc);
+    t.plugin.destroy();
+  }));
+
+  for (const gate of ['host', 'policy']) {
+    it(`independent policy still respects the ${gate} gate after switching to editable selection`, fakeAsync(() => {
+      const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent'});
+      if (gate === 'host') t.plugin.setEnabled(false);
+      else { t.policy.enabled = false; t.policyChanges.next(); }
+      t.changes.next(t.selection);
+      tick(100);
+      t.doc.isReadonly = false;
+      t.readonlyChanges.next(false);
+      tick(200);
+      t.plugin.openToolbar();
+      expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+      t.plugin.setEnabled(true);
+      t.policy.enabled = true;
+      t.policyChanges.next();
+      t.plugin.openToolbar();
+      expect(t.componentRef.setInput).toHaveBeenCalledWith('readonly', false);
+      t.plugin.destroy();
+    }));
+  }
+
+  it('independent actions still enforce visibility, selection liveness, lock permissions and disposal', () => {
+    let allowed = false;
+    const t = setup({readonlyExtraItems: [{...comment, visible: () => allowed}],
+      readonlyDisplayPolicy: 'independent', enabled: false});
+    t.doc.isReadonly = false;
+    t.doc.readonlyManager.isSelectionReadonly = () => true;
+    t.plugin.openToolbar();
+    expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    allowed = true;
+    t.selection.collapsed = true;
+    t.plugin.openToolbar();
+    expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    t.selection.collapsed = false;
+    t.doc.getBlockById = () => null;
+    t.plugin.openToolbar();
+    expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    t.doc.getBlockById = () => t.selection.firstBlock;
+    t.plugin.openToolbar();
+    spyOn(t.plugin.utils, 'formatText');
+    t.plugin.toggleFormatAttr({preventDefault: () => {}}, 'bold');
+    expect(t.plugin.utils.formatText).not.toHaveBeenCalled();
+    allowed = false;
+    t.clicks.next(comment);
+    expect(t.handler).not.toHaveBeenCalled();
+    expect(t.overlayRef.dispose).toHaveBeenCalled();
+    t.plugin.destroy();
+    t.changes.next(t.selection);
+    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps readonly closed without explicit actions, even with editable extras', () => {
     const t = setup({extraItems: [comment]});
     t.plugin.openToolbar();

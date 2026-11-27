@@ -20,8 +20,11 @@ export interface FloatTextToolbarPluginOptions {
    */
   extraItems?: IToolbarMenuItem[]
 
-  /** 只读选区专用动作；默认不显示。仍受 enabled 控制，点击前重新检查 visible。 */
+  /** 只读选区专用动作；默认不显示，点击前重新检查 visible。 */
   readonlyExtraItems?: IToolbarMenuItem[]
+
+  /** 默认跟随编辑开关；independent 仅让只读动作独立于 enabled 和 textToolbar.enabled。 */
+  readonlyDisplayPolicy?: 'follow-editing' | 'independent';
 
   /**
    * 自定义按钮点击回调。返回 true 表示已处理。
@@ -55,7 +58,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) {
+    if (!enabled && !this.hasIndependentReadonlyDisplay()) {
       this._cancelPendingOpen$.next();
       this.closeToolbar();
     }
@@ -65,12 +68,27 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     return this.doc.isReadonly || (this.doc.readonlyManager?.isSelectionReadonly(selection) ?? false);
   }
 
+  private hasIndependentReadonlyActions(): boolean {
+    return this.options?.readonlyDisplayPolicy === 'independent' && !!this.options.readonlyExtraItems?.length;
+  }
+
+  private hasIndependentReadonlyDisplay(): boolean {
+    if (!this.hasIndependentReadonlyActions()) return false;
+    const selection = this.doc?.selection?.value;
+    return isFloatTextToolbarSelection(selection) && this._isSelectionReadonly(selection);
+  }
+
+  private isDisplayEnabled(config = this.doc?.interaction?.get(TEXT_TOOLBAR_INTERACTION)): boolean {
+    return (this.enabled && config?.enabled !== false) || this.hasIndependentReadonlyDisplay();
+  }
+
   init() {
     this.utils = new TextToolbarUtils(this.doc);
     let interaction = this.doc.interaction?.get(TEXT_TOOLBAR_INTERACTION);
     this._sub.add(this.doc.interaction?.policyChanges$.subscribe(() => {
       const next = this.doc.interaction.get(TEXT_TOOLBAR_INTERACTION);
-      if (next.enabled !== interaction?.enabled || next.openDelay !== interaction?.openDelay) {
+      if (next.openDelay !== interaction?.openDelay
+        || (next.enabled !== interaction?.enabled && !this.hasIndependentReadonlyDisplay())) {
         this._cancelPendingOpen$.next();
         this.closeToolbar();
       }
@@ -90,7 +108,8 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     this._sub.add(
       this.doc.selection.changeObserve().pipe(switchMap(() => {
         const config = this.doc.interaction?.get(TEXT_TOOLBAR_INTERACTION);
-        if (!this.enabled || config?.enabled === false) return EMPTY;
+        // 锁定范围可能跨很多块，只在选区停留后检查；高频变化仅判断是否有独立只读动作。
+        if ((!this.enabled || config?.enabled === false) && !this.hasIndependentReadonlyActions()) return EMPTY;
         return timer(config?.openDelay ?? TEXT_TOOLBAR_INTERACTION.fields.openDelay.default).pipe(takeUntil(this._cancelPendingOpen$));
       })).subscribe(() => {
         this.closeToolbar();
@@ -128,7 +147,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   }
 
   openToolbar() {
-    if (!this.enabled || this.doc.interaction?.get(TEXT_TOOLBAR_INTERACTION).enabled === false || isExternalModalOpen(this.doc)) return;
+    if (!this.isDisplayEnabled() || isExternalModalOpen(this.doc)) return;
     const sel = this.doc.selection.value;
     if (!isFloatTextToolbarSelection(sel) || !isSelectionAlive(sel as any, this.doc)) return;
     const readonly = this._isSelectionReadonly(sel);
@@ -170,7 +189,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
         // 权限或锁状态可能在展示后变化；不允许旧按钮继续执行。
         const current = this.doc.selection.value;
         if (!isFloatTextToolbarSelection(current) || !isSelectionAlive(current, this.doc)
-          || this._isSelectionReadonly(current) !== readonly
+          || this._isSelectionReadonly(current) !== readonly || !this.isDisplayEnabled()
           || !this.visibleExtraItems(current, readonly).some(candidate => candidate.name === item.name && candidate.value === item.value)) {
           this.closeToolbar();
           return;
