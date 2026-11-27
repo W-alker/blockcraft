@@ -1,10 +1,10 @@
 import {TEXT_TOOLBAR_INTERACTION} from './interaction-config'
 export {TEXT_TOOLBAR_INTERACTION} from './interaction-config'
 import {BindHotKey, DocPlugin, UIEventStateContext} from "../../framework";
-import {EMPTY, fromEvent, Subject, Subscription, switchMap, takeUntil, timer} from "rxjs";
+import {animationFrameScheduler, auditTime, EMPTY, fromEvent, Subject, Subscription, switchMap, takeUntil, timer} from "rxjs";
 import {ComponentRef} from "@angular/core";
 import {FloatTextToolbarComponent, IToolbarMenuItem} from "./widgets/toolbar.component";
-import {ConnectedPosition, OverlayRef} from "@angular/cdk/overlay";
+import {OverlayRef} from "@angular/cdk/overlay";
 import {ITextCommonAttrs, TextToolbarUtils} from "./utils";
 import {BcFloatToolbarItemComponent} from "../../components";
 import {calcFloatToolbarPosition} from "./toolbar-position";
@@ -138,16 +138,20 @@ export class FloatTextToolbarPlugin extends DocPlugin {
 
     const position = this._calcPosition(sel);
     if (!position) return;
-    const { connectElement, connectPositions } = position;
+    const { connectElement, connectPositions, getOriginRect } = position;
 
-    const { componentRef, overlayRef } = this.doc.overlayService.createConnectedOverlay<FloatTextToolbarComponent>({
+    const { componentRef, overlayRef, updatePosition } = this.doc.overlayService.createConnectedOverlay<FloatTextToolbarComponent>({
       target: connectElement,
+      getOriginRect,
       component: FloatTextToolbarComponent,
       positions: connectPositions,
       allowReadonly: readonly
     }, this._closeCpr$);
     this._cpr = componentRef;
     this.toolbarOvr = overlayRef;
+    // CSS zoom 不一定触发 ResizeObserver；等视图缩放落到 DOM 后按帧重新测量。
+    this.doc.viewScale?.change$.pipe(auditTime(0, animationFrameScheduler), takeUntil(this._closeCpr$))
+      .subscribe(updatePosition);
 
     this.activeCommonAttrs = readonly ? {attrs: new Map(), colors: {}, props: {}} : this.utils.getCurrentCommonAttrs(sel);
     this._cpr.setInput('doc', this.doc);
@@ -193,10 +197,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     });
   }
 
-  private _calcPosition(selection: BlockCraft.Selection): {
-    connectElement: HTMLElement,
-    connectPositions: ConnectedPosition[]
-  } | null {
+  private _calcPosition(selection: BlockCraft.Selection) {
     return calcFloatToolbarPosition(this.doc, selection);
   }
 

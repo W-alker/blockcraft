@@ -156,6 +156,8 @@ test('紧凑浮动工具栏保留文字入口、纵向菜单及窄屏格式操�
   const wrapper = bar.locator('.bc-float-toolbar__wrapper').first();
   const bold = bar.locator('bc-float-toolbar-item[title^="加粗"]');
   await expect(bold).toBeVisible();
+  // 入场动画会短暂缩放内容；尺寸契约检查等待真实 DOM 的动画结束。
+  await expect.poll(async () => (await bold.boundingBox())?.width).toBe(28);
   const square = await bold.boundingBox();
   expect(square!.width).toBe(28);
   expect(square!.height).toBe(square!.width);

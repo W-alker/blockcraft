@@ -19,6 +19,13 @@ describe("calcFloatToolbarPosition", () => {
     toJSON: () => ({}),
   } as DOMRect);
 
+  const expectRect = (actual: DOMRect | null, expected: DOMRect) => {
+    expect(actual).not.toBeNull();
+    for (const key of ['left', 'top', 'right', 'bottom'] as const) {
+      expect(actual![key]).withContext(key).toBe(expected[key]);
+    }
+  };
+
   const makeDoc = (selectionRects: DOMRect[] | null = [rect(16, 24, 88, 42)]) => {
     const scrollContainer = document.createElement("div");
     scrollContainer.getBoundingClientRect = () => rect(0, 0, 500, 500);
@@ -142,5 +149,58 @@ describe("calcFloatToolbarPosition", () => {
     expect(position).not.toBeNull();
     expect(position!.connectElement).toBe(firstHost);
     expect(doc.selection.getSelectionRects).toHaveBeenCalled();
+  });
+
+  it("places the bottom fallback below the complete multiline selection", () => {
+    const doc = makeDoc([rect(20, 24, 80, 42), rect(20, 64, 120, 82)]);
+    const position = calcFloatToolbarPosition(doc as any, makeTextSelection())!;
+
+    expect(position.connectPositions[0]).toEqual(jasmine.objectContaining({
+      originY: 'bottom', overlayY: 'top', offsetY: 8,
+    }));
+    expectRect(position.getOriginRect(), rect(20, 24, 120, 82));
+    expect(position.connectPositions.some(p => p.originY === 'top' && p.offsetY === -8)).toBeTrue();
+  });
+
+  it("tracks scrolling from the editable container inside the block host", () => {
+    const selection = makeTextSelection();
+    const container = document.createElement('pre');
+    selection.firstBlock.containerElement = container;
+
+    expect(calcFloatToolbarPosition(makeDoc() as any, selection)!.connectElement).toBe(container);
+  });
+
+  it("merges first-line fragments independently of WebKit rect order and duplicates", () => {
+    const doc = makeDoc([
+      rect(40, 140, 70, 160), rect(20, 100, 40, 120),
+      rect(40, 100, 110, 120), rect(20, 100, 40, 120),
+      rect(0, 0, 0, 0), rect(NaN, 0, NaN, 20),
+    ]);
+    const position = calcFloatToolbarPosition(doc as any, makeTextSelection())!;
+
+    expect(position.connectPositions[0].originY).toBe('top');
+    expectRect(position.getOriginRect(), rect(20, 100, 110, 160));
+    expect(position.connectPositions.every(p => !p.offsetX && Math.abs(p.offsetY!) === 8)).toBeTrue();
+  });
+
+  it("remeasures the virtual origin after reflow, scaling and scroll without retaining block offsets", () => {
+    const doc = makeDoc([rect(20, 100, 80, 120), rect(20, 140, 60, 160)]);
+    const position = calcFloatToolbarPosition(doc as any, makeTextSelection())!;
+    doc.selection.getSelectionRects.and.returnValue([rect(50, 180, 170, 210), rect(50, 240, 100, 270)]);
+
+    expectRect(position.getOriginRect(), rect(50, 180, 170, 270));
+  });
+
+  it("keeps the geometry of selected empty lines", () => {
+    const doc = makeDoc([rect(20, 100, 20, 120), rect(20, 140, 20, 160)]);
+    const position = calcFloatToolbarPosition(doc as any, makeTextSelection())!;
+
+    expectRect(position.getOriginRect(), rect(20, 100, 20, 160));
+  });
+
+  it("does not open from empty or invalid layout geometry", () => {
+    for (const rects of [null, [], [rect(0, 0, 0, 0)], [rect(0, Infinity, 10, Infinity)]]) {
+      expect(calcFloatToolbarPosition(makeDoc(rects) as any, makeTextSelection())).toBeNull();
+    }
   });
 });

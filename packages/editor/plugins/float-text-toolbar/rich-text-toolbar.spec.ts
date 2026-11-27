@@ -49,6 +49,8 @@ describe('floating toolbar readonly actions', () => {
     const drags = new Subject<string>();
     const clicks = new Subject<any>();
     const policyChanges = new Subject<void>();
+    const scaleChanges = new Subject<void>();
+    const updatePosition = jasmine.createSpy('updatePosition');
     const policy = {enabled: true, openDelay: 200};
     const block = {id: 'p', plainTextOnly: false};
     const selection: any = {isInSameBlock: true, start: {type: 'text', blockId: 'p', offset: 0},
@@ -56,22 +58,40 @@ describe('floating toolbar readonly actions', () => {
     const componentRef = {setInput: jasmine.createSpy('setInput'), instance: {onExtraItemClick: clicks}};
     const overlayRef = {dispose: jasmine.createSpy('dispose'), overlayElement: document.createElement('div')};
     const doc: any = {isReadonly: true, scrollContainer: document.createElement('div'),
+      viewScale: {change$: scaleChanges},
       interaction: {get: () => ({...policy}), policyChanges$: policyChanges},
       selection: {value: selection, changeObserve: () => changes, nextChangeObserve: () => changes},
       subscribeReadonlyChange: (cb: any) => readonlyChanges.subscribe(cb),
       readonlyManager: {isSelectionReadonly: () => false, stateChange$: lockChanges},
       dragController: {state$: drags}, onDestroy$: new Subject<void>(),
       getBlockById: () => block,
-      overlayService: {createConnectedOverlay: jasmine.createSpy('overlay').and.returnValue({componentRef, overlayRef})}};
+      overlayService: {createConnectedOverlay: jasmine.createSpy('overlay').and.returnValue({componentRef, overlayRef, updatePosition})}};
     const handler = jasmine.createSpy('action').and.returnValue(true);
     const plugin = new FloatTextToolbarPlugin({onExtraItemClick: handler, ...options}) as any;
     plugin.doc = doc;
     plugin.init();
     spyOn(plugin, '_calcPosition').and.returnValue({connectElement: document.createElement('div'), connectPositions: []});
     spyOn(plugin.utils, 'getCurrentCommonAttrs').and.returnValue({attrs: new Map(), colors: {}, props: {}});
-    return {plugin, doc, selection, changes, readonlyChanges, lockChanges, drags, clicks, componentRef, overlayRef, handler, policy, policyChanges};
+    return {plugin, doc, selection, changes, readonlyChanges, lockChanges, drags, clicks, componentRef, overlayRef, handler, policy, policyChanges, scaleChanges, updatePosition};
   }
   const comment = {name: 'comment', value: 'comment', label: '添加评论'};
+
+  it('coalesces view scale updates and stops measuring after the overlay closes', fakeAsync(() => {
+    const t = setup({readonlyExtraItems: [comment]});
+    t.plugin.openToolbar();
+    t.scaleChanges.next();
+    t.scaleChanges.next();
+    expect(t.updatePosition).not.toHaveBeenCalled();
+    tick(16);
+    expect(t.updatePosition).toHaveBeenCalledTimes(1);
+    t.scaleChanges.next();
+    t.plugin.closeToolbar();
+    tick(16);
+    t.scaleChanges.next();
+    tick(16);
+    expect(t.updatePosition).toHaveBeenCalledTimes(1);
+    t.plugin.destroy();
+  }));
 
   it('waits for the configured delay after the latest selection change', fakeAsync(() => {
     const t = setup({readonlyExtraItems: [comment]});

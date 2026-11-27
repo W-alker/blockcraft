@@ -1,7 +1,7 @@
 import {TEXT_MARKER_INTERACTION} from './interaction-config'
 export {TEXT_MARKER_INTERACTION} from './interaction-config'
 import {DocPlugin, type EditableBlockComponent} from "../../framework";
-import {debounceTime, fromEvent, Subject, Subscription, take, takeUntil} from "rxjs";
+import {animationFrameScheduler, auditTime, debounceTime, fromEvent, Subject, Subscription, take, takeUntil} from "rxjs";
 import {ComponentRef} from "@angular/core";
 import {OverlayRef} from "@angular/cdk/overlay";
 import {ITextCommonAttrs, TextToolbarUtils} from "./utils";
@@ -113,7 +113,7 @@ export class TextMarkerPlugin extends DocPlugin {
 
     const position = calcFloatToolbarPosition(this.doc, sel)
     if (!position) return
-    const {connectElement, connectPositions} = position
+    const {connectElement, connectPositions, getOriginRect} = position
 
     const close$ = new Subject<void>()
     this._closeCpr$ = close$
@@ -122,8 +122,9 @@ export class TextMarkerPlugin extends DocPlugin {
       start: sel.start.type === 'text' ? sel.start.offset : 0,
       end: sel.end.type === 'text' ? sel.end.offset : 0,
     }
-    const {componentRef, overlayRef} = this.doc.overlayService.createConnectedOverlay<TextMarkerComponent>({
+    const {componentRef, overlayRef, updatePosition} = this.doc.overlayService.createConnectedOverlay<TextMarkerComponent>({
       target: connectElement,
+      getOriginRect,
       component: TextMarkerComponent,
       positions: connectPositions,
       backdrop: true
@@ -139,6 +140,8 @@ export class TextMarkerPlugin extends DocPlugin {
     if (this._closeCpr$ !== close$) return
     this._cpr = componentRef
     this.toolbarOvr = overlayRef
+    this.doc.viewScale?.change$.pipe(auditTime(0, animationFrameScheduler), takeUntil(close$))
+      .subscribe(updatePosition)
     this._updateToolbar(sel)
 
     overlayRef.detachments().pipe(take(1), takeUntil(close$)).subscribe(() => {
