@@ -322,23 +322,23 @@ describe('RootVirtualizationManager', () => {
     const manager = h.manager as any
     manager.reconcileFrame()
 
-    manager.idlePrefetchNearRootIds.add('b0')
-    manager.idlePrefetchNearRootIds.add('b10')
-    manager.idlePrefetchNearRootIds.add('b11')
-    manager.idlePrefetchEvictRootIds.add('b11')
+    manager.idlePrefetch.idlePrefetchNearRootIds.add('b0')
+    manager.idlePrefetch.idlePrefetchNearRootIds.add('b10')
+    manager.idlePrefetch.idlePrefetchNearRootIds.add('b11')
+    manager.idlePrefetch.idlePrefetchEvictRootIds.add('b11')
     h.mountRootChild('b10')
     h.mountRootChild('b11')
     h.mountRootChild('b12')
     h.ensureRef('b13')
-    manager.idlePrefetchMeasurementEpoch = 3
-    manager.idlePrefetchMeasuredEpochByRoot.set('b10', 3)
-    manager.idlePrefetchMeasuredEpochByRoot.set('b11', 2)
-    manager.continuousHeightProvenance.set('b12', {
+    manager.idlePrefetch.idlePrefetchMeasurementEpoch = 3
+    manager.idlePrefetch.idlePrefetchMeasuredEpochByRoot.set('b10', 3)
+    manager.idlePrefetch.idlePrefetchMeasuredEpochByRoot.set('b11', 2)
+    manager.continuousHeights.continuousHeightProvenance.set('b12', {
       previousModelDriven: false,
       hasMeasuredHeight: true,
       measurementFresh: true,
     })
-    manager.continuousHeightProvenance.set('b13', {
+    manager.continuousHeights.continuousHeightProvenance.set('b13', {
       previousModelDriven: false,
       hasMeasuredHeight: true,
       measurementFresh: false,
@@ -396,7 +396,7 @@ describe('RootVirtualizationManager', () => {
     expect(heightChanged.revision).toBeGreaterThan(snapshot.revision)
     expect(heightChanged.roots.find(root => root.id === 'b14')?.height).toBe(49)
 
-    manager.continuousHeightProvenance.set('b14', {
+    manager.continuousHeights.continuousHeightProvenance.set('b14', {
       previousModelDriven: false,
       hasMeasuredHeight: true,
       measurementFresh: true,
@@ -440,12 +440,12 @@ describe('RootVirtualizationManager', () => {
     heights.bulkInit(h.ids.map(() => 60))
     const projection = new ContinuousLayoutProjection(heights)
     manager.layoutProjection = projection
-    manager.cacheVirtualDocumentViewport(120, 96)
-    manager.idlePrefetchMeasurementEpoch = 4
-    manager.idlePrefetchMeasuredEpochByRoot.set('b2', 4)
-    manager.idlePrefetchMeasuredEpochByRoot.set('b3', 3)
-    manager.idlePrefetchInvalidatedRootIds.add('b4')
-    manager.continuousHeightProvenance.set('b5', {
+    manager.diagnostics.cacheVirtualDocumentViewport(120, 96)
+    manager.idlePrefetch.idlePrefetchMeasurementEpoch = 4
+    manager.idlePrefetch.idlePrefetchMeasuredEpochByRoot.set('b2', 4)
+    manager.idlePrefetch.idlePrefetchMeasuredEpochByRoot.set('b3', 3)
+    manager.idlePrefetch.idlePrefetchInvalidatedRootIds.add('b4')
+    manager.continuousHeights.continuousHeightProvenance.set('b5', {
       previousModelDriven: false,
       hasMeasuredHeight: true,
       measurementFresh: true,
@@ -474,9 +474,9 @@ describe('RootVirtualizationManager', () => {
       configureIdlePrefetchHarness(h)
       h.manager.init(h.scrollContainer)
 
-      ;(h.manager as any).armIdlePrefetch()
+      ;(h.manager as any).idlePrefetch.armIdlePrefetch()
 
-      expect((h.manager as any).idlePrefetchScheduler).toBeNull()
+      expect((h.manager as any).idlePrefetch.idlePrefetchScheduler).toBeNull()
       expect(h.manager.captureIdlePrefetchDiagnostics().enabled).toBeFalse()
       expect(h.vm.mountRootChild).not.toHaveBeenCalled()
       h.manager.dispose()
@@ -505,7 +505,7 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
 
     const isCandidate = (index: number) =>
-      (h.manager as any).isIdlePrefetchCandidate(index)
+      (h.manager as any).idlePrefetch.isIdlePrefetchCandidate(index)
     expect(h.ids.map((_, index) => isCandidate(index))).toEqual([
       true,
       false,
@@ -525,7 +525,7 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
 
-    expect((h.manager as any).isIdlePrefetchCandidate(0)).toBeFalse()
+    expect((h.manager as any).idlePrefetch.isIdlePrefetchCandidate(0)).toBeFalse()
     h.manager.dispose()
   })
 
@@ -543,8 +543,8 @@ describe('RootVirtualizationManager', () => {
       1,
     )
 
-    manager.idlePrefetchDirection = 1
-    const forward = manager.resolveIdlePrefetchNearIndices() as number[]
+    manager.idlePrefetch.idlePrefetchDirection = 1
+    const forward = manager.idlePrefetch.resolveIdlePrefetchNearIndices() as number[]
     expect(forward.length).toBeGreaterThan(0)
     expect(forward.every(index => index > viewport[1])).toBeTrue()
     expect(forward).toEqual([...forward].sort((left, right) => left - right))
@@ -552,11 +552,11 @@ describe('RootVirtualizationManager', () => {
       (height, index) => height + manager.layoutProjection.extentAt(index),
       0,
     )).toBeLessThanOrEqual(viewportHeight)
-    manager.replaceIdlePrefetchNearPin(forward.map(index => h.ids[index]))
+    manager.idlePrefetch.replaceIdlePrefetchNearPin(forward.map(index => h.ids[index]))
     expect([...manager.pins.snapshot()]).toEqual([...forward].sort((a, b) => a - b))
 
-    manager.idlePrefetchDirection = -1
-    const backward = manager.resolveIdlePrefetchNearIndices() as number[]
+    manager.idlePrefetch.idlePrefetchDirection = -1
+    const backward = manager.idlePrefetch.resolveIdlePrefetchNearIndices() as number[]
     expect(backward.length).toBeGreaterThan(0)
     expect(backward.every(index => index < viewport[0])).toBeTrue()
     expect(backward).toEqual([...backward].sort((left, right) => right - left))
@@ -564,7 +564,7 @@ describe('RootVirtualizationManager', () => {
       (height, index) => height + manager.layoutProjection.extentAt(index),
       0,
     )).toBeLessThanOrEqual(viewportHeight)
-    manager.replaceIdlePrefetchNearPin(backward.map(index => h.ids[index]))
+    manager.idlePrefetch.replaceIdlePrefetchNearPin(backward.map(index => h.ids[index]))
     expect([...manager.pins.snapshot()]).toEqual([...backward].sort((a, b) => a - b))
     h.manager.dispose()
   })
@@ -575,14 +575,14 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
     const nearIndices = [10, 11]
-    manager.replaceIdlePrefetchNearPin(nearIndices.map(index => h.ids[index]))
-    expect(manager.idlePrefetchNearRootIds.size).toBe(2)
+    manager.idlePrefetch.replaceIdlePrefetchNearPin(nearIndices.map(index => h.ids[index]))
+    expect(manager.idlePrefetch.idlePrefetchNearRootIds.size).toBe(2)
     expect(nearIndices.every(index => manager.pins.snapshot().has(index))).toBeTrue()
 
     h.scrollContainer.scrollTop = 48
     h.scrollContainer.dispatchEvent(new Event('scroll'))
 
-    expect(manager.idlePrefetchNearRootIds.size).toBe(0)
+    expect(manager.idlePrefetch.idlePrefetchNearRootIds.size).toBe(0)
     expect(nearIndices.every(index => !manager.pins.snapshot().has(index))).toBeTrue()
     h.manager.dispose()
   })
@@ -614,7 +614,7 @@ describe('RootVirtualizationManager', () => {
       indexAtOffset: offset => offset < 600 ? 8 : 12,
     }
     manager.layoutProjection = projection
-    manager.idlePrefetchDirection = 1
+    manager.idlePrefetch.idlePrefetchDirection = 1
     const deadline = {
       didTimeout: false,
       timeRemaining: () => 4,
@@ -622,11 +622,11 @@ describe('RootVirtualizationManager', () => {
     const order: number[] = []
 
     for (let count = 0; count < 4; count++) {
-      const index = manager.resolveNextIdlePrefetchSweepIndex(deadline)
+      const index = manager.idlePrefetch.resolveNextIdlePrefetchSweepIndex(deadline)
       expect(index).not.toBeNull()
       expect(index).not.toBeUndefined()
       order.push(index)
-      manager.idlePrefetchAttemptedRootIds.add(h.ids[index])
+      manager.idlePrefetch.idlePrefetchAttemptedRootIds.add(h.ids[index])
     }
 
     expect(order).toEqual([13, 7, 14, 15])
@@ -642,14 +642,14 @@ describe('RootVirtualizationManager', () => {
     const manager = h.manager as any
     let budgetChecks = 0
 
-    const result = manager.resolveNextIdlePrefetchSweepIndex({
+    const result = manager.idlePrefetch.resolveNextIdlePrefetchSweepIndex({
       didTimeout: false,
       timeRemaining: () => ++budgetChecks <= 2 ? 1 : 0,
     } as IdleDeadline)
 
     expect(result).toBeNull()
     expect(budgetChecks).toBe(3)
-    expect(manager.idlePrefetchSweepCursor.forwardIndex).toBeLessThan(h.ids.length)
+    expect(manager.idlePrefetch.idlePrefetchSweepCursor.forwardIndex).toBeLessThan(h.ids.length)
     h.manager.dispose()
   })
 
@@ -659,13 +659,13 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
     const scheduleContinuation = spyOn(
-      manager.idlePrefetchScheduler,
+      manager.idlePrefetch.idlePrefetchScheduler,
       'scheduleContinuation',
     )
-    manager.idlePrefetchEpisodeActive = true
+    manager.idlePrefetch.idlePrefetchEpisodeActive = true
     h.vm.mountRootChild.calls.reset()
 
-    manager.runIdlePrefetchSlice({
+    manager.idlePrefetch.runIdlePrefetchSlice({
       didTimeout: false,
       timeRemaining: () => 4,
     } as IdleDeadline)
@@ -682,19 +682,19 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
-    spyOn(manager.idlePrefetchScheduler, 'schedule')
-    spyOn(manager.idlePrefetchScheduler, 'scheduleContinuation')
+    spyOn(manager.idlePrefetch.idlePrefetchScheduler, 'schedule')
+    spyOn(manager.idlePrefetch.idlePrefetchScheduler, 'scheduleContinuation')
 
-    manager.armIdlePrefetch()
-    manager.runIdlePrefetchSlice({
+    manager.idlePrefetch.armIdlePrefetch()
+    manager.idlePrefetch.runIdlePrefetchSlice({
       didTimeout: false,
       timeRemaining: () => 4,
     } as IdleDeadline)
-    const [rootId] = manager.idlePrefetchNearRootIds as Set<string>
+    const [rootId] = manager.idlePrefetch.idlePrefetchNearRootIds as Set<string>
     expect(rootId).toBeDefined()
     expect(reportRootIdlePrefetchMeasurements(h.manager, [rootId])).toBeTrue()
     const index = manager.indexById.get(rootId) as number
-    manager.handoffIdlePrefetchToViewport([index, index])
+    manager.idlePrefetch.handoffIdlePrefetchToViewport([index, index])
 
     const trace = captureIdlePrefetchTrace(h)
     expect(trace.map(event => event.kind)).toEqual([
@@ -757,7 +757,7 @@ describe('RootVirtualizationManager', () => {
     const manager = h.manager as any
 
     for (let index = 0; index < 300; index++) {
-      manager.recordIdlePrefetchTrace({
+      manager.idlePrefetch.recordIdlePrefetchTrace({
         phase: 'slice',
         kind: 'slice-start',
         reason: `synthetic-${index}`,
@@ -785,14 +785,14 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
-    manager.idlePrefetchEpisodeActive = true
-    spyOn(manager, 'mountNextIdlePrefetchNearRoot').and.throwError('candidate failure')
+    manager.idlePrefetch.idlePrefetchEpisodeActive = true
+    spyOn(manager.idlePrefetch, 'mountNextIdlePrefetchNearRoot').and.throwError('candidate failure')
     const continuation = spyOn(
-      manager.idlePrefetchScheduler,
+      manager.idlePrefetch.idlePrefetchScheduler,
       'scheduleContinuation',
     )
 
-    manager.runIdlePrefetchSlice({
+    manager.idlePrefetch.runIdlePrefetchSlice({
       didTimeout: false,
       timeRemaining: () => 4,
     } as IdleDeadline)
@@ -807,16 +807,16 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
-    manager.idlePrefetchEpisodeActive = false
-    const schedule = spyOn(manager.idlePrefetchScheduler, 'schedule')
+    manager.idlePrefetch.idlePrefetchEpisodeActive = false
+    const schedule = spyOn(manager.idlePrefetch.idlePrefetchScheduler, 'schedule')
 
     h.doc.root.hostElement.dispatchEvent(new Event('pointerdown', {bubbles: true}))
-    expect(manager.idlePrefetchPointerActive).toBeTrue()
-    manager.onIdlePrefetchWindowBlur()
-    expect(manager.idlePrefetchPointerActive).toBeFalse()
-    manager.onIdlePrefetchWindowFocus()
+    expect(manager.idlePrefetch.idlePrefetchPointerActive).toBeTrue()
+    manager.idlePrefetch.onIdlePrefetchWindowBlur()
+    expect(manager.idlePrefetch.idlePrefetchPointerActive).toBeFalse()
+    manager.idlePrefetch.onIdlePrefetchWindowFocus()
 
-    expect(manager.idlePrefetchEpisodeActive).toBeTrue()
+    expect(manager.idlePrefetch.idlePrefetchEpisodeActive).toBeTrue()
     expect(schedule).toHaveBeenCalledTimes(1)
     h.manager.dispose()
   })
@@ -826,8 +826,8 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
-    manager.idlePrefetchEpisodeActive = false
-    const schedule = spyOn(manager.idlePrefetchScheduler, 'schedule')
+    manager.idlePrefetch.idlePrefetchEpisodeActive = false
+    const schedule = spyOn(manager.idlePrefetch.idlePrefetchScheduler, 'schedule')
     const externalInScroller = document.createElement('button')
     h.scrollContainer.append(externalInScroller)
     const externalInWindow = document.createElement('button')
@@ -838,8 +838,8 @@ describe('RootVirtualizationManager', () => {
       window.dispatchEvent(new Event('pointerup'))
     }
 
-    expect(manager.idlePrefetchPointerActive).toBeFalse()
-    expect(manager.idlePrefetchEpisodeActive).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchPointerActive).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchEpisodeActive).toBeFalse()
     expect(schedule).not.toHaveBeenCalled()
     externalInWindow.remove()
     h.manager.dispose()
@@ -850,15 +850,15 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
-    manager.idlePrefetchEpisodeActive = false
-    const schedule = spyOn(manager.idlePrefetchScheduler, 'schedule')
+    manager.idlePrefetch.idlePrefetchEpisodeActive = false
+    const schedule = spyOn(manager.idlePrefetch.idlePrefetchScheduler, 'schedule')
 
     h.doc.root.hostElement.dispatchEvent(new Event('pointerdown', {bubbles: true}))
-    expect(manager.idlePrefetchPointerActive).toBeTrue()
+    expect(manager.idlePrefetch.idlePrefetchPointerActive).toBeTrue()
     window.dispatchEvent(new Event('pointerup'))
 
-    expect(manager.idlePrefetchPointerActive).toBeFalse()
-    expect(manager.idlePrefetchEpisodeActive).toBeTrue()
+    expect(manager.idlePrefetch.idlePrefetchPointerActive).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchEpisodeActive).toBeTrue()
     expect(schedule).toHaveBeenCalledTimes(1)
     h.manager.dispose()
   })
@@ -868,11 +868,11 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
-    manager.idlePrefetchEpisodeActive = false
-    const schedule = spyOn(manager.idlePrefetchScheduler, 'schedule')
+    manager.idlePrefetch.idlePrefetchEpisodeActive = false
+    const schedule = spyOn(manager.idlePrefetch.idlePrefetchScheduler, 'schedule')
 
     h.selection$.next(null)
-    expect(manager.idlePrefetchEpisodeActive).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchEpisodeActive).toBeFalse()
     expect(schedule).not.toHaveBeenCalled()
 
     const selectionAt = (offset: number) => ({
@@ -883,15 +883,15 @@ describe('RootVirtualizationManager', () => {
       }),
     })
     h.selection$.next(selectionAt(0))
-    manager.idlePrefetchEpisodeActive = false
+    manager.idlePrefetch.idlePrefetchEpisodeActive = false
     schedule.calls.reset()
 
     h.selection$.next(selectionAt(0))
-    expect(manager.idlePrefetchEpisodeActive).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchEpisodeActive).toBeFalse()
     expect(schedule).not.toHaveBeenCalled()
 
     h.selection$.next(selectionAt(1))
-    expect(manager.idlePrefetchEpisodeActive).toBeTrue()
+    expect(manager.idlePrefetch.idlePrefetchEpisodeActive).toBeTrue()
     expect(schedule).toHaveBeenCalledTimes(1)
     h.manager.dispose()
   })
@@ -903,17 +903,17 @@ describe('RootVirtualizationManager', () => {
     const manager = h.manager as any
     const rootId = h.ids[15]
 
-    expect(manager.reportIdlePrefetchMeasurements([rootId])).toBeFalse()
-    const previousEpoch = manager.idlePrefetchMeasurementEpoch
-    expect(manager.idlePrefetchMeasuredEpochByRoot.get(rootId)).toBe(previousEpoch)
+    expect(manager.idlePrefetch.reportIdlePrefetchMeasurements([rootId])).toBeFalse()
+    const previousEpoch = manager.idlePrefetch.idlePrefetchMeasurementEpoch
+    expect(manager.idlePrefetch.idlePrefetchMeasuredEpochByRoot.get(rootId)).toBe(previousEpoch)
 
-    manager.idlePrefetchAttemptedRootIds.add(rootId)
-    manager.idlePrefetchEpisodeActive = true
-    manager.invalidateIdlePrefetch('theme', true)
+    manager.idlePrefetch.idlePrefetchAttemptedRootIds.add(rootId)
+    manager.idlePrefetch.idlePrefetchEpisodeActive = true
+    manager.idlePrefetch.invalidateIdlePrefetch('theme', true)
 
-    expect(manager.idlePrefetchMeasurementEpoch).toBe(previousEpoch + 1)
-    expect(manager.idlePrefetchMeasuredEpochByRoot.get(rootId)).toBe(previousEpoch)
-    expect(manager.idlePrefetchAttemptedRootIds.has(rootId)).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchMeasurementEpoch).toBe(previousEpoch + 1)
+    expect(manager.idlePrefetch.idlePrefetchMeasuredEpochByRoot.get(rootId)).toBe(previousEpoch)
+    expect(manager.idlePrefetch.idlePrefetchAttemptedRootIds.has(rootId)).toBeFalse()
     expect(captureIdlePrefetchTrace(h).map(event => event.kind)).toEqual([
       'episode-start',
       'cancelled',
@@ -954,8 +954,8 @@ describe('RootVirtualizationManager', () => {
     const rootId = h.ids[0]
     expect(h.vm.isMounted(rootId)).toBeTrue()
 
-    manager.idlePrefetchInvalidatedRootIds.add(rootId)
-    manager.scheduleIdlePrefetchRevalidation([rootId])
+    manager.idlePrefetch.idlePrefetchInvalidatedRootIds.add(rootId)
+    manager.idlePrefetch.scheduleIdlePrefetchRevalidation([rootId])
     expect(callbacks.size).toBe(1)
 
     // BehaviorSubject emits even though the serialized selection/pin owner is
@@ -967,7 +967,7 @@ describe('RootVirtualizationManager', () => {
     expect(callbacks.size).toBe(1)
     flushFrame()
 
-    expect(manager.idlePrefetchInvalidatedRootIds.has(rootId)).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchInvalidatedRootIds.has(rootId)).toBeFalse()
     expect(callbacks.size).toBe(0)
     h.manager.dispose()
   })
@@ -978,7 +978,7 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
     const rootId = h.ids[10]
-    manager.replaceIdlePrefetchNearPin([rootId])
+    manager.idlePrefetch.replaceIdlePrefetchNearPin([rootId])
     h.mountRootChild(rootId)
     const handoffs: (readonly string[])[] = []
     const unsubscribe = subscribeRootIdlePrefetchHandoffs(
@@ -986,9 +986,9 @@ describe('RootVirtualizationManager', () => {
       rootIds => handoffs.push(rootIds),
     )
 
-    manager.handoffIdlePrefetchToViewport([10, 10])
+    manager.idlePrefetch.handoffIdlePrefetchToViewport([10, 10])
 
-    expect(manager.idlePrefetchNearRootIds.has(rootId)).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchNearRootIds.has(rootId)).toBeFalse()
     expect(manager.pins.snapshot().has(10)).toBeFalse()
     expect(h.manager.captureIdlePrefetchDiagnostics().hits).toBe(1)
     expect(handoffs.at(-1)).toEqual([rootId])
@@ -1004,8 +1004,8 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
 
-    expect(manager.startNextIdlePrefetchSweep()).toBe('started')
-    const task = manager.idlePrefetchActiveSweep
+    expect(manager.idlePrefetch.startNextIdlePrefetchSweep()).toBe('started')
+    const task = manager.idlePrefetch.idlePrefetchActiveSweep
     expect(task).not.toBeNull()
     expect(reportRootIdlePrefetchMeasurements(h.manager, [task.blockId])).toBeTrue()
 
@@ -1053,8 +1053,8 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
 
-    expect(manager.startNextIdlePrefetchSweep()).toBe('started')
-    const task = manager.idlePrefetchActiveSweep
+    expect(manager.idlePrefetch.startNextIdlePrefetchSweep()).toBe('started')
+    const task = manager.idlePrefetch.idlePrefetchActiveSweep
     const releaseOwner = h.manager.acquireBlockViewLease([task.blockId])
 
     expect(reportRootIdlePrefetchMeasurements(h.manager, [task.blockId])).toBeTrue()
@@ -1081,13 +1081,13 @@ describe('RootVirtualizationManager', () => {
     configureIdlePrefetchHarness(h)
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
-    manager.idlePrefetchEpisodeActive = true
+    manager.idlePrefetch.idlePrefetchEpisodeActive = true
 
-    expect(manager.mountNextIdlePrefetchNearRoot()).toBeTrue()
-    const [nearId] = manager.idlePrefetchNearRootIds as Set<string>
+    expect(manager.idlePrefetch.mountNextIdlePrefetchNearRoot()).toBeTrue()
+    const [nearId] = manager.idlePrefetch.idlePrefetchNearRootIds as Set<string>
     expect(nearId).toBeDefined()
     expect(reportRootIdlePrefetchMeasurements(h.manager, [nearId])).toBeTrue()
-    expect(manager.idlePrefetchPendingMeasurementRootIds.has(nearId)).toBeFalse()
+    expect(manager.idlePrefetch.idlePrefetchPendingMeasurementRootIds.has(nearId)).toBeFalse()
     h.manager.dispose()
   })
 
@@ -1099,12 +1099,12 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
 
-    expect(manager.startNextIdlePrefetchSweep()).toBe('started')
-    const task = manager.idlePrefetchActiveSweep
-    manager.idlePrefetchTicket++
+    expect(manager.idlePrefetch.startNextIdlePrefetchSweep()).toBe('started')
+    const task = manager.idlePrefetch.idlePrefetchActiveSweep
+    manager.idlePrefetch.idlePrefetchTicket++
 
     expect(reportRootIdlePrefetchMeasurements(h.manager, [task.blockId])).toBeFalse()
-    expect(manager.idlePrefetchActiveSweep).toBe(task)
+    expect(manager.idlePrefetch.idlePrefetchActiveSweep).toBe(task)
     expect(captureIdlePrefetchTrace(h).at(-1)).toEqual(
       jasmine.objectContaining({
         kind: 'measurement-stale',
@@ -1124,9 +1124,9 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     const manager = h.manager as any
 
-    manager.handleIdlePrefetchFailure('measurement-timeout')
-    manager.handleIdlePrefetchFailure('mount', new Error('mount failed'), 'paragraph')
-    manager.handleIdlePrefetchFailure('measurement-timeout')
+    manager.idlePrefetch.handleIdlePrefetchFailure('measurement-timeout')
+    manager.idlePrefetch.handleIdlePrefetchFailure('mount', new Error('mount failed'), 'paragraph')
+    manager.idlePrefetch.handleIdlePrefetchFailure('measurement-timeout')
 
     const diagnostics = h.manager.captureIdlePrefetchDiagnostics()
     expect(diagnostics.disabled).toBeTrue()
@@ -1504,7 +1504,7 @@ describe('RootVirtualizationManager', () => {
     expect((h.manager as any).layoutProjection)
       .toBe((h.manager as any).continuousLayoutProjection)
     expect((h.manager as any).customLayoutProjection).toBeNull()
-    expect((h.manager as any).continuousEstimateJournalSuspended).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
     expect(h.scrollContainer.style.getPropertyValue('overflow-anchor')).toBe('none')
     h.manager.dispose()
     projection.dispose()
@@ -1525,7 +1525,7 @@ describe('RootVirtualizationManager', () => {
     expect(onInvalid).toHaveBeenCalledTimes(1)
     expect((h.manager as any).layoutProjection)
       .toBe((h.manager as any).continuousLayoutProjection)
-    expect((h.manager as any).continuousEstimateJournalSuspended).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
     release()
     h.manager.dispose()
     projection.dispose()
@@ -1827,7 +1827,7 @@ describe('RootVirtualizationManager', () => {
     ;(h.manager as any).applyObservedMeasurements([['b0', 80]])
 
     expect(continuous.revision).toBe(revision)
-    expect((h.manager as any).continuousHeightProvenance.get('b0')).toEqual({
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0')).toEqual({
       previousModelDriven: true,
       hasMeasuredHeight: true,
       measurementFresh: true,
@@ -1838,7 +1838,7 @@ describe('RootVirtualizationManager', () => {
 
     expect((h.manager as any).heights.get(0)).toBe(80)
     expect(continuous.revision).toBe(revision)
-    expect((h.manager as any).continuousHeightProvenance.get('b0')).toEqual({
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0')).toEqual({
       previousModelDriven: false,
       hasMeasuredHeight: false,
       measurementFresh: false,
@@ -1869,7 +1869,7 @@ describe('RootVirtualizationManager', () => {
     model.emitContentChange('b0')
 
     expect((h.manager as any).heights.get(0)).toBe(120)
-    expect((h.manager as any).continuousHeightProvenance.get('b0'))
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0'))
       .toEqual({
         previousModelDriven: false,
         hasMeasuredHeight: true,
@@ -1880,7 +1880,7 @@ describe('RootVirtualizationManager', () => {
     model.emitContentChange('b0')
 
     expect((h.manager as any).heights.get(0)).toBe(48)
-    expect((h.manager as any).continuousHeightProvenance.get('b0'))
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0'))
       .toEqual({
         previousModelDriven: false,
         hasMeasuredHeight: false,
@@ -1918,7 +1918,7 @@ describe('RootVirtualizationManager', () => {
     h.replaceRootIds([...h.ids].reverse(), ['b0'], ['root'])
     const reorderedIndex = (h.manager as any).indexById.get('b0')
     expect((h.manager as any).heights.get(reorderedIndex)).toBe(120)
-    expect((h.manager as any).continuousHeightProvenance.get('b0')
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0')
       .hasMeasuredHeight).toBeTrue()
 
     h.structureChange$.next({
@@ -1927,7 +1927,7 @@ describe('RootVirtualizationManager', () => {
     })
 
     expect((h.manager as any).heights.get(reorderedIndex)).toBe(48)
-    expect((h.manager as any).continuousHeightProvenance.get('b0')
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0')
       .hasMeasuredHeight).toBeFalse()
     h.manager.dispose()
     model.contentChange$.complete()
@@ -1959,7 +1959,7 @@ describe('RootVirtualizationManager', () => {
     model.emitContentChange('b0')
 
     expect((h.manager as any).heights.get(0)).toBe(120)
-    expect((h.manager as any).continuousHeightProvenance.get('b0')
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0')
       .hasMeasuredHeight).toBeTrue()
     h.manager.dispose()
     model.contentChange$.complete()
@@ -1985,7 +1985,7 @@ describe('RootVirtualizationManager', () => {
 
     const reorderedIndex = (h.manager as any).indexById.get('b0')
     expect((h.manager as any).heights.get(reorderedIndex)).toBe(48)
-    expect((h.manager as any).continuousHeightProvenance.get('b0')
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.get('b0')
       .hasMeasuredHeight).toBeFalse()
     h.manager.dispose()
     model.contentChange$.complete()
@@ -2011,14 +2011,14 @@ describe('RootVirtualizationManager', () => {
     ;(h.manager as any).applyObservedMeasurements([['b10', 999]])
 
     expect((h.manager as any).heights.get(10)).toBe(180)
-    expect((h.manager as any).dirtyContinuousEstimateRootIds.size).toBe(1)
+    expect((h.manager as any).continuousHeights.dirtyContinuousEstimateRootIds.size).toBe(1)
 
     release()
 
     expect((h.manager as any).heights.get(10)).toBe(48)
     expect(model.estimateHeight).toHaveBeenCalledTimes(1)
     expect(continuous.revision).toBe(revision + 1)
-    expect((h.manager as any).dirtyContinuousEstimateRootIds.size).toBe(0)
+    expect((h.manager as any).continuousHeights.dirtyContinuousEstimateRootIds.size).toBe(0)
     h.manager.dispose()
     projection.dispose()
     model.contentChange$.complete()
@@ -2054,8 +2054,8 @@ describe('RootVirtualizationManager', () => {
 
     widthChange$.next()
 
-    expect((h.manager as any).dirtyAllContinuousEstimates).toBeTrue()
-    expect((h.manager as any).dirtyContinuousEstimateRootIds.size).toBe(0)
+    expect((h.manager as any).continuousHeights.dirtyAllContinuousEstimates).toBeTrue()
+    expect((h.manager as any).continuousHeights.dirtyContinuousEstimateRootIds.size).toBe(0)
     expect(model.estimateHeight).not.toHaveBeenCalled()
 
     release()
@@ -2065,7 +2065,7 @@ describe('RootVirtualizationManager', () => {
     expect((h.manager as any).heights.get(2)).toBe(150)
     expect(model.estimateHeight).toHaveBeenCalledTimes(3)
     expect(continuous.revision).toBe(revision + 1)
-    expect((h.manager as any).dirtyAllContinuousEstimates).toBeFalse()
+    expect((h.manager as any).continuousHeights.dirtyAllContinuousEstimates).toBeFalse()
     h.manager.dispose()
     projection.dispose()
     widthChange$.complete()
@@ -2101,7 +2101,7 @@ describe('RootVirtualizationManager', () => {
 
     widthChange$.next()
 
-    expect((h.manager as any).dirtyAllContinuousEstimates).toBeTrue()
+    expect((h.manager as any).continuousHeights.dirtyAllContinuousEstimates).toBeTrue()
     expect(getFlavour).toHaveBeenCalledTimes(1)
     expect(getFlavour).toHaveBeenCalledWith('b0')
     expect(model.estimateHeight).not.toHaveBeenCalled()
@@ -2163,7 +2163,7 @@ describe('RootVirtualizationManager', () => {
 
     expect((h.manager as any).heights.get(0)).toBe(90)
     expect(heightSync).toHaveBeenCalled()
-    expect((h.manager as any).continuousEstimateJournalSuspended).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
     h.manager.dispose()
     projection.dispose()
     model.contentChange$.complete()
@@ -2190,9 +2190,9 @@ describe('RootVirtualizationManager', () => {
       ['root'],
     )
 
-    expect((h.manager as any).dirtyContinuousEstimateRootIds.has('b2'))
+    expect((h.manager as any).continuousHeights.dirtyContinuousEstimateRootIds.has('b2'))
       .toBeFalse()
-    expect((h.manager as any).continuousHeightProvenance.has('b2')).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousHeightProvenance.has('b2')).toBeFalse()
 
     release()
 
@@ -2219,12 +2219,12 @@ describe('RootVirtualizationManager', () => {
     h.replaceRootIds([...h.ids].reverse(), [...h.ids], ['root'])
 
     expect(continuous.revision).toBe(revision)
-    expect((h.manager as any).continuousProjectionChangePending).toBeTrue()
+    expect((h.manager as any).continuousHeights.continuousProjectionChangePending).toBeTrue()
 
     release()
 
     expect(continuous.revision).toBe(revision + 1)
-    expect((h.manager as any).continuousProjectionChangePending).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousProjectionChangePending).toBeFalse()
     h.manager.dispose()
     projection.dispose()
   })
@@ -2251,7 +2251,7 @@ describe('RootVirtualizationManager', () => {
     expect((h.manager as any).layoutProjection)
       .toBe((h.manager as any).continuousLayoutProjection)
     expect((h.manager as any).heights.get(10)).toBe(180)
-    expect((h.manager as any).continuousEstimateJournalSuspended).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
     release()
     h.manager.dispose()
     projection.dispose()
@@ -2279,7 +2279,7 @@ describe('RootVirtualizationManager', () => {
     expect((h.manager as any).layoutProjection)
       .toBe((h.manager as any).continuousLayoutProjection)
     expect((h.manager as any).customLayoutProjection).toBeNull()
-    expect((h.manager as any).continuousEstimateJournalSuspended).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
     expect((h.manager as any).heights.get(10)).toBe(180)
     h.manager.dispose()
     projection.dispose()
@@ -2312,7 +2312,7 @@ describe('RootVirtualizationManager', () => {
     expect((h.manager as any).layoutProjection)
       .toBe((h.manager as any).continuousLayoutProjection)
     expect((h.manager as any).customLayoutProjection).toBeNull()
-    expect((h.manager as any).continuousEstimateJournalSuspended).toBeFalse()
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
     expect((h.manager as any).customProjectionHandoffInProgress).toBeFalse()
     h.manager.dispose()
     projection.dispose()
@@ -2334,9 +2334,9 @@ describe('RootVirtualizationManager', () => {
     model.emitContentChange('b10')
 
     const originalResolve = (h.manager as any)
-      .resolveModelHeightEstimate.bind(h.manager)
+      .continuousHeights.resolveModelHeightEstimate.bind((h.manager as any).continuousHeights)
     let shouldFail = true
-    spyOn<any>(h.manager, 'resolveModelHeightEstimate').and.callFake(
+    spyOn<any>((h.manager as any).continuousHeights, 'resolveModelHeightEstimate').and.callFake(
       (blockId: string) => {
         if (shouldFail) {
           shouldFail = false
@@ -2354,19 +2354,110 @@ describe('RootVirtualizationManager', () => {
     )
     expect((h.manager as any).layoutProjection)
       .toBe((h.manager as any).continuousLayoutProjection)
-    expect((h.manager as any).continuousEstimateJournalSuspended).toBeFalse()
-    expect((h.manager as any).dirtyContinuousEstimateRootIds.has('b10'))
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
+    expect((h.manager as any).continuousHeights.dirtyContinuousEstimateRootIds.has('b10'))
       .toBeTrue()
     expect(continuous.revision).toBe(revision)
 
     await nextAnimationFrame()
 
     expect((h.manager as any).heights.get(10)).toBe(180)
-    expect((h.manager as any).dirtyContinuousEstimateRootIds.size).toBe(0)
+    expect((h.manager as any).continuousHeights.dirtyContinuousEstimateRootIds.size).toBe(0)
     expect(continuous.revision).toBe(revision + 1)
     h.manager.dispose()
     projection.dispose()
     model.contentChange$.complete()
+  })
+
+  it('keeps every root unchanged when a later estimate in a replay batch fails', async () => {
+    const h = createHarness()
+    const model = configureModelEstimateHarness(h, 48)
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    const continuous = (h.manager as any)
+      .continuousLayoutProjection as ContinuousLayoutProjection
+    const heights = new HeightMap()
+    heights.bulkInit(h.ids.map(() => 120))
+    const projection = customProjection(h.ids, heights)
+    const release = registerRootLayoutProjection(h.manager, projection)
+    const revision = continuous.revision
+    model.estimates.set('b10', 180)
+    model.estimates.set('b11', 220)
+    model.emitContentChange('b10')
+    model.emitContentChange('b11')
+    const heightModel = (h.manager as any).continuousHeights
+    const originalResolve = heightModel.resolveModelHeightEstimate.bind(heightModel)
+    const previousProvenance = heightModel.continuousHeightProvenance.get('b10')
+    let shouldFail = true
+    spyOn(heightModel, 'resolveModelHeightEstimate').and.callFake((blockId: string) => {
+      if (blockId === 'b11' && shouldFail) {
+        shouldFail = false
+        throw new Error('later estimate failed')
+      }
+      return originalResolve(blockId)
+    })
+
+    release()
+
+    expect(h.doc.logger.warn).toHaveBeenCalledWith(
+      'continuousEstimateReplayError: ',
+      jasmine.any(Error),
+    )
+    expect((h.manager as any).heights.get(10)).toBe(48)
+    expect((h.manager as any).heights.get(11)).toBe(48)
+    expect(heightModel.continuousHeightProvenance.get('b10')).toBe(previousProvenance)
+    expect([...heightModel.dirtyContinuousEstimateRootIds]).toEqual(['b10', 'b11'])
+    expect(continuous.revision).toBe(revision)
+
+    await nextAnimationFrame()
+
+    expect((h.manager as any).heights.get(10)).toBe(180)
+    expect((h.manager as any).heights.get(11)).toBe(220)
+    expect(heightModel.dirtyContinuousEstimateRootIds.size).toBe(0)
+    expect(continuous.revision).toBe(revision + 1)
+    h.manager.dispose()
+    projection.dispose()
+    model.contentChange$.complete()
+  })
+
+  it('retries a deferred structure publication when its projection notification fails', async () => {
+    const h = createHarness(12, 4)
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    const continuous = (h.manager as any)
+      .continuousLayoutProjection as ContinuousLayoutProjection
+    const heights = new HeightMap()
+    heights.bulkInit(h.ids.map(() => 120))
+    const projection = customProjection(h.ids, heights)
+    const release = registerRootLayoutProjection(h.manager, projection)
+    const revision = continuous.revision
+    h.replaceRootIds([...h.ids].reverse(), [...h.ids], ['root'])
+    const originalNotify = continuous.notifyChange.bind(continuous)
+    let shouldFail = true
+    spyOn(continuous, 'notifyChange').and.callFake(() => {
+      if (shouldFail) {
+        shouldFail = false
+        throw new Error('projection notification failed')
+      }
+      originalNotify()
+    })
+
+    release()
+
+    expect(h.doc.logger.warn).toHaveBeenCalledWith(
+      'continuousEstimateReplayError: ',
+      jasmine.any(Error),
+    )
+    expect((h.manager as any).continuousHeights.continuousProjectionChangePending).toBeTrue()
+    expect((h.manager as any).continuousHeights.continuousEstimateJournalSuspended).toBeFalse()
+    expect(continuous.revision).toBe(revision)
+
+    await nextAnimationFrame()
+
+    expect((h.manager as any).continuousHeights.continuousProjectionChangePending).toBeFalse()
+    expect(continuous.revision).toBe(revision + 1)
+    h.manager.dispose()
+    projection.dispose()
   })
 
   it('restores the custom anchor once after dirty estimates update continuous geometry', async () => {
@@ -3376,6 +3467,67 @@ describe('RootVirtualizationManager', () => {
     h.manager.dispose()
   })
 
+  it('settles superseded navigation even when frame cancellation and pin release throw', async () => {
+    const h = createHarness()
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    const navigation = (h.manager as any).navigation
+    const geometry = spyOn(navigation, 'readBlockCenterCorrection').and.returnValue(0)
+    const first = h.manager.scrollToBlock('b12')
+    geometry.calls.reset()
+    const cancel = spyOn<any>(h.manager, 'cancelFrame').and.throwError('frame cancel failed')
+    const pins = (h.manager as any).pins
+    const unpin = spyOn(pins, 'unpin').and.throwError('pin release failed')
+
+    const second = h.manager.scrollToBlock('b15')
+
+    expect(h.doc.logger.warn).toHaveBeenCalledWith(
+      'blockNavigationFrameCancelError: ',
+      jasmine.any(Error),
+    )
+    expect(h.doc.logger.warn).toHaveBeenCalledWith(
+      'blockNavigationPinReleaseError: ',
+      jasmine.any(Error),
+    )
+    expect(pins.snapshot().has(15)).toBeTrue()
+    cancel.and.callThrough()
+    unpin.and.callThrough()
+
+    expect(await first).toBeFalse()
+    expect(await second).toBeTrue()
+    expect(geometry).toHaveBeenCalledWith('b15')
+    expect(geometry.calls.allArgs().every(args => args[0] === 'b15')).toBeTrue()
+    expect(pins.snapshot().has(15)).toBeFalse()
+    h.manager.dispose()
+  })
+
+  it('keeps an empty-ID pending navigation active while custom geometry is deferred', async () => {
+    const h = createHarness()
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    const heights = new HeightMap()
+    heights.bulkInit(h.ids.map(() => 120))
+    const projection = customProjection(h.ids, heights)
+    registerRootLayoutProjection(h.manager, projection, {
+      isValidationDeferred: () => true,
+    })
+    h.replaceRootIds([...h.ids].reverse(), [...h.ids], ['root'])
+    const pending = h.manager.scrollToBlock('')
+    const anchor = (h.manager as any).pendingStructureAnchor
+    const captureAnchor = spyOn<any>(h.manager, 'captureCurrentStructureAnchor').and.callThrough()
+    expect(anchor).not.toBeNull()
+
+    h.scrollContainer.scrollTop += 96
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+
+    expect(captureAnchor).not.toHaveBeenCalled()
+    expect((h.manager as any).pendingStructureAnchor).toBe(anchor)
+    expect((h.manager as any).idlePrefetch.host.hasBlockNavigation).toBeTrue()
+    h.manager.dispose()
+    expect(await pending).toBeFalse()
+    projection.dispose()
+  })
+
   it('fails closed for a missing target and settles pending navigation on dispose', async () => {
     const h = createHarness()
     const target = h.ensureRef('b12').instance.hostElement
@@ -3446,7 +3598,7 @@ describe('RootVirtualizationManager', () => {
     h.manager.init(h.scrollContainer)
     await nextAnimationFrame()
     let correctionReads = 0
-    spyOn<any>(h.manager as any, 'readBlockCenterCorrection').and.callFake(() => {
+    spyOn<any>((h.manager as any).navigation, 'readBlockCenterCorrection').and.callFake(() => {
       if (correctionReads++ === 0) return 0
       throw new Error('geometry failed')
     })

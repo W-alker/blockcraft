@@ -425,7 +425,7 @@ async function installVisualOverlay(
       // stays at 25fps so the visualization itself does not distort idle work.
       let sweepFrame = 0
       const latchSweep = () => {
-        const activeId = manager.idlePrefetchActiveSweep?.blockId as
+        const activeId = manager.idlePrefetch.idlePrefetchActiveSweep?.blockId as
           | string
           | undefined
         if (activeId !== undefined) {
@@ -438,8 +438,8 @@ async function installVisualOverlay(
 
       const render = () => {
         const diagnostics = manager.captureIdlePrefetchDiagnostics()
-        const nearIds = [...manager.idlePrefetchNearRootIds] as string[]
-        const activeSweepId = manager.idlePrefetchActiveSweep?.blockId as
+        const nearIds = [...manager.idlePrefetch.idlePrefetchNearRootIds] as string[]
+        const activeSweepId = manager.idlePrefetch.idlePrefetchActiveSweep?.blockId as
           | string
           | undefined
         const mountedIds = doc.vm.getMountedRootChildIds() as string[]
@@ -621,7 +621,7 @@ async function readVisualState(page: Page) {
     ).ng
     const doc = debug.getComponent(editor!).doc
     const manager = doc.virtualization as any
-    const nearIds = [...manager.idlePrefetchNearRootIds] as string[]
+    const nearIds = [...manager.idlePrefetch.idlePrefetchNearRootIds] as string[]
     const projection = manager.layoutProjection
     const nearProjectedHeight = nearIds.reduce((height, id) => {
       const index = manager.indexById.get(id)
@@ -658,7 +658,7 @@ async function readVisualState(page: Page) {
       nearIds,
       nearProjectedHeight,
       viewportHeight: doc.scrollContainer.clientHeight as number,
-      activeSweepCount: manager.idlePrefetchActiveSweep ? 1 : 0,
+      activeSweepCount: manager.idlePrefetch.idlePrefetchActiveSweep ? 1 : 0,
       mountedIds,
       mountedCount: mountedIds.length,
       totalRootCount: (doc.model.getChildrenIds(doc.rootId) as string[]).length,
@@ -666,7 +666,7 @@ async function readVisualState(page: Page) {
       visualPeak: visual?.snapshot() ?? {
         peakMounted: mountedIds.length,
         maxNearProjectedHeight: nearProjectedHeight,
-        maxActiveSweepCount: manager.idlePrefetchActiveSweep ? 1 : 0,
+        maxActiveSweepCount: manager.idlePrefetch.idlePrefetchActiveSweep ? 1 : 0,
       },
     }
   }, editorSelector)

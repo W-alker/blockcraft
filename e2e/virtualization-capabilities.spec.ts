@@ -510,7 +510,7 @@ test('idle prefetch warms safe text roots without observable side effects', asyn
       ).ng
       const doc = debug.getComponent(editor!).doc
       const manager = doc.virtualization as any
-      const nearIds = [...manager.idlePrefetchNearRootIds] as string[]
+      const nearIds = [...manager.idlePrefetch.idlePrefetchNearRootIds] as string[]
       const projection = manager.layoutProjection
       const nearProjectedHeight = nearIds.reduce((height, id) => {
         const index = manager.indexById.get(id)
@@ -533,7 +533,7 @@ test('idle prefetch warms safe text roots without observable side effects', asyn
         nearIds,
         nearProjectedHeight,
         viewportHeight: doc.scrollContainer.clientHeight,
-        activeSweepCount: manager.idlePrefetchActiveSweep ? 1 : 0,
+        activeSweepCount: manager.idlePrefetch.idlePrefetchActiveSweep ? 1 : 0,
         nearIsSafe: nearIds.every(id => {
           const schema = doc.schemas.get(doc.model.getFlavour(id), false)
           return schema?.metadata?.virtualization?.speculativeMount === 'safe'

@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-10-12
+> Last updated: 2026-11-27
 
 ## Core Performance Principles
 
@@ -90,6 +90,35 @@ drift is at most `0.5px`; replacement elements and larger changes still publish.
 After projected range lookup, an otherwise identical scroll window also skips
 mount/retain, observer, spacer and `viewChange$` reconciliation. Nested subtrees
 are atomic, except for direct children of a root placement layer.
+
+#### 内部职责与状态归属
+
+`RootVirtualizationManager` 继续统一持有根模型索引、唯一的 `HeightMap`、投影切换、
+选区与视图租约、DOM 协调和异常降级；对外入口及分页桥接函数仍位于
+`root-virtualization-manager.ts`。
+
+- `RootIdlePrefetchController`（`root-idle-prefetch-controller.ts`）持有预取调度、
+  near/sweep 任务、测量 epoch、交互暂停与有界 trace。挂载、租约和视图淘汰通过管理器
+  协调，预取不另建视图所有权或高度索引。
+- `RootVirtualizationDiagnostics`（`root-virtualization-diagnostics.ts`）只读生成虚拟
+  文档快照，独占诊断 viewport 缓存、签名和 revision；不参与测量或 DOM 协调。
+- `RootVirtualizationWindow`（`root-virtualization-window.ts`）只存储和比较最后完成的
+  DOM 窗口；失效 revision、跳过条件和单帧调度仍由管理器决定。
+- `RootContinuousHeightModel`（`root-continuous-height-model.ts`）统一维护连续高度的
+  provenance、块语义缓存、待刷新集合、暂停与待发布状态，以及估算 prepare/commit、
+  测量写入和 journal 回放；沿用管理器创建的同一个 `HeightMap`。结构索引更新、浮动
+  对象可见性、锚点及 observer 协调仍由管理器按原顺序执行。回放中的投影通知保留在
+  异常边界内，失败记录继续供后续连续布局重试；不新增回滚、测量或调度策略。
+- `RootBlockNavigationController`（`root-block-navigation-controller.ts`）持有导航任务、
+  临时导航 pin 和有界校正帧。管理器的 `scrollToBlock()` 仍同步启动导航并直接返回原任务
+  Promise；任务替换、初始化后启动待处理导航、稳定 ID 重解和销毁取消均沿用原时序。主类通过
+  `activeBlockId !== null` 判断活动任务，保留空字符串 pending ID 的存在语义；模型、
+  挂载与投影能力由实时端口提供，不另建调度器或缓存根索引。
+
+内部模块通过实时只读视图和明确操作接口协作，不捕获会被替换的根数组、索引或投影。
+测量确认可能同步释放 sweep 租约，必须保持原调用栈；不能改为异步回调。普通 scroll
+仍使用 `schedule(false)`，其余失效源在已有帧排队时也先递增 revision。监听仍绑定所属
+文档的 Window，并在原生命周期位置对称解除。这些模块不作为包的新增扩展点导出。
 
 #### 浮动对象按尺寸模式挂载
 

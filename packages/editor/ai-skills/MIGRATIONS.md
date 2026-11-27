@@ -2,7 +2,15 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-26 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-27 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 根虚拟化管理器内部职责拆分（2026-11-26）
+
+- Severity: patch（内部架构重构，无外部接口或行为变化；不调整版本号）。
+- What changed / Why: 将后台预取任务与交互暂停、只读诊断快照、已协调窗口快照、连续高度的来源/语义缓存与估算回放、块导航任务与几何校正分别迁入内部模块，明确任务、缓存和调度状态的归属；管理器继续统一协调根模型、唯一高度索引、投影交接、挂载与租约。
+- Behavior Changes: 无。保留公开接口、分页桥接函数与 manager 身份、同步测量及 IME 提交时序、单帧调度、失效 revision、挂载预算、所有权判断和资源释放顺序；不新增监听、DOM 测量或后台任务，不改变默认配置及文档数据。
+- Migration Recipe: 宿主无需修改接入、配置或文档数据；内部模块不作为新增扩展点导出。
+- Affected ai-skills files: `blockcraft-perf.md`。
 
 ## 0.12.26 — 文档关闭清理本机未完成上传（2026-11-26）
 
