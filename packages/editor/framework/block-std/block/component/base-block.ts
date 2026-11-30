@@ -35,6 +35,7 @@ import {
   normalizeParagraphFontScale,
   editableBlockFontSizeCss,
   normalizeParagraphSpacing,
+  normalizeParagraphSpaceBefore,
   normalizeTypographyLineHeight,
   paragraphPointsToCss,
 } from "@ccc/blockcraft/framework/block-std/typography";
@@ -300,7 +301,7 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
   @HostBinding('style.--bc-block-sb')
   get blockSpaceBefore(): string | null {
     return this._paragraphPointCss(
-      normalizeParagraphSpacing(this._native?.props?.['psb']),
+      normalizeParagraphSpaceBefore(this._native?.props?.['psb']),
     )
   }
 
@@ -323,7 +324,7 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
     const nextId = model?.getNextSiblingId?.(this.id)
     if (!nextId) return null
     return this._paragraphPointCss(
-      normalizeParagraphSpacing(model.getProps(nextId)?.['psb']),
+      normalizeParagraphSpaceBefore(model.getProps(nextId)?.['psb']),
     )
   }
 

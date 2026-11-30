@@ -7,6 +7,21 @@ import {
 } from './model-height-estimator'
 
 describe('estimateModelBlockHeight', () => {
+  it('将大段前距计入首段和前一兄弟的估算，段后距维持旧上限', () => {
+    const plain = createDoc({first: block('paragraph', BlockNodeType.editable, {psb: 0})});
+    const spaced = createDoc({first: block('paragraph', BlockNodeType.editable, {psb: 200, psa: 200})});
+    expect(estimateModelBlockHeight(spaced as any, 'first') - estimateModelBlockHeight(plain as any, 'first'))
+      .toBeCloseTo(266.667, 2);
+    const next = createDoc({root: block('root', BlockNodeType.root, {}, ['first', 'second']),
+      first: block('paragraph', BlockNodeType.editable, {psb: 0}),
+      second: block('paragraph', BlockNodeType.editable, {psb: 200})});
+    const normalNext = createDoc({root: block('root', BlockNodeType.root, {}, ['first', 'second']),
+      first: block('paragraph', BlockNodeType.editable, {psb: 0}),
+      second: block('paragraph', BlockNodeType.editable, {})});
+    expect(estimateModelBlockHeight(next as any, 'first') - estimateModelBlockHeight(normalNext as any, 'first'))
+      .toBeCloseTo(266.667 - 10, 2);
+  });
+
   it('applies model and fallback estimates according to measurement provenance', () => {
     const modelEstimate = {height: 240, modelDriven: true}
     const fallbackEstimate = {height: 48, modelDriven: false}

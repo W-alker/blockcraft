@@ -5,6 +5,7 @@ import {
   normalizeParagraphFontScale,
   normalizeFontSizePixels,
   normalizeParagraphSpacing,
+  normalizeParagraphSpaceBefore,
   normalizeTypographyLineHeight,
   paragraphPointsToPixels,
 } from '../../block-std'
@@ -552,14 +553,14 @@ function paragraphOuterSpacing(
   const nextId = siblingId(doc, blockId, 1)
   const leading = previousId
     ? 0
-    : paragraphPointsToPixels(normalizeParagraphSpacing(props['psb']) ?? 0)
+    : paragraphPointsToPixels(normalizeParagraphSpaceBefore(props['psb']) ?? 0)
   const ownAfter = normalizeParagraphSpacing(props['psa'])
   if (!nextId) {
     return leading + paragraphPointsToPixels(ownAfter ?? 0)
   }
 
   const defaultGap = nonNegativeNumber(doc.layoutMetrics?.segmentGap) ?? 10
-  const nextBefore = normalizeParagraphSpacing(doc.model.getProps(nextId)?.['psb'])
+  const nextBefore = normalizeParagraphSpaceBefore(doc.model.getProps(nextId)?.['psb'])
   const trailing = Math.max(
     ownAfter === null ? defaultGap : paragraphPointsToPixels(ownAfter),
     paragraphPointsToPixels(nextBefore ?? 0),
@@ -574,9 +575,9 @@ function nonEditableOuterSpacing(
 ): number {
   const nextId = siblingId(doc, blockId, 1)
   const nextBefore = nextId
-    ? normalizeParagraphSpacing(doc.model.getProps(nextId)?.['psb'])
+    ? normalizeParagraphSpaceBefore(doc.model.getProps(nextId)?.['psb'])
     : null
-  if (normalizeParagraphSpacing(props['psb']) === null &&
+  if (normalizeParagraphSpaceBefore(props['psb']) === null &&
       normalizeParagraphSpacing(props['psa']) === null && nextBefore === null) {
     return 0
   }
@@ -588,7 +589,7 @@ function hasParagraphTypographyFacts(props: Record<string, unknown>): boolean {
     normalizeFontSizePixels(props['fs']),
     normalizeParagraphFontScale(props['pfs']),
     normalizeTypographyLineHeight(props['lh']),
-    normalizeParagraphSpacing(props['psb']),
+    normalizeParagraphSpaceBefore(props['psb']),
     normalizeParagraphSpacing(props['psa']),
   ].some(value => value !== null)
 }

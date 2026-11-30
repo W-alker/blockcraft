@@ -1,10 +1,30 @@
 import {NoopAnimationsModule} from "@angular/platform-browser/animations";
+import {By} from "@angular/platform-browser";
 import {TestBed} from "@angular/core/testing";
 import {CS_MODAL_DATA} from "@cses/ui";
 import {FontSettingsDialogComponent} from "./font-settings-dialog.component";
 import {ParagraphSettingsDialogComponent} from "./paragraph-settings-dialog.component";
 
 describe("typography settings dialogs", () => {
+
+  it('段前距控件允许 200pt，段后距控件仍限制 120pt', async () => {
+    await TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],
+      providers: [{provide: CS_MODAL_DATA, useValue: {
+        target: 'paragraph-spacing', align: 'left', paragraph: {psb: 200, psa: 12},
+        defaults: {lineHeight: 1.5, spaceAfter: 7.5},
+      }}],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+    expect(component.spaceBeforeValue).toBe(200);
+    const controls = fixture.debugElement.queryAll(By.css('[data-setting-field="paragraph-spacing"] label:not([data-setting-field]) cs-input-number'));
+    expect(controls.map(control => control.componentInstance.csMax())).toEqual([240, 120]);
+    component.setSpacing('psb', 240);
+    component.setSpacing('psa', 200);
+    expect(component.buildResult()).toEqual({patch: {psb: 240, psa: null}});
+  });
   afterEach(() => TestBed.resetTestingModule());
 
   it("keeps untouched mixed font fields out of the confirm patch", async () => {

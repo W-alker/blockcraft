@@ -2,7 +2,7 @@ import {readInlineTextFill} from '../../framework/block-std/inline/text-fill';
 import {normalizeObjectPaint, objectPaintCssBackground, objectPaintTextColor} from '../../framework/block-std/block/object-format/object-format';
 import type {Element, Properties} from 'hast'
 import {INLINE_TYPOGRAPHY_ATTRS, IBlockProps, IEditableBlockProps, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
-import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight, paragraphPointsToCss, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';
+import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphSpaceBefore, normalizeTypographyLineHeight, paragraphPointsToCss, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';
 import {normalizeParagraphFirstLineIndent, normalizeParagraphNextStyle, normalizeParagraphTextDefaults} from '@ccc/blockcraft/framework/block-std/typography';
 
 type StyleMap = ReadonlyMap<string, string>
@@ -195,7 +195,7 @@ export const editableTypographyToHtmlProperties = (
   const px = normalizeFontSizePixels(props['fs'])
   const pfs = normalizeParagraphFontScale(props['pfs'])
   const lh = normalizeTypographyLineHeight(props['lh'])
-  const psb = normalizeParagraphSpacing(props['psb'])
+  const psb = normalizeParagraphSpaceBefore(props['psb'])
   const psa = normalizeParagraphSpacing(props['psa'])
   const fli = normalizeParagraphFirstLineIndent(props['fli'])
   const declarations: string[] = []
@@ -269,7 +269,7 @@ export const editableTypographyFromHtml = (
   ) ?? unitless(style.get('line-height'), normalizeTypographyLineHeight)
   const psb = points(
     propertyValue(element.properties, 'dataBcSb') ?? style.get('margin-top'),
-    normalizeParagraphSpacing,
+    normalizeParagraphSpaceBefore,
   )
   const psa = points(
     propertyValue(element.properties, 'dataBcSa') ?? style.get('margin-bottom'),

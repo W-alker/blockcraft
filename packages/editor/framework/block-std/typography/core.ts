@@ -357,6 +357,10 @@ export const normalizeTypographyLineHeight = (value: unknown): number | null =>
 export const normalizeParagraphSpacing = (value: unknown): number | null =>
   boundedNumber(value, 0, 120);
 
+/** Space before may clear a floating header; space after keeps its existing bound. */
+export const normalizeParagraphSpaceBefore = (value: unknown): number | null =>
+  boundedNumber(value, 0, 240);
+
 /** First-line indent in character units; independent of structural depth. */
 export const normalizeParagraphFirstLineIndent = (value: unknown): number | null =>
   boundedNumber(value, 0, 20);

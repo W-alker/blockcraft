@@ -4,6 +4,8 @@
 >
 > Last updated: 2026-11-30 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
+段前距 `psb` 支持 0–240pt，段后距 `psa` 保持 0–120pt；使用 `normalizeParagraphSpaceBefore()` 校验段前距。模板首段避让可结合 `nextParagraphStyle: 'body'`，使段末回车恢复正文默认样式。详见 `blockcraft-block.md`。
+
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 
 轻编模式整组选中时显示选框及缩放抓手，编辑组内文字时隐藏祖先组合框；点击对象边缘可重新选中，沿边拖动可调整对象位置；轻编默认开启移动，宿主显式禁移覆盖仍生效；公共入口按 Schema 拾取本体或边缘，正文与缩放控件保留原有职责。`native.groupOutline` 保留总开关语义，`native.groupContentOutline` 独立控制组内聚焦提示；配置与主题投影见 `blockcraft-app.md`、`blockcraft-theme.md`。

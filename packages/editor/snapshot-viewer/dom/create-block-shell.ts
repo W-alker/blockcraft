@@ -4,6 +4,7 @@ import {applyRenderUnitTypography} from "../../blocks/render-unit-block/typograp
 import {
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
+  normalizeParagraphSpaceBefore,
   normalizeTypographyLineHeight,
   paragraphPointsToCss,
   editableBlockFontSizeCss,
@@ -75,7 +76,7 @@ function applyEditableTypography(
 }
 
 function applyBlockSpacing(element: HTMLElement, props: Record<string, unknown>) {
-  const before = normalizeParagraphSpacing(props["psb"])
+  const before = normalizeParagraphSpaceBefore(props["psb"])
   const after = normalizeParagraphSpacing(props["psa"])
   if (before !== null) element.style.setProperty("--bc-block-sb", paragraphPointsToCss(before))
   if (after !== null) element.style.setProperty("--bc-block-sa", paragraphPointsToCss(after))
@@ -97,7 +98,7 @@ export function projectParagraphSiblingSpacing(
     const snapshot = snapshots[index]
     if (!snapshot) return
     if (index === 0) {
-      const before = normalizeParagraphSpacing(snapshot.props["psb"])
+      const before = normalizeParagraphSpaceBefore(snapshot.props["psb"])
       if (before !== null) {
         element.style.setProperty(
           "--bc-block-leading-sb",
@@ -109,7 +110,7 @@ export function projectParagraphSiblingSpacing(
 
     const next = snapshots[index + 1]
     if (!next) return
-    const nextBefore = normalizeParagraphSpacing(next.props["psb"])
+    const nextBefore = normalizeParagraphSpaceBefore(next.props["psb"])
     if (nextBefore !== null) {
       element.style.setProperty(
         "--bc-next-block-sb",

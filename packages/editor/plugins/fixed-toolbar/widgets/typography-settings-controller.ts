@@ -1,6 +1,6 @@
 import {CsModalRef, CsModalService} from '@cses/ui';
 import {take} from 'rxjs';
-import {BlockNodeType, TextToolbarHelper, createInlineTypographyPatch, normalizeParagraphSpacing, normalizeTypographyLineHeight} from '../../../framework';
+import {BlockNodeType, TextToolbarHelper, createInlineTypographyPatch, normalizeParagraphSpacing, normalizeParagraphSpaceBefore, normalizeTypographyLineHeight} from '../../../framework';
 import type {ISelectionJSON, IInlineNodeAttrs, IBlockProps, IEditableBlockProps} from '../../../framework';
 import {normalizeParagraphDecoration} from '../../../blocks/paragraph-block/decoration';
 import {getSelectionCoveredBlockIds} from '../../../framework/modules/selection/covered-blocks';
@@ -320,7 +320,7 @@ export class TypographySettingsController {
     const values = ids.map(id => {
       const props = this.doc.model?.exists(id) ? this.doc.model.getProps(id) : this.doc.getBlockById(id).props;
       return {
-        psb: normalizeParagraphSpacing(props?.['psb']),
+        psb: normalizeParagraphSpaceBefore(props?.['psb']),
         psa: normalizeParagraphSpacing(props?.['psa']),
       };
     });
