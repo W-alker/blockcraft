@@ -4,7 +4,7 @@
 >
 > Last updated: 2026-11-30 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
-段前距 `psb` 支持 0–240pt，段后距 `psa` 保持 0–120pt；使用 `normalizeParagraphSpaceBefore()` 校验段前距。模板首段避让可结合 `nextParagraphStyle: 'body'`，使段末回车恢复正文默认样式。详见 `blockcraft-block.md`。
+段前距 `psb`、段后距 `psa` 统一支持 0–240pt，共用 `normalizeParagraphSpacing()` 校验。模板首段避让可结合 `nextParagraphStyle: 'body'`，使段末回车恢复正文默认样式。详见 `blockcraft-block.md`。
 
 对象顶部浮动抓手可通过 `overrides.native.objectFloatingHandles` 独立收起（默认 `true`），不影响正文块菜单与整体选中缩放；配置与投影见 `blockcraft-app.md`、`blockcraft-theme.md`。
 

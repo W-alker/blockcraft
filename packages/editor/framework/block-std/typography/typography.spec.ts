@@ -84,7 +84,9 @@ describe("compact typography contract", () => {
     expect(normalizeTypographyLineHeight(1.75)).toBe(1.75);
     expect(normalizeTypographyLineHeight(0)).toBeNull();
     expect(normalizeParagraphSpacing(12.3456)).toBe(12.346);
-    expect(normalizeParagraphSpacing(121)).toBeNull();
+    expect(normalizeParagraphSpacing(121)).toBe(121);
+    expect(normalizeParagraphSpacing(240)).toBe(240);
+    expect(normalizeParagraphSpacing(241)).toBeNull();
     expect(normalizeParagraphFirstLineIndent('2.5')).toBe(2.5);
     expect(normalizeParagraphFirstLineIndent(0)).toBe(0);
     for (const invalid of [-1, 21, Infinity, NaN, '2em', null, '']) {

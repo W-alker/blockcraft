@@ -37,7 +37,6 @@
       "normalizeDocumentFontSize",
       "normalizeTypographyLineHeight",
       "normalizeParagraphSpacing",
-      "normalizeParagraphSpaceBefore",
       "paragraphAlignmentStyles",
       "paragraphPointsToCss",
       "paragraphPointsToPixels",

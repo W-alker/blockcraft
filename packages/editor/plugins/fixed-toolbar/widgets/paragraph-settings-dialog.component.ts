@@ -20,7 +20,6 @@ import {
 } from "@cses/ui";
 import {
   normalizeParagraphSpacing,
-  normalizeParagraphSpaceBefore,
   normalizeParagraphFirstLineIndent,
   normalizeTypographyLineHeight,
 } from "../../../framework";
@@ -198,7 +197,7 @@ export class ParagraphSettingsDialogComponent {
   }
 
   protected setSpacing(key: "psb" | "psa", value: unknown): void {
-    const normalized = value === null ? null : (key === 'psb' ? normalizeParagraphSpaceBefore(value) : normalizeParagraphSpacing(value));
+    const normalized = value === null ? null : normalizeParagraphSpacing(value);
     (key === "psb" ? this.spaceBefore : this.spaceAfter).set(normalized);
     this.dirty.add(key);
   }

@@ -2470,14 +2470,14 @@ any node type can store the spacing props:
 | `pfs` | ratio, `0.5..3`  | Paragraph base font scale; missing/`null` inherits `1` |
 | `lh`  | unitless, `1..3` | Paragraph line-height ratio; missing inherits the root |
 | `psb` | pt, `0..240`     | Space before a flow block                              |
-| `psa` | pt, `0..120`     | Space after a flow block; missing inherits `--bc-segments-gap` |
+| `psa` | pt, `0..240`     | Space after a flow block; missing inherits `--bc-segments-gap` |
 
 Adjacent block spacing is one physical gap: `max(previous.psa,
 next.psb)`. The first child's `psb` becomes leading block padding and an
 explicit final `psa` remains visible. Absolute objects do not use flow spacing.
 This avoids margin collapse differences and keeps
 pagination's `border-box + margin-bottom` stride authoritative. Use the shared
-`normalizeParagraphSpaceBefore()` for `psb`, `normalizeParagraphSpacing()` for `psa`, and `paragraphPointsToCss/Pixels()` rather than
+`normalizeParagraphSpacing()` and `paragraphPointsToCss/Pixels()` rather than
 writing unbounded values or assuming `1pt === 1px`.
 
 `pfs` scales the editable host rather than only its inline text container, so

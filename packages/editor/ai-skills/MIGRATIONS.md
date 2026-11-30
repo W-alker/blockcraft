@@ -7,10 +7,10 @@
 ## 未发布 — 段前距支持浮动头部避让（2026-11-30）
 
 - Severity: minor（兼容新增校验函数；版本由用户决定）。
-- What changed / Why: 段前距 `psb` 上限扩展为 240pt，使首页正文可用一个正常字号段落避开较高的浮动头部。
-- New APIs: `normalizeParagraphSpaceBefore(value)` 接受 0–240pt。已有 `normalizeParagraphSpacing(value)` 保持 0–120pt，用于段后距及既有调用方。
-- Behavior Changes: 设置面板、块渲染、快照工厂、只读快照、虚拟高度估算及 HTML 导入导出统一支持新段前距；段后距上限、默认间距、分页和回车默认规则不变。
-- Migration Recipe: 宿主校验 `psb` 时改用 `normalizeParagraphSpaceBefore()`；已有合法数据无需迁移。新范围需要消费本次实现后的构建，旧版会忽略超过 120pt 的值。仅需首段避让的模板可显式配置 `nextParagraphStyle: 'body'`，在段末回车恢复普通正文；段中拆分仍沿用既有样式规则。
+- What changed / Why: 段前距 `psb`、段后距 `psa` 上限统一扩展为 240pt，使首页正文可用一个正常字号段落避开较高的浮动头部。
+- APIs: 继续共用 `normalizeParagraphSpacing(value)`，接受 0–240pt，无新增导出。
+- Behavior Changes: 设置面板、块渲染、快照工厂、只读快照、虚拟高度估算及 HTML 导入导出统一支持新的段前段后距范围；默认间距、分页和回车默认规则不变。
+- Migration Recipe: 宿主继续共用原校验函数；已有合法数据无需迁移。新范围需要消费本次实现后的构建，旧版会忽略超过 120pt 的值。仅需首段避让的模板可显式配置 `nextParagraphStyle: 'body'`，在段末回车恢复普通正文；段中拆分仍沿用既有样式规则。
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`。
 
 

@@ -7,7 +7,7 @@ import {ParagraphSettingsDialogComponent} from "./paragraph-settings-dialog.comp
 
 describe("typography settings dialogs", () => {
 
-  it('段前距控件允许 200pt，段后距控件仍限制 120pt', async () => {
+  it('段前段后控件统一支持 240pt', async () => {
     await TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],
       providers: [{provide: CS_MODAL_DATA, useValue: {
@@ -20,10 +20,10 @@ describe("typography settings dialogs", () => {
     const component = fixture.componentInstance as any;
     expect(component.spaceBeforeValue).toBe(200);
     const controls = fixture.debugElement.queryAll(By.css('[data-setting-field="paragraph-spacing"] label:not([data-setting-field]) cs-input-number'));
-    expect(controls.map(control => control.componentInstance.csMax())).toEqual([240, 120]);
+    expect(controls.map(control => control.componentInstance.csMax())).toEqual([240, 240]);
     component.setSpacing('psb', 240);
     component.setSpacing('psa', 200);
-    expect(component.buildResult()).toEqual({patch: {psb: 240, psa: null}});
+    expect(component.buildResult()).toEqual({patch: {psb: 240, psa: 200}});
   });
   afterEach(() => TestBed.resetTestingModule());
 

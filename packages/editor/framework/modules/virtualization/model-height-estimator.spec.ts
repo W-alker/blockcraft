@@ -7,11 +7,11 @@ import {
 } from './model-height-estimator'
 
 describe('estimateModelBlockHeight', () => {
-  it('将大段前距计入首段和前一兄弟的估算，段后距维持旧上限', () => {
+  it('将大段前后距计入首段和前一兄弟的估算', () => {
     const plain = createDoc({first: block('paragraph', BlockNodeType.editable, {psb: 0})});
     const spaced = createDoc({first: block('paragraph', BlockNodeType.editable, {psb: 200, psa: 200})});
     expect(estimateModelBlockHeight(spaced as any, 'first') - estimateModelBlockHeight(plain as any, 'first'))
-      .toBeCloseTo(266.667, 2);
+      .toBeCloseTo(533.334, 2);
     const next = createDoc({root: block('root', BlockNodeType.root, {}, ['first', 'second']),
       first: block('paragraph', BlockNodeType.editable, {psb: 0}),
       second: block('paragraph', BlockNodeType.editable, {psb: 200})});

@@ -17,7 +17,6 @@ import {
   normalizeInlineLetterSpacing,
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
-  normalizeParagraphSpaceBefore,
   normalizeParagraphFirstLineIndent,
   normalizeTypographyLineHeight,
   type TypographyFontFamilyId,
@@ -274,7 +273,7 @@ export class TextToolbarHelper {
       lh: lineHeight === null || lineHeight === undefined
         ? null
         : normalizeTypographyLineHeight(lineHeight) ?? undefined,
-      psb: this.normalizedParagraphValue(props.psb, normalizeParagraphSpaceBefore, true),
+      psb: this.normalizedParagraphValue(props.psb, normalizeParagraphSpacing, true),
       psa: this.normalizedParagraphValue(props.psa, normalizeParagraphSpacing),
     }
   }
