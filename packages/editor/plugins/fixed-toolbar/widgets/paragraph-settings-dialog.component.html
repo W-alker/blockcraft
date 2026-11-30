@@ -25,14 +25,6 @@
               </cs-select>
             </div>
           </div>
-          <div class="bc-settings-field bc-direction-field" data-setting-field="paragraph-direction">
-            <span id="bc-paragraph-direction-label">文字方向</span>
-            <div class="bc-direction-options" role="radiogroup" aria-labelledby="bc-paragraph-direction-label">
-              <label><input type="radio" name="bc-paragraph-direction" value="rtl" [checked]="direction() === 'rtl'" (change)="setDirection('rtl')" />从右到左</label>
-              <label><input type="radio" name="bc-paragraph-direction" value="ltr" [checked]="direction() === 'ltr'" (change)="setDirection('ltr')" />从左到右</label>
-              @if (direction() === null) { <span class="bc-mixed-direction">多种方向</span> }
-            </div>
-          </div>
         </fieldset>
         <fieldset class="bc-settings-section" data-setting-field="first-line-indent"><legend>缩进</legend>
           <div class="bc-settings-grid bc-settings-grid--two">
@@ -150,7 +142,7 @@
         [style.text-align]="previewAlignment.textAlign"
         [style.text-align-last]="previewAlignment.textAlignLast"
         [style.text-justify]="previewAlignment.textJustify">
-        <span class="bc-paragraph-text" [attr.dir]="direction()" [style.unicode-bidi]="direction() ? 'isolate' : null" [style.text-indent]="previewIndent">首行缩进让段落层次更清晰，后续各行保持自然对齐。</span>
+        <span class="bc-paragraph-text" [style.text-indent]="previewIndent">首行缩进让段落层次更清晰，后续各行保持自然对齐。</span>
       </p>
       <p>下一段文字</p>
     </div>

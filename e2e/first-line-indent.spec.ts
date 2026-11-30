@@ -138,7 +138,7 @@ test('Enter 继承首行缩进，软换行不重复缩进，格式刷复制首�
   await select(page, ids[0]);
   const payloadIndent = await page.locator('bc-fixed-toolbar').evaluate(async toolbar => {
     const component = (window as any).ng.getComponent(toolbar);
-    const payload = component.buildFormatBrushPayload(component.doc.selection.value);
+    const payload = component.formatBrush.buildFormatBrushPayload(component.doc.selection.value);
     (window as any).__indentFormatPayload = payload;
     return payload.blockProps.fli;
   });
@@ -146,7 +146,7 @@ test('Enter 继承首行缩进，软换行不重复缩进，格式刷复制首�
   await select(page, ids[1]);
   await page.locator('bc-fixed-toolbar').evaluate(async toolbar => {
     const component = (window as any).ng.getComponent(toolbar);
-    await component.pasteCopiedFormat(component.doc.selection.value, (window as any).__indentFormatPayload);
+    await component.formatBrush.pasteCopiedFormat(component.doc.selection.value, (window as any).__indentFormatPayload);
   });
   expect((await state(page, ids))[1].props['fli']).toBe(2.5);
   await page.locator('block-craft-editor').evaluate((editor, id) => {
@@ -181,15 +181,16 @@ test('Enter 继承首行缩进，软换行不重复缩进，格式刷复制首�
   expect(lines[1]).toBeCloseTo(0, 0);
 });
 
-test('段落新布局统一控件高度，方向独立于对齐，混合选区支持取消、批量与撤销', async ({page}, testInfo) => {
+test('段落设置移除方向入口，保留控件布局、对齐、行距、取消与撤销', async ({page}, testInfo) => {
   const ids = await setup(page, [
-    {props: {dir: 'rtl', textAlign: 'right'}}, {props: {dir: 'ltr', textAlign: 'right'}},
+    {props: {lh: 1.25, textAlign: 'right'}}, {props: {lh: 2, textAlign: 'right'}},
   ]);
   await select(page, ids[0], ids[1]);
   const before = await state(page, ids);
   let modal = await openSettings(page);
-  await expect(modal.getByRole('radio', {name: '从右到左', exact: true})).not.toBeChecked();
-  await expect(modal.getByRole('radio', {name: '从左到右', exact: true})).not.toBeChecked();
+  await expect(modal.locator('[data-setting-field="paragraph-direction"]')).toHaveCount(0);
+  await expect(modal).not.toContainText('文字方向');
+  await expect(modal.getByRole('radio')).toHaveCount(0);
   await modal.getByRole('button', {name: '确定', exact: true}).click();
   expect(await state(page, ids)).toEqual(before);
   modal = await openSettings(page);
@@ -209,31 +210,18 @@ test('段落新布局统一控件高度，方向独立于对齐，混合选区�
     .evaluateAll(elements => elements.map(el => el.getBoundingClientRect().height));
   expect(heights).toHaveLength(7);
   for (const height of heights) expect(height).toBeCloseTo(32, 0);
-  await modal.getByRole('radio', {name: '从右到左', exact: true}).check();
-  await expect(modal.locator('.bc-paragraph-text')).toHaveCSS('direction', 'rtl');
+  await modal.locator('[data-setting-field="line-height"] cs-select').click();
+  await page.getByRole('option', {name: '2 倍行距', exact: true}).click();
+  await expect(modal.locator('.bc-focus-paragraph')).toHaveCSS('line-height', '26px');
   await expect(modal.locator('.bc-focus-paragraph')).toHaveCSS('text-align', 'right');
   await modal.getByRole('tab', {name: '装饰线', exact: true}).click();
   await expect(modal.locator('#bc-paragraph-spacing-panel')).toBeHidden();
   await expect(modal.locator('#bc-paragraph-decoration-panel')).toBeVisible();
   await modal.getByRole('tab', {name: '缩进和间距', exact: true}).click();
-  await expect(modal.getByRole('radio', {name: '从右到左', exact: true})).toBeChecked();
+  await expect(modal.locator('[data-setting-field="line-height"]')).toContainText('2 倍行距');
   await modal.getByRole('button', {name: '取消', exact: true}).click();
   expect(await state(page, ids)).toEqual(before);
   modal = await openSettings(page);
-  await modal.getByRole('radio', {name: '从右到左', exact: true}).check();
-  await modal.getByRole('button', {name: '确定', exact: true}).click();
-  await expect.poll(async () => (await state(page, ids)).map(item => item.props['dir'])).toEqual(['rtl', 'rtl']);
-  for (const id of ids) {
-    await expect(page.locator(`block-craft-editor [data-block-id="${id}"] .edit-container`)).toHaveCSS('direction', 'rtl');
-  }
-  expect((await state(page, ids)).map(item => item.props['textAlign'])).toEqual(['right', 'right']);
-  expect((await state(page, ids)).map(item => item.text)).toEqual(before.map(item => item.text));
-  await page.locator('block-craft-editor').evaluate(editor => (window as any).ng.getComponent(editor).doc.crud.undoManager.undo());
-  await expect.poll(() => state(page, ids)).toEqual(before);
-  await page.locator('block-craft-editor').evaluate(editor => (window as any).ng.getComponent(editor).doc.crud.undoManager.redo());
-  await select(page, ids[0], ids[1]);
-  modal = await openSettings(page);
-  await expect(modal.getByRole('radio', {name: '从右到左', exact: true})).toBeChecked();
   await modal.locator('[data-setting-field="line-height"] cs-select').click();
   await page.getByRole('option', {name: '多倍行距', exact: true}).click();
   await modal.locator('[data-setting-field="line-height-amount"] input').fill('1.85');
@@ -245,20 +233,41 @@ test('段落新布局统一控件高度，方向独立于对齐，混合选区�
   });
   await modal.getByRole('button', {name: '确定', exact: true}).click();
   await expect.poll(async () => (await state(page, ids)).map(item => item.props['lh'])).toEqual([1.85, 1.85]);
+  const after = await state(page, ids);
+  expect(after.map(item => item.props['textAlign'])).toEqual(['right', 'right']);
+  expect(after.map(item => item.text)).toEqual(before.map(item => item.text));
+  await page.locator('block-craft-editor').evaluate(editor => (window as any).ng.getComponent(editor).doc.crud.undoManager.undo());
+  await expect.poll(() => state(page, ids)).toEqual(before);
+  await page.locator('block-craft-editor').evaluate(editor => (window as any).ng.getComponent(editor).doc.crud.undoManager.redo());
+  await expect.poll(() => state(page, ids)).toEqual(after);
 });
 
-test('窄窗口下内容整体滚动且表单不裁切，底部按钮可见，方向不作用于纯文本块', async ({page}) => {
+test('旧段落方向不再投影或复制，窄窗口内容整体滚动且底部按钮可见', async ({page}) => {
   const ids = await setup(page, ['paragraph', 'bullet', 'ordered', 'todo', 'blockquote', 'code'].map(flavour => ({flavour, props: {dir: 'rtl'}})));
-  for (const [i, id] of ids.entries()) {
+  expect((await state(page, ids)).every(item => item.props['dir'] === undefined)).toBe(true);
+  // 模拟旧文档保留的方向数据，不依赖已经移除的快照工厂字段。
+  await page.locator('block-craft-editor').evaluate((editor, ids) => {
+    const doc = (window as any).ng.getComponent(editor).doc;
+    doc.crud.transact(() => ids.forEach(id => doc.crud.updateBlockProps(id, {dir: 'rtl'})));
+  }, ids);
+  for (const id of ids) {
     const block = page.locator(`block-craft-editor [data-block-id="${id}"]`);
     const result = await block.evaluate(element => {
       const text = element.classList.contains('edit-container') ? element : element.querySelector<HTMLElement>('.edit-container')!;
-      return {dir: text.getAttribute('dir'), hostDir: text === element ? null : element.getAttribute('dir')};
+      return {dir: text.getAttribute('dir'), bidi: text.style.unicodeBidi,
+        direction: getComputedStyle(text).direction, hostDir: text === element ? null : element.getAttribute('dir')};
     });
-    expect(result.dir).toBe(i === 5 ? null : 'rtl');
+    expect(result.dir).toBeNull();
+    expect(result.bidi).toBe('');
+    expect(result.direction).toBe('ltr');
     expect(result.hostDir).toBeNull();
   }
   await select(page, ids[0]);
+  const brushProps = await page.locator('bc-fixed-toolbar').evaluate(toolbar => {
+    const component = (window as any).ng.getComponent(toolbar);
+    return component.formatBrush.buildFormatBrushPayload(component.doc.selection.value).blockProps;
+  });
+  expect(brushProps).not.toHaveProperty('dir');
   const modal = await openSettings(page);
   await page.setViewportSize({width: 360, height: 640});
   await expect(modal.getByRole('button', {name: '确定', exact: true})).toBeInViewport();

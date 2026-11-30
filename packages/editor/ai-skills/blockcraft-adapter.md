@@ -4,7 +4,7 @@
 >
 > Adapters handle HTML ↔ BlockSnapshot and Markdown ↔ BlockSnapshot conversion.
 >
-> Last updated: 2026-11-24
+> Last updated: 2026-11-30
 
 ## 行内文字填充的 HTML 往返（未发布）
 
@@ -926,4 +926,4 @@ HTML 元数据同时支持 `wr/ar` 与旧 `width/height`，不为比例快照补
 富文本块的 `fli` 导出为 `data-bc-fli` 和标准 `text-indent: <fli>em`；导入优先读取元数据，也接受外部 `text-indent` 的 em 值及 Word 的 `mso-char-indent-count`。无可靠字符单位的像素／磅值不推测转换，负值（悬挂缩进）不导入本字段。代码块不导入／导出首行缩进。标准 Markdown 没有首行缩进语义，仍按原有 Markdown 能力降级；内部快照保留该字段。
 
 
-段落 `dir` 导出为标准 HTML `dir="ltr|rtl"` 和 `direction` / `unicode-bidi: isolate`。导入读取本段 CSS `direction`，其次读取标准 `dir`；仅接受 ltr/rtl，不将 `auto` 或对象竖排方向映射到该字段。代码块不导入/导出段落方向。标准 Markdown 沿用原有降级规则。
+段落方向能力已移除：HTML 导入不再将标准 `dir` 或 CSS `direction` 转成段落属性，导出忽略旧快照中的段落 `dir`，不生成对应的方向和双向隔离样式。首行缩进和对齐仍按上述规则往返；对象的横排／竖排方向不受影响。

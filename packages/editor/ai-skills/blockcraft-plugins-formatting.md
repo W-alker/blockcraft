@@ -2,7 +2,11 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-27
+> Last updated: 2026-11-30
+
+## 段落方向能力移除（未发布）
+
+段落设置和格式刷不再提供或写入文字方向，`ITextCommonAttrs.paragraph` 不再包含 `dir`。首行缩进、对齐、行距和段前／段后间距保持原有事务及混合值规则。对象 `textDirection` 不受影响。
 
 ## 编辑交互模式与工具栏（未发布）
 

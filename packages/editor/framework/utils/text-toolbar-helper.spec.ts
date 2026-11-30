@@ -448,7 +448,6 @@ describe("TextToolbarHelper boundary selections", () => {
 
     expect(common.typography).toEqual({ff: "kai", fs: 1.2, ls: 0.1});
     expect(common.paragraph).toEqual({
-      dir: 'ltr',
       fli: null,
       pfs: null,
       lh: 1.5,
@@ -460,8 +459,8 @@ describe("TextToolbarHelper boundary selections", () => {
 
   it("reports mixed inline and paragraph typography as undefined", () => {
     const {helper, p1, p2, rootHost, selection} = makeHarness();
-    (p1 as any).props = {depth: 0, lh: 1.25, fli: 2, dir: 'rtl'};
-    (p2 as any).props = {depth: 0, lh: 2, fli: 3, dir: 'ltr'};
+    (p1 as any).props = {depth: 0, lh: 1.25, fli: 2};
+    (p2 as any).props = {depth: 0, lh: 2, fli: 3};
     (p1 as any).textDeltas = () => [{insert: "one", attributes: {"t:fs": 1.2}}];
     (p2 as any).textDeltas = () => [{insert: "two", attributes: {"t:fs": 1.5}}];
     const textSelection = selection(
@@ -474,8 +473,6 @@ describe("TextToolbarHelper boundary selections", () => {
     expect(common.typography?.fs).toBeUndefined();
     expect(common.paragraph?.lh).toBeUndefined();
     expect(common.paragraph?.fli).toBeUndefined();
-    expect(common.paragraph?.dir).toBeUndefined();
-    expect(common.props.dir).toBeUndefined();
     expect(common.props.fli).toBeUndefined();
     rootHost.remove();
   });

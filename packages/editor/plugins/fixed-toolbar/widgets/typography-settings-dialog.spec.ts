@@ -282,29 +282,30 @@ describe("typography settings dialogs", () => {
     component.setIndentMode('none');
     expect(component.buildResult().patch.fli).toBeNull();
   });
-  it('混合方向保留原值，修改方向不影响对齐，页签切换保留草稿', async () => {
+  it('段落设置移除方向入口，页签切换仍保留缩进草稿和对齐', async () => {
     await TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],
       providers: [{provide: CS_MODAL_DATA, useValue: {
         target: 'paragraph-align', align: 'right', allowDecoration: true,
         defaults: {lineHeight: 1.5, spaceAfter: 7.5},
-        paragraph: {dir: undefined, lh: null, psb: null, psa: null},
+        paragraph: {fli: null, lh: null, psb: null, psa: null},
       }}],
     }).compileComponents();
     const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance as any;
-    expect(component.direction()).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-setting-field="paragraph-direction"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('文字方向');
     expect(component.buildResult()).toEqual({patch: {}});
-    component.setDirection('rtl');
+    component.setIndent(2.5);
     component.selectTab('decoration'); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#bc-paragraph-spacing-panel').hidden).toBeTrue();
     expect(fixture.nativeElement.querySelector('#bc-paragraph-decoration-panel').hidden).toBeFalse();
     component.selectTab('spacing'); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.bc-paragraph-text').getAttribute('dir')).toBe('rtl');
+    expect(fixture.nativeElement.querySelector('.bc-paragraph-text').style.textIndent).toBe('2.5em');
+    expect(fixture.nativeElement.querySelector('.bc-paragraph-text').hasAttribute('dir')).toBeFalse();
     expect(fixture.nativeElement.querySelector('.bc-focus-paragraph').style.textAlign).toBe('right');
-    component.setDirection('auto');
-    expect(component.buildResult()).toEqual({patch: {dir: 'rtl'}});
+    expect(component.buildResult()).toEqual({patch: {fli: 2.5}});
   });
 
   it('行距类型与数值共用 lh，未修改默认值不会写入，多倍行距可自定义', async () => {

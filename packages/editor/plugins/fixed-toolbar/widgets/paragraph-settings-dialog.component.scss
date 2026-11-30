@@ -18,7 +18,7 @@
 }
 .bc-paragraph-tabs button[aria-selected='true'] { border-bottom-color: var(--cs-color-primary, var(--bc-active-color)); color: var(--cs-color-primary, var(--bc-active-color)); font-weight: 600; }
 .bc-paragraph-tabs button:hover { color: var(--cs-color-primary, var(--bc-active-color)); }
-.bc-paragraph-tabs button:focus-visible, .bc-direction-options input:focus-visible {
+.bc-paragraph-tabs button:focus-visible {
   outline: 2px solid var(--cs-color-primary, var(--bc-active-color)); outline-offset: 3px; border-radius: 2px;
 }
 .bc-paragraph-form { min-width: 0; padding: 2px 3px; margin: -2px -3px; }
@@ -33,11 +33,6 @@
 .bc-settings-field small { margin-left: 3px; font-size: 11px; color: var(--cs-color-text-secondary, var(--bc-color-light)); }
 .bc-settings-field cs-select, .bc-settings-field cs-input-number { width: 100%; min-width: 0; }
 .bc-settings-field--wide { grid-column: 1 / -1; }
-.bc-direction-field { margin-top: 4px; }
-.bc-direction-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; min-height: 24px; }
-.bc-direction-options label { display: inline-flex; align-items: center; gap: 7px; min-height: 24px; cursor: pointer; white-space: nowrap; }
-.bc-direction-options input { appearance: auto; margin: 0; width: 15px; height: 15px; accent-color: var(--cs-color-primary, var(--bc-active-color)); }
-.bc-mixed-direction { color: var(--cs-color-text-secondary, var(--bc-color-light)); font-size: 12px; }
 .bc-number-field { position: relative; min-width: 0; }
 .bc-number-field > span { position: absolute; top: 50%; right: 31px; transform: translateY(-50%); pointer-events: none; font-size: 12px; color: var(--cs-color-text-secondary, var(--bc-color-light)); }
 .bc-number-field:has(input:disabled) > span { color: var(--cs-color-text-disabled, var(--bc-color-light)); }
@@ -84,13 +79,11 @@
   .bc-settings-section { margin-bottom: 10px; }
   .bc-mini-paper { height: 96px; }
   .bc-length-field { grid-template-columns: minmax(0, 1fr) 72px; }
-  .bc-direction-options { gap: 4px 16px; }
 }
 @media (pointer: coarse) {
   :host { --paragraph-control-height: 44px; }
   .bc-settings-grid--two { grid-template-columns: minmax(0, 1fr); }
   .bc-paragraph-tabs button { min-height: 44px; }
-  .bc-direction-options, .bc-direction-options label { min-height: 44px; }
   :host ::ng-deep cs-input-number .cs-input-number__controls { flex-direction: column; flex-basis: 24px; }
   :host ::ng-deep cs-input-number .cs-input-number__control { min-width: 0; min-height: 0; }
 }

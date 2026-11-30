@@ -79,7 +79,7 @@ export const codeBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
         type: 'element',
         tagName: 'pre',
         properties: {
-          ...editableTypographyToHtmlProperties({...o.node.props, fli: null, dir: null}),
+          ...editableTypographyToHtmlProperties({...o.node.props, fli: null}),
           dataBcLang: displayLanguage,
         },
         children: [

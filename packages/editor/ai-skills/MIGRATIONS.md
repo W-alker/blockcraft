@@ -2,7 +2,26 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-27 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-11-30 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 移除段落文字方向（2026-11-30）
+
+- Severity: major（删除公共属性与导出；发布版本由用户决定，本次不修改版本号）。
+- What changed / Why: 移除段落文字方向功能及其属性、公共函数和渲染投影，使设置入口与数据能力保持一致。
+- Breaking Changes: 移除 `IEditableBlockProps.dir`、`ITextCommonAttrs.paragraph.dir` 和公共函数 `normalizeParagraphDirection()`；段落设置的数据与提交类型不再包含 `dir`。
+- Behavior Changes: 快照工厂不再生成段落方向字段，设置面板和格式刷不再读写方向；编辑态、只读快照及 HTML 导出忽略旧段落 `dir`，HTML 导入不再读取标准 `dir` 或 CSS `direction`。不自动改写已有 Yjs 数据，不改变 `textAlign`、`fli`、行距、装饰线或对象横排／竖排 `textDirection`。
+- New APIs / Deprecations: 无新增 API；上述方向 API 直接移除。
+- Migration Recipe: 删除宿主对段落 `dir` 的读写、公共函数引用和自定义方向控件。已有快照可继续加载，遗留方向字段不再影响显示；宿主如需物理清理持久化字段，可在其数据迁移流程中删除。
+
+  ```ts
+  // Before
+  import {normalizeParagraphDirection} from '@ccc/blockcraft';
+  doc.schemas.createSnapshot('paragraph', ['正文', {dir: normalizeParagraphDirection('rtl'), fli: 2}]);
+  // After
+  doc.schemas.createSnapshot('paragraph', ['正文', {fli: 2}]);
+  ```
+
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-adapter.md`、`blockcraft-plugins-toolbar.md`、`blockcraft-plugins-formatting.md`。
 
 ## 0.12.28 — 只读浮动动作独立显示策略（2026-11-27）
 

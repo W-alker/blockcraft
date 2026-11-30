@@ -13,10 +13,10 @@ describe('段落格式领域规则', () => {
   });
 
   it('正文和列表续用样式，但下一项清除编号起点及完成状态', () => {
-    const props = {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, dir: 'rtl' as const, checked: true, order: 4, start: 4};
+    const props = {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, checked: true, order: 4, start: 4};
     for (const flavour of ['paragraph', 'bullet', 'ordered', 'todo']) {
       expect(resolveNextParagraphStyle(flavour, props, true)).toEqual({
-        flavour, props: {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, dir: 'rtl' as const}, continueTextFormat: true,
+        flavour, props: {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5}, continueTextFormat: true,
       });
     }
   });
@@ -32,7 +32,7 @@ describe('段落格式领域规则', () => {
 
   it('段落快照和 Yjs 重开保留排版、字符默认值及下一段策略', () => {
     const create = editableBlockCreateSnapShotFn('paragraph');
-    const props = {depth: 1, fs: 20, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, dir: 'rtl' as const, backColor: '#eeeeee', borderColor: '#333333',
+    const props = {depth: 1, fs: 20, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, backColor: '#eeeeee', borderColor: '#333333',
       textDefaults: {'t:ff': 'times', 'a:bold': true}, nextParagraphStyle: 'same'};
     const snapshot = create([], props);
     expect(snapshot.props).toEqual(props);
@@ -42,5 +42,10 @@ describe('段落格式领域规则', () => {
     Y.applyUpdate(reopened, Y.encodeStateAsUpdate(original));
     expect(yBlock2Native(reopened.getMap('blocks').get(snapshot.id) as any).props).toEqual(props);
     original.destroy(); reopened.destroy();
+  });
+
+  it('快照工厂不再生成段落方向属性，保留其他排版', () => {
+    const snapshot = editableBlockCreateSnapShotFn('paragraph')('正文', {dir: 'rtl', fli: 2, textAlign: 'right'});
+    expect(snapshot.props).toEqual({depth: 0, fli: 2, textAlign: 'right'});
   });
 });

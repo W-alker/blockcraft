@@ -56,7 +56,6 @@ export interface ParagraphSettingsDialogData {
   };
   paragraph: {
     /** null means none; undefined means mixed. */
-    dir?: 'ltr' | 'rtl' | null;
     fli?: number | null;
     lh: number | null | undefined;
     psb: number | null | undefined;
@@ -66,7 +65,6 @@ export interface ParagraphSettingsDialogData {
 
 export interface ParagraphSettingsDialogResult {
   patch: {
-    dir?: 'ltr' | 'rtl' | null;
     fli?: number | null;
     decoration?: ParagraphDecoration | null;
     textAlign?: IBlockProps["textAlign"] | null;

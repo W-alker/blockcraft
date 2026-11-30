@@ -1,10 +1,10 @@
 import {HtmlAdapter} from './html-adapter';
 import {BUNDLED_ADAPTER_REGISTRY} from '../../editor/bundled-adapter-registry';
 import {BlockNodeType, type IBlockSnapshot} from '../../framework';
-import {editableTypographyFromHtml} from './typography';
+import {editableTypographyFromHtml, editableTypographyToHtmlProperties} from './typography';
 
 describe('段落标记格式序列化', () => {
-  const props = {depth: 0, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, dir: 'rtl',
+  const props = {depth: 0, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5,
     textDefaults: {'t:px': 24, 't:ff': 'times', 'a:bold': true}, nextParagraphStyle: 'same'};
   const source: IBlockSnapshot = {id: 'root', flavour: 'root', nodeType: BlockNodeType.root,
     props: {}, meta: {}, children: [{id: 'p', flavour: 'paragraph', nodeType: BlockNodeType.editable,
@@ -42,7 +42,7 @@ describe('段落标记格式序列化', () => {
       const adapter = new HtmlAdapter({} as any, new Map(), BUNDLED_ADAPTER_REGISTRY);
       const snapshot: IBlockSnapshot = {...source, children: [{
         id: 'indented', flavour, nodeType: BlockNodeType.editable,
-        props: {depth: 2, ...(flavour === 'code' ? {} : {fli: 2.5, dir: 'rtl'}), ...extra}, meta: {}, children: [{insert: '缩进内容'}],
+        props: {depth: 2, ...(flavour === 'code' ? {} : {fli: 2.5}), ...extra}, meta: {}, children: [{insert: '缩进内容'}],
       }]};
       const before = JSON.stringify(snapshot);
       const html = await adapter.toHtml(snapshot);
@@ -59,22 +59,24 @@ describe('段落标记格式序列化', () => {
       const block = restored.children[0] as IBlockSnapshot;
       expect(block.props['depth']).toBe(2);
       expect(block.props['fli']).toBe(flavour === 'code' ? undefined : 2.5);
-      expect(block.props['dir']).toBe(flavour === 'code' ? undefined : 'rtl');
       expect(JSON.stringify(snapshot)).toBe(before);
     });
   }
 
-  it('导入标准方向属性和 CSS，忽略自动方向、损坏值及代码块', () => {
+  it('HTML 不再导入或导出段落方向，仍保留对齐和首行缩进', () => {
     const element = (dir: string, style = '', tagName = 'p') => ({
       type: 'element' as const, tagName, children: [], properties: {dir, style},
     });
-    expect(editableTypographyFromHtml(element('rtl')).dir).toBe('rtl');
-    expect(editableTypographyFromHtml(element('rtl', 'direction: ltr')).dir).toBe('ltr');
-    expect(editableTypographyFromHtml(element('RTL')).dir).toBe('rtl');
-    for (const dir of ['auto', 'broken', '', 'vertical']) {
-      expect(editableTypographyFromHtml(element(dir)).dir).toBeUndefined();
+    for (const dir of ['rtl', 'ltr', 'RTL', 'auto', 'broken', '']) {
+      expect(editableTypographyFromHtml(element(dir, 'direction: rtl; text-align: right; text-indent: 2em')))
+        .toEqual({textAlign: 'right', fli: 2});
     }
-    expect(editableTypographyFromHtml(element('rtl', '', 'pre')).dir).toBeUndefined();
+    const exported = editableTypographyToHtmlProperties({dir: 'rtl', textAlign: 'right', fli: 2});
+    expect(exported['dir']).toBeUndefined();
+    expect(exported['style']).not.toContain('direction');
+    expect(exported['style']).not.toContain('unicode-bidi');
+    expect(exported['style']).toContain('text-align: right');
+    expect(exported['style']).toContain('text-indent: 2em');
   });
 
   it('忽略非法缩进元数据，不把外部 margin 擅自转换为层级', () => {

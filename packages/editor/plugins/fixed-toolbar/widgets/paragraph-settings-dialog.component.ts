@@ -19,7 +19,6 @@ import {
   CsSelectComponent,
 } from "@cses/ui";
 import {
-  normalizeParagraphDirection,
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
   normalizeTypographyLineHeight,
@@ -96,16 +95,6 @@ export class ParagraphSettingsDialogComponent {
 
   protected readonly alignOptions = PARAGRAPH_ALIGNMENT_OPTIONS;
   protected readonly align = signal<ParagraphAlign>(this.data.align ?? "left");
-  protected readonly direction = signal<'ltr' | 'rtl' | null>(
-    Object.prototype.hasOwnProperty.call(this.data.paragraph, 'dir') && this.data.paragraph.dir === undefined
-      ? null : normalizeParagraphDirection(this.data.paragraph.dir) ?? 'ltr',
-  );
-  protected setDirection(value: unknown): void {
-    const direction = normalizeParagraphDirection(value);
-    if (!direction) return;
-    this.direction.set(direction);
-    this.dirty.add('dir');
-  }
   protected readonly firstLineIndent = signal<number | null>(
     normalizeParagraphFirstLineIndent(this.data.paragraph.fli),
   );
@@ -247,7 +236,6 @@ export class ParagraphSettingsDialogComponent {
     if (this.allowTextSettings && this.dirty.has('fli')) {
       patch.fli = this.indentMode() === 'first-line' ? this.firstLineIndent() : null;
     }
-    if (this.allowTextSettings && this.dirty.has('dir')) patch.dir = this.direction();
     if (this.dirty.has("psb")) {
       patch.psb = this.spaceBefore() === 0 ? null : this.spaceBefore();
     }
