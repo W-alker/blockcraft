@@ -4,19 +4,21 @@
 >
 > Last updated: 2026-11-30 | Tracks `@ccc/blockcraft` npm releases.
 
-## 未发布 — 段前距支持浮动头部避让（2026-11-30）
+## 0.12.29 — 段落间距与媒体拖拽优化（2026-11-30）
 
-- Severity: minor（兼容新增校验函数；版本由用户决定）。
+- Severity: patch（按用户指定版本发布；扩展既有间距范围，无新增导出）。
 - What changed / Why: 段前距 `psb`、段后距 `psa` 上限统一扩展为 240pt，使首页正文可用一个正常字号段落避开较高的浮动头部。
 - APIs: 继续共用 `normalizeParagraphSpacing(value)`，接受 0–240pt，无新增导出。
 - Behavior Changes: 设置面板、块渲染、快照工厂、只读快照、虚拟高度估算及 HTML 导入导出统一支持新的段前段后距范围；默认间距、分页和回车默认规则不变。
 - Migration Recipe: 宿主继续共用原校验函数；已有合法数据无需迁移。新范围需要消费本次实现后的构建，旧版会忽略超过 120pt 的值。仅需首段避让的模板可显式配置 `nextParagraphStyle: 'body'`，在段末回车恢复普通正文；段中拆分仍沿用既有样式规则。
+- Other fixes: 修复媒体旁拖拽创建分栏的命中范围。
+- Compatibility: 本版本还包含下列段落文字方向 API 移除，相关宿主需按下一条迁移。
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`。
 
 
-## 未发布 — 移除段落文字方向（2026-11-30）
+## 0.12.29 — 移除段落文字方向（2026-11-30）
 
-- Severity: major（删除公共属性与导出；发布版本由用户决定，本次不修改版本号）。
+- Severity: major（删除公共属性与导出；随指定的 0.12.29 版本发布，仍属于需要宿主适配的破坏性变更）。
 - What changed / Why: 移除段落文字方向功能及其属性、公共函数和渲染投影，使设置入口与数据能力保持一致。
 - Breaking Changes: 移除 `IEditableBlockProps.dir`、`ITextCommonAttrs.paragraph.dir` 和公共函数 `normalizeParagraphDirection()`；段落设置的数据与提交类型不再包含 `dir`。
 - Behavior Changes: 快照工厂不再生成段落方向字段，设置面板和格式刷不再读写方向；编辑态、只读快照及 HTML 导出忽略旧段落 `dir`，HTML 导入不再读取标准 `dir` 或 CSS `direction`。不自动改写已有 Yjs 数据，不改变 `textAlign`、`fli`、行距、装饰线或对象横排／竖排 `textDirection`。
