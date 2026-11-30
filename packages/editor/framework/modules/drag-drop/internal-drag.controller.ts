@@ -283,7 +283,10 @@ export class DocInternalDragController {
       if (this._state$.value !== 'dragging') return
       if (this._columnDragId) return this._hitTestColumn(this._lastHitX, this._lastHitY)
       if (!this._prevBlock?.hostElement?.isConnected) return
-      this._moveDropLine(this._prevBlock.hostElement, this._prevDragPosition)
+      const hostRect = this._prevBlock.hostElement.getBoundingClientRect()
+      const rect = this._prevDragPosition === 'left' || this._prevDragPosition === 'right'
+        ? this._getColumnDropRect(hostRect, this._lastHitY) : hostRect
+      this._moveDropLine(this._prevBlock.hostElement, this._prevDragPosition, rect)
     })
   }
 
@@ -664,14 +667,28 @@ export class DocInternalDragController {
     this._lastDropLineRect = rect
   }
 
-  private _resolveDropPosition(point: { clientX: number, clientY: number }, hostRect: DOMRect): DragPosition {
-    if (!this._prevBlock) return 'none'
+  private _getColumnDropRect(hostRect: DOMRect, clientY: number): DOMRect {
+    if (this._prevBlock?.flavour !== 'image') return hostRect
+    const frame = this._prevBlock.hostElement.querySelector<HTMLElement>('[data-bc-object-drag-surface]')
+    const rect = frame?.getBoundingClientRect()
+    // Image hosts span the row; only the visible frame should define the side
+    // zones. Caption/padding hits keep the row's existing insertion geometry.
+    return rect && rect.width > 0 && rect.height > 0 && clientY >= rect.top && clientY <= rect.bottom
+      ? rect : hostRect
+  }
+
+  private _resolveDropTarget(point: { clientX: number, clientY: number }, hostRect: DOMRect): {position: DragPosition, rect: DOMRect} {
+    if (!this._prevBlock) return {position: 'none', rect: hostRect}
     const parentFlavour = this._prevBlock.parentBlock?.flavour
     const allowColumnDrop = !this._prevBlock.flavour.startsWith('column')
       && this.doc.schemas.has('column')
       && parentFlavour != null
       && ['root', 'column'].includes(parentFlavour)
-    return calcPositionByRect(point, hostRect, allowColumnDrop)
+    const columnRect = allowColumnDrop ? this._getColumnDropRect(hostRect, point.clientY) : hostRect
+    const position = calcPositionByRect(point, columnRect, allowColumnDrop)
+    return position === 'left' || position === 'right'
+      ? {position, rect: columnRect}
+      : {position: calcPositionByRect(point, hostRect), rect: hostRect}
   }
 
   private _isSourceSubtree(block: BlockCraft.BlockComponent): boolean {
@@ -700,22 +717,38 @@ export class DocInternalDragController {
       this._hitTestColumn(x, y)
       return
     }
-    const evtTarget = (document.elementFromPoint(x, y) ?? null) as Node | null
+    const pointerTarget = document.elementFromPoint(x, y)
+    let evtTarget = pointerTarget
+    const container = pointerTarget && this.doc.root.hostElement.contains(pointerTarget)
+      ? this._safeGetBlockById(closetBlockId(pointerTarget)) : null
+    if (this.doc.schemas.has('column') && (container?.flavour === 'root' || container?.flavour === 'column')) {
+      // 窄原子块旁的空白属于父容器；从已挂载的直接子块中按同行边界补命中。
+      for (const id of container.childrenRenderRef?.ids ?? []) {
+        const block = this.doc.vm.get(id)?.instance
+        if (block?.nodeType !== 'void' || block.parentId !== container.id || !block.hostElement.isConnected) continue
+        const rect = block.hostElement.getBoundingClientRect()
+        if (rect.width > 0 && rect.height > 0 && y >= rect.top && y <= rect.bottom && (x < rect.left || x > rect.right)) {
+          evtTarget = block.hostElement
+          break
+        }
+      }
+    }
+    if (this._prevBlock?.nodeType === 'void' && ['left', 'right'].includes(this._prevDragPosition) && evtTarget === pointerTarget &&
+      (!evtTarget || !this._prevBlock.hostElement.contains(evtTarget))) this._clearDropTarget()
     // 小位移也可能跨入源容器，只有命中元素不变时才能复用落点。
     if (evtTarget === this._prevTargetEl && Math.abs(x - this._lastHitX) < 4 && Math.abs(y - this._lastHitY) < 4) {
       if (!this._prevBlock?.hostElement?.isConnected) return
       const hostRect = this._prevBlock.hostElement.getBoundingClientRect()
-      const position = this._resolveDropPosition({ clientX: x, clientY: y }, hostRect)
+      const {position, rect} = this._resolveDropTarget({ clientX: x, clientY: y }, hostRect)
       this._prevDragPosition = position
-      this._moveDropLine(this._prevBlock.hostElement, position, hostRect)
+      this._moveDropLine(this._prevBlock.hostElement, position, rect)
       this._updateDragOverChain(this._prevBlock)
       return
     }
     this._lastHitX = x
     this._lastHitY = y
 
-    const validTarget = evtTarget && evtTarget !== this.doc.root.hostElement
-    const blockId = validTarget
+    const blockId = evtTarget && evtTarget !== this.doc.root.hostElement
       ? (evtTarget === this._prevTargetEl ? this._prevBlock?.id : closetBlockId(evtTarget))
       : null
 
@@ -757,9 +790,9 @@ export class DocInternalDragController {
 
     if (!this._prevBlock?.hostElement?.isConnected) return
     const hostRect = this._prevBlock.hostElement.getBoundingClientRect()
-    const position = this._resolveDropPosition({ clientX: x, clientY: y }, hostRect)
+    const {position, rect} = this._resolveDropTarget({ clientX: x, clientY: y }, hostRect)
     this._prevDragPosition = position
-    this._moveDropLine(this._prevBlock.hostElement, position, hostRect)
+    this._moveDropLine(this._prevBlock.hostElement, position, rect)
     this._updateDragOverChain(this._prevBlock)
   }
 
