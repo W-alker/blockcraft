@@ -133,22 +133,32 @@ export class TypingFormatState {
     // retains its format even when its last formatted character disappears.
     const continuesEdit = !this.selectedRange || this.edited || this.editDepth > 0;
     const retained = selection.collapsed && continuesEdit ? this.get(point) : undefined;
+    let attrs = retained;
+    const explicit = retained !== undefined && !!this.current?.explicit;
+    let deltas: DeltaInsert[] | undefined;
     if (retained !== undefined) {
       // Rebase after an edit so the anchor does not keep referring to a deleted
       // character when the text becomes empty and later receives remote input.
-      if (this.edited || this.selectedRange) this.set(retained, point, this.current?.explicit);
-      return;
+      if (!this.edited && !this.selectedRange) return;
+    } else {
+      deltas = text.toDelta() as DeltaInsert[];
+      if (selection.collapsed) {
+        const index = point.index > 0 ? point.index - 1 : 0;
+        attrs = text.length === 0 ? this.emptyDefaults(point.blockId) : sliceDelta(deltas, index, index + 1)[0]?.attributes;
+      } else {
+        attrs = getCommonAttributesFromDeltas(sliceDelta(deltas, point.index, selection.end.offset));
+      }
     }
 
-    const deltas = text.toDelta() as DeltaInsert[];
-    let attrs: DeltaInsert['attributes'];
-    if (selection.collapsed) {
-      const index = point.index > 0 ? point.index - 1 : 0;
-      attrs = text.length === 0 ? this.emptyDefaults(point.blockId) : sliceDelta(deltas, index, index + 1)[0]?.attributes;
-    } else {
-      attrs = getCommonAttributesFromDeltas(sliceDelta(deltas, point.index, selection.end.offset));
+    // 只在同一链接内部继承；链接边界保留其他字符外观。
+    const link = attrs?.['a:link'];
+    if (selection.collapsed && link && (point.index === 0 || point.index === text.length ||
+      sliceDelta(deltas ?? text.toDelta(), point.index - 1, point.index + 1)
+        .some(delta => delta.attributes?.['a:link'] !== link))) {
+      attrs = {...attrs};
+      delete attrs['a:link'];
     }
-    this.set(attrs, point);
+    this.set(attrs, point, explicit);
     this.selectedRange = !selection.collapsed;
   }
 

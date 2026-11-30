@@ -179,6 +179,64 @@ describe('TypingFormatState', () => {
     expect(h.attrs(6)).toEqual({'a:italic': true});
   });
 
+  it('inherits a link only inside its range, retaining other styles at its boundaries', () => {
+    const format = {'a:link': 'https://example.com', 'a:bold': true, 't:px': 24};
+    const h = harness([{insert: 'AB', attributes: format}, {insert: 'tail'}]);
+    h.select(0);
+    expect(h.attrs(0)).toEqual({'a:bold': true, 't:px': 24});
+    h.select(1);
+    expect(h.attrs(1)).toEqual(format);
+    h.select(2);
+    expect(h.attrs(2)).toEqual({'a:bold': true, 't:px': 24});
+    h.edit(() => h.text.insert(2, ' X', h.attrs(2)));
+    h.select(4);
+    expect(h.text.toDelta()).toEqual([
+      {insert: 'AB', attributes: format},
+      {insert: ' X', attributes: {'a:bold': true, 't:px': 24}},
+      {insert: 'tail'},
+    ]);
+  });
+
+  it('ends inherited link formatting after paste and after deleting the remaining linked suffix', () => {
+    const link = {'a:link': 'https://example.com'};
+    const h = harness();
+    h.select(0);
+    h.text.insert(0, 'AB', link);
+    h.select(2);
+    expect(h.attrs(2)).toEqual({});
+    h.select(1);
+    expect(h.attrs(1)).toEqual(link);
+    h.edit(() => h.text.delete(1, 1));
+    h.select(1);
+    expect(h.attrs(1)).toEqual({});
+  });
+
+  it('continues across style changes within one link, but stops between different links', () => {
+    const link = {'a:link': 'https://example.com'};
+    const h = harness([
+      {insert: 'A', attributes: {...link, 'a:bold': true}},
+      {insert: 'B', attributes: link},
+      {insert: 'C', attributes: {'a:link': 'https://example.org'}},
+    ]);
+    h.select(1);
+    expect(h.attrs(1)).toEqual({...link, 'a:bold': true});
+    h.select(2);
+    expect(h.attrs(2)).toEqual({});
+  });
+
+  it('keeps link formatting on range replacement and explicit caret commands', () => {
+    const link = {'a:link': 'https://example.com'};
+    const h = harness([{insert: 'ABC', attributes: link}]);
+    h.select(0, 2);
+    expect(h.attrs(0)).toEqual(link);
+    h.edit(() => {h.text.delete(0, 2); h.text.insert(0, 'X', h.attrs(0));});
+    h.select(1);
+    expect(h.attrs(1)).toEqual(link);
+    h.select(2);
+    h.state.set(link, {blockId: 'p', index: 2}, true);
+    expect(h.attrs(2)).toEqual(link);
+  });
+
   it('reads empty paragraph defaults after navigation and follows remote defaults unless explicitly overridden', () => {
     const h = harness();
     h.props.set('textDefaults', {'t:px': 24, 'a:bold': true});

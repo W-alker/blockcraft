@@ -106,6 +106,47 @@ describe('clipboard paste text safety at the write boundary', () => {
     });
   }
 
+  const url = 'https://example.com/path';
+  const link = {insert: url, attributes: {'a:link': url}};
+  const mixedCases: {text: string; lines: DeltaInsert[][]}[] = [
+    {text: '复制链接，' + url, lines: [[{insert: '复制链接，'}, link]]},
+    {text: '复制链接，' + url + '，然后继续正文', lines: [[{insert: '复制链接，'}, link, {insert: '，然后继续正文'}]]},
+    {text: '前文\n' + url, lines: [[{insert: '前文'}], [link]]},
+    {text: url + '\n正文https://example.com/other', lines: [[link], [
+      {insert: '正文'}, {insert: 'https://example.com/other', attributes: {'a:link': 'https://example.com/other'}},
+    ]]},
+  ];
+  for (const {text, lines} of mixedCases) {
+    it(`links only the URL spans in mixed plain text: ${JSON.stringify(text)}`, async () => {
+      const {paste, anchor, inserted} = create();
+      await paste({'text/plain': text});
+      const expected = new Y.Doc();
+      expected.getText('text').applyDelta([{insert: 'head'}, ...lines[0], {insert: 'tail'}]);
+      expect(anchor.yText.toDelta()).toEqual(expected.getText('text').toDelta());
+      expected.destroy();
+      expect(inserted.map(snapshot => snapshot.children)).toEqual(lines.slice(1));
+    });
+  }
+
+  it('replaces selected text with a mixed message instead of using the message as a link target', async () => {
+    const {paste, anchor, selection} = create();
+    const range = new BlockSelection(selection.anchor, {...selection.head, offset: 8} as any,
+      anchor.id, () => anchor as any, () => 0);
+    const text = '复制链接，' + url;
+    await paste({'text/plain': text}, false, range);
+    expect(anchor.yText.toDelta()).toEqual([{insert: 'head复制链接，'}, link]);
+  });
+
+  it('keeps URLs plain in plain-only blocks and explicit plain-text paste options', async () => {
+    const plain = create(true);
+    await plain.paste({'text/plain': '前文 ' + url});
+    expect(plain.anchor.yText.toDelta()).toEqual([{insert: 'head前文 ' + url + 'tail'}]);
+    const rich = create();
+    await rich.manager.applyPasteOption({type: 'plain-text', label: '纯文本',
+      payload: {kind: 'text', text: '前文 ' + url}}, rich.selection);
+    expect(rich.anchor.yText.toDelta()).toEqual([{insert: 'head前文 ' + url + 'tail'}]);
+  });
+
   for (const plainOnly of [false, true]) {
     it(`rejects oversized ${plainOnly ? 'plain-only' : 'ordinary'} text without a live Yjs update`, async () => {
       const {paste, anchor, doc, yDoc} = create(plainOnly);

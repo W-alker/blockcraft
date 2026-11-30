@@ -13,7 +13,6 @@ import {
   compareSimpleValue,
   deltaStrLength,
   deltaToString,
-  isUrl,
   nextTick, SimpleBasicType,
   sliceDelta
 } from "../../../global";
@@ -61,6 +60,7 @@ import {getClipboardNavigator} from "./dom-context";
 import {insertAbsolutePlacementCopies} from '../object/block-placement/duplicate-command'
 import {sanitizePasteSnapshot, sanitizePasteText} from './paste-text-safety';
 import {checkIncomingContentSize, checkIncomingSourceSize, checkIncomingTextSize} from '../../doc/incoming-content';
+import {parsePastedTextLinks} from './paste-text-links';
 
 export * from './types'
 export * from './copy-filter'
@@ -74,6 +74,7 @@ interface GapPastePayload {
 
 interface TextPastePayload {
   textLines: string[]
+  firstLineDeltas: DeltaInsert[]
   appendedSnapshots: IBlockSnapshot[]
 }
 
@@ -94,18 +95,16 @@ export class ClipboardManager {
     if (this.doc.config.pasteTextPolicy === 'remove-stacked-marks') sanitizePasteSnapshot(snapshot)
   }
 
-  private _createUrlPasteDelta(text: string) {
-    return isUrl(text) ? {insert: text, attributes: {'a:link': text}} : null
-  }
-
-  private _prepareTextPaste(text: string, block: EditableBlockComponent): TextPastePayload | null {
+  private _prepareTextPaste(text: string, block: EditableBlockComponent, detectLinks = false): TextPastePayload | null {
     if (!text || !checkIncomingTextSize(this.doc, text, {splitLines: true})) return null
     const textLines = text.replace(/[\n\r]+$/, '').split('\n')
+    const toDeltas = (line: string): DeltaInsert[] => detectLinks ? parsePastedTextLinks(line) : [{insert: line}]
+    const firstLineDeltas = toDeltas(textLines[0])
     const appendedSnapshots = textLines.slice(1).map(line =>
-      this.doc.schemas.createSnapshot('paragraph', [[{insert: line}], {depth: block.props.depth}])
+      this.doc.schemas.createSnapshot('paragraph', [toDeltas(line), {depth: block.props.depth}])
     )
-    return checkIncomingContentSize(this.doc, {inline: [{insert: textLines[0]}], snapshots: appendedSnapshots})
-      ? {textLines, appendedSnapshots} : null
+    return checkIncomingContentSize(this.doc, {inline: firstLineDeltas, snapshots: appendedSnapshots})
+      ? {textLines, firstLineDeltas, appendedSnapshots} : null
   }
 
   private _parseSourceData(state: ClipboardSourceData): IBlockSnapshot | undefined {
@@ -1096,12 +1095,9 @@ export class ClipboardManager {
       // reject raw text here when no later source hook can shrink it.
       if (!this._sourceAdapters.some(adapter => adapter.prepareSnapshot)
         && !checkIncomingTextSize(this.doc, normalizedText, {splitLines: true})) return undefined
-      const lines = text.replace(/[\n\r]+$/, '').split('\n')
-      const linkDelta = lines.length === 1
-        ? this._createUrlPasteDelta(normalizedText.replace(/[\n\r]+$/, ''))
-        : null
+      const lines = normalizedText.replace(/[\n\r]+$/, '').split('\n')
       const paras = lines.map(line =>
-        this.doc.schemas.createSnapshot('paragraph', [[linkDelta ?? {insert: line}], {depth: gapDepth}])
+        this.doc.schemas.createSnapshot('paragraph', [parsePastedTextLinks(line), {depth: gapDepth}])
       )
       rootSnapshot = this._wrapSnapshotsByRoot(paras)
     }
@@ -1522,31 +1518,37 @@ export class ClipboardManager {
       let text = altPlainText
       if (!text) return false
       text = text.replace(/\n$/g, '')
-      const linkDelta = isInSameBlock ? this._createUrlPasteDelta(text) : null
+      const prepared = this._prepareTextPaste(text, editableBlock, true)
+      if (!prepared) return true
+      const {textLines, firstLineDeltas, appendedSnapshots} = prepared
+      const linkDelta = isInSameBlock && textLines.length === 1 && firstLineDeltas.length === 1
+        && firstLineDeltas[0].attributes?.['a:link'] ? firstLineDeltas[0] : null
       if (linkDelta) {
-        if (!checkIncomingContentSize(this.doc, {inline: [linkDelta]})) return true
         selection.collapsed ?
-          editableBlock.insertText(fromIndex, text, linkDelta.attributes)
+          editableBlock.insertText(fromIndex, textLines[0], linkDelta.attributes)
           : editableBlock.formatText(fromIndex, fromLength, linkDelta.attributes)
         nextTick().then(() => {
           collapsed
-            ? this._setInlineRangeIfAlive(editableBlock, fromIndex + text.length)
+            ? this._setInlineRangeIfAlive(editableBlock, fromIndex + textLines[0].length)
             : this._setInlineRangeIfAlive(editableBlock, fromIndex, fromLength)
         })
         return true
       }
 
-      const prepared = this._prepareTextPaste(text, editableBlock)
-      if (!prepared) return true
-      const {textLines, appendedSnapshots} = prepared
       let finalCursorBlockId = editableBlock.id
       let finalCursorOffset = fromIndex + textLines[0].length
       this.doc.crud.transact(() => {
         if (isInSameBlock) {
           editableBlock.replaceText(fromIndex, fromLength, textLines[0])
+          let offset = fromIndex
+          for (const delta of firstLineDeltas) {
+            const length = (delta.insert as string).length
+            if (delta.attributes?.['a:link']) editableBlock.formatText(offset, length, delta.attributes)
+            offset += length
+          }
         } else {
           this.deleteContentFromSelection(state.selection)
-          editableBlock.applyDeltaOperations([{retain: fromIndex}, {insert: textLines[0]}])
+          editableBlock.applyDeltaOperations([{retain: fromIndex}, ...firstLineDeltas])
         }
         if (textLines.length > 1) {
           const inserted = this.doc.crud.insertBlocksAfter(editableBlock, appendedSnapshots)

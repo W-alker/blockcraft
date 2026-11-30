@@ -198,13 +198,24 @@ describe('ClipboardManager – paste at gap', () => {
     }
   }
 
-  it('keeps ordinary and multiline plain text unformatted at a gap', async () => {
+  it('recognizes URLs independently on each pasted line at a gap', async () => {
     const {manager, calls} = createManager();
     await (manager as any)._applyGapPaste(
       gapSelection('divider-1', 'after'), textState('http://example.com\nnormal text'),
     );
     expect(calls[0].snapshots.map(snapshot => snapshot.children)).toEqual([
-      [{insert: 'http://example.com'}], [{insert: 'normal text'}],
+      [{insert: 'http://example.com', attributes: {'a:link': 'http://example.com'}}], [{insert: 'normal text'}],
+    ]);
+  });
+
+  it('does not turn a mixed message ending in a URL into one link at a gap', async () => {
+    const {manager, calls} = createManager();
+    const text = '复制链接，https://example.com/path，然后继续正文';
+    await (manager as any)._applyGapPaste(gapSelection('divider-1', 'after'), textState(text));
+    expect(calls[0].snapshots[0].children).toEqual([
+      {insert: '复制链接，'},
+      {insert: 'https://example.com/path', attributes: {'a:link': 'https://example.com/path'}},
+      {insert: '，然后继续正文'},
     ]);
   });
 
