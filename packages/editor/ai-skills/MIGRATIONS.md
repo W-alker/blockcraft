@@ -4,6 +4,14 @@
 >
 > Last updated: 2026-11-30 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 物料工具栏跟随模型选区（2026-11-30）
+
+- Severity: patch（修正默认交互的关闭判定；不调整包版本号）。
+- What changed / Why: `MaterialToolbarPlugin` 的普通显示生命周期统一跟随模型整块选区，避免文档级指针监听取消刚由选区安排的打开任务；`WeatherToolbarPlugin` 继承相同规则。
+- Behavior Changes: 日期、天气、人员的有效整块选区仍存在时，外部指针或焦点事件不再独立关闭或取消待打开任务；选区移走、清空或失效时按原规则关闭。工具栏接管焦点并释放模型选区后，保留外部退出、Escape、只读、停用与销毁清理，以及日期双击设置入口。
+- Migration Recipe: 无 API 或文档数据变更。宿主需要主动结束物料选择时使用已有选区 API 清空或切换模型选区，不依赖一次不改变选区的外部指针事件隐藏工具栏。
+- Affected ai-skills files: `blockcraft-plugins-toolbar.md`。
+
 ## 0.12.29 — 段落间距与媒体拖拽优化（2026-11-30）
 
 - Severity: patch（按用户指定版本发布；扩展既有间距范围，无新增导出）。

@@ -76,7 +76,8 @@ export class MaterialToolbarPlugin extends DocPlugin {
       this.ownedInteraction = target instanceof Element && isObjectToolbarOwnedTarget(this.overlay?.overlayElement,target)
       if (this.ownedInteraction) {
         this.beginInteraction()
-      } else if (!(target instanceof Node) || !this.active?.hostElement.contains(target)) this.close()
+      } else if (!this.doc.selection.value &&
+        (!(target instanceof Node) || !this.active?.hostElement.contains(target))) this.close()
     }))
     this.subscriptions.add(fromEvent<FocusEvent>(owner, 'focusin').subscribe(event => {
       if (!this.overlay) return
@@ -86,14 +87,10 @@ export class MaterialToolbarPlugin extends DocPlugin {
         this.beginInteraction()
         return
       }
+      this.ownedInteraction = false
       if (target instanceof Node && this.active?.hostElement.contains(target)) return
-      const selection = this.doc.selection.value
-      if (target === this.doc.root.hostElement && selection?.isInSameBlock
-        && selection.anchor.type === 'selected' && selection.head.type === 'selected'
-        && selection.firstBlock === this.active) {
-        this.ownedInteraction = false
-        return
-      }
+      // 文档目标由模型选区决定；只有浮层接管选区后的退出才由焦点关闭。
+      if (this.doc.selection.value) return
       this.close()
     }))
     this.subscriptions.add(fromEvent<KeyboardEvent>(owner, 'keydown').subscribe(event => {
