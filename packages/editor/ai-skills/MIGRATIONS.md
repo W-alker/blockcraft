@@ -4,9 +4,9 @@
 >
 > Last updated: 2026-12-01 | Tracks `@ccc/blockcraft` npm releases.
 
-## Unreleased — 列表块排除首行缩进（2026-12-01）
+## 0.12.32 — 列表块排除首行缩进（2026-12-01）
 
-- Severity: minor（未发布；新增公共判定函数 `supportsParagraphFirstLineIndent`，收敛 `bullet`/`ordered`/`todo` 的首行缩进行为）。
+- Severity: patch（按用户指定随 0.12.32 patch 发布；新增公共判定函数 `supportsParagraphFirstLineIndent`，收敛 `bullet`/`ordered`/`todo` 的首行缩进行为）。
 - What changed / Why: 列表块（`bullet`、`ordered`、`todo`）采用 Flex 前缀布局并由 `depth` 管理 Tab 层级缩进；将 `props.fli` 投影到列表 `.edit-container` 会拉开列表标记与首行正文之间的空白，而整体右移列表又与 Tab 层级缩进语义冲突。本次统一将列表块排除出首行缩进体系，与纯文本块一致。
 - New APIs: 导出 `supportsParagraphFirstLineIndent(flavour: string | null | undefined): boolean`（来自 `@ccc/blockcraft` 及 `@ccc/blockcraft/framework/block-std/typography`）；`ParagraphSettingsDialogData.allowFirstLineIndent?: boolean`（缺省跟随 `allowTextSettings`）。
 - Behavior Changes:
