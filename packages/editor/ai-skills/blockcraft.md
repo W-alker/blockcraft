@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-11-30 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-01 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 段前距 `psb`、段后距 `psa` 统一支持 0–240pt，共用 `normalizeParagraphSpacing()` 校验。模板首段避让可结合 `nextParagraphStyle: 'body'`，使段末回车恢复正文默认样式。详见 `blockcraft-block.md`。
 
@@ -2080,7 +2080,7 @@ HTML/Markdown 使用输出编号表达结果，不承诺保留动态接续意图
 
 ## 首行缩进
 
-富文本段落使用 `props.fli?: number | null` 保存首行缩进字符数（0–20，1 字符 = 1em）；缺省、null、0 均不缩进。它与 `depth` 的整段／列表层级缩进独立，不插入空格或 Tab。固定工具栏的“段落设置”提供特殊格式及缩进量。详见 `blockcraft-block.md`。
+非列表富文本段落使用 `props.fli?: number | null` 保存首行缩进字符数（0–20，1 字符 = 1em）；缺省、null、0 均不缩进。它与 `depth` 的整段／列表层级缩进独立，不插入空格或 Tab；`bullet`、`ordered`、`todo` 列表块与纯文本块不参与首行缩进（通过 `supportsParagraphFirstLineIndent(flavour)` 判定），仅使用 `depth` 控制层级缩进。固定工具栏的“段落设置”提供特殊格式及缩进量。详见 `blockcraft-block.md`。
 
 
 段落设置提供对齐、首行缩进、行距、段前／段后间距和装饰线，不提供文字方向。段落 `dir` 属性及其规范化函数已移除，旧数据不再投影方向；对象的横排／竖排 `textDirection` 保持独立。

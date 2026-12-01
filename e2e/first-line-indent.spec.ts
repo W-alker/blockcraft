@@ -92,9 +92,15 @@ test('Word 式首行缩进支持混合值、取消、批量应用和单次撤销
   await expect.poll(async () => (await state(page, ids)).map(item => item.props['fli'] ?? null)).toEqual([null, null]);
 });
 
-test('真实 DOM 仅缩进首行，层级及列表标记不移动，纯文本块排除', async ({page}) => {
-  const flavours = ['paragraph', 'bullet', 'ordered', 'todo', 'blockquote', 'code'];
+test('真实 DOM 仅缩进正文与引用首行，列表块与纯文本块排除（含旧数据、弹窗与混合选区）', async ({page}) => {
+  const flavours = ['paragraph', 'bullet', 'ordered', 'todo', 'blockquote', 'code'] as const;
+  const excluded = new Set(['bullet', 'ordered', 'todo', 'code']);
   const ids = await setup(page, flavours.map(flavour => ({flavour, props: {fli: 2}})));
+  // 模拟旧文档中列表块和代码块遗留的 fli，确认渲染层同样排除且不拉裂标记与正文。
+  await page.locator('block-craft-editor').evaluate((editor, targetIds) => {
+    const doc = (window as any).ng.getComponent(editor).doc;
+    doc.crud.transact(() => targetIds.forEach(id => doc.crud.updateBlockProps(id, {fli: 2})));
+  }, ids);
   for (const [index, id] of ids.entries()) {
     const block = page.locator(`block-craft-editor [data-block-id="${id}"]`);
     const result = await block.evaluate(element => {
@@ -122,8 +128,10 @@ test('真实 DOM 仅缩进首行，层级及列表标记不移动，纯文本块
         second: secondLine ? secondLine.x - origin : null,
         prefixIndent: prefix ? parseFloat(getComputedStyle(prefix).textIndent) : 0};
     });
-    if (flavours[index] === 'code') expect(result.indent).toBe('0px');
-    else {
+    if (excluded.has(flavours[index])) {
+      expect(result.indent).toBe('0px');
+      expect(result.first).toBeCloseTo(0, 0);
+    } else {
       expect(parseFloat(result.indent)).toBeCloseTo(result.font * 2, 1);
       expect(result.first).toBeCloseTo(result.font * 2, 0);
       expect(result.second).not.toBeNull();
@@ -131,6 +139,29 @@ test('真实 DOM 仅缩进首行，层级及列表标记不移动，纯文本块
     }
     expect(result.prefixIndent).toBe(0);
   }
+
+  // 纯列表选区打开段落设置不显示首行缩进；混合选区提交仅写入非列表块。
+  const mixedIds = await setup(page, [
+    {flavour: 'paragraph', props: {}},
+    {flavour: 'ordered', props: {heading: 2}},
+  ]);
+  await select(page, mixedIds[1], mixedIds[1], 0);
+  let modal = await openSettings(page);
+  await expect(modal.locator('[data-setting-field="first-line-indent"]')).toHaveCount(0);
+  await expect(modal.locator('[data-setting-field="paragraph-align"]')).toBeVisible();
+  await modal.getByRole('button', {name: '取消', exact: true}).click();
+
+  await select(page, mixedIds[0], mixedIds[1], 2);
+  modal = await openSettings(page);
+  await expect(modal.locator('[data-setting-field="first-line-indent"]')).toBeVisible();
+  await modal.locator('[data-setting-field="first-line-indent"] cs-select').click();
+  await page.getByRole('option', {name: '首行缩进', exact: true}).click();
+  await modal.locator('[data-setting-field="first-line-indent"] input').fill('2.5');
+  await modal.getByRole('button', {name: '确定', exact: true}).click();
+  await expect.poll(async () => (await state(page, mixedIds)).map(item => item.props['fli'] ?? null))
+    .toEqual([2.5, null]);
+  await expect(page.locator(`block-craft-editor [data-block-id="${mixedIds[1]}"] .edit-container`))
+    .toHaveCSS('text-indent', '0px');
 });
 
 test('Enter 继承首行缩进，软换行不重复缩进，格式刷复制首行格式', async ({page}) => {

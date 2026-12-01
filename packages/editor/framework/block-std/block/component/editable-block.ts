@@ -7,7 +7,7 @@ import { INLINE_CONTAINER_CLASS, InlineManager, TextBlot, BlotType } from "../..
 import { InlineRuntime } from "../../inline/runtime/inline-runtime";
 import {getLogicalLineAccess} from '../../inline/blot/logical-line-access';
 import { Subject, takeUntil } from "rxjs";
-import {normalizeParagraphTextDefaults, normalizeParagraphFirstLineIndent, paragraphAlignmentStyles} from '../../typography';
+import {normalizeParagraphTextDefaults, normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, paragraphAlignmentStyles} from '../../typography';
 import {BlockReadonlyOperation} from "../../../doc/block-readonly.types";
 
 @Component({
@@ -117,8 +117,10 @@ export class EditableBlockComponent<Model extends EditableBlockNative = Editable
   }
 
   private _projectFirstLineIndent(): void {
-    // Only the text box receives the indent; list markers and object frames stay put.
-    const indent = this.plainTextOnly ? null : normalizeParagraphFirstLineIndent(this.props.fli)
+    // Only non-list rich-text containers receive first-line indent; list blocks own prefix/depth indentation.
+    const indent = this.plainTextOnly || !supportsParagraphFirstLineIndent(this.flavour)
+      ? null
+      : normalizeParagraphFirstLineIndent(this.props.fli)
     if (indent === null || indent === 0) this._containerElement.style.removeProperty('text-indent')
     else this._containerElement.style.textIndent = `${indent}em`
   }

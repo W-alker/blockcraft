@@ -34,6 +34,7 @@ export {
   normalizeTypographyLineHeight,
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
+  supportsParagraphFirstLineIndent,
   paragraphAlignmentStyles,
   paragraphPointsToCss,
   paragraphPointsToPixels,

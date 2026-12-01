@@ -11,6 +11,7 @@ import {
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
+  supportsParagraphFirstLineIndent,
   normalizeTypographyLineHeight,
   paragraphPointsToPixels,
   resolveTypographyFontFamily,
@@ -91,6 +92,12 @@ describe("compact typography contract", () => {
     expect(normalizeParagraphFirstLineIndent(0)).toBe(0);
     for (const invalid of [-1, 21, Infinity, NaN, '2em', null, '']) {
       expect(normalizeParagraphFirstLineIndent(invalid)).toBeNull();
+    }
+    for (const supported of ['paragraph', 'blockquote', 'caption', 'shape-text']) {
+      expect(supportsParagraphFirstLineIndent(supported)).toBeTrue();
+    }
+    for (const excluded of ['bullet', 'ordered', 'todo', 'code', 'mermaid-textarea', 'word-art', '', null, undefined]) {
+      expect(supportsParagraphFirstLineIndent(excluded)).toBeFalse();
     }
     expect(paragraphPointsToPixels(12)).toBe(16);
     expect(resolveEditableBlockFontScale({pfs: 1.5, heading: 2}, "paragraph"))

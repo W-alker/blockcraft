@@ -26,6 +26,7 @@
       "readInlineFontWeight",
       "normalizeInlineFontWeightPatch",
       "normalizeParagraphFirstLineIndent",
+      "supportsParagraphFirstLineIndent",
       "normalizeParagraphFontScale",
       "resolveEditableBlockFontScale",
       "normalizeFontSizePixels",

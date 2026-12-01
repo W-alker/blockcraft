@@ -228,6 +228,31 @@ describe("typography settings dialogs", () => {
     component.setAlign('center');
     expect(component.buildResult()).toEqual({patch: {psb: 8}});
   });
+
+  it('hides first-line indent for list-only selections while keeping alignment, line height and spacing', async () => {
+    await TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],
+      providers: [{provide: CS_MODAL_DATA, useValue: {
+        target: 'paragraph-align', align: 'left', allowTextSettings: true, allowFirstLineIndent: false,
+        defaults: {lineHeight: 1.5, spaceAfter: 7.5},
+        paragraph: {fli: undefined, lh: null, psb: 6, psa: 12},
+      }}],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+
+    expect(fixture.nativeElement.querySelector('[data-setting-field="paragraph-align"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-setting-field="line-height"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-setting-field="paragraph-spacing"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-setting-field="first-line-indent"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.bc-paragraph-text').style.textIndent).toBe('0em');
+
+    component.setIndentMode('first-line');
+    component.setIndent(2);
+    component.setLineHeight(1.75);
+    expect(component.buildResult()).toEqual({patch: {lh: 1.75}});
+  });
   it('previews both justified modes and clears last-line expansion when switching back', async () => {
     await TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, ParagraphSettingsDialogComponent],

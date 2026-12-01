@@ -1,4 +1,4 @@
-import {normalizeFontSizePixels, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, normalizeTypographyLineHeight} from '../typography/core';
+import {normalizeFontSizePixels, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, normalizeTypographyLineHeight} from '../typography/core';
 import {normalizeParagraphNextStyle, normalizeParagraphTextDefaults} from '../typography/paragraph-style';
 import { Type } from "@angular/core";
 import {
@@ -325,6 +325,7 @@ export const editableBlockCreateSnapShotFn = <M extends NativeBlockModel = Nativ
     if (fs !== null || typographyProps?.['fs'] === null) _props['fs'] = fs
     if (pfs !== null || typographyProps?.['pfs'] === null) _props['pfs'] = pfs
     for (const [key, normalize] of [['lh', normalizeTypographyLineHeight], ['psb', normalizeParagraphSpacing], ['psa', normalizeParagraphSpacing], ['fli', normalizeParagraphFirstLineIndent]] as const) {
+      if (key === 'fli' && !supportsParagraphFirstLineIndent(flavour)) continue
       const value = normalize(typographyProps?.[key])
       if (value !== null) _props[key] = value
     }

@@ -477,6 +477,41 @@ describe("TextToolbarHelper boundary selections", () => {
     rootHost.remove();
   });
 
+  it("excludes list blocks from first-line indent aggregation and writes", () => {
+    const {helper, p1, p2, rootHost, selection} = makeHarness();
+    (p1 as any).flavour = "paragraph";
+    (p1 as any).props = {depth: 0, lh: 1.5, fli: 2};
+    (p2 as any).flavour = "ordered";
+    (p2 as any).props = {depth: 0, lh: 1.5, fli: 4};
+
+    const mixedSelection = selection(
+      {blockId: "p1", type: "text", offset: 0, block: p1},
+      {blockId: "p2", type: "text", offset: 2, block: p2},
+    );
+    const mixedCommon = helper.getCurrentCommonAttrs(mixedSelection as any);
+    expect(mixedCommon.paragraph?.fli).toBe(2);
+    expect(mixedCommon.props.fli).toBe(2);
+
+    helper.updateBlockProps({lh: 2, fli: 3}, mixedSelection as any);
+    expect(p1.updateProps).toHaveBeenCalledWith({lh: 2, fli: 3});
+    expect(p2.updateProps).toHaveBeenCalledWith({lh: 2});
+
+    p1.updateProps.calls.reset();
+    p2.updateProps.calls.reset();
+    helper.updateBlockProps({fli: 2.5}, mixedSelection as any);
+    expect(p1.updateProps).toHaveBeenCalledOnceWith({fli: 2.5});
+    expect(p2.updateProps).not.toHaveBeenCalled();
+
+    const listOnlySelection = selection(
+      {blockId: "p2", type: "text", offset: 1, block: p2},
+      {blockId: "p2", type: "text", offset: 1, block: p2},
+    );
+    const listCommon = helper.getCurrentCommonAttrs(listOnlySelection as any);
+    expect(listCommon.paragraph?.fli).toBeUndefined();
+    expect(listCommon.props.fli).toBeUndefined();
+    rootHost.remove();
+  });
+
   it("promotes a complete text block font scale to pfs and clears inline size", () => {
     const {helper, doc, p1, rootHost, selection} = makeHarness();
     const textSelection = selection(

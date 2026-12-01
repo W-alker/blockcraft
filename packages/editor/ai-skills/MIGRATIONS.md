@@ -2,7 +2,20 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-11-30 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-01 | Tracks `@ccc/blockcraft` npm releases.
+
+## Unreleased — 列表块排除首行缩进（2026-12-01）
+
+- Severity: minor（未发布；新增公共判定函数 `supportsParagraphFirstLineIndent`，收敛 `bullet`/`ordered`/`todo` 的首行缩进行为）。
+- What changed / Why: 列表块（`bullet`、`ordered`、`todo`）采用 Flex 前缀布局并由 `depth` 管理 Tab 层级缩进；将 `props.fli` 投影到列表 `.edit-container` 会拉开列表标记与首行正文之间的空白，而整体右移列表又与 Tab 层级缩进语义冲突。本次统一将列表块排除出首行缩进体系，与纯文本块一致。
+- New APIs: 导出 `supportsParagraphFirstLineIndent(flavour: string | null | undefined): boolean`（来自 `@ccc/blockcraft` 及 `@ccc/blockcraft/framework/block-std/typography`）；`ParagraphSettingsDialogData.allowFirstLineIndent?: boolean`（缺省跟随 `allowTextSettings`）。
+- Behavior Changes:
+  - 编辑态 `EditableBlockComponent` 与只读快照预览 `createEditableContainer` 对 `bullet`、`ordered`、`todo` 不再投影 `text-indent`（老文档残留的列表 `fli` 立即失效，不自动改写 Yjs 数据）。
+  - `editableBlockCreateSnapShotFn` 与 `resolveNextParagraphStyle` 不再为列表块写入或延续 `fli`（段落转列表、列表回车自动清理）。
+  - `TextToolbarHelper.getCurrentCommonAttrs` / `updateBlockProps` 与格式刷仅在支持首行缩进的块间汇总和写入 `fli`；纯列表选区打开“段落设置”弹窗隐藏缩进分组，混合选区提交 `fli` 仅写入非列表块。
+  - HTML 适配器不再为列表项 `<li>` 导入或导出 `data-bc-fli` / `text-indent`。
+- Migration Recipe: 无需迁移已有文档数据。自定义工具栏或扩展若需判断某块是否支持首行缩进，请直接调用 `supportsParagraphFirstLineIndent(flavour)`，不要对列表块手动写入 `props.fli`；列表层级缩进继续使用 `props.depth`。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-plugins-toolbar.md`、`blockcraft-adapter.md`。
 
 ## 0.12.30 — 链接边界续写与混合文本粘贴（2026-11-30）
 

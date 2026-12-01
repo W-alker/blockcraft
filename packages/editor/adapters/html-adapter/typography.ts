@@ -277,7 +277,7 @@ export const editableTypographyFromHtml = (
   )
   const align = (style.get('text-align') ?? `${element.properties?.['align'] ?? ''}`).toLowerCase()
   // Character units round-trip without guessing an external document's base font size.
-  const fli = element.tagName === 'pre' ? null :
+  const fli = element.tagName === 'pre' || element.tagName === 'li' ? null :
     normalizeParagraphFirstLineIndent(propertyValue(element.properties, 'dataBcFli'))
       ?? relativeEm(style.get('text-indent'), normalizeParagraphFirstLineIndent)
       ?? unitless(style.get('mso-char-indent-count'), normalizeParagraphFirstLineIndent)

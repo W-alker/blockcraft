@@ -58,6 +58,8 @@ export class ParagraphSettingsDialogComponent {
   protected readonly lengthValue = decorationLengthValue;
   protected readonly allowDecoration = this.data.allowDecoration ?? false;
   protected readonly allowTextSettings = this.data.allowTextSettings ?? true;
+  protected readonly allowFirstLineIndent =
+    (this.data.allowFirstLineIndent ?? this.allowTextSettings) && this.allowTextSettings;
   protected readonly selectedTab = signal<'spacing' | 'decoration'>('spacing');
   protected selectTab(tab: 'spacing' | 'decoration', focus = false): void {
     if (tab === 'decoration' && !this.allowDecoration) return;
@@ -107,6 +109,7 @@ export class ParagraphSettingsDialogComponent {
     return this.indentMode() === null ? null : this.firstLineIndent() || 2;
   }
   protected get previewIndent(): string {
+    if (!this.allowFirstLineIndent) return '0em';
     return `${this.indentMode() === 'first-line' ? this.firstLineIndent() ?? 2 : 0}em`;
   }
   protected setIndentMode(value: unknown): void {
@@ -233,7 +236,7 @@ export class ParagraphSettingsDialogComponent {
       patch.textAlign = align === "left" ? null : align;
     }
     if (this.allowTextSettings && this.dirty.has("lh")) patch.lh = this.lineHeight();
-    if (this.allowTextSettings && this.dirty.has('fli')) {
+    if (this.allowFirstLineIndent && this.dirty.has('fli')) {
       patch.fli = this.indentMode() === 'first-line' ? this.firstLineIndent() : null;
     }
     if (this.dirty.has("psb")) {

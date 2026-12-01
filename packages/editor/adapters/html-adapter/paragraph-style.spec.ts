@@ -23,7 +23,7 @@ describe('段落标记格式序列化', () => {
       properties: {dataBcTextDefaults: '{broken', dataBcNextStyle: 'invalid'}})).toEqual({});
   });
 
-  it('识别外部字符缩进，忽略悬挂、无效单位与代码块缩进', () => {
+  it('识别外部字符缩进，忽略悬挂、无效单位与代码块/列表项缩进', () => {
     const element = (style: string, tagName = 'p') => ({type: 'element' as const, tagName, children: [], properties: {style}});
     expect(editableTypographyFromHtml(element('text-indent:2.5em')).fli).toBe(2.5);
     expect(editableTypographyFromHtml(element('mso-char-indent-count:2; text-indent:21pt')).fli).toBe(2);
@@ -31,18 +31,20 @@ describe('段落标记格式序列化', () => {
       expect(editableTypographyFromHtml(element(style)).fli).toBeUndefined();
     }
     expect(editableTypographyFromHtml(element('text-indent:2em', 'pre')).fli).toBeUndefined();
+    expect(editableTypographyFromHtml(element('text-indent:2em', 'li')).fli).toBeUndefined();
   });
 
+  const indentExcludedFlavours = new Set(['bullet', 'ordered', 'todo', 'code']);
   for (const [flavour, tag, extra] of [
     ['paragraph', 'p', {}], ['paragraph', 'h2', {heading: 2}],
     ['blockquote', 'blockquote', {}], ['bullet', 'li', {}],
     ['ordered', 'li', {}], ['todo', 'li', {}], ['code', 'pre', {lang: 'PlainText'}],
   ] as const) {
-    it(`保留 ${flavour}/${tag} 的缩进、内容及往返层级`, async () => {
+    it(`保留 ${flavour}/${tag} 的层级与内容，仅支持首行缩进的块往返 fli`, async () => {
       const adapter = new HtmlAdapter({} as any, new Map(), BUNDLED_ADAPTER_REGISTRY);
       const snapshot: IBlockSnapshot = {...source, children: [{
         id: 'indented', flavour, nodeType: BlockNodeType.editable,
-        props: {depth: 2, ...(flavour === 'code' ? {} : {fli: 2.5}), ...extra}, meta: {}, children: [{insert: '缩进内容'}],
+        props: {depth: 2, fli: 2.5, ...extra}, meta: {}, children: [{insert: '缩进内容'}],
       }]};
       const before = JSON.stringify(snapshot);
       const html = await adapter.toHtml(snapshot);
@@ -54,11 +56,15 @@ describe('段落标记格式序列化', () => {
         expect(getComputedStyle(element).marginLeft).toBe('64px');
         expect(element.textContent).toContain('缩进内容');
         expect(element.getAttribute('data-bc-depth')).toBe('2');
+        if (indentExcludedFlavours.has(flavour)) {
+          expect(element.getAttribute('data-bc-fli')).toBeNull();
+          expect(element.getAttribute('style') ?? '').not.toContain('text-indent');
+        }
       } finally { host.remove(); }
       const restored = await adapter.toBlockSnapshot(html);
       const block = restored.children[0] as IBlockSnapshot;
       expect(block.props['depth']).toBe(2);
-      expect(block.props['fli']).toBe(flavour === 'code' ? undefined : 2.5);
+      expect(block.props['fli']).toBe(indentExcludedFlavours.has(flavour) ? undefined : 2.5);
       expect(JSON.stringify(snapshot)).toBe(before);
     });
   }

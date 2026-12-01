@@ -12,11 +12,14 @@ describe('段落格式领域规则', () => {
     expect(normalizeParagraphTextDefaults(null)).toEqual({});
   });
 
-  it('正文和列表续用样式，但下一项清除编号起点及完成状态', () => {
+  it('正文续用首行缩进，列表续用样式时清除编号起点、完成状态与首行缩进', () => {
     const props = {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, checked: true, order: 4, start: 4};
-    for (const flavour of ['paragraph', 'bullet', 'ordered', 'todo']) {
+    expect(resolveNextParagraphStyle('paragraph', props, true)).toEqual({
+      flavour: 'paragraph', props: {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5}, continueTextFormat: true,
+    });
+    for (const flavour of ['bullet', 'ordered', 'todo']) {
       expect(resolveNextParagraphStyle(flavour, props, true)).toEqual({
-        flavour, props: {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5}, continueTextFormat: true,
+        flavour, props: {depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12}, continueTextFormat: true,
       });
     }
   });
@@ -44,8 +47,12 @@ describe('段落格式领域规则', () => {
     original.destroy(); reopened.destroy();
   });
 
-  it('快照工厂不再生成段落方向属性，保留其他排版', () => {
+  it('快照工厂不再生成段落方向属性，列表块不写入首行缩进', () => {
     const snapshot = editableBlockCreateSnapShotFn('paragraph')('正文', {dir: 'rtl', fli: 2, textAlign: 'right'});
     expect(snapshot.props).toEqual({depth: 0, fli: 2, textAlign: 'right'});
+    for (const flavour of ['bullet', 'ordered', 'todo'] as const) {
+      const list = editableBlockCreateSnapShotFn(flavour)('列表项', {depth: 1, fli: 2, lh: 1.5});
+      expect(list.props).toEqual({depth: 1, lh: 1.5});
+    }
   });
 });

@@ -46,6 +46,7 @@ export interface ParagraphSettingsDialogData {
   decoration?: ParagraphDecoration | null;
   allowDecoration?: boolean;
   allowTextSettings?: boolean;
+  allowFirstLineIndent?: boolean;
   target: ParagraphSettingsTarget;
   align: IBlockProps["textAlign"] | "left";
   defaults: {

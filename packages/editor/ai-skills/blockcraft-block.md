@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-11-30
+> Last updated: 2026-12-01
 
 ## 文件块的文档关闭清理（0.12.26）
 
@@ -2871,9 +2871,9 @@ HTML 文件需通过 HTTP(S) 返回页面内容（`text/html`），下载附件�
 
 ## 首行缩进
 
-`IEditableBlockProps.fli?: number | null` 为首行缩进字符数，范围 0–20，支持小数；`normalizeParagraphFirstLineIndent()` 规范化数值，非法值返回 null。缺省、null、0 表示无缩进。`doc.schemas.createSnapshot('paragraph', ['正文', {fli: 2}])` 可创建首行缩进两字符的段落。
+`IEditableBlockProps.fli?: number | null` 为首行缩进字符数，范围 0–20，支持小数；`normalizeParagraphFirstLineIndent()` 规范化数值，非法值返回 null，`supportsParagraphFirstLineIndent(flavour)` 判断块类型是否支持首行缩进。缺省、null、0 表示无缩进。`doc.schemas.createSnapshot('paragraph', ['正文', {fli: 2}])` 可创建首行缩进两字符的段落。
 
-渲染仅投影到富文本的 `containerElement`（CSS `text-indent: <fli>em`），不移动列表标记、不改变 `depth`，不修改 Y.Text。代码、Mermaid 源码和艺术字等 `plainTextOnly` 块不参与。正文／列表 Enter 和段中拆分沿用下一段样式策略继承；标题／引用在段尾回正文时仍清除原样式。快照工厂、Yjs 重开和只读快照预览保留该字段。
+渲染仅投影到支持首行缩进的富文本 `containerElement`（CSS `text-indent: <fli>em`），不改变 `depth`，不修改 Y.Text。`bullet`、`ordered`、`todo` 列表块（层级缩进由 `depth` 管理）以及代码、Mermaid 源码、艺术字等 `plainTextOnly` 块均不参与首行缩进：编辑态、只读快照预览、快照工厂和换段继承统一排除列表块 `fli`（已有旧数据不再投影，不自动改写持久化 Yjs 文档）。正文 Enter 和段中拆分沿用下一段样式策略继承；标题／引用在段尾回正文时仍清除原样式。快照工厂、Yjs 重开和只读快照预览对支持块保留该字段。
 
 
 ## 段落方向能力移除（未发布）

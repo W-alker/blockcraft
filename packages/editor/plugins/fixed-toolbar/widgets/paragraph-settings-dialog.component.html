@@ -26,23 +26,25 @@
             </div>
           </div>
         </fieldset>
-        <fieldset class="bc-settings-section" data-setting-field="first-line-indent"><legend>缩进</legend>
-          <div class="bc-settings-grid bc-settings-grid--two">
-            <label class="bc-settings-field"><span>特殊格式</span>
-              <cs-select csSize="md" csVariant="outlined" aria-label="特殊格式" [csValue]="indentMode()"
-                csPlaceholder="多种缩进" (csValueChange)="setIndentMode($event)">
-                <cs-option csValue="none" csLabel="无" /><cs-option csValue="first-line" csLabel="首行缩进" />
-              </cs-select>
-            </label>
-            <label class="bc-settings-field"><span>缩进量</span>
-              <div class="bc-number-field">
-                <cs-input-number csSize="sm" csVariant="outlined" [csMin]="0" [csMax]="20" [csStep]="0.5" [csPrecision]="2"
-                  [csValue]="indentValue" [csDisabled]="indentMode() === 'none'" csPlaceholder="多种值" (csValueChange)="setIndent($event)" />
-                <span>字符</span>
-              </div>
-            </label>
-          </div>
-        </fieldset>
+        @if (allowFirstLineIndent) {
+          <fieldset class="bc-settings-section" data-setting-field="first-line-indent"><legend>缩进</legend>
+            <div class="bc-settings-grid bc-settings-grid--two">
+              <label class="bc-settings-field"><span>特殊格式</span>
+                <cs-select csSize="md" csVariant="outlined" aria-label="特殊格式" [csValue]="indentMode()"
+                  csPlaceholder="多种缩进" (csValueChange)="setIndentMode($event)">
+                  <cs-option csValue="none" csLabel="无" /><cs-option csValue="first-line" csLabel="首行缩进" />
+                </cs-select>
+              </label>
+              <label class="bc-settings-field"><span>缩进量</span>
+                <div class="bc-number-field">
+                  <cs-input-number csSize="sm" csVariant="outlined" [csMin]="0" [csMax]="20" [csStep]="0.5" [csPrecision]="2"
+                    [csValue]="indentValue" [csDisabled]="indentMode() === 'none'" csPlaceholder="多种值" (csValueChange)="setIndent($event)" />
+                  <span>字符</span>
+                </div>
+              </label>
+            </div>
+          </fieldset>
+        }
       }
       <fieldset class="bc-settings-section" data-setting-field="paragraph-spacing"><legend>间距</legend>
         <div class="bc-settings-grid bc-settings-grid--two">

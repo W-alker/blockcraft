@@ -361,6 +361,19 @@ export const normalizeParagraphSpacing = (value: unknown): number | null =>
 export const normalizeParagraphFirstLineIndent = (value: unknown): number | null =>
   boundedNumber(value, 0, 20);
 
+const FIRST_LINE_INDENT_EXCLUDED_FLAVOURS = new Set([
+  'bullet',
+  'ordered',
+  'todo',
+  'code',
+  'mermaid-textarea',
+  'word-art',
+]);
+
+/** List blocks own prefix/depth indentation and plain-text blocks do not participate in first-line indent. */
+export const supportsParagraphFirstLineIndent = (flavour: string | null | undefined): boolean =>
+  typeof flavour === 'string' && flavour.length > 0 && !FIRST_LINE_INDENT_EXCLUDED_FLAVOURS.has(flavour);
+
 export const paragraphPointsToCss = (value: number): string => `${value}pt`;
 
 export const paragraphPointsToPixels = (value: number): number =>

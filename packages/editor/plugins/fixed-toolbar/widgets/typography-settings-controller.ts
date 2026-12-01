@@ -1,6 +1,6 @@
 import {CsModalRef, CsModalService} from '@cses/ui';
 import {take} from 'rxjs';
-import {BlockNodeType, TextToolbarHelper, createInlineTypographyPatch, normalizeParagraphSpacing, normalizeTypographyLineHeight} from '../../../framework';
+import {BlockNodeType, TextToolbarHelper, createInlineTypographyPatch, normalizeParagraphSpacing, normalizeTypographyLineHeight, supportsParagraphFirstLineIndent} from '../../../framework';
 import type {ISelectionJSON, IInlineNodeAttrs, IBlockProps, IEditableBlockProps} from '../../../framework';
 import {normalizeParagraphDecoration} from '../../../blocks/paragraph-block/decoration';
 import {getSelectionCoveredBlockIds} from '../../../framework/modules/selection/covered-blocks';
@@ -133,12 +133,20 @@ export class TypographySettingsController {
     const selectedSpacingOwner = selection ? this.getSelectedSpacingOwnerId(selection) : null;
     const allowTextSettings = (!selectedSpacingOwner || this.isEditableTextBlockId(selectedSpacingOwner)) &&
       formatIds.some(id => this.isEditableTextBlockId(id));
-    const allowDecoration = allowTextSettings && formatIds.length > 0 && formatIds.every(id => this.doc.model.getFlavour(id) === 'paragraph');
+    const allowFirstLineIndent = allowTextSettings &&
+      formatIds.some(id => this.isEditableTextBlockId(id) && supportsParagraphFirstLineIndent(this.getBlockFlavour(id)));
+    const allowDecoration = allowTextSettings && formatIds.length > 0 && formatIds.every(id => this.getBlockFlavour(id) === 'paragraph');
+    const resolvedTarget: ParagraphSettingsTarget = !allowTextSettings
+      ? 'paragraph-spacing'
+      : target === 'first-line-indent' && !allowFirstLineIndent
+        ? 'paragraph-align'
+        : target;
     const data: ParagraphSettingsDialogData = {
       allowTextSettings,
+      allowFirstLineIndent,
       allowDecoration,
       decoration: allowDecoration ? normalizeParagraphDecoration(this.doc.model.getProps(formatIds[0])?.['decoration']) : null,
-      target: allowTextSettings ? target : 'paragraph-spacing',
+      target: resolvedTarget,
       align:
         common.props.textAlign === "center" ||
         common.props.textAlign === "right" ||
@@ -346,6 +354,20 @@ export class TypographySettingsController {
       return false;
     if (this.isReadonlyFormatSelection(selection)) return false;
     return this.toolbarHelper.canFormatFontScale(selection);
+  }
+
+  private getBlockFlavour(id: string): string | null {
+    if (
+      typeof (this.doc as any).model?.exists === "function" &&
+      this.doc.model.exists(id)
+    ) {
+      return this.doc.model.getFlavour(id) ?? null;
+    }
+    try {
+      return this.doc.getBlockById(id)?.flavour ?? null;
+    } catch {
+      return null;
+    }
   }
 
   public isEditableTextBlockId(id: string) {
