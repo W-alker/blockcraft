@@ -324,7 +324,8 @@
     }
 
     .table-scrollable {
-      // 仅为列手柄向上伸出的抓手保留空间；块间距由通用段落间距处理。
+      // 为列抓手保留空间；只读/锁定时保留相同几何，避免模式切换改变表格与后续正文位置。
+      // 块间距仍由通用段落间距处理。
       padding-top: 8px;
       overflow-x: auto;
       overflow-y: hidden;
@@ -508,14 +509,6 @@
       table-row-bar {
         display: none !important;
       }
-    }
-  }
-
-  &.readonly .table-block:not(.is-fullscreen),
-  .table-block[data-bc-readonly]:not(.is-fullscreen) {
-    // 只读时没有结构手柄，不需要预留顶部操作空间。
-    .table-scrollable {
-      padding-top: 0;
     }
   }
 
