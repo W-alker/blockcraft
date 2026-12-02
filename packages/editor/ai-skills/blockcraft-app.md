@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-26
+> Last updated: 2026-12-02
 
 ## 关闭文档时的本机未完成上传（0.12.26）
 
@@ -1443,6 +1443,7 @@ interface DocConfig {
   blockMutationPolicy?: BlockMutationPolicy // synchronous structural/meta invariant
   copyFilter?: ClipboardCopyFilter        // global copy filter; seeds ClipboardManager registry. Omit = no filtering
   scrollContainer?: HTMLElement           // walked upward if omitted
+  fileDropHost?: HTMLElement | null       // optional outer editor host covering body spacers for OS file drops
   layoutMetrics?: {                       // resolved document typography in CSS px
     baseFontSize?: number                 // --bc-fs; measured once when omitted
     lineHeight?: number                   // resolved root line-box height

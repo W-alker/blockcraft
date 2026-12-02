@@ -1,4 +1,4 @@
-import { BehaviorSubject } from "rxjs"
+import { BehaviorSubject, Subscription } from "rxjs"
 import {
   DocEventRegister,
   EventListen,
@@ -11,6 +11,7 @@ import {BLOCK_POSITION} from '../../doc/block-position';
 import { BlockReadonlyError, BlockReadonlyOperation } from "../../doc/block-readonly.types"
 import { DOC_FILE_SERVICE_TOKEN } from "../../host/file.service"
 import { BLOCK_CREATOR_SERVICE_TOKEN } from "../../host/block-creator.service"
+import { BLOCK_PLACEMENT_LAYOUT_FLAVOUR } from "../object/block-placement/types"
 import { captureRelativeSelectionBookmark } from "../selection/relative-bookmark"
 import {focusAfterImageInsertion} from '../selection/after-insertion'
 import { calcDragLineRect, calcPositionByRect, type DragLineRect, type DragPosition } from "./_dnd-geometry"
@@ -47,15 +48,27 @@ export enum DocDndStatus {
  */
 @DocEventRegister
 export class DocDndService {
+  private readonly _subs = new Subscription()
+  private _fileHostCleanup: (() => void) | null = null
+
   constructor(
     private readonly doc: BlockCraft.Doc
   ) {
+    if (doc.readonlySwitch$?.subscribe) {
+      this._subs.add(doc.readonlySwitch$.subscribe(readonly => {
+        if (readonly) this._cleanupFileDrag()
+      }))
+    }
+    doc.afterInit?.(() => this._bindFileDropHost())
+    if (doc.onDestroy$?.subscribe) {
+      this._subs.add(doc.onDestroy$.subscribe(() => this.destroy()))
+    }
   }
 
   // 内部 dragController 和外部文件路径都会反向写这个状态，向后兼容订阅者。
   dragStatus$ = new BehaviorSubject(DocDndStatus.end)
 
-  // 外部文件 drop 当前指向的 block + 位置。dragenter 启动这条路径，drop / dragleave 收尾。
+  // 外部文件 drop 当前指向的 block + 位置。dragenter 启动这条路径，离开作用域 / 窗口 / drop 收尾。
   private _fileDropTarget: BlockCraft.BlockComponent | null = null
   private _fileDropPosition: DragPosition = 'none'
   private _fileDragCleanup: (() => void) | null = null
@@ -69,107 +82,331 @@ export class DocDndService {
   // 跟 dragController 内部那份逻辑一致，外部文件路径独立维护。
   private _fileDragOverChain: HTMLElement[] = []
 
+  destroy(): void {
+    this._fileHostCleanup?.()
+    this._fileHostCleanup = null
+    this._cleanupFileDrag()
+    this._subs.unsubscribe()
+  }
+
+  private _getRootEl(): HTMLElement | null {
+    try {
+      return this.doc.root?.hostElement ?? null
+    } catch {
+      return null
+    }
+  }
+
+  private _bindFileDropHost(): void {
+    this._fileHostCleanup?.()
+    this._fileHostCleanup = null
+    const host = this.doc.config?.fileDropHost || this._getRootEl()
+    if (!host) return
+    const run = <T>(fn: () => T): T => this.doc.ngZone ? this.doc.ngZone.runOutsideAngular(fn) : fn()
+    run(() => {
+      const onEnterOrOver = (evt: DragEvent) => {
+        if (!this._fileDragCleanup || evt.type === 'dragenter') {
+          this._handleFileDrag(evt)
+        }
+      }
+      host.addEventListener('dragenter', onEnterOrOver)
+      host.addEventListener('dragover', onEnterOrOver)
+      this._fileHostCleanup = () => {
+        host.removeEventListener('dragenter', onEnterOrOver)
+        host.removeEventListener('dragover', onEnterOrOver)
+      }
+    })
+  }
+
+  private _isFileDrag(evt: DragEvent | null | undefined, dropping = false): boolean {
+    const data = evt?.dataTransfer
+    if (!data) return false
+    if (Array.from(data.types ?? []).includes(DocDndDataTypes.file)) return true
+    return dropping && (data.files?.length ?? 0) > 0
+  }
+
+  private _isInFileDropScope(node: EventTarget | null, clientX?: number, clientY?: number): boolean {
+    const rootEl = this._getRootEl()
+    if (!rootEl || this.doc.isReadonly) return false
+    const host = this.doc.config?.fileDropHost || rootEl
+    if (host.isConnected) {
+      const el = node instanceof Element ? node : node instanceof Node ? node.parentElement : null
+      if (!el || !host.contains(el)) return false
+      for (let cur: Element | null = el; cur && cur !== host; cur = cur.parentElement) {
+        if (cur.classList.contains('bc-page-header')) return false
+        if (cur !== rootEl && cur.getAttribute('data-blockcraft-root') === 'true') return false
+      }
+    }
+    if (typeof clientX === 'number' && typeof clientY === 'number') {
+      const rootRect = rootEl.getBoundingClientRect()
+      if (rootRect.width > 0 && (clientX < rootRect.left || clientX > rootRect.right)) return false
+      const hostRect = host.getBoundingClientRect()
+      if (hostRect.height > 0 && (clientY < hostRect.top || clientY > hostRect.bottom)) return false
+    }
+    return true
+  }
+
   // 外部文件 拖拽响应
   @EventListen('dragEnter')
   onRootDragEnter(ctx: UIEventStateContext) {
-    if (this.dragStatus$.value !== DocDndStatus.end) return
-    const evt: DragEvent = ctx.getDefaultEvent()
-    if (!evt.dataTransfer?.types.includes(DocDndDataTypes.file)) return false
+    return this._handleFileDrag(ctx.getDefaultEvent())
+  }
 
+  private _handleFileDrag(evt: DragEvent): boolean | void {
+    if (!this._isFileDrag(evt)) return false
+    if (!this._fileDragCleanup && this.dragStatus$.value !== DocDndStatus.end) return
+    if (!this._isInFileDropScope(evt.target, evt.clientX, evt.clientY)) {
+      this._cleanupFileDrag()
+      return false
+    }
+    if (!this._fileDragCleanup) {
+      this._startFileDragSession()
+    }
+    if (evt.type === 'dragover') {
+      this._onFileDragOver(evt)
+    }
+    return true
+  }
+
+  private _cleanupFileDrag(): void {
+    const fn = this._fileDragCleanup
+    this._fileDragCleanup = null
+    fn?.()
+  }
+
+  private _clearFileDropTarget(): void {
+    this._fileDropTarget = null
+    this._fileDropPosition = 'none'
+    this._lastFileDropLineRect = null
+    if (this._fileDropLine) this._fileDropLine.style.display = 'none'
+    this._updateFileDragOverChain(null)
+  }
+
+  private _onFileDragOver(e: DragEvent): void {
+    const el = document.elementFromPoint(e.clientX, e.clientY)
+    if (
+      !this._isFileDrag(e) ||
+      !this._isInFileDropScope(e.target ?? el, e.clientX, e.clientY) ||
+      (el && !this._isInFileDropScope(el))
+    ) {
+      this._cleanupFileDrag()
+      return
+    }
+    const allowed = this._updateFileDropTarget(e, el)
+    e.preventDefault()
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = allowed ? 'copy' : 'none'
+    }
+  }
+
+  private _startFileDragSession(): void {
     this.dragStatus$.next(DocDndStatus.moving)
     this._fileDropTarget = null
     this._fileDropPosition = 'none'
     this._createFileDropLine()
 
-    // 临时挂在 document 上的监听，用 cleanup 闭包统一卸载。
-    const onDragOver = (e: DragEvent) => {
-      e.preventDefault()
-      this._updateFileDropTarget(e)
-    }
-    const onDragLeave = (e: DragEvent) => {
-      const out = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight
-      if (out) cleanup()
-    }
-    const onDrop = (e: DragEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-      if (e.dataTransfer?.files?.length && this._fileDropTarget) {
-        this.onInsertFiles(e.dataTransfer.files, this._fileDropTarget, this._fileDropPosition)
+    const run = <T>(fn: () => T): T => this.doc.ngZone ? this.doc.ngZone.runOutsideAngular(fn) : fn()
+    run(() => {
+      const onDragOver = (e: DragEvent) => this._onFileDragOver(e)
+      const onDragLeave = (e: DragEvent) => {
+        // macOS WKWebView 快速甩出窗口时 clientX/Y 可能仍为正值，但 relatedTarget 为 null
+        const outOfViewport = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight
+        if (outOfViewport || !e.relatedTarget || !this._isInFileDropScope(e.relatedTarget)) {
+          this._cleanupFileDrag()
+        }
       }
-      cleanup()
-    }
-    const onDragEnd = () => cleanup()
-    const onScrollOrResize = () => {
-      this._cachedFileRootRect = null
-      if (this._fileDropTarget?.hostElement?.isConnected) {
-        this._moveFileDropLine(this._fileDropTarget.hostElement, this._fileDropPosition)
+      const onDrop = (e: DragEvent) => {
+        const el = document.elementFromPoint(e.clientX, e.clientY)
+        if (
+          !this._isFileDrag(e, true) ||
+          !this._isInFileDropScope(e.target ?? el, e.clientX, e.clientY) ||
+          (el && !this._isInFileDropScope(el))
+        ) {
+          this._cleanupFileDrag()
+          return
+        }
+        const allowed = this._updateFileDropTarget(e, el)
+        e.preventDefault()
+        e.stopPropagation()
+        if (allowed && e.dataTransfer?.files?.length && this._fileDropTarget) {
+          this.onInsertFiles(e.dataTransfer.files, this._fileDropTarget, this._fileDropPosition)
+        }
+        this._cleanupFileDrag()
       }
-    }
-
-    const cleanup = () => {
-      if (this._fileDragCleanup) {
-        this._fileDragCleanup()
-        this._fileDragCleanup = null
+      const onDragEnd = () => this._cleanupFileDrag()
+      const onScrollOrResize = () => {
+        this._cachedFileRootRect = null
+        if (this._fileDropTarget?.hostElement?.isConnected) {
+          this._moveFileDropLine(this._fileDropTarget.hostElement, this._fileDropPosition)
+        }
       }
-    }
 
-    document.addEventListener('dragover', onDragOver)
-    document.addEventListener('dragleave', onDragLeave)
-    document.addEventListener('drop', onDrop, true)
-    document.addEventListener('dragend', onDragEnd)
-    window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true })
-    window.addEventListener('resize', onScrollOrResize, { passive: true })
+      document.addEventListener('dragover', onDragOver)
+      document.addEventListener('dragleave', onDragLeave)
+      document.addEventListener('drop', onDrop, true)
+      document.addEventListener('dragend', onDragEnd)
+      window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true })
+      window.addEventListener('resize', onScrollOrResize, { passive: true })
 
-    this._fileDragCleanup = () => {
-      document.removeEventListener('dragover', onDragOver)
-      document.removeEventListener('dragleave', onDragLeave)
-      document.removeEventListener('drop', onDrop, true)
-      document.removeEventListener('dragend', onDragEnd)
-      window.removeEventListener('scroll', onScrollOrResize, { capture: true } as any)
-      window.removeEventListener('resize', onScrollOrResize)
-      this._removeFileDropLine()
-      this._updateFileDragOverChain(null)
-      this._fileDropTarget = null
-      this._fileDropPosition = 'none'
-      this.dragStatus$.next(DocDndStatus.end)
-    }
-
-    return true
+      this._fileDragCleanup = () => {
+        document.removeEventListener('dragover', onDragOver)
+        document.removeEventListener('dragleave', onDragLeave)
+        document.removeEventListener('drop', onDrop, true)
+        document.removeEventListener('dragend', onDragEnd)
+        window.removeEventListener('scroll', onScrollOrResize, { capture: true } as any)
+        window.removeEventListener('resize', onScrollOrResize)
+        this._removeFileDropLine()
+        this._updateFileDragOverChain(null)
+        this._fileDropTarget = null
+        this._fileDropPosition = 'none'
+        this.dragStatus$.next(DocDndStatus.end)
+      }
+    })
   }
 
-  private _updateFileDropTarget(evt: DragEvent): void {
-    const el = document.elementFromPoint(evt.clientX, evt.clientY)
-    if (!el || el === this.doc.root.hostElement) return
-    const blockId = closetBlockId(el as Node)
-    if (!blockId) return
-    // doc.getBlockById 会在 id 未注册时抛错（不是返回 null）。
-    // 拖拽期间远端协同删除会让 closetBlockId 仍返回 DOM 上的 id 但 vm 里已经没了，
-    // 需要 try-catch 兜底。
-    let block: BlockCraft.BlockComponent | null = null
+  private _safeGetBlock(id: string | null | undefined): BlockCraft.BlockComponent | null {
+    if (!id) return null
     try {
-      block = this.doc.getBlockById(blockId)
+      return this.doc.getBlockById(id) ?? null
     } catch {
-      return
+      return null
     }
-    if (!block || block.flavour === 'root') return
+  }
 
-    const hitRect = block.hostElement.getBoundingClientRect()
-    const position = calcPositionByRect(evt, hitRect)
-    const schema = this.doc.schemas.get(block.flavour)
-    if (schema?.metadata.renderUnit) {
-      // table-cell / callout / column 等 renderUnit 的空白区域属于其内部内容流。
-      // 外部文件路径也必须与内部 block 拖拽一致：用容器上下半区决定方向，
-      // 但把实际目标和蓝线都落到首/末子 block，不能把容器自身当成兄弟落点。
-      const childBlock = position === 'before' ? block.firstChildren : block.lastChildren
-      if (!childBlock) return
-      block = childBlock
+  private _isNonFlowBlock(block: BlockCraft.BlockComponent): boolean {
+    if (block.hostElement?.dataset?.['bcPlacement'] === 'absolute') return true
+    for (let cur: BlockCraft.BlockComponent | null = block; cur; cur = cur.parentBlock ?? null) {
+      if (cur.flavour === BLOCK_PLACEMENT_LAYOUT_FLAVOUR) return true
+    }
+    return false
+  }
+
+  private _getMountedFlowChildren(container: BlockCraft.BlockComponent): BlockCraft.BlockComponent[] {
+    const rootEl = this._getRootEl()
+    const ids = container.flavour === 'root' && typeof this.doc.vm?.getMountedRootChildIds === 'function'
+      ? this.doc.vm.getMountedRootChildIds()
+      : (container.childrenRenderRef?.ids ?? container.childrenIds)
+    if (!ids?.length) return []
+    const out: BlockCraft.BlockComponent[] = []
+    for (const id of ids) {
+      const block = this.doc.vm?.get?.(id)?.instance ?? this._safeGetBlock(id)
+      if (!block || block.flavour === 'root' || this._isNonFlowBlock(block)) continue
+      if (rootEl?.isConnected && !block.hostElement?.isConnected) continue
+      out.push(block)
+    }
+    return out
+  }
+
+  private _pickNearestByY(
+    children: BlockCraft.BlockComponent[],
+    clientX: number,
+    clientY: number,
+  ): { block: BlockCraft.BlockComponent, position: 'before' | 'after' } | null {
+    let best: BlockCraft.BlockComponent | null = null
+    let bestRect: DOMRect | null = null
+    let bestDist = Infinity
+    let bestMidDist = Infinity
+    for (const child of children) {
+      const r = child.hostElement.getBoundingClientRect()
+      const dist = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0
+      const midDist = Math.abs(clientY - (r.top + r.height / 2))
+      if (dist < bestDist || (dist === bestDist && midDist < bestMidDist)) {
+        best = child
+        bestRect = r
+        bestDist = dist
+        bestMidDist = midDist
+      }
+    }
+    if (!best || !bestRect) return null
+    const pos = calcPositionByRect({ clientX, clientY }, bestRect) === 'after' ? 'after' : 'before'
+    return this._unwrapContainerTarget(best, pos, clientX, clientY)
+  }
+
+  private _unwrapContainerTarget(
+    block: BlockCraft.BlockComponent,
+    fallbackPos: 'before' | 'after',
+    clientX: number,
+    clientY: number,
+  ): { block: BlockCraft.BlockComponent, position: 'before' | 'after' } | null {
+    if (block.flavour === 'columns') {
+      for (const col of this._getMountedFlowChildren(block)) {
+        const r = col.hostElement.getBoundingClientRect()
+        if (r.width > 0 && clientX >= r.left && clientX <= r.right) {
+          const colPos = calcPositionByRect({ clientX, clientY }, r) === 'after' ? 'after' : 'before'
+          return this._unwrapContainerTarget(col, colPos, clientX, clientY)
+        }
+      }
+      return { block, position: fallbackPos }
+    }
+    if (this.doc.schemas?.get?.(block.flavour)?.metadata.renderUnit) {
+      const mounted = this._getMountedFlowChildren(block)
+      if (mounted.length) return this._pickNearestByY(mounted, clientX, clientY)
+      try {
+        const edge = fallbackPos === 'before' ? block.firstChildren : block.lastChildren
+        return edge ? { block: edge, position: fallbackPos } : null
+      } catch {
+        return null
+      }
+    }
+    return { block, position: fallbackPos }
+  }
+
+  private _canInsertFilesInto(parentId: string): boolean {
+    if (this.doc.isReadonly || this.doc.readonlyManager?.resolve?.(parentId)?.readonly) return false
+    if (typeof this.doc.canInsertChild !== 'function') return true
+    return this.doc.canInsertChild(parentId, 'attachment') || this.doc.canInsertChild(parentId, 'image')
+  }
+
+  private _updateFileDropTarget(evt: DragEvent, hitEl?: Element | null): boolean {
+    const el = hitEl !== undefined ? hitEl : document.elementFromPoint(evt.clientX, evt.clientY)
+    if (!this._isInFileDropScope(evt.target ?? el, evt.clientX, evt.clientY) || (el && !this._isInFileDropScope(el))) {
+      this._clearFileDropTarget()
+      return false
     }
 
-    this._fileDropTarget = block
-    this._fileDropPosition = position
-    const targetRect = block.hostElement.getBoundingClientRect()
-    this._moveFileDropLine(block.hostElement, position, targetRect)
-    this._updateFileDragOverChain(block)
+    const rootEl = this._getRootEl()
+    let resolved: { block: BlockCraft.BlockComponent, position: 'before' | 'after' } | null = null
+
+    if (el && el !== rootEl) {
+      const hit = this._safeGetBlock(closetBlockId(el as Node))
+      if (hit && hit.flavour !== 'root' && !this._isNonFlowBlock(hit)) {
+        const pos = calcPositionByRect(evt, hit.hostElement.getBoundingClientRect()) === 'after' ? 'after' : 'before'
+        resolved = this._unwrapContainerTarget(hit, pos, evt.clientX, evt.clientY)
+      }
+    }
+
+    // 页边距、首末块上下空白、块间隙或分页留白按 Y 轴回退至最近已挂载流式块
+    if (!resolved) {
+      let rootBlock: BlockCraft.BlockComponent | null = null
+      try { rootBlock = this.doc.root } catch { rootBlock = null }
+      if (rootBlock) {
+        resolved = this._pickNearestByY(this._getMountedFlowChildren(rootBlock), evt.clientX, evt.clientY)
+      }
+    }
+
+    while (resolved) {
+      const parentId = resolved.block.parentId ?? resolved.block.parentBlock?.id
+      if (!parentId || this._canInsertFilesInto(parentId)) break
+      const parent = resolved.block.parentBlock
+      if (!parent || parent.flavour === 'root') {
+        resolved = null
+        break
+      }
+      const pos = calcPositionByRect(evt, parent.hostElement.getBoundingClientRect()) === 'after' ? 'after' : 'before'
+      resolved = { block: parent, position: pos }
+    }
+
+    if (!resolved) {
+      this._clearFileDropTarget()
+      return false
+    }
+
+    this._fileDropTarget = resolved.block
+    this._fileDropPosition = resolved.position
+    const targetRect = resolved.block.hostElement.getBoundingClientRect()
+    this._moveFileDropLine(resolved.block.hostElement, resolved.position, targetRect)
+    this._updateFileDragOverChain(resolved.block)
+    return true
   }
 
   private _updateFileDragOverChain(target: BlockCraft.BlockComponent | null): void {
@@ -196,10 +433,14 @@ export class DocDndService {
 
   private _createFileDropLine(): void {
     if (this._fileDropLine) return
+    const rootEl = this._getRootEl()
+    if (!rootEl) return
     const el = document.createElement('div')
+    el.setAttribute('data-bc-file-drop-line', 'true')
     el.style.cssText = [
       'z-index: 10',
       'position: absolute',
+      'display: none',
       'top: 0',
       'left: 0',
       'height: 2px',
@@ -208,7 +449,7 @@ export class DocDndService {
       'will-change: transform, width, height',
       'box-shadow: 0 0 2px var(--bc-active-color-light)',
     ].join(';')
-    this.doc.root.hostElement.appendChild(el)
+    rootEl.appendChild(el)
     this._fileDropLine = el
     this._lastFileDropLineRect = null
     this._cachedFileRootRect = null
@@ -224,7 +465,11 @@ export class DocDndService {
 
   private _moveFileDropLine(host: HTMLElement, position: DragPosition, hostRect = host.getBoundingClientRect()): void {
     if (!this._fileDropLine) return
-    if (position === 'none') return
+    if (position === 'none') {
+      this._fileDropLine.style.display = 'none'
+      return
+    }
+    this._fileDropLine.style.display = ''
     const scale = this.doc.viewScale.geometryScale
     const rootRect = this._cachedFileRootRect?.scale === scale ? this._cachedFileRootRect : this._refreshFileRootRect()
     const rect = calcDragLineRect(rootRect, hostRect, position, scale)

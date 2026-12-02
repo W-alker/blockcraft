@@ -98,6 +98,8 @@ export interface DocConfig {
   maxIncomingContentBytes?: number
   // 如果不传递，会尝试向上遍历获取
   scrollContainer?: HTMLElement
+  /** Optional outer host element covering editor body spacers around `doc.root.hostElement`. */
+  fileDropHost?: HTMLElement | null
   /** Optional root-child view virtualization. Disabled by default. */
   virtualization?: VirtualizationConfig
   /**
@@ -312,6 +314,7 @@ export class BlockCraftDoc {
     this.objectSizing.destroy()
     this.model.destroy()
     this.placement.destroy()
+    this.dndService.destroy()
     this.dragController.destroy()
     this._subscriptions.unsubscribe()
   }

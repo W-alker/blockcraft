@@ -2,7 +2,18 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-01 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-02 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 外部文件拖入空白区响应与拖拽离开清理（2026-12-02）
+
+- Severity: minor（兼容新增可选宿主元素 `DocConfig.fileDropHost`，修复外部文件拖入空白区无响应及移出后蓝线残留；未调整版本号）。
+- New APIs: `DocConfig.fileDropHost?: HTMLElement | null`。
+- What changed / Why: 外部 OS 文件拖入此前仅在 `root.hostElement` 上监听 `dragenter`，命中根容器留白、块间外边距、首尾留白时直接返回，且 `dragleave` 仅按视口 `0..innerWidth/innerHeight` 判断退出，导致纸面空白处不响应、拖向侧栏/标题头或快速甩出 WebView 窗口后蓝线残留。
+- Behavior Changes:
+  - 作用域内未直接命中流式块时，按 `clientY` 基于当前已挂载流式子块（排除 `placement-layout` 浮动层）回退到最近块的 `before / after`；蓝线初始隐藏，仅在非只读且允许插入时显示。
+  - 移出有效正文作用域（含移入 `.bc-page-header`、嵌套编辑器、纸面水平宽度外区域）或 `dragleave` 的 `relatedTarget` 为 `null`（离开窗口/WebView）、`readonlySwitch$`、`doc.destroy()` 时立即清理蓝线与监听，不再误拦截作用域外释放。
+- Migration Recipe: 默认以 `doc.root.hostElement` 为作用域；若宿主在 `root.hostElement` 外有首尾空白热区，可在构造 `BlockCraftDoc` 时传入 `fileDropHost: editorHostElement`。
+- Affected ai-skills files: `blockcraft-app.md`。
 
 ## 0.12.32 — 列表块排除首行缩进（2026-12-01）
 

@@ -561,3 +561,219 @@ describe('DocDndService readonly insertion preflight', () => {
     expect(doc.chain).not.toHaveBeenCalled()
   })
 })
+
+describe('DocDndService external file blank area & leave cleanup', () => {
+  function rect(x: number, y: number, width: number, height: number): DOMRect {
+    return DOMRect.fromRect({ x, y, width, height })
+  }
+
+  function createFileDragEvent(
+    type: string,
+    init: {
+      clientX?: number
+      clientY?: number
+      relatedTarget?: EventTarget | null
+      files?: File[]
+    } = {},
+  ): DragEvent {
+    const evt = new Event(type, { bubbles: true, cancelable: true }) as DragEvent
+    const fileList = init.files ?? []
+    Object.defineProperty(evt, 'clientX', { value: init.clientX ?? 200 })
+    Object.defineProperty(evt, 'clientY', { value: init.clientY ?? 200 })
+    Object.defineProperty(evt, 'relatedTarget', { value: init.relatedTarget ?? null })
+    Object.defineProperty(evt, 'dataTransfer', {
+      value: {
+        types: ['Files'],
+        items: fileList.length
+          ? fileList.map(f => ({ kind: 'file', type: f.type }))
+          : [{ kind: 'file', type: 'application/pdf' }],
+        files: Object.assign(fileList.slice(), { length: fileList.length }),
+        dropEffect: 'none',
+      },
+    })
+    return evt
+  }
+
+  it('resolves paper top/bottom/margin blank areas to nearest mounted flow block and ignores placement-layout', () => {
+    const workspace = document.createElement('div')
+    const paper = document.createElement('div')
+    const flowHeader = document.createElement('div')
+    const editorHost = document.createElement('div')
+    const paginatedHeader = document.createElement('div')
+    paginatedHeader.className = 'bc-page-header'
+    const topSpacer = document.createElement('div')
+    const rootHost = document.createElement('div')
+    rootHost.setAttribute('data-blockcraft-root', 'true')
+    const bottomSpacer = document.createElement('div')
+    const sidebar = document.createElement('div')
+
+    const b1 = makeBlock('b1', 'root', 'paragraph', { __index: 0 })
+    const b2 = makeBlock('b2', 'root', 'paragraph', { __index: 1 })
+    const placementLayout = makeBlock('pl', 'root', 'placement-layout', { __index: 2 })
+    b1.hostElement.dataset['blockId'] = 'b1'
+    b2.hostElement.dataset['blockId'] = 'b2'
+    placementLayout.hostElement.dataset['blockId'] = 'pl'
+    rootHost.append(b1.hostElement, b2.hostElement, placementLayout.hostElement)
+    editorHost.append(paginatedHeader, topSpacer, rootHost, bottomSpacer)
+    paper.append(flowHeader, editorHost)
+    workspace.append(sidebar, paper)
+    document.body.appendChild(workspace)
+
+    try {
+      spyOn(flowHeader, 'getBoundingClientRect').and.returnValue(rect(100, 40, 800, 80))
+      spyOn(editorHost, 'getBoundingClientRect').and.returnValue(rect(100, 120, 800, 620))
+      spyOn(paginatedHeader, 'getBoundingClientRect').and.returnValue(rect(100, 120, 800, 30))
+      spyOn(topSpacer, 'getBoundingClientRect').and.returnValue(rect(100, 150, 800, 30))
+      spyOn(rootHost, 'getBoundingClientRect').and.returnValue(rect(100, 180, 800, 470))
+      spyOn(b1.hostElement, 'getBoundingClientRect').and.returnValue(rect(172, 190, 656, 30))
+      spyOn(b2.hostElement, 'getBoundingClientRect').and.returnValue(rect(172, 250, 656, 30))
+      spyOn(placementLayout.hostElement, 'getBoundingClientRect').and.returnValue(rect(100, 180, 800, 470))
+      spyOn(bottomSpacer, 'getBoundingClientRect').and.returnValue(rect(100, 650, 800, 90))
+
+      const rootBlock = makeBlock('root', null, 'root', {
+        hostElement: rootHost,
+        childrenIds: ['b1', 'b2', 'pl'],
+      })
+      b1.parentBlock = rootBlock
+      b2.parentBlock = rootBlock
+      placementLayout.parentBlock = rootBlock
+
+      let afterInitCb: (() => void) | undefined
+      const doc = makeMockDoc({ root: rootBlock, b1, b2, pl: placementLayout })
+      doc.root = rootBlock
+      doc.rootId = 'root'
+      doc.config = { fileDropHost: editorHost }
+      doc.vm = {
+        getMountedRootChildIds: () => ['b1', 'b2', 'pl'],
+        get: (id: string) => ({ instance: ({ b1, b2, pl: placementLayout } as any)[id] }),
+      }
+      doc.afterInit = (cb: () => void) => { afterInitCb = cb }
+
+      const svc = new DocDndService(doc)
+      afterInitCb?.()
+
+      const hitSpy = spyOn(document, 'elementFromPoint')
+
+      // 1) 拖入底部空白热区（bottomSpacer，不在 rootHost 内）：应启动会话并落点到 b2 after（忽略 placement-layout）
+      hitSpy.and.returnValue(bottomSpacer)
+      bottomSpacer.dispatchEvent(createFileDragEvent('dragenter', { clientX: 300, clientY: 680 }))
+      const overBottom = createFileDragEvent('dragover', { clientX: 300, clientY: 680 })
+      bottomSpacer.dispatchEvent(overBottom)
+
+      expect(overBottom.defaultPrevented).toBeTrue()
+      expect((svc as any)._fileDropTarget).toBe(b2)
+      expect((svc as any)._fileDropPosition).toBe('after')
+      expect(rootHost.querySelector('[data-bc-file-drop-line]')).not.toBeNull()
+
+      // 2) 移到顶部空白间隔条（topSpacer）：落点切到 b1 before
+      hitSpy.and.returnValue(topSpacer)
+      topSpacer.dispatchEvent(createFileDragEvent('dragover', { clientX: 300, clientY: 160 }))
+      expect((svc as any)._fileDropTarget).toBe(b1)
+      expect((svc as any)._fileDropPosition).toBe('before')
+
+      // 3) 移到正文左侧 72px 页边距留白（与 b2 同行）：落点到 b2
+      hitSpy.and.returnValue(rootHost)
+      rootHost.dispatchEvent(createFileDragEvent('dragover', { clientX: 120, clientY: 270 }))
+      expect((svc as any)._fileDropTarget).toBe(b2)
+      expect((svc as any)._fileDropPosition).toBe('after')
+
+      // 4) 移入分页态标题头部（.bc-page-header）或宿主外标题头部（flowHeader）：立即清理蓝线与落点，不拦截事件
+      hitSpy.and.returnValue(paginatedHeader)
+      const overPaginatedHeader = createFileDragEvent('dragover', { clientX: 300, clientY: 130 })
+      paginatedHeader.dispatchEvent(overPaginatedHeader)
+      expect(overPaginatedHeader.defaultPrevented).toBeFalse()
+      expect((svc as any)._fileDropTarget).toBeNull()
+      expect(rootHost.querySelector('[data-bc-file-drop-line]')).toBeNull()
+
+      hitSpy.and.returnValue(flowHeader)
+      const overFlowHeader = createFileDragEvent('dragover', { clientX: 300, clientY: 60 })
+      flowHeader.dispatchEvent(overFlowHeader)
+      expect(overFlowHeader.defaultPrevented).toBeFalse()
+      expect((svc as any)._fileDropTarget).toBeNull()
+
+      svc.destroy()
+    } finally {
+      workspace.remove()
+    }
+  })
+
+  it('cleans up stuck drop line when dragging out to sidebar or fast-exiting window with relatedTarget=null', () => {
+    const workspace = document.createElement('div')
+    const sidebar = document.createElement('div')
+    const paper = document.createElement('div')
+    const rootHost = document.createElement('div')
+    rootHost.setAttribute('data-blockcraft-root', 'true')
+    const b1 = makeBlock('b1', 'root', 'paragraph', { __index: 0 })
+    b1.hostElement.dataset['blockId'] = 'b1'
+    rootHost.appendChild(b1.hostElement)
+    paper.appendChild(rootHost)
+    workspace.append(sidebar, paper)
+    document.body.appendChild(workspace)
+
+    try {
+      spyOn(paper, 'getBoundingClientRect').and.returnValue(rect(240, 0, 800, 600))
+      spyOn(rootHost, 'getBoundingClientRect').and.returnValue(rect(240, 0, 800, 600))
+      spyOn(b1.hostElement, 'getBoundingClientRect').and.returnValue(rect(312, 40, 656, 30))
+
+      const rootBlock = makeBlock('root', null, 'root', {
+        hostElement: rootHost,
+        childrenIds: ['b1'],
+      })
+      b1.parentBlock = rootBlock
+
+      let afterInitCb: (() => void) | undefined
+      const doc = makeMockDoc({ root: rootBlock, b1 })
+      doc.root = rootBlock
+      doc.rootId = 'root'
+      doc.config = { fileDropHost: paper }
+      doc.afterInit = (cb: () => void) => { afterInitCb = cb }
+
+      const svc = new DocDndService(doc)
+      afterInitCb?.()
+      const onInsertSpy = spyOn(svc, 'onInsertFiles')
+      const hitSpy = spyOn(document, 'elementFromPoint').and.returnValue(b1.hostElement)
+
+      // 进入文档产生蓝线
+      b1.hostElement.dispatchEvent(createFileDragEvent('dragenter', { clientX: 400, clientY: 50 }))
+      b1.hostElement.dispatchEvent(createFileDragEvent('dragover', { clientX: 400, clientY: 50 }))
+      expect(rootHost.querySelector('[data-bc-file-drop-line]')).not.toBeNull()
+
+      // 情况 A：不松手移向同窗口左侧边栏（坐标仍在窗口内，relatedTarget 为 sidebar）
+      paper.dispatchEvent(createFileDragEvent('dragleave', {
+        clientX: 80,
+        clientY: 50,
+        relatedTarget: sidebar,
+      }))
+      expect(rootHost.querySelector('[data-bc-file-drop-line]')).toBeNull()
+      expect((svc as any)._fileDropTarget).toBeNull()
+
+      // 在侧边栏松手不应误插文档
+      hitSpy.and.returnValue(sidebar)
+      const sidebarDrop = createFileDragEvent('drop', {
+        clientX: 80,
+        clientY: 50,
+        files: [new File(['a'], 'a.pdf', { type: 'application/pdf' })],
+      })
+      sidebar.dispatchEvent(sidebarDrop)
+      expect(onInsertSpy).not.toHaveBeenCalled()
+
+      // 情况 B：再次拖入文档后，快速甩出 WebView 窗口（clientX/Y 仍为窗口内正值，但 relatedTarget === null）
+      hitSpy.and.returnValue(b1.hostElement)
+      b1.hostElement.dispatchEvent(createFileDragEvent('dragenter', { clientX: 400, clientY: 50 }))
+      b1.hostElement.dispatchEvent(createFileDragEvent('dragover', { clientX: 400, clientY: 50 }))
+      expect(rootHost.querySelector('[data-bc-file-drop-line]')).not.toBeNull()
+
+      b1.hostElement.dispatchEvent(createFileDragEvent('dragleave', {
+        clientX: 260,
+        clientY: 50,
+        relatedTarget: null,
+      }))
+      expect(rootHost.querySelector('[data-bc-file-drop-line]')).toBeNull()
+      expect((svc as any)._fileDropTarget).toBeNull()
+
+      svc.destroy()
+    } finally {
+      workspace.remove()
+    }
+  })
+})
