@@ -26,10 +26,10 @@ export function createParagraphAlignmentExamples(doc: BlockCraft.Doc): IBlockSna
       {insert:'English words and 中文混排。'},
     ],{textAlign}));
     for (const side of ['right','left','auto'] as const) {
-      const label=side==='right'?'图片居左，文字右绕':side==='left'?'图片居右，文字左绕':'图片居中，文字双侧环绕';
+      const label=side==='right'?'左环绕（图片居左，文字右绕）':side==='left'?'右环绕（图片居右，文字左绕）':'历史 auto 数据兜底（按 x 贴靠左/右侧环绕）';
       children.push(title(`${name} · ${label}`));
       children.push(paragraph([
-        {insert:{image},attributes:{width:180,height:116,wrap:true,side,x:side==='right'?0:side==='left'?0.75:0.36,gap:12}},
+        {insert:{image},attributes:{width:180,height:116,wrap:true,side,x:side==='right'?0:side==='left'?1:0.36,gap:12}},
         {insert:body.repeat(9)},
       ],{textAlign}));
     }

@@ -170,20 +170,17 @@ describe('InlinePositionMapper canonical code lines', () => {
     expect(mapper.domPointToModelPoint(container, container, 2)).toBe(1)
   })
 
-  it('keeps fragment wrappers and pagination gaps out of model offsets', () => {
+  it('keeps page-slice wrappers and pagination gaps out of model offsets', () => {
     build([
       {insert: 'ab', attributes: {color: 'red'}},
       {insert: 'c', attributes: {color: 'blue'}},
       {insert: 'de', attributes: {bold: true}},
     ], false)
     const [first, second, third] = scroll.leaves as TextBlot[]
-    const group = document.createElement('span')
-    group.setAttribute('data-bc-inline-fragment-group', '')
-    const fragment = document.createElement('span')
-    fragment.setAttribute('data-bc-inline-fragment-side', 'left')
-    container.insertBefore(group, first.domNode)
-    fragment.append(first.domNode, second.domNode)
-    group.appendChild(fragment)
+    const slice = document.createElement('span')
+    slice.setAttribute('data-bc-inline-page-slice', '0')
+    container.insertBefore(slice, first.domNode)
+    slice.append(first.domNode, second.domNode)
     const pageGap = document.createElement('span')
     pageGap.setAttribute('data-bc-inline-pagination-gap', '')
     container.insertBefore(pageGap, third.domNode)
@@ -191,8 +188,46 @@ describe('InlinePositionMapper canonical code lines', () => {
     expect([0, 1, 2, 3, 4, 5].map(offset => mapper.domPointToModelPoint(container, container, offset)))
       .toEqual([0, 0, 3, 3, 5, 5])
     expect(mapper.domPointToModelPoint(container, second.textNode, 1)).toBe(3)
-    expect(mapper.modelPointToDomPoint(container, 3)).toEqual({node: second.textNode, offset: 1})
+    expect(mapper.modelPointToDomPoint(container, 3)).toEqual({node: third.textNode, offset: 0})
+    expect(mapper.modelPointToDomPoint(container, 3, 'before')).toEqual({node: second.textNode, offset: 1})
     expect(mapper.modelPointToDomPoint(container, 4)).toEqual({node: third.textNode, offset: 1})
+  })
+
+  it('confines single-page ranges to their own page slice at pagination cuts', () => {
+    build([{insert: 'abcdef'}], false)
+    const split = scroll.splitTextForLayout(3)!
+    expect(split).not.toBeNull()
+    const [first, second] = scroll.leaves as TextBlot[]
+    const slice0 = document.createElement('span')
+    slice0.setAttribute('data-bc-inline-page-slice', '0')
+    const pageGap = document.createElement('span')
+    pageGap.setAttribute('data-bc-inline-pagination-gap', '')
+    const slice1 = document.createElement('span')
+    slice1.setAttribute('data-bc-inline-page-slice', '1')
+    const endBreak = scroll.children.find(child => child.type === 'break')!.domNode
+    slice0.append(scroll.leadingGapNode!, first.domNode)
+    slice1.append(second.domNode, endBreak)
+    container.append(slice0, pageGap, slice1)
+
+    expect(mapper.domPointToModelPoint(container, slice0, 0)).toBe(0)
+    expect(mapper.domPointToModelPoint(container, slice0, 1)).toBe(0)
+    expect(mapper.domPointToModelPoint(container, slice0, 2)).toBe(3)
+    expect(mapper.domPointToModelPoint(container, pageGap, 0)).toBe(3)
+    expect(mapper.domPointToModelPoint(container, slice1, 0)).toBe(3)
+    expect(mapper.domPointToModelPoint(container, slice1, 1)).toBe(6)
+    expect(mapper.domPointToModelPoint(container, slice1, 2)).toBe(6)
+
+    const page1Range = mapper.modelRangeToDomRange(container, 0, 3)
+    expect(slice0.contains(page1Range.startContainer)).toBeTrue()
+    expect(slice0.contains(page1Range.endContainer)).toBeTrue()
+    expect(page1Range.endContainer).toBe(first.textNode)
+    expect(page1Range.endOffset).toBe(3)
+
+    const page2Range = mapper.modelRangeToDomRange(container, 3, 5)
+    expect(slice1.contains(page2Range.startContainer)).toBeTrue()
+    expect(slice1.contains(page2Range.endContainer)).toBeTrue()
+    expect(page2Range.startContainer).toBe(second.textNode)
+    expect(page2Range.startOffset).toBe(0)
   })
 
   it('refreshes offsets after text, attribute and line-structure mutations', () => {

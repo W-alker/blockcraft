@@ -195,16 +195,17 @@ describe('split-points - computeSplitOffsets (真实 DOM)', () => {
     expect(computeSplitOffsets(host, 'paragraph')).toEqual([]);
   });
 
-  it('双侧环绕 fragment group 内部不可切，但 group 上下边界仍允许', () => {
+  it('环绕图片 shell 内部不可切，但上下边界仍允许', () => {
     const host = track(mountLines(10, 20));
     const baseline = computeSplitOffsets(host, 'paragraph');
     const top = baseline[2];
     const bottom = baseline[4];
-    const group = document.createElement('span');
-    group.setAttribute('data-bc-inline-fragment-group', '');
-    group.style.cssText =
+    const shell = document.createElement('span');
+    shell.setAttribute('data-bc-inline-float', '');
+    shell.setAttribute('data-bc-inline-image-layout', 'wrap');
+    shell.style.cssText =
       `position:absolute;left:0;top:${top}px;width:10px;height:${bottom - top}px;`;
-    host.appendChild(group);
+    host.appendChild(shell);
 
     expect(computeSplitOffsets(host, 'paragraph')).toEqual(
       baseline.filter(cut => cut <= top || cut >= bottom),

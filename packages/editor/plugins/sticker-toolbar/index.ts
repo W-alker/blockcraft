@@ -6,6 +6,9 @@ import {nextTick} from '../../global'
 import {isSelectionAlive} from '../../framework/modules/selection/liveness'
 import {isObjectToolbarOwnedTarget} from '../object-layout/object-toolbar-interaction'
 import {InlineObjectInteractionController} from '../object-layout/inline-object-interaction'
+import {
+  isInlineWrapLayoutValue,
+} from '../img-toolbar/widgets/inline-image-layout-options'
 import {InlineObjectToolbarComponent, INLINE_OBJECT_LAYOUT_OPTIONS} from '../object-layout/inline-object-toolbar.component'
 
 /** Layout controls for the selected Sticker Block; movement stays in ObjectDragPlugin. */
@@ -105,15 +108,15 @@ export class StickerToolbarPlugin extends DocPlugin {
     componentRef.setInput('layout', this.doc.placement.getObjectLayout(block))
     componentRef.setInput('label', '')
     const options = INLINE_OBJECT_LAYOUT_OPTIONS.filter(({value}) =>
-      this.doc.placement.supportsObjectLayout(block, value === 'wrap' ? 'inline' : value))
+      this.doc.placement.supportsObjectLayout(block, isInlineWrapLayoutValue(value) ? 'inline' : value))
     componentRef.setInput('layoutOptions', options)
     componentRef.instance.onItemClicked.pipe(takeUntil(this.close$)).subscribe(item => {
       const layout = options.find(option => option.value === item.value)?.value
       if (item.name !== 'object-layout' || !layout) return
       if (!this.isWritable(block)) { this.close(); return }
-      if (layout === 'wrap') {
+      if (layout === 'wrap-left' || layout === 'wrap-right') {
         if (!this.doc.placement.supportsObjectLayout(block, 'inline')) return
-        if (this.inlineObject?.convertBlockToInline(block, true)) this.close()
+        if (this.inlineObject?.convertBlockToInline(block, layout)) this.close()
         return
       }
       if (!this.doc.placement.setObjectLayout(block, layout)) return

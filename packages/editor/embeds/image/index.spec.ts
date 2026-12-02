@@ -76,8 +76,10 @@ describe('inlineImageEmbedConverter', () => {
     const image = view.querySelector<HTMLImageElement>('img.bc-inline-image')!;
 
     expect(view.style.width).toBe('320px');
+    expect(view.style.height).toBe('240px');
     expect(view.style.aspectRatio).toBe('320 / 240');
     expect(frame.style.width).toBe('320px');
+    expect(frame.style.height).toBe('240px');
     expect(frame.style.aspectRatio).toBe('320 / 240');
     expect(frame.dataset['bcResourceState']).toBe('loading');
 

@@ -5,7 +5,6 @@ import {
 import type {EmbedConverter} from '../index'
 import {InlineRuntime} from './inline-runtime'
 import {INLINE_PAGINATION_GAP_ATTRIBUTE} from './inline-pagination-projection'
-import {InlineRangeMeasurer} from './inline-fragment-layout'
 import {
   applyInlinePaginationGaps,
   clearInlinePaginationGaps,
@@ -167,15 +166,17 @@ describe('InlineRuntime inline float lifecycle', () => {
     expect(marker!.style.background).toBe('transparent')
     expect(runtime.textLength).toBe(6)
     expect(runtime.scrollBlot.leaves.length).toBe(2)
-    expect(runtime.modelPointToDom(3).node.textContent).toBe('abc')
+    expect(runtime.modelPointToDom(3).node.textContent).toBe('def')
+    expect(runtime.modelPointToDom(3, 'before').node.textContent).toBe('abc')
 
-    // Boundary lies after leading-gap + left blot + pagination marker, but
-    // the marker contributes zero model characters.
+    // Boundary lies after slice 0 + pagination marker, and the marker
+    // contributes zero model characters.
     const markerIndex = Array.from(container.childNodes).indexOf(marker!)
     expect(runtime.domPointToModel(container, markerIndex + 1)).toBe(3)
 
     clearInlinePaginationGaps(runtime)
     expect(container.querySelector(`[${INLINE_PAGINATION_GAP_ATTRIBUTE}]`)).toBeNull()
+    expect(container.querySelector('[data-bc-inline-page-slice]')).toBeNull()
     expect(runtime.scrollBlot.leaves.length).toBe(1)
     expect(runtime.textLength).toBe(6)
     runtime.destroy()
@@ -351,16 +352,11 @@ describe('InlineRuntime inline float lifecycle', () => {
     document.body.appendChild(host)
     const runtime = new InlineRuntime(container, new Map())
     runtime.render([{insert: 'abcdefghijklmnopqrstuvwx'}])
-    const hiddenFit = spyOn(
-      InlineRangeMeasurer.prototype,
-      'fitFragment',
-    ).and.callThrough()
 
     const points = measureInlinePaginationLineStarts(runtime, 2)
 
     expect(points.length).toBeGreaterThan(1)
     expect(points.length).toBeLessThanOrEqual(2)
-    expect(hiddenFit).not.toHaveBeenCalled()
     expect(points.every((point, index) =>
       point.offset > (points[index - 1]?.offset ?? 0)
       && point.top > (points[index - 1]?.top ?? -1),
@@ -689,7 +685,7 @@ describe('InlineRuntime inline float lifecycle', () => {
     runtime.destroy()
   })
 
-  it('measures dual-auto pagination anchors only outside a wrapped shape band', () => {
+  it('measures pagination anchors only outside a legacy auto wrapped shape band', () => {
     const {container, runtime} = createConnectedInlineRuntime()
     const before = '环绕对象之前的普通段落文本。'.repeat(8)
     const after = '环绕对象之后继续形成足够多的视觉行用于分页。'.repeat(45)
@@ -704,17 +700,18 @@ describe('InlineRuntime inline float lifecycle', () => {
     ])
     refreshInlineFloatLayout(runtime)
 
-    const group = container.querySelector<HTMLElement>(
-      '[data-bc-inline-fragment-group]',
+    const shell = container.querySelector<HTMLElement>(
+      '[data-bc-inline-object="shape"]',
     )!
-    expect(group).not.toBeNull()
-    const band = relativeBand(container, group)
-    expect(band.bottom - band.top).toBeGreaterThanOrEqual(112)
+    expect(shell).not.toBeNull()
+    expect(shell.style.cssFloat).toBe('left')
+    const band = relativeBand(container, shell)
+    expect(band.bottom - band.top).toBeCloseTo(100, 1)
 
     const points = measureInlinePaginationLineStarts(runtime, 256)
 
     expect(points.length).toBeGreaterThan(2)
-    expect(points.some(point => point.top < band.top - 0.75)).toBeTrue()
+    expect(points.some(point => point.top <= band.top + 0.75)).toBeTrue()
     expect(points.some(point => point.top >= band.bottom - 0.75)).toBeTrue()
     expect(points.filter(point =>
       point.top > band.top + 0.75
@@ -727,7 +724,7 @@ describe('InlineRuntime inline float lifecycle', () => {
     runtime.destroy()
   })
 
-  it('composes dual-auto wrapping with page gaps without changing model offsets', () => {
+  it('composes legacy auto wrapping with page-slice gaps without changing model offsets', () => {
     const releases: jasmine.Spy[] = []
     const beginSelectionProjection = jasmine.createSpy(
       'beginSelectionProjection',
@@ -755,10 +752,9 @@ describe('InlineRuntime inline float lifecycle', () => {
     beginSelectionProjection.calls.reset()
     releases.length = 0
 
-    const naturalGroup = container.querySelector<HTMLElement>(
-      '[data-bc-inline-fragment-group]',
-    )!
-    const band = relativeBand(container, naturalGroup)
+    const shell = container.querySelector<HTMLElement>('.bc-inline-image-shell')!
+    expect(shell.style.cssFloat).toBe('left')
+    const band = relativeBand(container, shell)
     const point = measureInlinePaginationLineStarts(runtime, 256).find(
       candidate => candidate.top >= band.bottom - 0.75,
     )!
@@ -778,25 +774,17 @@ describe('InlineRuntime inline float lifecycle', () => {
     const marker = container.querySelector<HTMLElement>(
       `[${INLINE_PAGINATION_GAP_ATTRIBUTE}]`,
     )!
-    const projectedGroup = container.querySelector<HTMLElement>(
-      '[data-bc-inline-fragment-group]',
-    )
     const frame = container.querySelector<HTMLElement>(
       '.bc-inline-image-frame',
     )
     expect(marker).not.toBeNull()
     expect(marker.parentElement).toBe(container)
-    expect(projectedGroup).not.toBeNull()
     expect(frame).not.toBeNull()
     expect(frame!.isConnected).toBeTrue()
-    expect(frame!.style.visibility).toBe('visible')
     expect(applyInlinePaginationGaps(runtime, [gap])).toBeTrue()
     expect(container.querySelector(
       `[${INLINE_PAGINATION_GAP_ATTRIBUTE}]`,
     )).toBe(marker)
-    expect(container.querySelector(
-      '[data-bc-inline-fragment-group]',
-    )).toBe(projectedGroup)
     expect(runtime.textLength).toBe(originalLength)
     expect(runtimeModelOrder(runtime)).toBe(originalOrder)
     let domPoint = runtime.modelPointToDom(mappedOffset)
@@ -808,9 +796,6 @@ describe('InlineRuntime inline float lifecycle', () => {
     expect(container.querySelector(
       `[${INLINE_PAGINATION_GAP_ATTRIBUTE}]`,
     )).toBeNull()
-    expect(container.querySelector(
-      '[data-bc-inline-fragment-group]',
-    )).not.toBeNull()
     expect(container.querySelector('.bc-inline-image-frame')).not.toBeNull()
     expect(runtime.textLength).toBe(originalLength)
     expect(runtimeModelOrder(runtime)).toBe(originalOrder)
@@ -820,49 +805,6 @@ describe('InlineRuntime inline float lifecycle', () => {
     expect(beginSelectionProjection).toHaveBeenCalled()
     expect(releases.length).toBe(beginSelectionProjection.calls.count())
     expect(releases.every(release => release.calls.count() === 1)).toBeTrue()
-    runtime.destroy()
-  })
-
-  it('fails closed when a manual page gap intersects a dual float group', () => {
-    const {container, runtime} = createConnectedInlineRuntime()
-    const before = '环绕图片前置文本。'.repeat(5)
-    const after = '环绕图片带内以及带后的正文。'.repeat(35)
-    runtime.render([
-      {insert: before},
-      createInlineImageDelta(TEST_IMAGE_URL, 180, 100, {
-        wrap: true,
-        side: 'auto',
-        x: 0.35,
-        gap: 12,
-      })!,
-      {insert: after},
-    ])
-    refreshInlineFloatLayout(runtime)
-    const originalLength = runtime.textLength
-    const originalOrder = runtimeModelOrder(runtime)
-    const insideGroupOffset = before.length + 1
-
-    expect(applyInlinePaginationGaps(runtime, [{
-      offset: insideGroupOffset,
-      height: 140,
-      backdropOffset: 100,
-      backdropHeight: 20,
-    }])).toBeFalse()
-
-    expect(container.querySelector(
-      `[${INLINE_PAGINATION_GAP_ATTRIBUTE}]`,
-    )).toBeNull()
-    expect(container.querySelector(
-      '[data-bc-inline-fragment-group]',
-    )).not.toBeNull()
-    const frame = container.querySelector<HTMLElement>(
-      '.bc-inline-image-frame',
-    )
-    expect(frame).not.toBeNull()
-    expect(frame!.isConnected).toBeTrue()
-    expect(frame!.style.visibility).toBe('visible')
-    expect(runtime.textLength).toBe(originalLength)
-    expect(runtimeModelOrder(runtime)).toBe(originalOrder)
     runtime.destroy()
   })
 
@@ -886,9 +828,6 @@ describe('InlineRuntime inline float lifecycle', () => {
     )!
     expect(shell).not.toBeNull()
     expect(shell.style.cssFloat).toBe('left')
-    expect(container.querySelector(
-      '[data-bc-inline-fragment-group]',
-    )).toBeNull()
     const band = relativeBand(container, shell)
     const points = measureInlinePaginationLineStarts(runtime, 256)
     expect(points.length).toBeGreaterThan(0)
@@ -925,68 +864,35 @@ describe('InlineRuntime inline float lifecycle', () => {
     runtime.destroy()
   })
 
-  it('projects eligible auto wrapping into real left and right text fragments', () => {
-    const host = document.createElement('div')
-    const container = document.createElement('div')
-    host.dataset['inlineRuntimeTestHost'] = 'true'
-    host.style.width = '600px'
-    container.className = 'edit-container'
-    container.style.width = '600px'
-    container.style.font = '16px/20px Arial'
-    container.style.whiteSpace = 'break-spaces'
-    container.style.wordBreak = 'break-all'
-    host.appendChild(container)
-    document.body.appendChild(host)
-    const runtime = new InlineRuntime(
-      container,
-      new Map(withDefaultEmbedConverters()),
-    )
-
-    const before = '前置文本用于确认锚点行与左侧片段。'
-    const after =
-      '后置文本继续进入右侧以及后续多行片段，且必须保留真实文本节点。'.repeat(3)
+  it('maps legacy auto wrap data to static left and right CSS floats without fragment cloning', () => {
+    const {container, runtime} = createConnectedInlineRuntime(600)
     runtime.render([
-      {insert: before},
-      createInlineImageDelta('https://cdn.example.com/center.png', 180, 80, {
+      createInlineImageDelta('https://cdn.example.com/left-auto.png', 160, 80, {
         wrap: true,
         side: 'auto',
         x: 0.35,
         gap: 12,
       })!,
-      {insert: after},
+      {insert: '左侧兜底环绕文本。'.repeat(6)},
+      createInlineImageDelta('https://cdn.example.com/right-auto.png', 160, 80, {
+        wrap: true,
+        side: 'auto',
+        x: 0.65,
+        gap: 14,
+      })!,
+      {insert: '右侧兜底环绕文本。'.repeat(6)},
     ])
-    ;(runtime as any)._inlineFloatLayout.refresh()
 
-    const group = container.querySelector('[data-bc-inline-fragment-group]')
-    const left = group?.querySelector('[data-bc-inline-fragment-side="left"]')
-    const right = group?.querySelector('[data-bc-inline-fragment-side="right"]')
-    expect(group).not.toBeNull()
-    expect(left?.querySelector('c-text')).not.toBeNull()
-    expect(right?.querySelector('c-text')).not.toBeNull()
-    const leftRect = left!.getBoundingClientRect()
-    const rightRect = right!.getBoundingClientRect()
-    const frameRect = group!
-      .querySelector<HTMLElement>('.bc-inline-image-frame')!
-      .getBoundingClientRect()
-    expect(Math.abs(leftRect.top - rightRect.top)).toBeLessThanOrEqual(0.75)
-    expect(leftRect.right).toBeLessThanOrEqual(frameRect.left - 12 + 0.75)
-    expect(rightRect.left).toBeGreaterThanOrEqual(frameRect.right + 12 - 0.75)
-    expect(runtime.textLength).toBeGreaterThan(100)
-
-    runtime.applyDelta([
-      {retain: before.length + 1 + after.length},
-      {insert: '增量'},
-    ])
-    ;(runtime as any)._inlineFloatLayout.refresh()
-    expect(runtime.textLength).toBe(before.length + 1 + after.length + 2)
-    expect(
-      container.querySelector('[data-bc-inline-fragment-group]'),
-    ).not.toBeNull()
+    const shells = container.querySelectorAll<HTMLElement>('.bc-inline-image-shell')
+    expect(shells.length).toBe(2)
+    expect(shells[0].style.cssFloat).toBe('left')
+    expect(shells[0].style.marginRight).toBe('12px')
+    expect(shells[0].style.marginBottom).toBe('0px')
+    expect(shells[1].style.cssFloat).toBe('right')
+    expect(shells[1].style.marginLeft).toBe('14px')
+    expect(shells[1].style.marginBottom).toBe('0px')
 
     runtime.destroy()
-    expect(
-      container.querySelector('[data-bc-inline-fragment-group]'),
-    ).toBeNull()
   })
 
   it('keeps heading Mention, link and formula geometry out of a wrapped image', () => {
@@ -1059,11 +965,10 @@ describe('InlineRuntime inline float lifecycle', () => {
       {insert: {latex: 'E = mc²'}},
       {insert: suffix},
     ])
+    const shell = container.querySelector<HTMLElement>('.bc-inline-image-shell')!
     const pendingFrame = container.querySelector<HTMLElement>(
       '.bc-inline-image-frame',
     )!
-    // The package Karma target does not load the application-level frame
-    // display rule. Keep the test geometry equivalent to the real editor.
     pendingFrame.style.display = 'block'
     refreshInlineFloatLayout(runtime)
 
@@ -1078,12 +983,6 @@ describe('InlineRuntime inline float lifecycle', () => {
       beforeFormula.length
 
     const expectRichLayout = () => {
-      const group = container.querySelector<HTMLElement>(
-        '[data-bc-inline-fragment-group]',
-      )!
-      const frame = group?.querySelector<HTMLElement>(
-        '.bc-inline-image-frame',
-      )!
       const mention = container.querySelector<HTMLElement>(
         '[data-rich-mention]',
       )!.closest<HTMLElement>('c-element')!
@@ -1094,44 +993,20 @@ describe('InlineRuntime inline float lifecycle', () => {
         '[data-rich-latex]',
       )!.closest<HTMLElement>('c-element')!
 
-      expect(group).not.toBeNull()
-      expect(frame).not.toBeNull()
+      expect(shell.style.cssFloat).toBe('left')
       expect(mention.isConnected).toBeTrue()
       expect(link.isConnected).toBeTrue()
       expect(formula.isConnected).toBeTrue()
 
-      const groupRect = group.getBoundingClientRect()
-      const frameRect = frame.getBoundingClientRect()
-      const frameLeft = groupRect.left + Number.parseFloat(frame.style.left)
-      const frameRight = frameLeft + Number.parseFloat(frame.style.width)
-      const overlapsFrame = (rect: DOMRect) =>
-        rect.left < frameRight - 0.75 &&
-        rect.right > frameLeft + 0.75 &&
-        rect.top < frameRect.bottom - 0.75 &&
-        rect.bottom > frameRect.top + 0.75
+      const shellRect = shell.getBoundingClientRect()
+      const overlapsShell = (rect: DOMRect) =>
+        rect.left < shellRect.right - 0.75 &&
+        rect.right > shellRect.left + 0.75 &&
+        rect.top < shellRect.bottom - 0.75 &&
+        rect.bottom > shellRect.top + 0.75
 
       for (const richNode of [mention, link, formula]) {
-        expect(overlapsFrame(richNode.getBoundingClientRect())).toBeFalse()
-      }
-
-      for (const left of Array.from(group.querySelectorAll<HTMLElement>(
-        '[data-bc-inline-fragment-side="left"]',
-      ))) {
-        const rect = left.getBoundingClientRect()
-        if (rect.width > 0.75) {
-          expect(rect.right).toBeLessThanOrEqual(frameLeft - 12 + 0.75)
-        }
-      }
-      for (const right of Array.from(group.querySelectorAll<HTMLElement>(
-        '[data-bc-inline-fragment-side="right"]',
-      ))) {
-        const rect = right.getBoundingClientRect()
-        if (rect.width > 0.75) {
-          expect(rect.left).toBeGreaterThanOrEqual(frameRight + 12 - 0.75)
-          expect(rect.right).toBeLessThanOrEqual(
-            container.getBoundingClientRect().right + 0.75,
-          )
-        }
+        expect(overlapsShell(richNode.getBoundingClientRect())).toBeFalse()
       }
     }
     const expectRichOffsets = () => {
@@ -1146,8 +1021,6 @@ describe('InlineRuntime inline float lifecycle', () => {
       }
     }
 
-    expect(getComputedStyle(container).fontSize).toBe('32px')
-    expect(getComputedStyle(container).fontWeight).toBe('700')
     expect(runtime.textLength).toBe(expectedLength)
     expectRichLayout()
     expectRichOffsets()
@@ -1159,17 +1032,9 @@ describe('InlineRuntime inline float lifecycle', () => {
     expectRichOffsets()
 
     runtime.destroy()
-    expect(container.querySelector(
-      '[data-bc-inline-fragment-group]',
-    )).toBeNull()
   })
 
-  it('defers a dirty refresh while a layout freeze lease is held', () => {
-    let scheduledFrame: FrameRequestCallback | undefined
-    spyOn(window, 'requestAnimationFrame').and.callFake(callback => {
-      scheduledFrame = callback
-      return 1
-    })
+  it('defers a dirty refresh while a layout freeze lease is held and flushes synchronously on release', () => {
     const container = document.createElement('div')
     Object.defineProperty(container, 'clientWidth', {
       configurable: true,
@@ -1183,99 +1048,40 @@ describe('InlineRuntime inline float lifecycle', () => {
       createInlineImageDelta('https://cdn.example.com/freeze.png', 120, 60, {
         wrap: true,
         side: 'right',
-        x: 0.1,
+        x: 0,
         gap: 12,
       })!,
     ])
     const shell = container.querySelector<HTMLElement>(
       '[data-bc-inline-float]',
     )!
-    const originalWidth = shell.style.width
+    expect(shell.style.cssFloat).toBe('left')
     const release = runtime.acquireFloatLayoutFreeze()
     const projectionReady = jasmine.createSpy('projectionReady')
     whenInlinePaginationProjectionWritable(runtime, projectionReady)
     expect(isInlinePaginationProjectionWritable(runtime)).toBeFalse()
-    shell.dataset['bcInlineImageWrapX'] = '.5'
+    shell.dataset['bcInlineImageWrapSide'] = 'left'
+    shell.dataset['bcInlineImageWrapX'] = '1'
     ;(runtime as any)._inlineFloatLayout.refresh()
-    expect(shell.style.width).toBe(originalWidth)
+    expect(shell.style.cssFloat).toBe('left')
 
     release()
-    expect(projectionReady).not.toHaveBeenCalled()
-    expect(scheduledFrame).toBeDefined()
-    scheduledFrame!(performance.now())
     expect(isInlinePaginationProjectionWritable(runtime)).toBeTrue()
     expect(projectionReady).toHaveBeenCalledTimes(1)
-    expect(shell.style.width).not.toBe(originalWidth)
+    expect(shell.style.cssFloat).toBe('right')
     runtime.destroy()
   })
 
-  it('keeps multiple dual anchors in Delta order and pushes the later band down', () => {
+  it('rewinds pagination line-start offsets before a mid-paragraph single-side float so the float never orphans onto the previous page', () => {
     const host = document.createElement('div')
     const container = document.createElement('div')
+    host.dataset['blockcraftRoot'] = 'true'
     host.dataset['inlineRuntimeTestHost'] = 'true'
-    host.style.width = '600px'
+    host.style.width = '400px'
     container.className = 'edit-container'
     container.style.cssText = [
-      'width:600px',
-      'font:16px/20px Arial',
-      'white-space:break-spaces',
-      'word-break:break-all',
-    ].join(';')
-    host.appendChild(container)
-    document.body.appendChild(host)
-    const runtime = new InlineRuntime(
-      container,
-      new Map(withDefaultEmbedConverters()),
-    )
-
-    runtime.render([
-      {insert: '第一锚点前文本'},
-      createInlineImageDelta('https://cdn.example.com/first.png', 140, 60, {
-        wrap: true,
-        side: 'auto',
-        x: 0.38,
-        gap: 12,
-      })!,
-      {insert: '两个锚点之间的文本'},
-      createInlineImageDelta('https://cdn.example.com/second.png', 140, 60, {
-        wrap: true,
-        side: 'auto',
-        x: 0.38,
-        gap: 12,
-      })!,
-      {insert: '第二锚点后的文本继续排版。'.repeat(8)},
-    ])
-    ;(runtime as any)._inlineFloatLayout.refresh()
-
-    const groups = Array.from(
-      container.querySelectorAll<HTMLElement>(
-        '[data-bc-inline-fragment-group]',
-      ),
-    )
-    expect(groups.length).toBe(2)
-    expect(
-      groups[0].compareDocumentPosition(groups[1]) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(Number.parseFloat(groups[0].style.minHeight)).toBeGreaterThanOrEqual(
-      72,
-    )
-    expect(groups[1].offsetTop).toBeGreaterThanOrEqual(
-      groups[0].offsetTop + groups[0].offsetHeight,
-    )
-
-    runtime.destroy()
-  })
-
-  it('starts long-paragraph wrapping near the anchor and ends with the image band', () => {
-    const host = document.createElement('div')
-    const container = document.createElement('div')
-    host.dataset['inlineRuntimeTestHost'] = 'true'
-    host.style.width = '800px'
-    container.className = 'edit-container'
-    container.style.cssText = [
-      'width:800px',
-      'font:24px/48px monospace',
+      'width:400px',
+      'font:16px/24px monospace',
       'white-space:pre-wrap',
       'word-break:break-all',
     ].join(';')
@@ -1285,37 +1091,31 @@ describe('InlineRuntime inline float lifecycle', () => {
       container,
       new Map(withDefaultEmbedConverters()),
     )
-    const before = 'a'.repeat(3000)
-    const after = 'b'.repeat(1000)
+    const lead = '甲'.repeat(60)
+    const wrapped = '乙'.repeat(120)
 
     runtime.render([
-      {insert: before},
+      {insert: lead},
       createInlineImageDelta(
-        'https://cdn.example.com/long-anchor.png',
-        260,
-        173,
-        {wrap: true, side: 'auto', x: 0.36, gap: 12},
+        'https://cdn.example.com/right-float.png',
+        180,
+        96,
+        {wrap: true, side: 'left', x: 1, gap: 12},
       )!,
-      {insert: after},
+      {insert: wrapped},
     ])
-    ;(runtime as any)._inlineFloatLayout.refresh()
 
-    const group = container.querySelector<HTMLElement>(
-      '[data-bc-inline-fragment-group]',
-    )!
-    const rows = group.querySelectorAll('[data-bc-inline-fragment-row]')
-    let textBeforeGroup = ''
-    for (const child of Array.from(container.children)) {
-      if (child === group) break
-      textBeforeGroup += child.textContent ?? ''
-    }
+    const shell = container.querySelector<HTMLElement>('.bc-inline-image-shell')!
+    const band = relativeBand(container, shell)
+    const anchorOffset = lead.length
+    const points = measureInlinePaginationLineStarts(runtime, 128)
 
-    expect(group).not.toBeNull()
-    expect(textBeforeGroup.length).toBeGreaterThan(2900)
-    expect(rows.length).toBe(4)
-    expect(Number.parseFloat(group.style.minHeight)).toBe(192)
-    expect(group.nextElementSibling?.matches('c-element')).toBeTrue()
-    expect(group.nextElementSibling?.textContent).toContain('b')
+    expect(points.some(point =>
+      point.offset > anchorOffset && point.top < band.bottom - 0.75,
+    )).toBeFalse()
+    expect(points.some(point =>
+      point.offset <= anchorOffset && Math.abs(point.top - band.top) <= 24,
+    )).toBeTrue()
 
     runtime.destroy()
   })

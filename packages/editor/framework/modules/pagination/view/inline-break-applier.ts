@@ -167,8 +167,21 @@ export class InlineBreakApplier {
    */
   deferUpdateWhileProjectionFrozen(): boolean {
     let deferred = false
-    const ids = this._mountedIds
-      ?? new Set([...this._gaps.keys(), ...this._applied.keys()])
+    const ids = new Set<string>(
+      this._mountedIds ?? [...this._gaps.keys(), ...this._applied.keys()],
+    )
+    if (!this._mountedIds) {
+      const rootHost = this.doc.root?.hostElement
+      if (rootHost?.isConnected) {
+        for (const owner of Array.from(
+          rootHost.querySelectorAll<HTMLElement>('[data-bc-inline-float-owner]'),
+        )) {
+          const blockHost = owner.closest<HTMLElement>('[data-block-id]')
+          const blockId = blockHost?.dataset['blockId']
+          if (blockId) ids.add(blockId)
+        }
+      }
+    }
     for (const id of ids) {
       const runtime = this._applied.get(id) ?? safeInlineRuntime(this.doc, id)
       if (!runtime || projectionWritable(runtime)) continue
@@ -251,6 +264,11 @@ export class InlineBreakApplier {
       this._releaseProjectionReadyWatch(id)
       this._releaseProjectionInvalidationWatch(id)
       if (!runtime) continue
+      // Reparenting `<c-element>` out of `[data-bc-inline-page-slice]` while the
+      // browser owns an active native IME session detaches the composing node and
+      // silently cancels IME without firing `compositionend`. Keep the live DOM
+      // slice intact until `compositionend` / `beginUpdate()` flushes it.
+      if (this._ownsActiveComposition(id)) continue
       clearProjection(runtime)
       this._applied.delete(id)
     }
@@ -335,7 +353,7 @@ export class InlineBreakApplier {
     if (this._suspended) return failed
 
     for (const [id, runtime] of this._applied) {
-      if (this._gaps.has(id) && this._isMounted(id)) continue
+      if ((this._gaps.has(id) || this._ownsActiveComposition(id)) && this._isMounted(id)) continue
       clearProjection(runtime)
       this._applied.delete(id)
       this._releaseProjectionReadyWatch(id)
@@ -448,6 +466,38 @@ export class InlineBreakApplier {
 
   private _isMounted(id: string): boolean {
     return this._mountedIds?.has(id) ?? true
+  }
+
+  private _ownsActiveComposition(rootId: string): boolean {
+    const session = this.doc.inputManger?.compositionSession
+    if (session && !session.isIdle && session.activeBlockId) {
+      let current: string | null = session.activeBlockId
+      if (this.doc.model?.exists && !this.doc.model.exists(current)) {
+        return false
+      }
+      const visited = new Set<string>()
+      while (current && !visited.has(current)) {
+        if (current === rootId) return true
+        visited.add(current)
+        current = this.doc.model?.getParentId?.(current) ?? null
+      }
+    }
+    if (this.doc.event?.status?.isComposing) {
+      try {
+        let missing = false
+        const block = this.doc.getBlockById(rootId, () => { missing = true }) as
+          | {hostElement?: HTMLElement | null}
+          | null
+        const host = !missing ? block?.hostElement : null
+        if (host?.isConnected) {
+          const sel = host.ownerDocument.getSelection()
+          if (sel?.anchorNode && host.contains(sel.anchorNode)) return true
+        }
+      } catch {
+        return false
+      }
+    }
+    return false
   }
 }
 

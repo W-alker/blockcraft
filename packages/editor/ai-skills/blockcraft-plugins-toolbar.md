@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-12-01
+> Last updated: 2026-12-02
 
 These plugins provide floating toolbars that appear when specific block types are selected.
 
@@ -237,18 +237,20 @@ HTML5 drag/drop is not used for either position adjustment. An `under`
 image selected from its visible edge opens the same toolbar. Returning a
 floating image to top-bottom flow and converting it to an inline image both
 resolve the same nearest visual flow anchor, so neither jumps back to the
-pre-floating model position. Absolute images additionally expose a direct
-**四周型环绕** action. When the image visually overlaps a compatible editable
-text block, the action inserts the wrapped image Embed at that covered text
-line in one Yjs transaction, recalculates normalized `x` against the target
-text container, and preserves a non-empty image caption as following inline
-text. Merely being the nearest block is insufficient, and editable descendants
-of the source image are excluded. If no text block is actually covered, the
-action falls back to a new wrapped paragraph at the nearest visual flow anchor.
-Both paths start with `side: 'auto'` plus the standard gap.
+pre-floating model position. Both relative flow (**上下型**) and absolute
+floating images expose direct **左环绕** (`wrap-left`) and **右环绕**
+(`wrap-right`) actions inside the `ImageToolbar` `图片布局` popup. When an
+absolute image visually overlaps a compatible editable text block, choosing
+left/right wrap inserts the wrapped image Embed at that covered text line in one
+Yjs transaction and preserves a non-empty image caption as following inline
+text; merely being the nearest block is insufficient, and editable descendants
+of the source image are excluded. Relative flow images (or absolute images with
+no covered text block) convert at the current/nearest visual flow anchor, placing
+`wrap-left` (`side: 'right', x: 0`) or `wrap-right` (`side: 'left', x: 1`) with
+the standard horizontal gap (`0px` vertical margin).
 The canonical icon mapping is `bc_tuwenraopaiqianrushi` for **嵌入型**,
-`bc_tuwenraopaishangxiashi` for **上下型**, and `bc_tuwenraopai` for
-**四周型环绕**.
+`bc_tuwenraopaishangxiashi` for **上下型**, `bc_fuwenben-qianruzuo` for
+**左环绕**, and `bc_fuwenben-qianruyou` for **右环绕**.
 Root absolute images also expose one-step
 **上移一层 / 下移一层** controls using `bc_cengji-shangyi` and
 `bc_cengji-xiayi`. The controls traverse one total stack and can cross ordinary
@@ -289,7 +291,8 @@ new ImgToolbarPlugin(options?: ImgToolbarPluginOptions)
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `align`                     | Set flow-image alignment (left/center/right); absent and rejected while floating                                                                           |
 | `object-layout: inline`     | Convert to **嵌入型** near the current visual flow anchor                                                         |
-| `object-layout: wrap`       | On an absolute image, insert **四周型环绕** into covered text; otherwise create it near the visual flow anchor    |
+| `object-layout: wrap-left`  | Convert to **左环绕** (`side: 'right', x: 0`, `float: left`); overlapping absolute images enter the covered text line |
+| `object-layout: wrap-right` | Convert to **右环绕** (`side: 'left', x: 1`, `float: right`); overlapping absolute images enter the covered text line |
 | `object-layout: top-bottom` | Use **上下型** and automatically return to relative flow                                                          |
 | `object-layout: under`      | Use **衬于文字下方** and automatically enter absolute placement                                                   |
 | `object-layout: over`       | Use **浮于文字上方** and automatically enter absolute placement                                                   |
@@ -314,33 +317,35 @@ On first success this Plugin fills only missing `width/height` delta attributes
 inside an `ORIGIN_NO_RECORD` transaction, so the correction is collaborative
 and virtual-rendering-safe without adding an Undo step.
 
-The default inline-image converter additionally exposes an inline-only
-**四周型环绕** action; it does not extend global block object-layout options.
-Choosing it keeps the image as the same one-length Embed and uses the automatic
-text-wrapping policy. The toolbar exposes no 自动环绕 / 文字在左 / 文字在右
-secondary actions. **嵌入型** removes wrapping without moving the Embed.
-Eligible geometry lays real editable text on both sides; near an edge it uses
-the wider readable side. The visible `.bc-inline-image-frame` is the resize and
-connected-overlay target. Both ordinary and wrapped inline-image
-resize gestures keep that committed frame and the owning editable layout fixed,
-while an inert body-level outline with a live `width × height` label previews
-the proportional target size. The opposite horizontal edge stays fixed, the
-preview is clamped to the owning editable content width, and pointerup commits
-one `width/height` Delta format; wrapped images also update their existing
-normalized `x` when the preview's left edge moves. Escape, pointercancel,
-window blur, readonly or
-stale-anchor teardown cancels without a model write and releases the layout and
-virtual-view leases. Dragging a selected wrapped frame
-uses Pointer Events outside Angular and holds both an InlineRuntime
-layout-freeze lease and a source virtual-view lease. The committed frame,
-selection and text fragments stay fixed while an accessibility-inert,
-RAF-coalesced proxy follows x/y outside contenteditable. Pointerup converts the
-proxy x to normalized `x` and y to a Delta anchor. The anchor may move within
-the paragraph or to another compatible mounted editable block; block gaps and
-non-editable hits snap to the nearest compatible editable, while an
-editor-external drop cancels. Same/cross-block writes use one Yjs transaction
-and preserve the complete Embed payload. Cancel/Escape/blur/readonly teardown
-removes the proxy and releases both leases without a model write.
+The default inline-image toolbar (`InlineImageToolbar`) exposes **左环绕**
+(`wrap-left`) and **右环绕** (`wrap-right`) alongside **嵌入型 / 上下型 /
+衬于文字下方 / 浮于文字上方**. Choosing left or right wrap keeps the image as
+the same one-length Embed and switches its edge-pinned CSS `float` (`left` or
+`right`) with horizontal-only wrap margin (`0px` vertical margin); legacy
+`{ wrap: true, side: 'auto', x }` deltas highlight **右环绕** when `x >= 0.5`
+and **左环绕** otherwise. **嵌入型** removes wrapping without moving the Embed.
+Inline images fill their explicit `width × height` box 1:1 (`object-fit: fill`),
+and wrapped anchors strip the default `0 2px` inline-embed side margin. The
+visible `.bc-inline-image-frame` is the resize and connected-overlay target.
+Both ordinary and wrapped inline-image resize gestures keep that committed frame
+and the owning editable layout fixed, while an inert body-level outline with a
+live `width × height` label previews the proportional target size. The opposite
+horizontal edge stays fixed, the preview is clamped to the owning editable
+content width, and pointerup commits one `width/height` Delta format while
+keeping edge-pinned `x` (`0` or `1`). Escape, pointercancel, window blur,
+readonly or stale-anchor teardown cancels without a model write and releases the
+layout and virtual-view leases. Dragging a selected wrapped frame uses Pointer
+Events outside Angular (starting after `5px` pointer movement) and holds both an
+InlineRuntime layout-freeze lease and a source virtual-view lease. The committed
+frame, selection and text layout stay fixed while an accessibility-inert,
+RAF-coalesced proxy follows x/y outside contenteditable. Pointerup snaps the
+proxy horizontal center against the target container midpoint (`< 0.5` →
+`wrap-left`, `>= 0.5` → `wrap-right`) and converts `y` to a Delta anchor. The
+anchor may move within the paragraph or to another compatible mounted editable
+block; block gaps and non-editable hits snap to the nearest compatible editable,
+while an editor-external drop cancels. Same/cross-block writes use one Yjs
+transaction and preserve the complete Embed payload. Cancel/Escape/blur/readonly
+teardown removes the proxy and releases both leases without a model write.
 Themes may refine the presentation-only proxy through
 `.bc-inline-image-drag-proxy`; it is never part of serialized editor content.
 
@@ -614,7 +619,7 @@ offers **布局选项** (`bc_buju`, hidden for grouped shapes), **形状样式**
 inline panel; `panelChange` reports open/close so the plugin can reposition
 the overlay.
 
-The 布局 panel holds the 文字环绕 grid (five options including 四周型环绕),
+The 布局 panel holds the 文字环绕 grid (`BLOCK_OBJECT_LAYOUT_OPTIONS`: **嵌入型 / 上下型 / 衬于文字下方 / 浮于文字上方**),
 and — for free absolute shapes — the 排列 stack actions plus the 页面对齐
 direct-option group (same form as the text-box toolbar). The 样式 panel embeds
 `ShapeFillPanelComponent` (纯色/渐变 segmented switch: solid palette picker, or
@@ -643,8 +648,7 @@ The layout actions are:
 
 | Action          | Behavior                                                                                                                              |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `inline`        | **嵌入型**; serializes shape props plus its `shape-text` Delta into one `shape` Embed                                                 |
-| `wrap`          | **四周型环绕**; creates the same Embed with `wrap/x/gap`; an overlapping absolute shape enters the covered text line directly         |
+| `inline`        | **嵌入型**; serializes shape props plus its `shape-text` Delta into one `shape` Embed (internal toolbar action alias `wrap` maps here) |
 | `top-bottom`    | **上下型**; clears absolute coordinates and reanchors to relative flow                                                                |
 | `under`         | **衬于文字下方**; enters absolute placement below ordinary content                                                                    |
 | `over`          | **浮于文字上方**; enters absolute placement above ordinary content                                                                    |
@@ -653,19 +657,20 @@ The layout actions are:
 | `plane-align`   | Snap an absolute shape's visual bounds to the placement plane's left edge / horizontal center / right edge; only `position.x` changes |
 
 Clicking an inline shape selects its one-character Embed in both
-`BlockSelection` and the native Range, then opens a layout-only toolbar with
-inline/wrap and reverse block conversion actions. **四周型环绕** is the one
-shape text-wrapping mode; the toolbar does not expose 自动环绕 / 文字在左 /
-文字在右. Shape Delta persists `wrap/x/gap` only and always resolves wrapping
-with the automatic geometry policy. The Embed keeps all shape props and nested
-text Delta; detailed text/style editing stays on the block representation, so
-switch back to top-bottom/under/over to edit it.
+`BlockSelection` and the native Range, then opens `InlineObjectToolbarComponent`
+with **嵌入型 / 左环绕 / 右环绕 / 上下型 / 衬于文字下方 / 浮于文字上方**. Shape
+Delta persists `wrap/x/gap` only (`x: 0` for 左环绕, `x: 1` for 右环绕; legacy
+`x >= 0.5` resolves as 右环绕) and renders via edge-pinned CSS `float: left |
+right`. The Embed keeps all shape props and nested text Delta; detailed
+text/style editing stays on the block representation, so switch back to
+top-bottom/under/over to edit it.
 Both plain inline and wrapped shapes can be dragged from their selected frame,
 but a plain click only selects and opens the toolbar. The drag
-proxy is created only after pointer movement crosses the 2px threshold. The
+proxy is created only after pointer movement crosses the `5px` threshold. The
 Pointer Events proxy maps release x/y back to a same- or
-cross-editable-block Delta anchor in one Yjs transaction; wrapped shapes also
-update normalized `x`, while plain inline shapes keep no float coordinates.
+cross-editable-block Delta anchor in one Yjs transaction; wrapped shapes snap
+their drop horizontal center against the target container midpoint to `x: 0` or
+`x: 1`, while plain inline shapes keep no float coordinates.
 HTML preserves the object payload and wrap metadata; Markdown emits readable
 shape text. Clicking the block object edge selects the whole shape and opens
 the styling toolbar. While that absolute whole-object selection
@@ -923,16 +928,18 @@ dropdown only when the Schema is registered. Its compact 16 `A` cards reuse the
 production WordArt presentation resolver. Choosing a preset creates the
 default `艺术字` with that presentation, enters editing and selects all text.
 
-Choosing **嵌入型** or **四周型环绕** serializes normalized whole-object props
-and plain-text Delta into one `word-art` Embed. An absolute object that visibly
-overlaps editable text is inserted at that covered line; otherwise it falls
-back to the nearest flow anchor. Clicking the Embed selects its length-one
-range and opens the same layout-only inline-object toolbar used by shapes; it
-does not expose text-side actions. A click creates no drag proxy. Pointer Events
-drag begins only after movement crosses the 2px threshold in both plain inline
-and wrapped modes, including cross-paragraph anchor movement.
-Top-bottom/under/over restores a WordArt block without losing presentation or
-text. HTML round-trips the payload; Markdown degrades to readable text.
+Choosing **嵌入型** serializes normalized whole-object props and plain-text
+Delta into one `word-art` Embed (and once inline, `InlineObjectToolbarComponent`
+switches directly between **嵌入型 / 左环绕 / 右环绕** or restores a block). An
+absolute object that visibly overlaps editable text is inserted at that covered
+line; otherwise it falls back to the nearest flow anchor. Clicking the Embed
+selects its length-one range and opens the same layout-only inline-object
+toolbar used by shapes. A click creates no drag proxy; Pointer Events drag
+begins only after movement crosses the `5px` threshold in both plain inline and
+wrapped modes, including cross-paragraph anchor movement and midpoint left/right
+snap for wrapped objects. Top-bottom/under/over restores a WordArt block without
+losing presentation or text. HTML round-trips the payload; Markdown degrades to
+readable text.
 
 ---
 

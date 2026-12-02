@@ -10,8 +10,8 @@ import {
 } from './inline-pagination-projection'
 import {
   graphemeBoundaries,
-  InlineRangeMeasurer,
-} from './inline-fragment-layout'
+  isStandaloneBmpGraphemeUnit,
+} from './grapheme-boundaries'
 import {
   InlinePaginationLineStart,
   registerInlinePaginationAccess,
@@ -171,6 +171,7 @@ export class InlineRuntime {
   private readonly _paginationProjectionInvalidatedListeners = new Set<() => void>()
   private readonly _paginationOptions?: {
     beginSelectionProjection?: () => (() => void)
+    lineContainerTag?: 'c-line'
   }
 
   constructor(
@@ -195,7 +196,6 @@ export class InlineRuntime {
     this._inlineFloatLayout = new InlineFloatLayoutController(
       container,
       this._scrollBlot,
-      {beginProjection: this._paginationOptions?.beginSelectionProjection},
     )
     this._releasePaginationAccess = registerInlinePaginationAccess(this, {
       apply: gaps => this._applyPaginationGaps(gaps),
@@ -276,8 +276,6 @@ export class InlineRuntime {
     // canonical containers can be prepared without first mutating their DOM.
     if (
       this._paginationProjection.active
-      || this._inlineFloatLayout.hasPaginationGaps
-      || this._inlineFloatLayout.hasProjection
       || !this._inlineFloatLayout.paginationProjectionWritable
     ) return undefined
     try {
@@ -294,17 +292,18 @@ export class InlineRuntime {
       this._clearPaginationGaps()
       return true
     }
+    if (
+      !this._inlineFloatLayout.canWritePaginationProjection(
+        !!this._releaseFloatForPagination,
+      )
+    ) {
+      return false
+    }
     const releaseSelectionGuard = this._beginSelectionProjection?.()
     try {
-      if (this._inlineFloatLayout.hasFloatOwner) {
-        return this._inlineFloatLayout.applyPaginationGaps(gaps)
-      }
       if (!this._releaseFloatForPagination) {
         this._releaseFloatForPagination = this._inlineFloatLayout.acquireFreeze()
       }
-      // Inline float projection and pagination projection both temporarily
-      // rearrange real Blot nodes; pagination owns the visible projection while active.
-      this._inlineFloatLayout.beforeMutation()
       const applied = this._paginationProjection.apply(gaps)
       if (!applied) this._clearPaginationGaps()
       return applied
@@ -317,20 +316,16 @@ export class InlineRuntime {
   private _clearPaginationGaps(): void {
     const hadProjection = this._paginationProjection.active
       || !!this._releaseFloatForPagination
-      || this._inlineFloatLayout.hasPaginationGaps
     if (!hadProjection) return
 
     const releaseSelectionGuard = this._beginSelectionProjection?.()
     try {
-      this._inlineFloatLayout.clearPaginationGaps()
       this._paginationProjection.revoke()
       const releaseFloat = this._releaseFloatForPagination
       this._releaseFloatForPagination = undefined
-      // Mark the float layout dirty while its lease is still held, then let
-      // release coalesce one canonical refresh into the next animation frame.
       if (releaseFloat) {
-        this._inlineFloatLayout.sync()
         releaseFloat()
+        this._inlineFloatLayout.sync()
       }
     } finally {
       releaseSelectionGuard?.()
@@ -341,15 +336,11 @@ export class InlineRuntime {
   private _prepareForMutation(): boolean {
     const hasPaginationProjection = this._paginationProjection.active
       || !!this._releaseFloatForPagination
-      || this._inlineFloatLayout.hasPaginationGaps
-    const hasProjection = hasPaginationProjection
-      || this._inlineFloatLayout.hasProjection
-    const releaseSelectionGuard = hasProjection
+    const releaseSelectionGuard = hasPaginationProjection
       ? this._beginSelectionProjection?.()
       : undefined
     try {
       this._paginationProjection.revoke()
-      this._inlineFloatLayout.beforeMutation(hasProjection)
       const releaseFloat = this._releaseFloatForPagination
       this._releaseFloatForPagination = undefined
       releaseFloat?.()
@@ -367,143 +358,211 @@ export class InlineRuntime {
    */
   private _measurePaginationLineStarts(limit = 2048): InlinePaginationLineStart[] {
     const safeLimit = Math.max(0, Math.floor(limit))
-    if (
-      safeLimit === 0
-      || !this.container.isConnected
-      || this.textLength <= 0
-    ) {
+    if (safeLimit === 0 || !this.container.isConnected) {
       return []
     }
 
-    const measurer = new InlineRangeMeasurer(
-      this.container,
-      this._scrollBlot,
-      (start, end) => this.modelRangeToDomRange(start, end),
-    )
-    const containerRect = this.container.getBoundingClientRect()
-    const containerTop = containerRect.top
-    const lineHeight = measurer.lineHeight()
-    if (!Number.isFinite(lineHeight) || lineHeight <= 0) return []
-    const visualScale = visualScaleForLayout(this.container, containerRect)
-    const computedLineHeight = Number.parseFloat(
-      getComputedStyle(this.container).lineHeight,
-    )
-    // A numeric computed line-height is layout px, while
-    // InlineRangeMeasurer's `normal` fallback comes from a Range BCR and is
-    // already visual px under CSS zoom. Keep this distinction explicit to
-    // avoid applying zoom twice. Embed-only content has no glyph BCR fallback,
-    // so its font-size fallback remains layout px and still needs scaling.
-    const normalUsesGlyphBcr = !Number.isFinite(computedLineHeight)
-      && this._scrollBlot.leaves.some(
-        leaf => leaf instanceof TextBlot && leaf.length > 0,
-      )
-    const visualLineHeight = normalUsesGlyphBcr
-      ? lineHeight
-      : lineHeight * visualScale
-    const isBoundarySafe = this._inlineFloatLayout.paginationBoundaryGuard()
-    const estimatedLineCount = Math.max(
-      1,
-      Math.round(containerRect.height / visualLineHeight),
-    )
-    // Exact native Range rect enumeration is cheap for ordinary paragraphs,
-    // but becomes a main-thread trap when repeated across many rich cells.
-    // Large blocks resolve a bounded set of vertical targets instead.
-    const sampledTops = estimatedLineCount <= PAGINATION_EXACT_LINE_LIMIT
-      ? sampleLineTops(
-        visualLineTops(
-          this._inlineFloatLayout.hasFloatOwner
-            ? this._paginationTextClientRects()
-            : this.modelRangeToClientRects(0, this.textLength),
-        ).slice(1),
-        safeLimit,
-      )
-      : estimatedLineTops(
-        containerTop,
-        containerRect.height,
-        visualLineHeight,
-        estimatedLineCount,
-        safeLimit,
-      )
-    if (!sampledTops.length) return []
+    const leafTable = buildPaginationLeafTable(this._scrollBlot)
+    const totalLength = leafTable[leafTable.length - 1]?.end ?? 0
+    if (totalLength <= 0) {
+      return []
+    }
 
-    const points: InlinePaginationLineStart[] = []
-    let minimumOffset = 1
+    const ownerDoc = this.container.ownerDocument
+    const scratchRange = ownerDoc.createRange()
+    const hasLineContainers = this._paginationOptions?.lineContainerTag === 'c-line'
 
-    measurer.beginLayoutPass()
-    try {
-      for (const targetTop of sampledTops) {
-        const offset = this._findPaginationOffsetAtTop(
-          targetTop,
-          minimumOffset,
-          measurer,
-        )
-        if (offset === null || offset >= this.textLength) continue
-        const rect = this._paginationRectAt(offset, measurer)
-        if (!rect) continue
-        const splitCandidate = this._scrollBlot.findByOffset(offset)
-        // An atomic Embed can paint across several lines. Its final line
-        // cannot be left behind while the rest of that same line moves pages.
-        if (
-          splitCandidate?.blot instanceof EmbedBlot
-          && splitCandidate.localOffset === splitCandidate.blot.length
-          && Array.from(splitCandidate.blot.cElement.getClientRects()).some(previous =>
-            previous.width > 0.01
-            && Math.min(previous.bottom, rect.bottom) - Math.max(previous.top, rect.top)
-              > PAGINATION_LINE_TOLERANCE,
-          )
-        ) {
-          continue
+    const setScratchRange = (start: number, end: number): Range => {
+      if (start > 0 && !hasLineContainers) {
+        const sIdx = findLeafEndingAtOrAfter(leafTable, start)
+        const sEntry = leafTable[sIdx]
+        const localStart = start - sEntry.start
+        if (sEntry.textNode && localStart > 0 && localStart < sEntry.text.length) {
+          scratchRange.setStart(sEntry.textNode, localStart)
+        } else {
+          const pt = this._mapper.modelPointToDomPoint(this.container, start, 'after')
+          scratchRange.setStart(pt.node, pt.offset)
         }
-        // Range rects describe glyph ink, not the CSS line box. Using the ink
-        // top as consumed height lets the preceding fragment extend into the
-        // page backdrop when line-height contains leading. Project against the
-        // estimated line-box top so the entire next line moves as one unit.
-        const top = rect.top
-          - Math.max(0, (visualLineHeight - rect.height) / 2)
-          - containerTop
-        if (!isBoundarySafe(offset, top)) {
-          continue
-        }
-        const previous = points[points.length - 1]
-        if (
-          offset <= (previous?.offset ?? 0)
-          || top <= (previous?.top ?? Number.NEGATIVE_INFINITY) + PAGINATION_LINE_TOLERANCE
-        ) {
-          continue
-        }
-        const requiresSplitGuard = splitCandidate?.blot instanceof TextBlot
-          && splitCandidate.localOffset > 0
-          && splitCandidate.localOffset < splitCandidate.blot.length
-        points.push({
-          offset,
-          top,
-          // WebKit can keep the split TextBlot's last painted glyph in this
-          // line even though the measured model boundary starts the line.
-          // Existing Blot boundaries need no split and therefore no spare
-          // line; reserving one there would only reduce page utilization.
-          visualGuardHeight: requiresSplitGuard
-            ? Math.max(visualLineHeight, rect.height)
-                + PAGINATION_LINE_TOLERANCE
-            : 0,
-        })
-        minimumOffset = offset + 1
+      } else {
+        const pt = this._mapper.modelPointToDomPoint(this.container, start, 'after')
+        scratchRange.setStart(pt.node, pt.offset)
       }
-    } catch {
-      return []
-    } finally {
-      measurer.endLayoutPass()
+
+      if (end <= start) {
+        scratchRange.collapse(true)
+        return scratchRange
+      }
+
+      if (!hasLineContainers) {
+        const eIdx = findLeafEndingAtOrAfter(leafTable, end)
+        const eEntry = leafTable[eIdx]
+        const localEnd = end - eEntry.start
+        if (eEntry.textNode && localEnd > 0 && localEnd <= eEntry.text.length) {
+          scratchRange.setEnd(eEntry.textNode, localEnd)
+          return scratchRange
+        }
+      }
+
+      const endAffinity: PointAffinity = hasLineContainers ? 'after' : 'before'
+      const endPt = this._mapper.modelPointToDomPoint(this.container, end, endAffinity)
+      scratchRange.setEnd(endPt.node, endPt.offset)
+      return scratchRange
     }
-    return points
+
+    try {
+      const containerRect = this.container.getBoundingClientRect()
+      const containerTop = containerRect.top
+      const computedLineHeight = Number.parseFloat(
+        getComputedStyle(this.container).lineHeight,
+      )
+      const lineHeight = Number.isFinite(computedLineHeight) && computedLineHeight > 0
+        ? computedLineHeight
+        : this._measureFallbackLineHeight(leafTable, scratchRange)
+      if (!Number.isFinite(lineHeight) || lineHeight <= 0) return []
+      const visualScale = visualScaleForLayout(this.container, containerRect)
+      // A numeric computed line-height is layout px, while the glyph BCR
+      // fallback is already visual px under CSS zoom. Keep this distinction
+      // explicit to avoid applying zoom twice. Embed-only content has no glyph
+      // BCR fallback, so its font-size fallback remains layout px and still needs scaling.
+      const normalUsesGlyphBcr = !Number.isFinite(computedLineHeight)
+        && leafTable.some(entry => entry.textNode !== null && entry.end > entry.start)
+      const visualLineHeight = normalUsesGlyphBcr
+        ? lineHeight
+        : lineHeight * visualScale
+      const {rewindOffset, isBoundarySafe} =
+        this._inlineFloatLayout.paginationBoundarySession()
+      const estimatedLineCount = Math.max(
+        1,
+        Math.round(containerRect.height / visualLineHeight),
+      )
+      // Exact native Range rect enumeration is cheap for ordinary paragraphs,
+      // but becomes a main-thread trap when repeated across many rich cells.
+      // Large blocks resolve a bounded set of vertical targets instead.
+      const sampledTops = estimatedLineCount <= PAGINATION_EXACT_LINE_LIMIT
+        ? sampleLineTops(
+          visualLineTops(
+            this._inlineFloatLayout.hasFloatOwner
+              ? this._paginationTextClientRects(leafTable, scratchRange)
+              : Array.from(setScratchRange(0, totalLength).getClientRects()),
+          ).slice(1),
+          safeLimit,
+        )
+        : estimatedLineTops(
+          containerTop,
+          containerRect.height,
+          visualLineHeight,
+          estimatedLineCount,
+          safeLimit,
+        )
+      if (!sampledTops.length) return []
+
+      const points: InlinePaginationLineStart[] = []
+      let minimumOffset = 1
+
+      try {
+        for (const targetTop of sampledTops) {
+          const rawOffset = this._findPaginationOffsetAtTop(
+            targetTop,
+            minimumOffset,
+            totalLength,
+            leafTable,
+            setScratchRange,
+          )
+          if (rawOffset === null || rawOffset >= totalLength) continue
+          const rect = paginationRectAt(rawOffset, totalLength, leafTable, setScratchRange)
+          if (!rect) continue
+          // Range rects describe glyph ink, not the CSS line box. Using the ink
+          // top as consumed height lets the preceding fragment extend into the
+          // page backdrop when line-height contains leading. Project against the
+          // estimated line-box top so the entire next line moves as one unit.
+          const top = rect.top
+            - Math.max(0, (visualLineHeight - rect.height) / 2)
+            - containerTop
+          const offset = rewindOffset(rawOffset, top)
+          const splitCandidate = this._scrollBlot.findByOffset(offset)
+          // An atomic Embed can paint across several lines. Its final line
+          // cannot be left behind while the rest of that same line moves pages.
+          if (
+            splitCandidate?.blot instanceof EmbedBlot
+            && splitCandidate.localOffset === splitCandidate.blot.length
+            && Array.from(splitCandidate.blot.cElement.getClientRects()).some(previous =>
+              previous.width > 0.01
+              && Math.min(previous.bottom, rect.bottom) - Math.max(previous.top, rect.top)
+                > PAGINATION_LINE_TOLERANCE,
+            )
+          ) {
+            continue
+          }
+          if (!isBoundarySafe(offset, top)) {
+            continue
+          }
+          const previous = points[points.length - 1]
+          if (
+            offset <= (previous?.offset ?? 0)
+            || top <= (previous?.top ?? Number.NEGATIVE_INFINITY) + PAGINATION_LINE_TOLERANCE
+          ) {
+            continue
+          }
+          const requiresSplitGuard = splitCandidate?.blot instanceof TextBlot
+            && splitCandidate.localOffset > 0
+            && splitCandidate.localOffset < splitCandidate.blot.length
+          points.push({
+            offset,
+            top,
+            // WebKit can keep the split TextBlot's last painted glyph in this
+            // line even though the measured model boundary starts the line.
+            // Existing Blot boundaries need no split and therefore no spare
+            // line; reserving one there would only reduce page utilization.
+            visualGuardHeight: requiresSplitGuard
+              ? Math.max(visualLineHeight, rect.height)
+                  + PAGINATION_LINE_TOLERANCE
+              : 0,
+          })
+          minimumOffset = Math.max(offset, rawOffset) + 1
+        }
+      } catch {
+        return []
+      }
+      return points
+    } finally {
+      // Detach the scratch Range from `this.container`'s subtree before
+      // `_applyFlow` reparents Blot nodes into `[data-bc-inline-page-slice]`.
+      // Leaving live Ranges inside the container forces Blink/WebKit
+      // `Document::ranges_` maintenance on every `appendChild`.
+      try {
+        scratchRange.setStart(ownerDoc, 0)
+        scratchRange.collapse(true)
+      } catch {
+        // Ignore disconnected document edge cases.
+      }
+    }
   }
 
-  private _paginationTextClientRects(): DOMRect[] {
+  private _measureFallbackLineHeight(
+    leafTable: readonly PaginationLeafEntry[],
+    scratchRange: Range,
+  ): number {
+    for (const entry of leafTable) {
+      if (!entry.textNode || entry.end <= entry.start) continue
+      scratchRange.setStart(entry.textNode, 0)
+      scratchRange.setEnd(entry.textNode, Math.min(1, entry.text.length))
+      const height = scratchRange.getBoundingClientRect().height
+      if (Number.isFinite(height) && height > 0) return height
+    }
+    const fontSize = Number.parseFloat(getComputedStyle(this.container).fontSize)
+    return Number.isFinite(fontSize) && fontSize > 0 ? fontSize * 1.4 : 20
+  }
+
+  private _paginationTextClientRects(
+    leafTable: readonly PaginationLeafEntry[],
+    scratchRange: Range,
+  ): DOMRect[] {
     const rects: DOMRect[] = []
-    for (const leaf of this._scrollBlot.leaves) {
-      if (!(leaf instanceof TextBlot) || !leaf.length) continue
+    for (const entry of leafTable) {
+      if (!entry.textNode || entry.end <= entry.start) continue
       try {
-        const range = document.createRange()
-        range.selectNodeContents(leaf.textNode)
-        rects.push(...Array.from(range.getClientRects()))
+        scratchRange.selectNodeContents(entry.textNode)
+        rects.push(...Array.from(scratchRange.getClientRects()))
       } catch {
         return []
       }
@@ -514,17 +573,19 @@ export class InlineRuntime {
   private _findPaginationOffsetAtTop(
     targetTop: number,
     minimumOffset: number,
-    measurer: InlineRangeMeasurer,
+    totalLength: number,
+    leafTable: readonly PaginationLeafEntry[],
+    setScratchRange: (start: number, end: number) => Range,
   ): number | null {
     let low = Math.max(1, minimumOffset)
-    let high = this.textLength - 1
+    let high = totalLength - 1
     let best = -1
 
     // Natural inline y is monotonic in model order. Resolve only the sampled
     // sheet-scale targets, rather than cloning and fitting once per visual line.
     while (low <= high) {
       const middle = (low + high) >>> 1
-      const rect = this._paginationRectAt(middle, measurer)
+      const rect = paginationRectAt(middle, totalLength, leafTable, setScratchRange)
       if (!rect) {
         low = middle + 1
         continue
@@ -538,37 +599,7 @@ export class InlineRuntime {
     }
     if (best < 0) return null
 
-    return this._graphemeStartAtOrBefore(best)
-  }
-
-  private _paginationRectAt(
-    offset: number,
-    measurer: InlineRangeMeasurer,
-  ): DOMRect | undefined {
-    if (offset < 0 || offset >= this.textLength) return undefined
-    const end = measurer.nextOffset(offset, this.textLength)
-    if (end <= offset) return undefined
-    const rects = this.modelRangeToClientRects(offset, end)
-    // At a Blot boundary Range can include a zero-width rect from the previous
-    // line before the actual glyph. Prefer painted content so the line's first
-    // character is not mistaken for part of the previous line. Hard breaks and
-    // empty lines still need the height-only fallback.
-    return rects.find(candidate => candidate.width > 0.01)
-      ?? rects.find(candidate => candidate.height > 0.01)
-  }
-
-  private _graphemeStartAtOrBefore(offset: number): number {
-    const info = this._scrollBlot.findByOffset(offset)
-    if (!(info?.blot instanceof TextBlot)) return offset
-    if (info.localOffset <= 0 || info.localOffset >= info.blot.length) return offset
-
-    const leafStart = this._scrollBlot.offsetOf(info.blot)
-    const windowStart = Math.max(0, info.localOffset - 128)
-    const text = info.blot.text.slice(windowStart, info.localOffset + 128)
-    const localBoundary = graphemeBoundaries(text)
-      .filter(boundary => boundary <= info.localOffset - windowStart)
-      .pop()
-    return leafStart + windowStart + (localBoundary ?? 0)
+    return graphemeStartAtOrBefore(leafTable, best)
   }
 
   /**
@@ -629,4 +660,147 @@ export class InlineRuntime {
   private get _beginSelectionProjection(): (() => (() => void)) | undefined {
     return this._paginationOptions?.beginSelectionProjection
   }
+}
+
+interface PaginationLeafEntry {
+  readonly blot: TextBlot | EmbedBlot
+  readonly start: number
+  readonly end: number
+  readonly text: string
+  readonly textNode: Text | null
+}
+
+function buildPaginationLeafTable(scrollBlot: ScrollBlot): PaginationLeafEntry[] {
+  const entries: PaginationLeafEntry[] = []
+  let cursor = 0
+  for (const leaf of scrollBlot.leaves) {
+    if (leaf instanceof TextBlot) {
+      const text = leaf.text
+      if (!text.length) continue
+      const rawNode = (leaf.domNode as HTMLElement).firstElementChild?.firstChild
+      entries.push({
+        blot: leaf,
+        start: cursor,
+        end: cursor + text.length,
+        text,
+        textNode: rawNode instanceof Text ? rawNode : null,
+      })
+      cursor += text.length
+    } else if (leaf instanceof EmbedBlot) {
+      entries.push({
+        blot: leaf,
+        start: cursor,
+        end: cursor + leaf.length,
+        text: '',
+        textNode: null,
+      })
+      cursor += leaf.length
+    }
+  }
+  return entries
+}
+
+function findLeafContaining(
+  entries: readonly PaginationLeafEntry[],
+  offset: number,
+): number {
+  let low = 0
+  let high = entries.length - 1
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (entries[mid].end <= offset) low = mid + 1
+    else high = mid
+  }
+  return low
+}
+
+function findLeafEndingAtOrAfter(
+  entries: readonly PaginationLeafEntry[],
+  offset: number,
+): number {
+  let low = 0
+  let high = entries.length - 1
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (entries[mid].end < offset) low = mid + 1
+    else high = mid
+  }
+  return low
+}
+
+function nextGraphemeOffset(
+  entries: readonly PaginationLeafEntry[],
+  offset: number,
+  totalLength: number,
+): number {
+  const entry = entries[findLeafContaining(entries, offset)]
+  if (!entry.textNode) {
+    return Math.min(totalLength, offset + 1)
+  }
+  const local = offset - entry.start
+  const c1 = entry.text.charCodeAt(local)
+  if (isStandaloneBmpGraphemeUnit(c1)) {
+    if (local + 1 >= entry.text.length) {
+      return Math.min(totalLength, offset + 1)
+    }
+    if (isStandaloneBmpGraphemeUnit(entry.text.charCodeAt(local + 1))) {
+      return offset + 1
+    }
+  }
+  const slice = entry.text.slice(local, Math.min(entry.text.length, local + 64))
+  const nextBoundary = graphemeBoundaries(slice).find(boundary => boundary > 0)
+  return Math.min(totalLength, offset + (nextBoundary ?? slice.length))
+}
+
+function graphemeStartAtOrBefore(
+  entries: readonly PaginationLeafEntry[],
+  offset: number,
+): number {
+  const entry = entries[findLeafEndingAtOrAfter(entries, offset)]
+  if (!entry.textNode) return offset
+  const local = offset - entry.start
+  if (local <= 0 || local >= entry.text.length) return offset
+  if (
+    isStandaloneBmpGraphemeUnit(entry.text.charCodeAt(local - 1))
+    && isStandaloneBmpGraphemeUnit(entry.text.charCodeAt(local))
+  ) {
+    return offset
+  }
+  const windowStart = Math.max(0, local - 128)
+  const slice = entry.text.slice(windowStart, Math.min(entry.text.length, local + 128))
+  const boundaries = graphemeBoundaries(slice)
+  const target = local - windowStart
+  let localBoundary = 0
+  for (let i = boundaries.length - 1; i >= 0; i--) {
+    if (boundaries[i] <= target) {
+      localBoundary = boundaries[i]
+      break
+    }
+  }
+  return entry.start + windowStart + localBoundary
+}
+
+function paginationRectAt(
+  offset: number,
+  totalLength: number,
+  entries: readonly PaginationLeafEntry[],
+  setScratchRange: (start: number, end: number) => Range,
+): DOMRect | undefined {
+  if (offset < 0 || offset >= totalLength) return undefined
+  const end = nextGraphemeOffset(entries, offset, totalLength)
+  if (end <= offset) return undefined
+  const rects = setScratchRange(offset, end).getClientRects()
+  // At a Blot boundary Range can include a zero-width rect from the previous
+  // line before the actual glyph. Prefer painted content so the line's first
+  // character is not mistaken for part of the previous line. Hard breaks and
+  // empty lines still need the height-only fallback.
+  let heightFallback: DOMRect | undefined
+  for (let index = 0; index < rects.length; index++) {
+    const candidate = rects[index]
+    if (candidate.width > 0.01) return candidate
+    if (!heightFallback && candidate.height > 0.01) {
+      heightFallback = candidate
+    }
+  }
+  return heightFallback
 }

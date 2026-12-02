@@ -4,7 +4,7 @@
 >
 > For inline system internals, see L2: `blockcraft-inline.md`
 >
-> Last updated: 2026-09-24
+> Last updated: 2026-12-02
 
 ## What is an Inline Embed?
 
@@ -521,13 +521,18 @@ parsing presentation payloads. Each object remains one model unit.
 Shape/WordArt wrap-option types. Incoming `side` metadata is ignored.
 
 The generated view uses
-`.bc-inline-object-shell[data-bc-inline-object="shape|word-art"]` and
+`.bc-inline-object-shell[data-bc-inline-object="shape|word-art|sticker"]` and
 `.bc-inline-object-frame[data-bc-inline-float-frame]`. A wrapped shell also
-projects `data-bc-inline-float-layout="wrap"`. Clicking it calls
+projects `data-bc-inline-float-layout="wrap"` and applies static `float: left |
+right`, explicit `width × height`, and horizontal-only wrap `margin` via
+`applyStaticInlineFloatShellStyles()` (`x >= 0.5` → right float, `< 0.5` → left
+float) so `SnapshotViewer` and static exports render wrapped floats without
+`InlineRuntime`. Clicking it calls
 `EditableBlockComponent.setInlineRange(offset, 1)`, keeping copy/cut and native
-selection aligned. Both toolbars change only layout: **四周型环绕** always uses
-automatic text wrapping and exposes no text-side controls. Detailed
-shape/WordArt editing is restored by converting back to a block.
+selection aligned. The inline toolbar switches between **嵌入型**, **左环绕**
+(`x: 0`), **右环绕** (`x: 1`), and block layouts (**上下型 / 衬于文字下方 /
+浮于文字上方**). Detailed shape/WordArt editing is restored by converting back
+to a block.
 
 HTML uses a `<span data-bc-inline-object>` with the lossless payload and wrap
 metadata. Shape and WordArt HTML omit `data-bc-wrap-side`. Markdown deliberately

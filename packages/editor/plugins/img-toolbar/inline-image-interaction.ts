@@ -95,6 +95,7 @@ export interface InlineImageAnchorMoveInput {
   targetLength: number
   delta: DeltaInsertEmbed
   normalizedX?: number
+  side?: InlineImageWrapSide | null
 }
 
 export type InlineImageAnchorMovePlan =
@@ -130,15 +131,20 @@ export function planInlineImageAnchorMove(
     0,
     Math.min(Math.trunc(input.targetOffset), input.targetLength),
   );
-  const attributes = {
+  const attributes: Record<string, unknown> = {
     ...(input.delta.attributes ?? {}),
     ...(typeof input.normalizedX === 'number'
       ? {x: input.normalizedX}
       : {}),
   };
+  if (input.side === null) {
+    delete attributes['side'];
+  } else if (input.side !== undefined) {
+    attributes['side'] = input.side;
+  }
   const movedDelta: DeltaOperation = {
     insert: {...input.delta.insert},
-    attributes,
+    attributes: attributes as DeltaInsertEmbed['attributes'],
   };
 
   if (input.sourceBlockId !== input.targetBlockId) {
@@ -159,19 +165,31 @@ export function planInlineImageAnchorMove(
     ? targetOffset - 1
     : targetOffset;
   if (insertOffset === input.sourceOffset) {
-    if (typeof input.normalizedX !== 'number') return {kind: 'noop'};
-    const oldX = input.delta.attributes?.['x'];
-    if (
-      typeof oldX === 'number' &&
-      Math.abs(oldX - input.normalizedX) < 0.000001
-    ) {
-      return {kind: 'noop'};
+    const formatPatch: Record<string, unknown> = {};
+    if (typeof input.normalizedX === 'number') {
+      const oldX = input.delta.attributes?.['x'];
+      if (
+        typeof oldX !== 'number' ||
+        Math.abs(oldX - input.normalizedX) >= 0.000001
+      ) {
+        formatPatch['x'] = input.normalizedX;
+      }
     }
+    if (input.side !== undefined) {
+      const oldSide = input.delta.attributes?.['side'] ?? null;
+      if (oldSide !== input.side) {
+        formatPatch['side'] = input.side;
+      }
+    }
+    if (!Object.keys(formatPatch).length) return {kind: 'noop'};
     return {
       kind: 'format',
       sourceOperations: [
         ...retain(input.sourceOffset),
-        {retain: 1, attributes: {x: input.normalizedX}},
+        {
+          retain: 1,
+          attributes: formatPatch as DeltaOperation['attributes'],
+        },
       ],
     };
   }

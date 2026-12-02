@@ -4,6 +4,23 @@
 >
 > Last updated: 2026-12-02 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布 — 行内图片与行内对象收口为左右侧浮动环绕（2026-12-02）
+
+- Severity: minor（行内图片与行内对象环绕布局统一收口为贴边原生 CSS `float: left / right`，新增左/右环绕布局常量与静态壳体投影辅助函数，移除包内旧双侧分片投影模块 `inline-fragment-layout.ts`；历史文档零迁移成本直接兼容；未调整版本号）。
+- New APIs:
+  - `@ccc/blockcraft`（`embeds/image` 与 `framework/block-std/inline/image-data`）新增导出 `resolveInlineFloatDirection(side, x)` 与 `applyStaticInlineFloatShellStyles(shell, frame, width, height, options)`。
+  - `plugins/img-toolbar/widgets/inline-image-layout-options` 导出 `InlineWrapLayoutValue`（`'wrap-left' | 'wrap-right'`）、`INLINE_IMAGE_WRAP_LEFT_LAYOUT_OPTION`（`左环绕`，图标 `bc_fuwenben-qianruzuo`）、`INLINE_IMAGE_WRAP_RIGHT_LAYOUT_OPTION`（`右环绕`，图标 `bc_fuwenben-qianruyou`）、`INLINE_IMAGE_WRAP_LAYOUT_OPTIONS`；移除临时单按钮常量 `INLINE_IMAGE_WRAP_LAYOUT_OPTION`。
+- What changed / Why:
+  - 原先的双侧 DOM 克隆分片投影（`InlineFragmentProjection`）在编辑、选区、IME 与跨页切分时需拆分/还原 `TextBlot` 并重排局部行盒，且浮动壳体叠加纵向 `gap`（`height + 12px`）会导致刚好 `N` 行高的图片侵入第 `N+1` 行顶部 `1px` 而多避让一行，同时只读 `SnapshotViewer` 因不挂载 `InlineRuntime` 无法还原浮动环绕。
+  - 本次统一收口为贴边原生 CSS `float: left / right` + 仅水平避让外边距（上下外边距 `0px`），并在 `toView` 静态输出浮动几何与 CSS `:has(...)` BFC 收口，使编辑态、`SnapshotViewer` 与打印/PDF 导出完全一致。
+- Behavior Changes:
+  - **历史数据无损兜底（不静默改写 Yjs）**：存量 `{ wrap: true, side: 'right' }` 渲染为左环绕（`float: left`）；`{ wrap: true, side: 'left' }` 渲染为右环绕（`float: right`）；历史四周型 `{ wrap: true, side: 'auto', x }` 及无 `side` 的行内形状/艺术字/贴纸按 `(x ?? 0) >= 0.5` 自动贴靠右环绕、`< 0.5` 贴靠左环绕，仅在用户主动切换布局或拖拽释放时写入新贴边属性。
+  - **1:1 行内图片填充与精准避让行数**：行内图片改为显式 `width × height` + `object-fit: fill`，环绕态移除锚点默认 `0 2px` 左右外边距，浮动壳体仅保留水平正文间距（左环绕 `margin: 0 gap 0 0`、右环绕 `margin: 0 0 0 gap`），`N` 行高图片严格避让 `N` 行。
+  - **图片与行内对象工具栏**：流式（上下型）与浮动（衬于文字下方/浮于文字上方）块级 `ImageToolbar` 的“图片布局”弹窗、行内图片 `InlineImageToolbar`、行内对象 `InlineObjectToolbarComponent` 及 `StickerToolbarPlugin` 均直接提供 **左环绕 / 右环绕**；行内环绕对象拖拽阈值统一为 `5px`，释放时按落点中心相对容器宽度中点吸附左/右环绕。
+  - **跨页防孤留**：`InlineFloatLayoutController.paginationBoundarySession()` 按方向校验段中浮动锚点与文字行边界，防止缩放（如 `70%`）或段中换行时将浮动图片孤留在上一页底部而后续环绕文字整体落入下一页。
+- Migration Recipe: 存量 Yjs 文档、JSON 快照与 HTML 数据无需任何迁移脚本即可自动贴边兜底渲染。若宿主自定义菜单曾引用内部常量 `INLINE_IMAGE_WRAP_LAYOUT_OPTION` 或派发 `'wrap'`，请改为展开 `...INLINE_IMAGE_WRAP_LAYOUT_OPTIONS`（`'wrap-left'` / `'wrap-right'`）。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-inline.md`、`blockcraft-embed.md`、`blockcraft-block.md`、`blockcraft-plugins-toolbar.md`。
+
 ## 未发布 — 外部文件拖入空白区响应与拖拽离开清理（2026-12-02）
 
 - Severity: minor（兼容新增可选宿主元素 `DocConfig.fileDropHost`，修复外部文件拖入空白区无响应及移出后蓝线残留；未调整版本号）。

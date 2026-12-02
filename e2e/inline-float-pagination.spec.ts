@@ -123,7 +123,6 @@ async function sampleParagraph(page: Page) {
         textAvoidsImage: rows.every(row => row.right <= imageRect.left + 1 || row.left >= imageRect.right - 1),
         anchorOffset: anchor ? runtime.offsetOf(anchor) : null,
         float: getComputedStyle(shell).cssFloat,
-        dual: !!owner.querySelector('[data-bc-inline-fragment-group]'),
         page: layout?.result.byBlock.get(ownerId)?.pageIndex ?? null,
         emptyPage: layout?.result.byBlock.get(emptyId)?.pageIndex ?? null,
         measurementError: item ? item.height - ownerRect.height - (parseFloat(getComputedStyle(owner).marginBottom) || 0) : 0,
@@ -150,11 +149,7 @@ function assertParagraph(result: Awaited<ReturnType<typeof sampleParagraph>>, sn
     expect(row.textAvoidsImage, JSON.stringify(row)).toBe(true)
     expect(row.anchorOffset).toBe(result.prefixLength)
     expect(Math.abs(row.measurementError)).toBeLessThan(1.5)
-    if (result.mode === 'dual') {
-      expect(row.dual).toBe(true)
-      expect(row.leftRows).toBeGreaterThan(0)
-      expect(row.rightRows).toBeGreaterThan(0)
-    } else expect(row.float).toBe(result.mode)
+    expect(row.float).toBe(result.mode === 'right' ? 'right' : 'left')
   }
 }
 
@@ -199,11 +194,7 @@ for (const mode of ['left', 'right', 'dual'] as const) {
       expect(row.anchorOffset).toBe(1)
       expect(row.rows).toBeGreaterThan(0)
       expect(row.textAvoidsImage).toBe(true)
-      if (mode === 'dual') {
-        expect(row.dual).toBe(true)
-        expect(row.leftRows).toBeGreaterThan(0)
-        expect(row.rightRows).toBeGreaterThan(0)
-      } else expect(row.float).toBe(mode)
+      expect(row.float).toBe(mode === 'right' ? 'right' : 'left')
     }
   })
 }

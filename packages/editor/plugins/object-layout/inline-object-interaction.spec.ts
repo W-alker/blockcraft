@@ -301,9 +301,8 @@ describe('InlineObjectInteractionController', () => {
       expect(operations[1].insert).toEqual(delta.insert)
       if (wrapped) {
         expect(operations[1].attributes['wrap']).toBeTrue()
-        expect(operations[1].attributes['x']).toBeGreaterThan(0.2)
-        expect(operations[1].attributes['x']).toBeLessThanOrEqual(0.4)
-        expect(operations[1].attributes['side']).toBeUndefined()
+        expect(operations[1].attributes['x']).toBe(1)
+        expect(operations[1].attributes['side']).toBe('left')
       } else {
         expect(operations[1].attributes['wrap']).toBeUndefined()
         expect(operations[1].attributes['x']).toBeUndefined()

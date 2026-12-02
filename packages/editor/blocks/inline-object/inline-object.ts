@@ -4,6 +4,7 @@ import type {
   IInlineNodeAttrs,
 } from '../../framework'
 import {
+  applyStaticInlineFloatShellStyles,
   DEFAULT_INLINE_IMAGE_WRAP_GAP,
   normalizeInlineImageWrapOptions,
   type InlineImageWrapOptions,
@@ -125,6 +126,13 @@ export function createInlineObjectShell(
     if (layout.gap !== undefined) {
       shell.dataset['bcInlineFloatGap'] = String(layout.gap)
     }
+    applyStaticInlineFloatShellStyles(
+      shell,
+      frame,
+      layout.width,
+      layout.height,
+      layout,
+    )
   } else {
     shell.style.width = `${layout.width}px`
     shell.style.height = `${layout.height}px`

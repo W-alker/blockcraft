@@ -16,10 +16,15 @@ import {
 } from '../../embeds'
 import {
   disableInlineImageWrap,
-  enableInlineImageWrap,
   planInlineImageAnchorMove,
-  resolveInlineImageDragPreview,
 } from '../img-toolbar/inline-image-interaction'
+import {
+  type InlineWrapLayoutValue,
+  isInlineWrapLayoutValue,
+  resolveInlineWrapToolbarLayout,
+  snapInlineWrapLayoutByCenter,
+  wrapAttributesForLayoutValue,
+} from '../img-toolbar/widgets/inline-image-layout-options'
 import {
   InlineImageDragProxy,
   resolveInlineImageDropTarget,
@@ -96,7 +101,7 @@ export class InlineObjectInteractionController {
 
   convertBlockToInline(
     block: BlockCraft.BlockComponent,
-    wrap: boolean,
+    wrap: boolean | InlineWrapLayoutValue,
   ): boolean {
     if (
       block.flavour !== this.kind ||
@@ -116,17 +121,25 @@ export class InlineObjectInteractionController {
     if (!snapshot) return false
     const placement = this._doc.placement.getState(block)
     const placementWidth = block.hostElement.parentElement?.clientWidth ?? 0
-    const normalizedPlacementX =
-      placement.x / Math.max(1, placementWidth)
+    const objectWidth = typeof snapshot.props['width'] === 'number'
+      ? snapshot.props['width']
+      : 0
+    const resolvedWrapLayout: InlineWrapLayoutValue | null = !wrap
+      ? null
+      : wrap === 'wrap-left' || wrap === 'wrap-right'
+        ? wrap
+        : snapInlineWrapLayoutByCenter(
+            placement.x + objectWidth / 2,
+            0,
+            placementWidth,
+          )
     const paragraph = objectBlockSnapshotToInlineParagraph(
       snapshot,
-      wrap
-        ? {
-            wrap: true,
-            side: 'auto',
-            x: Math.max(0, Math.min(1, normalizedPlacementX)),
-            gap: DEFAULT_INLINE_IMAGE_WRAP_GAP,
-          }
+      resolvedWrapLayout
+        ? wrapAttributesForLayoutValue(
+            resolvedWrapLayout,
+            DEFAULT_INLINE_IMAGE_WRAP_GAP,
+          )
         : undefined,
     )
     if (!paragraph) return false
@@ -229,7 +242,12 @@ export class InlineObjectInteractionController {
     this.close()
     this._context = context
     context.shell.classList.add('bc-inline-object-shell--selected')
-    const wrap = delta.attributes?.['wrap'] === true
+    const attrs = delta.attributes ?? {}
+    const currentLayout = resolveInlineWrapToolbarLayout({
+      wrap: attrs['wrap'] === true,
+      side: attrs['side'] as 'auto' | 'left' | 'right' | undefined,
+      x: typeof attrs['x'] === 'number' ? attrs['x'] : undefined,
+    })
     const {overlayRef, componentRef} =
       this._doc.overlayService.createConnectedOverlay<
         InlineObjectToolbarComponent
@@ -243,7 +261,7 @@ export class InlineObjectInteractionController {
       }, this._close$, this.close)
     this._toolbarRef = overlayRef
     componentRef.setInput('label', this.kind === 'sticker' ? '' : this._label())
-    componentRef.setInput('layout', wrap ? 'wrap' : 'inline')
+    componentRef.setInput('layout', currentLayout)
     componentRef.instance.onItemClicked
       .pipe(takeUntil(this._close$))
       .subscribe(item => this._handleInlineAction(
@@ -375,7 +393,7 @@ export class InlineObjectInteractionController {
       if (Math.hypot(
         moveEvent.clientX - startClientX,
         moveEvent.clientY - startClientY,
-      ) < 2) return
+      ) < 5) return
       moveEvent.preventDefault()
       if (!beginDrag(moveEvent.clientX, moveEvent.clientY)) {
         cancel()
@@ -388,7 +406,7 @@ export class InlineObjectInteractionController {
       const crossedThreshold = Math.hypot(
         upEvent.clientX - startClientX,
         upEvent.clientY - startClientY,
-      ) >= 2
+      ) >= 5
       if (!dragStarted && !crossedThreshold) {
         cleanup()
         return
@@ -416,8 +434,10 @@ export class InlineObjectInteractionController {
         return
       }
       const targetRect = target.block.containerElement.getBoundingClientRect()
+      const visualToLayout = (value: number) =>
+        this._doc.viewScale?.visualToLayout(value) ?? value
       const targetWidth = target.block.containerElement.clientWidth ||
-        targetRect.width
+        visualToLayout(targetRect.width)
       if (targetWidth <= 0) {
         releaseDragResources()
         return
@@ -426,32 +446,25 @@ export class InlineObjectInteractionController {
       if (
         isWrapped &&
         target.block === context.block &&
-        Math.abs(proxyPosition.top - frameRect.top) < 1
+        Math.abs(proxyPosition.top - frameRect.top) < 4
       ) {
         target = {...target, offset: context.offset}
       }
       const attributes = live.delta.attributes ?? {}
-      const {side: _side, ...automaticWrapAttributes} = attributes
+      const snappedWrap = isWrapped
+        ? wrapAttributesForLayoutValue(
+            snapInlineWrapLayoutByCenter(
+              proxyPosition.left + frameRect.width / 2,
+              targetRect.left,
+              targetRect.width,
+            ),
+            typeof attributes['gap'] === 'number' ? attributes['gap'] : undefined,
+          )
+        : undefined
       const movedDelta = {
         ...source.delta,
-        attributes: automaticWrapAttributes,
+        attributes: {...attributes},
       }
-      const normalizedX = isWrapped
-        ? resolveInlineImageDragPreview({
-            containerWidth: targetWidth,
-            imageWidth: typeof attributes['width'] === 'number'
-              ? attributes['width']
-              : frameRect.width,
-            imageHeight: typeof attributes['height'] === 'number'
-              ? attributes['height']
-              : frameRect.height,
-            imageX: proxyPosition.left - targetRect.left,
-            side: 'auto',
-            gap: typeof attributes['gap'] === 'number'
-              ? attributes['gap']
-              : undefined,
-          }).attributes.x
-        : undefined
       const plan = planInlineImageAnchorMove({
         sourceBlockId: context.blockId,
         sourceOffset: context.offset,
@@ -460,7 +473,8 @@ export class InlineObjectInteractionController {
         targetOffset: target.offset,
         targetLength: target.block.textLength,
         delta: movedDelta,
-        normalizedX,
+        normalizedX: snappedWrap?.x,
+        side: snappedWrap?.side,
       })
       this.close()
       try {
@@ -520,8 +534,8 @@ export class InlineObjectInteractionController {
     value: unknown,
   ): void {
     if (name !== 'object-layout') return
-    if (value === 'wrap') {
-      this._setWrap(context, true)
+    if (isInlineWrapLayoutValue(value)) {
+      this._setWrap(context, value)
       return
     }
     if (value === 'inline') {
@@ -535,31 +549,31 @@ export class InlineObjectInteractionController {
 
   private _setWrap(
     context: ActiveInlineObjectContext,
-    enabled: boolean,
+    mode: InlineWrapLayoutValue | 'wrap' | false,
   ): void {
     const resolved = this._resolveLiveContext(context)
     if (!resolved) return
-    const ownerRect = context.block.containerElement.getBoundingClientRect()
-    const frameRect = context.frame.getBoundingClientRect()
-    const ownerWidth = context.block.containerElement.clientWidth ||
-      ownerRect.width
     const current = resolved.delta.attributes ?? {}
-    const attrs = enabled
+    const attrs = mode
       ? (() => {
-        const wrappedAttrs = enableInlineImageWrap({
-          wrap: current['wrap'] === true ? true : undefined,
-          side: undefined,
-          x: typeof current['x'] === 'number' ? current['x'] : undefined,
-          gap: typeof current['gap'] === 'number' ? current['gap'] : undefined,
-        }, {
-          side: 'auto',
-          x: ownerWidth > 0
-            ? (frameRect.left - ownerRect.left) / ownerWidth
-            : 0,
-          gap: DEFAULT_INLINE_IMAGE_WRAP_GAP,
-        })
-        return {...wrappedAttrs, side: null}
-      })()
+          const resolvedMode: InlineWrapLayoutValue = mode === 'wrap'
+            ? (() => {
+                const ownerRect = context.block.containerElement.getBoundingClientRect()
+                const frameRect = context.frame.getBoundingClientRect()
+                return snapInlineWrapLayoutByCenter(
+                  frameRect.left + frameRect.width / 2,
+                  ownerRect.left,
+                  ownerRect.width,
+                )
+              })()
+            : mode
+          return wrapAttributesForLayoutValue(
+            resolvedMode,
+            typeof current['gap'] === 'number'
+              ? current['gap']
+              : DEFAULT_INLINE_IMAGE_WRAP_GAP,
+          )
+        })()
       : disableInlineImageWrap()
     this.close()
     context.block.formatText(

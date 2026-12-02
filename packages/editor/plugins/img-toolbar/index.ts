@@ -29,6 +29,13 @@ import { UIEventStateContext } from "../../framework";
 import { fromEvent, merge, Subject, Subscription, take, takeUntil } from "rxjs";
 import { IImageToolbarItem, ImageToolbar } from "./widgets/image.toolbar";
 import {
+  type InlineWrapLayoutValue,
+  isInlineWrapLayoutValue,
+  resolveInlineWrapToolbarLayout,
+  snapInlineWrapLayoutByCenter,
+  wrapAttributesForLayoutValue,
+} from './widgets/inline-image-layout-options';
+import {
   BlockCraftError,
   ErrorCode,
   getImageExt,
@@ -490,11 +497,11 @@ export class ImgToolbarPlugin extends DocPlugin {
                 });
                 break;
               case "object-layout":
-                if (!this.doc.placement.supportsObjectLayout(imgBlock, v.value === 'wrap' ? 'inline' : v.value)) break;
-                if (v.value === 'wrap') {
+                if (!this.doc.placement.supportsObjectLayout(imgBlock, isInlineWrapLayoutValue(v.value) ? 'inline' : v.value)) break;
+                if (isInlineWrapLayoutValue(v.value)) {
                   this._convertImageBlockToInline(
                     imgBlock as BlockCraft.IBlockComponents['image'],
-                    true,
+                    v.value === 'wrap' ? true : v.value,
                   );
                 } else if (
                   v.value === 'inline' ||
@@ -751,14 +758,16 @@ export class ImgToolbarPlugin extends DocPlugin {
       });
 
     const rect = frame.getBoundingClientRect();
+    const visualToLayout = (value: number) =>
+      this.doc.viewScale?.visualToLayout(value) ?? value;
     const size = calculateInlineImageSize(
-      data.width ?? rect.width,
+      data.width ?? visualToLayout(rect.width),
       data,
       {
         naturalWidth: image.naturalWidth,
         naturalHeight: image.naturalHeight,
-        renderedWidth: rect.width,
-        renderedHeight: rect.height,
+        renderedWidth: visualToLayout(rect.width),
+        renderedHeight: visualToLayout(rect.height),
       },
     );
     const {overlayRef, componentRef} =
@@ -773,13 +782,13 @@ export class ImgToolbarPlugin extends DocPlugin {
     this._inlineToolbarRef = overlayRef;
     componentRef.setInput('width', size.width);
     componentRef.setInput('height', size.height);
-    componentRef.setInput('layout', data.wrap ? 'wrap' : 'inline');
+    componentRef.setInput('layout', resolveInlineWrapToolbarLayout(data));
     componentRef.instance.onItemClicked
       .pipe(takeUntil(this._inlineClose$))
       .subscribe(item => {
         if (item.name === 'object-layout') {
-          if (item.value === 'wrap') {
-            this._setInlineImageWrap(context, true);
+          if (isInlineWrapLayoutValue(item.value)) {
+            this._setInlineImageWrap(context, item.value);
             return;
           }
           if (item.value === 'inline') {
@@ -820,7 +829,7 @@ export class ImgToolbarPlugin extends DocPlugin {
 
   private _setInlineImageWrap(
     context: ActiveInlineImageContext,
-    enabled: boolean,
+    mode: InlineWrapLayoutValue | 'wrap' | false,
   ): void {
     const current = this._resolveLiveInlineImage(context);
     if (!current) {
@@ -828,22 +837,24 @@ export class ImgToolbarPlugin extends DocPlugin {
       return;
     }
 
-    let attributes: ReturnType<typeof enableInlineImageWrap> |
+    let attributes: ReturnType<typeof wrapAttributesForLayoutValue> |
       ReturnType<typeof disableInlineImageWrap>;
-    if (enabled) {
-      const ownerRect = context.block.containerElement.getBoundingClientRect();
-      const frameRect = context.frame.getBoundingClientRect();
-      const ownerWidth =
-        context.block.containerElement.clientWidth || ownerRect.width;
-      const initialX = ownerWidth > 0
-        ? (frameRect.left - ownerRect.left) / ownerWidth
-        : 0;
-      const {side: _side, ...automaticCurrent} = current;
-      attributes = enableInlineImageWrap(automaticCurrent, {
-        side: 'auto',
-        x: initialX,
-        gap: DEFAULT_INLINE_IMAGE_WRAP_GAP,
-      });
+    if (mode) {
+      const resolvedMode: InlineWrapLayoutValue = mode === 'wrap'
+        ? (() => {
+            const ownerRect = context.block.containerElement.getBoundingClientRect();
+            const frameRect = context.frame.getBoundingClientRect();
+            return snapInlineWrapLayoutByCenter(
+              frameRect.left + frameRect.width / 2,
+              ownerRect.left,
+              ownerRect.width,
+            );
+          })()
+        : mode;
+      attributes = wrapAttributesForLayoutValue(
+        resolvedMode,
+        current.gap ?? DEFAULT_INLINE_IMAGE_WRAP_GAP,
+      );
     } else {
       attributes = disableInlineImageWrap();
     }
@@ -971,12 +982,12 @@ export class ImgToolbarPlugin extends DocPlugin {
       if (moveEvent.pointerId !== pointerId) return;
       moveEvent.preventDefault();
       // The same threshold owns both the visible drag state and the commit.
-      // Tiny pointer noise during a click must not paint a second image.
+      // Click jitter while opening/switching the toolbar must not move anchors.
       if (!moved) {
         moved = Math.hypot(
           moveEvent.clientX - startClientX,
           moveEvent.clientY - startClientY,
-        ) >= 2;
+        ) >= 5;
         if (!moved) return;
         context.shell.setAttribute('data-bc-inline-image-dragging', '');
         if (toolbarElement) toolbarElement.style.visibility = 'hidden';
@@ -988,7 +999,7 @@ export class ImgToolbarPlugin extends DocPlugin {
       moved = moved || Math.hypot(
         upEvent.clientX - startClientX,
         upEvent.clientY - startClientY,
-      ) >= 2;
+      ) >= 5;
       if (moved) proxy.move(upEvent.clientX, upEvent.clientY);
       const proxyPosition = proxy.position();
       cleanup();
@@ -1028,18 +1039,16 @@ export class ImgToolbarPlugin extends DocPlugin {
       }
       if (
         target.block === context.block &&
-        Math.abs(proxyPosition.top - frameRect.top) < 1
+        Math.abs(proxyPosition.top - frameRect.top) < 4
       ) {
         target = {...target, offset: context.offset};
       }
-      const placement = resolveInlineImageDragPreview({
-        containerWidth: targetWidth,
-        imageWidth: live.width ?? visualToLayout(frameRect.width),
-        imageHeight: live.height ?? visualToLayout(frameRect.height),
-        imageX: visualToLayout(proxyPosition.left - targetRect.left),
-        side: 'auto',
-        gap: live.gap,
-      });
+      const snappedLayout = snapInlineWrapLayoutByCenter(
+        proxyPosition.left + frameRect.width / 2,
+        targetRect.left,
+        targetRect.width,
+      );
+      const snappedWrap = wrapAttributesForLayoutValue(snappedLayout, live.gap);
       const plan = planInlineImageAnchorMove({
         sourceBlockId: context.blockId,
         sourceOffset: context.offset,
@@ -1047,11 +1056,9 @@ export class ImgToolbarPlugin extends DocPlugin {
         targetBlockId: target.block.id,
         targetOffset: target.offset,
         targetLength: target.block.textLength,
-        delta: {
-          ...sourceDelta,
-          attributes: {...sourceDelta.attributes, side: 'auto'},
-        },
-        normalizedX: placement.attributes.x,
+        delta: sourceDelta,
+        normalizedX: snappedWrap.x,
+        side: snappedWrap.side,
       });
       this.closeInlineToolbar();
       try {
@@ -1202,28 +1209,28 @@ export class ImgToolbarPlugin extends DocPlugin {
     }
 
     const rect = context.frame.getBoundingClientRect();
-    const size = calculateInlineImageSize(result.width, current, {
-      naturalWidth: context.image.naturalWidth,
-      naturalHeight: context.image.naturalHeight,
-      renderedWidth: rect.width,
-      renderedHeight: rect.height,
-    });
+    const visualToLayout = (value: number) =>
+      this.doc.viewScale?.visualToLayout(value) ?? value;
+    const size = calculateInlineImageSize(
+      visualToLayout(result.width),
+      current,
+      {
+        naturalWidth: context.image.naturalWidth,
+        naturalHeight: context.image.naturalHeight,
+        renderedWidth: visualToLayout(rect.width),
+        renderedHeight: visualToLayout(rect.height),
+      },
+    );
     let attributes: {width: number; height: number} &
-      Partial<ReturnType<typeof enableInlineImageWrap>> = size;
+      Partial<ReturnType<typeof wrapAttributesForLayoutValue>> = size;
     if (current.wrap) {
-      const boundsRect = context.block.containerElement.getBoundingClientRect();
-      const containerWidth = context.block.containerElement.clientWidth ||
-        boundsRect.width;
+      const currentLayout = resolveInlineWrapToolbarLayout(current);
       attributes = {
         ...size,
-        ...resolveInlineImageDragPreview({
-          containerWidth,
-          imageWidth: size.width,
-          imageHeight: size.height,
-          imageX: result.left - boundsRect.left,
-          side: 'auto',
-          gap: current.gap,
-        }).attributes,
+        ...wrapAttributesForLayoutValue(
+          currentLayout === 'inline' ? 'wrap-left' : currentLayout,
+          current.gap,
+        ),
       };
     }
     this.closeInlineToolbar();
@@ -1362,7 +1369,7 @@ export class ImgToolbarPlugin extends DocPlugin {
 
   private _convertImageBlockToInline(
     imgBlock: BlockCraft.IBlockComponents['image'],
-    wrap = false,
+    wrap: boolean | InlineWrapLayoutValue = false,
   ): boolean {
     if (
       !this._isBlockAlive(imgBlock) ||
@@ -1390,7 +1397,7 @@ export class ImgToolbarPlugin extends DocPlugin {
 
   private _deferImageBlockToInline(
     imgBlock: BlockCraft.IBlockComponents['image'],
-    wrap: boolean,
+    wrap: boolean | InlineWrapLayoutValue,
   ) {
     if (this._pendingInlineConversions.has(imgBlock.id)) {
       this.closeToolbar();
@@ -1398,11 +1405,12 @@ export class ImgToolbarPlugin extends DocPlugin {
     }
 
     this.closeToolbar();
-    this.doc.messageService.warn(
-      wrap
-        ? '图片正在上传，完成后将自动转为四周型环绕'
-        : '图片正在上传，完成后将自动转为嵌入型',
-    );
+    const wrapLabel = wrap === 'wrap-right'
+      ? '右环绕'
+      : wrap
+        ? '左环绕'
+        : '嵌入型';
+    this.doc.messageService.warn(`图片正在上传，完成后将自动转为${wrapLabel}`);
     const pending = imgBlock.onPropsChange
       .pipe(
         takeUntil(imgBlock.onDestroy$),
@@ -1421,11 +1429,7 @@ export class ImgToolbarPlugin extends DocPlugin {
 
         pending.unsubscribe();
         if (typeof src !== 'string' || !src.trim()) {
-          this.doc.messageService.warn(
-            wrap
-              ? '图片上传失败，未转换为四周型环绕'
-              : '图片上传失败，未转换为嵌入型',
-          );
+          this.doc.messageService.warn(`图片上传失败，未转换为${wrapLabel}`);
           return;
         }
         this._convertImageBlockToInline(imgBlock, wrap);
@@ -1443,7 +1447,7 @@ export class ImgToolbarPlugin extends DocPlugin {
   private _commitImageBlockToInline(
     imgBlock: BlockCraft.IBlockComponents['image'],
     current: IBlockSnapshot,
-    wrap: boolean,
+    wrap: boolean | InlineWrapLayoutValue,
   ): boolean {
     const dimensions = this.doc.objectSizing?.resolve(
       current.flavour,
@@ -1461,17 +1465,22 @@ export class ImgToolbarPlugin extends DocPlugin {
       : current;
     const placement = this.doc.placement.getState(imgBlock);
     const placementWidth = imgBlock.hostElement.parentElement?.clientWidth ?? 0;
-    const normalizedPlacementX =
-      placement.x / Math.max(1, placementWidth);
+    const resolvedWrapLayout: InlineWrapLayoutValue | null = !wrap
+      ? null
+      : wrap === 'wrap-left' || wrap === 'wrap-right'
+        ? wrap
+        : snapInlineWrapLayoutByCenter(
+            placement.x + (dimensions?.width ?? 0) / 2,
+            0,
+            placementWidth,
+          );
     const paragraph = imageBlockSnapshotToInlineParagraph(
       inlineSource,
-      wrap
-        ? {
-            wrap: true,
-            side: 'auto',
-            x: Math.max(0, Math.min(1, normalizedPlacementX)),
-            gap: DEFAULT_INLINE_IMAGE_WRAP_GAP,
-          }
+      resolvedWrapLayout
+        ? wrapAttributesForLayoutValue(
+            resolvedWrapLayout,
+            DEFAULT_INLINE_IMAGE_WRAP_GAP,
+          )
         : undefined,
     );
     if (!paragraph) {

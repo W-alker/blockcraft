@@ -506,6 +506,12 @@ export class ScrollBlot implements IScrollBlot {
     // that disconnected node as a reference throws before InputTransformer can
     // restore the model-owned view. appendChild reparents every retained Blot
     // and deterministically restores `_children` order in one pass.
+    if (
+      this._leadingGap
+      && (this._leadingGap.parentNode !== this.domNode || this.domNode.firstChild !== this._leadingGap)
+    ) {
+      this.domNode.insertBefore(this._leadingGap, this.domNode.firstChild)
+    }
     for (const child of this._children) {
       this.domNode.appendChild(child.domNode)
     }

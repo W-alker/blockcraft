@@ -2,7 +2,11 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-01 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-02 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+
+## 行内图片与行内对象左右环绕收口（未发布）
+
+行内图片、形状、艺术字、贴纸的环绕模式统一收口为贴边原生 CSS `float: left / right`（**左环绕** `wrap-left` 图标 `bc_fuwenben-qianruzuo`、**右环绕** `wrap-right` 图标 `bc_fuwenben-qianruyou`），移除旧双侧 DOM 分片投影模块 `inline-fragment-layout.ts`。历史 `{ wrap: true, side: 'auto', x }` 数据在读取渲染时按 `x >= 0.5` 自动归位右环绕、`< 0.5` 归位左环绕，不静默改写 Yjs 文档；`toView` 直接静态输出浮动与仅水平避让间距（上下 `0px`），行内图片 1:1 铺满（`object-fit: fill`），`SnapshotViewer` 与分页打印同构生效；块级图片工具栏（流式与浮动）同步提供“左环绕 / 右环绕”直接转换。详见 `blockcraft-inline.md`、`blockcraft-plugins-toolbar.md`。
 
 段前距 `psb`、段后距 `psa` 统一支持 0–240pt，共用 `normalizeParagraphSpacing()` 校验。模板首段避让可结合 `nextParagraphStyle: 'body'`，使段末回车恢复正文默认样式。详见 `blockcraft-block.md`。
 
@@ -1044,8 +1048,8 @@ the TextBox toolbar omits its entire 布局 rail entry and panel.
 The toolbar uses `bc_combination` for 组合 and `bc_quxiaozuhe` for 取消组合.
 Object layout UI uses `bc_buju` for the layout entry,
 `bc_tuwenraopaiqianrushi` for 嵌入型,
-`bc_tuwenraopaishangxiashi` for 上下型 and `bc_tuwenraopai` for
-四周型环绕.
+`bc_tuwenraopaishangxiashi` for 上下型, `bc_fuwenben-qianruzuo` for 左环绕, and
+`bc_fuwenben-qianruyou` for 右环绕.
 
 Schemas can independently opt into responsive object sizing with
 `metadata.objectSizing: {defaultWr, defaultAr}`. Such blocks persist `props.wr`
@@ -1306,8 +1310,8 @@ transform 保持不变。
 就始终作为完整 Block 放置：当前页放不下时整块移到下一页，即使当前页剩余空间能容纳
 若干视觉行也不会提前拆分。只有文本块自身高过完整正文页时，分页器才惰性解析安全视觉
 行首，并以“布局像素切点 + Y.Text offset”计划跨页；屏幕插入零模型长度透明页缝，打印/PDF
-消费同一稳定 fragment。若段落含四周型环绕对象，对象与它占用的 shell/group 视觉带作为
-一个不可拆的行内区间，但区间前后的安全视觉行仍可跨页。该投影不写 Yjs，也不创建
+消费同一稳定 fragment。若段落含左/右环绕浮动对象，分页器通过方向性 `paginationBoundarySession`
+保证锚点前后视觉行与浮动壳体视觉区间不拆散（绝不把段中浮动壳体孤留在上一页底部），而区间前后的安全视觉行仍可跨页。该投影不写 Yjs，也不创建
 Undo 历史。
 
 当一个真实表格行因超长单元格而高过页面内容区时，分页器会惰性收集单元格直属 Block 边界和 Editable Block 的视觉行首，在同一逻辑单元格内生成可逆续排。各列可以在不同安全锚点换页，屏幕投影只插入零模型长度页缝，不拆 Yjs 行/单元格，也不创建 Undo 历史。表格的虚拟内容高度、屏幕内部页缝和后续顶层 Block 共同进入同一布局坐标系，因此表格下方内容不会再沿用表格的自然高度而向上漂移。IME composition 期间保留上一版稳定布局，结束后再重排；打印/PDF 消费同一稳定锚点快照。
@@ -1507,25 +1511,31 @@ on browser `deleteByDrag` / `insertFromDrop` DOM mutation.
 
 With `ImgToolbarPlugin`, clicking the default inline image shows proportional
 resize handles, a temporary theme-colored selection outline, plus the shared
-object-layout choices: **嵌入型 / 四周型环绕 / 上下型 / 衬于文字下方 /
-浮于文字上方**. Four-sided wrapping stays inside the same editable block:
-`InlineRuntime` moves real TextBlot DOM into reversible local left/right row
-fragments while the image remains the same one-length Delta anchor. Unsafe or
-explicit single-side cases use the contained CSS-float fallback. Selection is
-reprojected from the unchanged anchor/head model; IME, native pointer selection
-and image dragging hold layout-freeze leases. Wrapped-image dragging moves only
-an inert translucent proxy while the committed frame and text layout stay
-fixed. The proxy follows both x/y. Pointerup persists normalized `x` and maps y
-to a Delta anchor in the same or another compatible editable block, with a
-single Yjs transaction; no pixel `y` is stored. Drops on block gaps snap to the
-nearest compatible editable block, and drops outside the editor cancel.
-Inline-image resize also keeps the committed frame and text layout frozen. An
-inert body-level outline with a live `width × height` label follows the target
-proportional size without entering the editable row fragments; pointerup commits
-the short `width` / `height` attributes once and, for a moved wrapped left edge,
-updates the existing normalized `x`. Escape, pointercancel, window blur,
-readonly and stale-anchor teardown cancel without a model write. Reverse
-conversion preserves the formatted text on both sides
+object-layout choices: **嵌入型 / 左环绕 / 右环绕 / 上下型 / 衬于文字下方 /
+浮于文字上方** (the block `ImageToolbar` `图片布局` popup exposes the same six
+choices for both relative flow and absolute floating images). Inline images fill
+their explicit `width × height` box 1:1 (`object-fit: fill`), and left/right
+wrapping stays inside the same editable block using edge-pinned native CSS
+`float: left | right` with horizontal-only text margin (`0px` vertical margin so
+an `N`-line tall image wraps strictly `N` lines). Legacy `{ wrap: true, side:
+'auto', x }` deltas resolve deterministically on read (`x >= 0.5` → right float,
+`< 0.5` → left float) without mutating persisted Yjs attributes, and `toView`
+writes static float styles directly so `SnapshotViewer` and print/PDF render
+identically without `InlineRuntime`. IME, native pointer selection and image
+dragging hold layout-freeze leases on `InlineFloatLayoutController`.
+Wrapped-image dragging starts after `5px` pointer movement and moves only an
+inert translucent proxy while the committed frame and text layout stay fixed.
+Pointerup snaps the proxy horizontal center against the target container
+midpoint to `wrap-left` (`side: 'right', x: 0`) or `wrap-right`
+(`side: 'left', x: 1`) and maps `y` to a Delta anchor in the same or another
+compatible editable block in a single Yjs transaction; no pixel `y` is stored.
+Drops on block gaps snap to the nearest compatible editable block, and drops
+outside the editor cancel. Inline-image resize also keeps the committed frame
+and text layout frozen: an inert body-level outline with a live `width × height`
+label follows the target proportional size, and pointerup commits `width` /
+`height` once while preserving edge-pinned `x` (`0` or `1`). Escape,
+pointercancel, window blur, readonly and stale-anchor teardown cancel without a
+model write. Reverse conversion preserves the formatted text on both sides
 as separate editable blocks and inserts the image block between them; it does
 not create a caption. Choosing under/over creates the block directly at the
 inline image's current visual coordinates.
@@ -1533,20 +1543,22 @@ inline image's current visual coordinates.
 ### Bundled Inline Shape and WordArt
 
 `createBundledEditorCapabilities()` includes fresh `shape` and `word-art`
-Embed converters. `ObjectFormatToolbarPlugin` exposes
-**嵌入型 / 四周型环绕** in addition to their block layouts. The conversion
+Embed converters. Block-level `ObjectFormatToolbarPlugin` exposes
+**嵌入型 / 上下型 / 衬于文字下方 / 浮于文字上方** (`BLOCK_OBJECT_LAYOUT_OPTIONS`),
+while `StickerToolbarPlugin` and the inline `InlineObjectToolbarComponent` expose
+**嵌入型 / 左环绕 / 右环绕 / 上下型 / 衬于文字下方 / 浮于文字上方**. The conversion
 stores normalized object props and text Delta in one primitive JSON Embed value
-and keeps compact layout attributes. Shape and WordArt use
-`width/height/wrap/x/gap` and have no persisted `side`. An absolute
+and keeps compact layout attributes. Shape, WordArt and Sticker use
+`width/height/wrap/x/gap` (`x: 0` for 左环绕, `x: 1` for 右环绕, legacy `x >= 0.5`
+resolved as 右环绕) and have no persisted `side`. An absolute
 object visibly covering editable text enters that covered line directly;
 otherwise it uses the nearest visual flow anchor.
 
-Clicking either inline object calls `setInlineRange(offset, 1)`, so the
+Clicking an inline object calls `setInlineRange(offset, 1)`, so the
 canonical selection and DOM Range both cover the Embed for copy/cut. The
-layout-only toolbar can restore a top-bottom/under/over block. Neither inline
-Shape nor WordArt exposes 自动环绕 / 文字在左 / 文字在右 controls:
-**四周型环绕** is the sole text-wrapping mode. A click selects and opens the
-toolbar without creating a drag proxy; movement must cross 2px before dragging
+layout-only toolbar switches between **嵌入型 / 左环绕 / 右环绕** or restores a
+top-bottom/under/over block. A click selects and opens the
+toolbar without creating a drag proxy; movement must cross `5px` before dragging
 starts. Detailed object editing resumes on the restored block. HTML preserves
 the payload and wrap metadata, while Markdown degrades to readable text.
 

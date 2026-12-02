@@ -2,7 +2,7 @@
 
 > **Level 2: Mechanism Deep Dive** — Only read this when modifying the inline editing system.
 >
-> Last updated: 2026-11-17
+> Last updated: 2026-12-02
 
 行内图片数据协议及归一化位于 `framework/block-std/inline/image-data.ts`，数值辅助实现位于
 `image-numbers.ts`。浮动排版和虚拟化只依赖数据规则；DOM converter 与资源控制器仍在
@@ -48,10 +48,10 @@ Y.Text (Yjs, source of truth)
 | `embeds/<embed-key>/agent/index.ts` | Optional AI semantic contract and explicit insert grant for that Embed key |
 | `framework/block-std/agent/index.ts` | Runtime-independent Block and Inline Embed Agent capability types/helpers |
 | `framework/block-std/inline/runtime/` | `InlineRuntime` — per-block blot coordinator |
-| `framework/block-std/inline/runtime/inline-float-layout.ts` | Wrapped-image geometry, controller and single-side fallback |
-| `framework/block-std/inline/runtime/inline-fragment-layout.ts` | Range measurement, grapheme-safe planner and reversible dual-side projection |
+| `framework/block-std/inline/runtime/inline-float-layout.ts` | Edge-pinned left/right CSS float geometry, ResizeObserver clamping, freeze leases, and directional pagination boundary session |
+| `framework/block-std/inline/runtime/grapheme-boundaries.ts` | UAX #29 grapheme cluster boundary and standalone BMP scalar helpers |
 | `framework/block-std/inline/runtime/inline-pagination-access.ts` | Package-internal access registry; keeps pagination off the public InlineRuntime API |
-| `framework/block-std/inline/runtime/inline-pagination-projection.ts` | Zero-model-length text-line gaps for oversized table-cell pagination |
+| `framework/block-std/inline/runtime/inline-pagination-projection.ts` | Zero-model-length text-line gaps and page-slice attributes (`data-bc-inline-page-slice`) for oversized paragraph and table-cell pagination |
 | `framework/block-std/inline/blot/scroll-blot.ts` | `ScrollBlot` — root container blot |
 | `framework/block-std/inline/blot/text-blot.ts` | `TextBlot` — renders text with attributes |
 | `framework/block-std/inline/blot/embed-blot.ts` | `EmbedBlot` — renders inline embeds (length=1) |
@@ -286,107 +286,89 @@ residual native `dragstart` and removes that listener through the same
 idempotent `onDestroy()` boundary. Inline-image position changes consequently
 cannot fall through to browser `deleteByDrag` / `insertFromDrop` DOM edits.
 
-When an image Delta has `wrap: true`, the shell projects
-`data-bc-inline-float` and persisted `side/x/gap` data. Each
-`InlineRuntime` owns one package-internal `InlineFloatLayoutController`.
-The same float controller recognizes bundled Shape/WordArt shells through the
-generic `data-bc-inline-float-layout`, `data-bc-inline-float-frame`, size,
-side, x and gap dataset contract. Shape and WordArt Delta do not persist
-`side`; their converters always project the internal side as `auto` and ignore
-incoming values. Images retain their generic programmatic side metadata, but
-the bundled toolbar exposes only the automatic wrapping product behavior.
-Image-specific attributes remain supported for backward compatibility.
-`side: 'auto'` produces dual-side geometry only when both text intervals are
-at least 96 CSS pixels; explicit `left/right` and unsafe auto positions keep
-the contained CSS-float fallback. Dual mode measures browser Range geometry,
-splits TextBlots only at grapheme-safe model offsets, and moves the real Blot
-nodes into local inline row spans in left-then-right model order. The right
-fragment uses a measured `margin-inline-start` so both sides share one browser
-line box without relying on CSS Grid. 对齐新模式下，两侧片段分别使用既有几何区间的固定宽度和
-`inline-block`，间隔取图片排除区；各片段单独撑满，避免字距把文字推入图片。
-段末／软换行前的末片段在 `justify` 下不拉伸，`distributed` 下继续拉伸。
-CSS 内部变量在普通左／中／右模式回退为原来的 inline + measured margin；
-不会增加对齐专用逐字 DOM 或额外布局测量。Layout wrappers have zero model length
-and never serialize. Multiple anchors are processed in Delta order; block-flow
-fragment groups push a later overlapping exclusion band below the previous one.
+When an image or inline object (`shape`, `word-art`, `sticker`) Delta has
+`wrap: true`, `toView` calls `applyStaticInlineFloatShellStyles()` from
+`framework/block-std/inline/image-data.ts` to project `data-bc-inline-float` /
+`data-bc-inline-float-layout="wrap"`, explicit `width × height` (`object-fit:
+fill` for 1:1 inline images, zero side margins on wrapped anchors), static CSS
+`float: left | right`, and horizontal-only text margin (`0 gap 0 0` for left
+float, `0 0 0 gap` for right float — `0px` vertical margin so an `N`-line tall
+object wraps strictly `N` lines without spilling `1px` into line `N+1`).
+`resolveInlineFloatDirection(side, x)` unifies current and legacy data without
+mutating Yjs on read:
+- `side === 'right'` → left float (`floatDirection: 'left'`, `edgeX: 0`, text on right)
+- `side === 'left'` → right float (`floatDirection: 'right'`, `edgeX: 1`, text on left)
+- `side === 'auto'` or omitted `side` (including `shape` / `word-art` / `sticker` Deltas) → `(x ?? 0) >= 0.5` resolves to right float (`edgeX: 1`), otherwise left float (`edgeX: 0`).
 
-Before `render()` or `applyDelta()`, the controller revokes its projection,
-restores direct canonical Blot DOM, and merges only the TextBlot splits recorded
-by that projection. The normal Y.Text patch then runs and a fresh projection is
-built. Any measurement/projection failure falls back view-only to the contained
-single-side float. Content and owner-resize reconciliation are animation-frame
-batched and never read layout from a scroll handler; runtime destroy revokes fragments,
-observers, frames and leases so virtual reattach rebuilds from the latest Delta.
+Because `toView` writes static float geometry directly and `inline-image.scss`
+applies `.edit-container:not([data-bc-inline-paginated]):has(...) { display:
+flow-root; min-width: 0; }`, `SnapshotViewer` and static HTML/print export
+contain wrapped floats identically without instantiating `InlineRuntime`.
 
-Caret/selection mapping still uses real Blots. SelectionManager suppresses
-native recalculation during a projection rewrite and restores the unchanged
-anchor/head Range afterward. CompositionSession, native pointer selection and
-wrapped-image dragging hold ref-counted layout leases; while frozen,
-invalidations only mark the controller dirty.
+In live editors, each `InlineRuntime` owns one synchronous, package-internal
+`InlineFloatLayoutController` (`inline-float-layout.ts`). It requires zero DOM
+cloning or dual-side row fragments (`inline-fragment-layout.ts` is removed): the
+canonical `<c-element>` / `<c-text>` Blot DOM stays untouched in `edit-container`.
+When mounted (`clientWidth > 0`), `refresh()` clamps oversized visual float
+widths to the container layout width via `ResizeObserver` while preserving
+aspect ratio, toggles `data-bc-inline-paginated="false"` when unpaginated so CSS
+`display: flow-root` contains trailing floats, and strips BFC containment while
+paginated so cross-page slices remain transparent to page masks. `CompositionSession`,
+native pointer selection and wrapped-object dragging/resizing hold ref-counted
+`acquireFreeze()` leases; while frozen, invalidations only mark the controller
+dirty and replay synchronously upon final release.
 
-Oversized top-level text and table-cell pagination use a second reversible
-layout projection. A top-level text Block remains atomic while its natural
-stride is at most one regular content page; only an oversized Block requests
-visual-line anchors. Pagination keeps an internal plan pairing each block-top
-layout offset with the corresponding Y.Text UTF-16 offset, so the pure engine
-sees only pixels while the live view can insert at a stable model position.
-The package-internal `inline-pagination-access.ts` seam measures complete
+Oversized top-level text and table-cell pagination use a single reversible
+`InlinePaginationProjection` (`inline-pagination-projection.ts`). A top-level
+text Block remains atomic while its natural stride is at most one regular content
+page; only an oversized Block requests visual-line anchors. Pagination keeps an
+internal plan pairing each block-top layout offset with the corresponding Y.Text
+UTF-16 offset, so the pure engine sees only pixels while the live view inserts
+at a stable model position. `inline-pagination-access.ts` measures complete
 visual-line boundaries as revision-scoped Y.Text UTF-16 offsets and applies
-gaps without adding methods to the public `InlineRuntime` contract. The
-projection splits only real TextBlots at those offsets and inserts block-like markers carrying
-`data-bc-inline-pagination-gap`; markers have zero model length, are ignored by
-DOM/model mapping, selection and serialization, and are merged away by
-projection cleanup. They are transparent layout spacers: the table-level mask,
-not each cell-local text anchor, paints the shared sheet/background bands.
-Wrapped paragraphs use one composed owner for float fragment groups, their
-layout-only TextBlot splits and pagination markers. A wrapped object plus the
-painted shell/group exclusion band is atomic, while visual-line anchors before
-and after that band remain eligible continuation points. Single-side shell
-height includes the configured wrap gap; dual-side mode includes the projected
-fragment group and transformed frame. `render()`, `applyDelta()` and `destroy()`
-restore canonical DOM once, so stale anchors cannot survive a model mutation or
-component teardown. Selection projection guards preserve the current
-anchor/head. Pointer, wrapped-object and IME leases keep the previous stable
-projection in place; pagination retries only after the refreshed float plan is
-writable again.
+zero-model-length `data-bc-inline-pagination-gap` spacers plus
+`data-bc-inline-page-slice` attributes on real Blot elements (used by per-slice
+selection `clip-path` and `DocumentCompositionClipHub`). All projection markers
+are ignored by DOM/model mapping, selection and serialization, and merged away
+on `clear()`, `render()`, `applyDelta()` or `destroy()`.
+
+For paragraphs containing wrapped floats, `InlineFloatLayoutController.paginationBoundarySession()`
+guards against CSS2.2 §9.5.1 mid-paragraph float overhang (where an anchor near
+the end of line `K-1` drops its float box onto line `K` while packing following
+text onto the remainder of line `K-1`):
+- `rewindOffset(rawOffset)` rewinds `anchorOffset + 1` back to `anchorOffset` so
+  a page split never lands immediately after a float anchor while stranding the
+  anchor on the previous page.
+- `isBoundarySafe(offset, lineTop)` enforces directional band separation
+  (`offset <= anchorOffset` requires `lineTop <= band.top + 0.75`;
+  `offset > anchorOffset` requires `lineTop >= band.bottom - 0.75`), keeping
+  each float and its adjacent wrapped lines together across zoom levels while
+  allowing visual lines before `band.top` and after `band.bottom` to paginate
+  freely.
 
 Bundled custom renderers enter the same package-internal canonical mutation
 boundary. When a synchronous or asynchronous rebuild revokes live page gaps,
 `inline-pagination-access.ts` notifies the pagination owner and cached Y.Text
-anchors are replayed on its next coalesced frame. Code and Mermaid Shiki passes
-therefore cannot leave projection bookkeeping ahead of the actual Blot DOM.
+anchors are replayed on its next coalesced frame. Before natural text geometry
+is read again, the pagination owner synchronously revokes its previous inline
+gaps, batches natural DOM reads before applying new gaps, and registers final
+host heights as pagination-owned `ResizeObserver` output.
 
-Before natural text geometry is read again, the pagination owner synchronously
-revokes its previous inline gaps. It batches all natural DOM reads before
-applying the new gaps and registers the final host heights as pagination-owned
-ResizeObserver output. A stale content/context revision or a replaced Runtime
-clears the projection and schedules a fresh plan; offsets are never clamped and
-reused across revisions.
-
-`ImgToolbarPlugin` changes `wrap/x/gap` through one Embed `formatText()`
-transaction and normalizes the internal side to `auto`. Wrapped-image drag
-leaves the committed frame and
-fragment boundaries unchanged while a fixed, inert proxy follows x/y outside
-contenteditable. Pointerup maps proxy x to normalized `x` and pointer y to a
-model anchor, then performs one same-block or cross-block Yjs transaction.
-The exact one-length Embed payload and non-position attributes are preserved;
-no pixel `y` is serialized. Pointercancel, Escape, detach, editor-external drop
-and readonly transitions remove the proxy and restore model-derived geometry
-without mutation. A resize/wrap change is a semantic Embed replacement while
-Revision tracking is active; anchor movement intentionally remains an
-untracked move rather than an insert/delete Diff.
-
-Bundled inline Shape/WordArt use the same frozen-layout Pointer Events gesture
-for both plain inline and wrapped modes. The inert
-`.bc-inline-object-drag-proxy` preserves the object's visual transform while
-moving outside contenteditable. Release moves the exact one-length Embed Delta
-to the resolved same- or cross-editable-block anchor in one transaction. A
-plain inline object preserves its attributes without adding float coordinates;
-a wrapped object additionally recalculates normalized `x`. Shape and WordArt
-moves also drop any stale `side` attribute. The first primary pointerdown
-selects the Embed and arms a pending gesture, but creates no proxy or layout
-lease until movement crosses 2px. A pointerup below that threshold remains a
-plain click.
+`ImgToolbarPlugin` and `InlineObjectInteractionController` (`shape`, `word-art`,
+`sticker`) switch between **嵌入型** (`inline`), **左环绕** (`wrap-left`:
+`side: 'right', x: 0` for images; `x: 0` for objects) and **右环绕**
+(`wrap-right`: `side: 'left', x: 1` for images; `x: 1` for objects) through one
+Embed transaction. Dragging any plain or wrapped inline image/object selects the
+length-one Embed on primary `pointerdown` and starts the inert fixed proxy only
+after pointer movement crosses `5px` (`pointerup` below `5px` remains a plain
+click). On release, the proxy horizontal center is snapped against the target
+editable container midpoint (`< 0.5` → left wrap `x: 0`, `>= 0.5` → right wrap
+`x: 1`) and `y` resolves to a same- or cross-editable-block Delta anchor in one
+Yjs transaction; plain inline objects keep `wrap` unset, and no pixel `y` is
+serialized. Pointercancel, Escape, detach, editor-external drop and readonly
+transitions remove the proxy and release leases without mutation. A resize/wrap
+change is a semantic Embed replacement while Revision tracking is active; anchor
+movement intentionally remains an untracked move rather than an insert/delete Diff.
 
 ## Attributes
 

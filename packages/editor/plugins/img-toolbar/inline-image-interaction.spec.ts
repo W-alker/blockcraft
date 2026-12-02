@@ -204,10 +204,11 @@ describe('inline image interaction helpers', () => {
     });
 
     expect(preview.geometry.resolvedTextSide).toBe('left');
+    expect(preview.geometry.floatDirection).toBe('right');
     expect(preview.attributes).toEqual({
       wrap: true,
       side: 'auto',
-      x: .7,
+      x: 1,
       gap: 12,
     });
 

@@ -42,6 +42,54 @@ export function normalizeInlineImageWrapOptions(
   }
 }
 
+export function resolveInlineFloatDirection(
+  side: InlineImageWrapSide | undefined,
+  x: number | undefined,
+): {
+  resolvedTextSide: Exclude<InlineImageWrapSide, 'auto'>
+  floatDirection: 'left' | 'right'
+  edgeX: 0 | 1
+} {
+  const isRightFloat = side === 'left' || (side !== 'right' && (x ?? 0) >= 0.5)
+  return isRightFloat
+    ? {resolvedTextSide: 'left', floatDirection: 'right', edgeX: 1}
+    : {resolvedTextSide: 'right', floatDirection: 'left', edgeX: 0}
+}
+
+export function applyStaticInlineFloatShellStyles(
+  shell: HTMLElement,
+  frame: HTMLElement | null,
+  width: number,
+  height: number,
+  options: Pick<InlineImageWrapOptions, 'side' | 'x' | 'gap'>,
+): void {
+  const {resolvedTextSide, floatDirection, edgeX} =
+    resolveInlineFloatDirection(options.side, options.x)
+  const sideGap = nonNegativeNumber(options.gap) ?? DEFAULT_INLINE_IMAGE_WRAP_GAP
+  const imageXExpr = edgeX === 0 ? '0px' : `calc(100% - ${width}px)`
+  shell.dataset['bcInlineImageResolvedTextSide'] = resolvedTextSide
+  shell.style.setProperty('--bc-inline-image-x', imageXExpr)
+  shell.style.setProperty('--bc-inline-image-width', `${width}px`)
+  shell.style.setProperty('--bc-inline-image-height', `${height}px`)
+  shell.style.setProperty(
+    '--bc-inline-image-exclusion-width',
+    `${width + sideGap}px`,
+  )
+  shell.style.setProperty('--bc-inline-image-exclusion-height', `${height}px`)
+  shell.style.cssFloat = floatDirection
+  shell.style.width = `${width}px`
+  shell.style.height = `${height}px`
+  shell.style.margin = floatDirection === 'left'
+    ? `0px ${sideGap}px 0px 0px`
+    : `0px 0px 0px ${sideGap}px`
+  if (frame) {
+    frame.style.left = '0px'
+    frame.style.width = `${width}px`
+    frame.style.height = `${height}px`
+    frame.style.aspectRatio = `${width} / ${height}`
+  }
+}
+
 export function createInlineImageDelta(
   src: unknown,
   width?: unknown,

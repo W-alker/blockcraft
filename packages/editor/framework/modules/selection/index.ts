@@ -1896,7 +1896,7 @@ export class SelectionManager {
     if (startPoint.type === 'text') {
       const fb = fromBlock as EditableBlockComponent
       const startOffset = startPoint.offset ?? startPoint.index ?? 0
-      const startNodePos = fb.runtime.mapper.modelPointToDomPoint(fb.containerElement, startOffset)
+      const startNodePos = fb.runtime.mapper.modelPointToDomPoint(fb.containerElement, startOffset, 'after')
       range.setStart(startNodePos.node, startNodePos.offset)
 
       // Collapsed or single-block range
@@ -1908,7 +1908,11 @@ export class SelectionManager {
           range.collapse(true)
           return range
         }
-        const endNodePos = fb.runtime.mapper.modelPointToDomPoint(fb.containerElement, endOffset)
+        const endAffinity = fb.containerElement.firstElementChild
+          && fb.runtime.scrollBlot.isCanonicalLineContainer(fb.containerElement.firstElementChild)
+          ? 'after'
+          : 'before'
+        const endNodePos = fb.runtime.mapper.modelPointToDomPoint(fb.containerElement, endOffset, endAffinity)
         range.setEnd(endNodePos.node, endNodePos.offset)
         return range
       }
@@ -1953,7 +1957,11 @@ export class SelectionManager {
     if (endPoint.type === 'text') {
       const tb = toBlock as EditableBlockComponent
       const endOffset = endPoint.offset ?? ((endPoint.index ?? 0) + (endPoint.length ?? 0))
-      const endNodePos = tb.runtime.mapper.modelPointToDomPoint(tb.containerElement, endOffset)
+      const endAffinity = tb.containerElement.firstElementChild
+        && tb.runtime.scrollBlot.isCanonicalLineContainer(tb.containerElement.firstElementChild)
+        ? 'after'
+        : 'before'
+      const endNodePos = tb.runtime.mapper.modelPointToDomPoint(tb.containerElement, endOffset, endAffinity)
       range.setEnd(endNodePos.node, endNodePos.offset)
       return range
     }

@@ -527,4 +527,50 @@ describe('InlineBreakApplier', () => {
     }
   })
 
+  it('defers clearing a live slice projection while native IME composition is active in that root', () => {
+    const runtime = {}
+    const apply = jasmine.createSpy('apply').and.returnValue(true)
+    const clear = jasmine.createSpy('clear')
+    const release = registerInlinePaginationAccess(runtime, {
+      apply,
+      clear,
+      measureLineStarts: () => [],
+    })
+    const compositionState = {
+      isIdle: false,
+      activeBlockId: 'nested-p' as string | null,
+    }
+    const doc = {
+      getBlockById: () => ({runtime}),
+      inputManger: {compositionSession: compositionState},
+      model: {
+        exists: () => true,
+        getParentId: (id: string) => (id === 'nested-p' ? 'text' : null),
+      },
+    } as unknown as BlockCraft.Doc
+    const applier = new InlineBreakApplier(doc)
+
+    try {
+      applier.syncMounted(['text'])
+      applier.apply([meta()], result, 100, 20, 10)
+      expect(apply).toHaveBeenCalledTimes(1)
+
+      // Concurrent remote content/structure invalidation during active IME:
+      // cached anchors are dropped, but the live DOM projection is not torn down.
+      applier.invalidate(['text'])
+      applier.syncMounted(['text'])
+      expect(clear).not.toHaveBeenCalled()
+
+      // Once composition ends, the next update transaction clears the old slice cleanly.
+      compositionState.isIdle = true
+      compositionState.activeBlockId = null
+      const update = applier.beginUpdate()
+      expect(clear).toHaveBeenCalledTimes(1)
+      update.commit()
+    } finally {
+      applier.destroy()
+      release()
+    }
+  })
+
 })

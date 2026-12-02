@@ -49,7 +49,7 @@ describe('ImageToolbar', () => {
     expect(toolbar.canMoveBackward).toBeFalse()
   })
 
-  it('shows the direct wrap action only for absolute images', async () => {
+  it('shows left and right wrap actions for both flow and absolute images', async () => {
     await TestBed.configureTestingModule({
       imports: [ImageToolbar],
     }).compileComponents()
@@ -58,11 +58,13 @@ describe('ImageToolbar', () => {
     fixture.componentRef.setInput('imgBlock', makeBlock('relative'))
     fixture.componentInstance.popup.toggle('layout')
     fixture.detectChanges()
-    expect(fixture.nativeElement.querySelector('.bc_tuwenraopai')).toBeNull()
+    expect(fixture.nativeElement.querySelector('.bc_fuwenben-qianruzuo')).not.toBeNull()
+    expect(fixture.nativeElement.querySelector('.bc_fuwenben-qianruyou')).not.toBeNull()
 
     fixture.componentRef.setInput('imgBlock', makeBlock('absolute'))
     fixture.detectChanges()
-    expect(fixture.nativeElement.querySelector('.bc_tuwenraopai')).not.toBeNull()
+    expect(fixture.nativeElement.querySelector('.bc_fuwenben-qianruzuo')).not.toBeNull()
+    expect(fixture.nativeElement.querySelector('.bc_fuwenben-qianruyou')).not.toBeNull()
 
     fixture.destroy()
     TestBed.resetTestingModule()
@@ -77,10 +79,10 @@ describe('ImageToolbar', () => {
     fixture.componentRef.setInput('imgBlock', makeBlock('relative', false, false))
     fixture.componentInstance.popup.toggle('layout')
     fixture.detectChanges()
-    expect(labels()).toEqual(['嵌入型', '上下型'])
+    expect(labels()).toEqual(['嵌入型', '左环绕', '右环绕', '上下型'])
     fixture.componentRef.setInput('imgBlock', makeBlock('relative'))
     fixture.detectChanges()
-    expect(labels()).toEqual(['嵌入型', '上下型', '衬于文字下方', '浮于文字上方'])
+    expect(labels()).toEqual(['嵌入型', '左环绕', '右环绕', '上下型', '衬于文字下方', '浮于文字上方'])
     fixture.destroy()
     TestBed.resetTestingModule()
   })
@@ -117,23 +119,27 @@ describe('ImageToolbar', () => {
       .map(debugElement =>
         debugElement.injector.get(CsTooltipDirective).csTooltip(),
       )
-    const expectedTitles = [
+    const railTitles = [
       '布局',
       '下载图片',
       '复制图片链接',
       '编辑图片',
+    ]
+    const expectedLabels = [
+      ...railTitles,
       '嵌入型',
-      '四周型环绕',
+      '左环绕',
+      '右环绕',
       '上下型',
       '衬于文字下方',
       '浮于文字上方',
       '上移一层',
       '下移一层',
     ]
-    expect(tooltipTitles).toEqual(expectedTitles)
+    expect(tooltipTitles).toEqual(railTitles)
     expect(Array.from(host.querySelectorAll<HTMLElement>('.object-format button[aria-label]'))
       .map(element => element.getAttribute('aria-label')))
-      .toEqual(expectedTitles)
+      .toEqual(expectedLabels)
 
     fixture.componentRef.setInput('imgBlock', makeBlock('absolute', true))
     fixture.detectChanges()

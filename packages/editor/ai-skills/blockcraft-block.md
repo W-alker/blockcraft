@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-01
+> Last updated: 2026-12-02
 
 ## 文件块的文档关闭清理（0.12.26）
 
@@ -263,7 +263,7 @@ Agent 查询 `blockcraft.block.table` 后可使用 `[rows, columns, values]` 一
 
 新预设须提供新的版本并保留既有版本，才能保证旧文档重开后外观稳定。当前能力仅承载内置预设；用户上传的任意 SVG 不进入该目录，也不直接插入 DOM。文字、日期等动态内容仍作为原生块与贴纸组合。playground `/template` 的「可编辑贴纸 · 演示」可插入、改色和查看实例数据；贴纸复用对象尺寸、相对/绝对定位、组合及旋转链路。
 流式贴纸块的外框按图形宽度收缩，图标使用 `bc_tiezhi`；固定宽高不随正文伸缩，空间不足时仅由容器的 CSS 限宽约束显示，不回写模型尺寸。
-`StickerToolbarPlugin` 同时拥有块态布局菜单和贴纸的行内交互控制器；块态可直接选择四周型环绕，复用一次事务的块转行内转换。贴纸工具栏只显示布局图标与提示，不显示类型文案。
+`StickerToolbarPlugin` 同时拥有块态布局菜单和贴纸的行内交互控制器；块态与行内态菜单均直接提供 **左环绕**（`wrap-left`）/ **右环绕**（`wrap-right`），复用一次事务的块转行内转换。贴纸工具栏只显示布局图标与提示，不显示类型文案。
 
 ## 子栏抓手与单栏退化
 

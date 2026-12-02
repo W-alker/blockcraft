@@ -367,7 +367,7 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
       }));
       expect(h.doc.crud.transact).toHaveBeenCalledTimes(1);
       expect(h.doc.crud.applyTextDelta).toHaveBeenCalledOnceWith('paragraph-1', [
-        {retain: 1}, {retain: 1, attributes: {x: .56}},
+        {retain: 1}, {retain: 1, attributes: {x: 1, side: 'left'}},
       ]);
       expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).toBeNull();
     } finally {
@@ -693,14 +693,10 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
           expect(h.doc.crud.transact).toHaveBeenCalledTimes(1);
           expect(h.doc.crud.applyTextDelta).toHaveBeenCalledOnceWith('paragraph-1', [
             {retain: 1},
-            {retain: 1, attributes: {x: explicitSize ? .45 : .76}},
+            {retain: 1, attributes: {x: 1, side: 'left'}},
           ]);
-          expect(h.doc.viewScale.visualToLayout)
-            .toHaveBeenCalledWith(finalLeft * scale);
           if (!explicitSize) {
             expect(h.doc.viewScale.visualToLayout).toHaveBeenCalledWith(500 * scale);
-            expect(h.doc.viewScale.visualToLayout).toHaveBeenCalledWith(120 * scale);
-            expect(h.doc.viewScale.visualToLayout).toHaveBeenCalledWith(60 * scale);
           }
         } finally {
           h.destroy();
@@ -821,14 +817,14 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
       width: 240,
       height: 120,
       wrap: true,
-      side: 'auto',
-      x: 0.25,
+      side: 'right',
+      x: 0,
       gap: 12,
     });
     h.destroy();
   });
 
-  it('keeps the wrapped image right edge when resizing from the left handle', () => {
+  it('preserves the wrapped side when resizing from the left handle', () => {
     const h = makeHarness(false, true);
     h.plugin.init();
     h.image.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
@@ -853,8 +849,8 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
       width: 180,
       height: 90,
       wrap: true,
-      side: 'auto',
-      x: 0.13,
+      side: 'right',
+      x: 0,
       gap: 12,
     });
     h.destroy();
@@ -917,18 +913,29 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     h.destroy();
   });
 
-  it('enables square wrapping with a normalized initial position', () => {
+  it('enables explicit left and right float wrapping from toolbar actions', () => {
     const h = makeHarness();
     h.plugin.init();
     h.image.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
 
-    h.toolbarClicks.next({name: 'object-layout', value: 'wrap'});
+    h.toolbarClicks.next({name: 'object-layout', value: 'wrap-left'});
 
     expect(h.doc.crud.transact).toHaveBeenCalled();
     expect(h.paragraphBlock.formatText).toHaveBeenCalledOnceWith(1, 1, {
       wrap: true,
-      side: 'auto',
-      x: 0.25,
+      side: 'right',
+      x: 0,
+      gap: 12,
+    });
+
+    h.paragraphBlock.formatText.calls.reset();
+    h.image.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
+    h.toolbarClicks.next({name: 'object-layout', value: 'wrap-right'});
+
+    expect(h.paragraphBlock.formatText).toHaveBeenCalledOnceWith(1, 1, {
+      wrap: true,
+      side: 'left',
+      x: 1,
       gap: 12,
     });
     h.destroy();
@@ -1006,7 +1013,7 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
       'paragraph-1',
       [
         {retain: 1},
-        {retain: 1, attributes: {x: .56}},
+        {retain: 1, attributes: {x: 1, side: 'left'}},
       ],
     );
     expect(h.shell.hasAttribute('data-bc-inline-float-preview')).toBeFalse();
@@ -1152,8 +1159,8 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
             width: 120,
             height: 60,
             wrap: true,
-            side: 'auto',
-            x: .46,
+            side: 'left',
+            x: 1,
             gap: 12,
           },
         },

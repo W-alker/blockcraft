@@ -1,3 +1,4 @@
+import {withInlinePaginationClipBatch} from './inline-pagination-layout'
 import {InlinePaginationGap} from './inline-pagination-projection'
 
 export interface InlinePaginationLineStart {
@@ -47,7 +48,7 @@ export function withPreparedInlinePaginationLayouts<T>(
       const release = accessByRuntime.get(runtime)?.prepareLayout?.()
       if (release) releases.push(release)
     }
-    return apply()
+    return withInlinePaginationClipBatch(apply)
   } finally {
     for (let index = releases.length - 1; index >= 0; index--) releases[index]()
   }

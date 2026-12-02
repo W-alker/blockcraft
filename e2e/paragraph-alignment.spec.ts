@@ -80,7 +80,7 @@ test('mixed inline embeds keep dimensions, model offsets, typing and undo while 
     return {id:p.id, delta};
   });
   const block = page.locator(`block-craft-editor [data-block-id="${fixture.id}"]`);
-  await block.locator('.edit-container').click();
+  await block.locator('.edit-container').click({position: {x: 8, y: 12}});
   for (const name of ['分散对齐', '两端对齐', '居中', '右对齐', '左对齐']) {
     await page.getByRole('button', {name: /^对齐方式：/}).click();
     await page.locator('bc-float-toolbar-item').filter({hasText:new RegExp(`^${name}$`)}).click();
@@ -94,7 +94,7 @@ test('mixed inline embeds keep dimensions, model offsets, typing and undo while 
     });
     expect(current.delta).toEqual(fixture.delta); expect(current.valid).toBe(true);
   }
-  await block.locator('.edit-container').click();
+  await block.locator('.edit-container').click({position: {x: 8, y: 12}});
   await page.keyboard.press('End'); await page.keyboard.insertText('输入验证');
   await expect(block).toContainText('输入验证');
   await page.keyboard.press('ControlOrMeta+z'); await expect(block).not.toContainText('输入验证');
@@ -118,37 +118,17 @@ for (const side of ['right', 'left', 'auto']) {
     for (const [index,id] of ids.entries()) {
       const block=page.locator(`block-craft-editor [data-block-id="${id}"]`);
       await expect(block.locator('[data-bc-inline-float-owner]')).toBeAttached();
-      if(side==='auto') await expect(block.locator('[data-bc-inline-fragment-group]')).toBeAttached();
       await expect.poll(async()=> (await lines(block)).image?.width).toBeCloseTo(140,0);
       const g=await lines(block);
       const beside=g.rows.filter(r=>r.top<g.image!.bottom && r.bottom>g.image!.top);
       expect(beside.length).toBeGreaterThan(1);
-      if(side==='right') for(const row of beside) {
+      if(side==='right' || side==='auto') for(const row of beside) {
         expect(row.left).toBeGreaterThanOrEqual(g.image!.right+10);
         expect(Math.abs(row.right-g.right)).toBeLessThan(2);
       }
       if(side==='left') for(const row of beside) {
         expect(row.right).toBeLessThanOrEqual(g.image!.left-10);
         expect(Math.abs(row.right-(g.image!.left-12))).toBeLessThan(2);
-      }
-      if(side==='auto') {
-        const fragments=block.locator('[data-bc-inline-fragment-side]');
-        for(let n=0;n<await fragments.count();n++) {
-          const metrics=await fragments.nth(n).evaluate(el=>{
-            const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-            const rs: DOMRect[]=[];let node: Node | null;let text='';
-            while((node=walker.nextNode())) {
-              if(node.parentElement?.closest('[contenteditable="false"],[data-zero-space]')) continue;
-              const range=document.createRange();range.selectNodeContents(node);
-              rs.push(...Array.from(range.getClientRects()).filter(r=>r.width>0 && r.height>0));text+=node.textContent;
-            }
-            const r=el.getBoundingClientRect();return {width:r.width, textRight:Math.max(...rs.map(x=>x.right)),right:r.right,left:r.left,text,side:el.getAttribute('data-bc-inline-fragment-side')};
-          });
-          expect(metrics.width).toBeGreaterThan(100);
-          if(metrics.side==='left') expect(metrics.right).toBeLessThanOrEqual(g.image!.left-10);
-          else expect(metrics.left).toBeGreaterThanOrEqual(g.image!.right+10);
-          if(metrics.text && metrics.text.replace(/[\u200b\ufeff]/g,'').length>1) expect(Math.abs(metrics.textRight-metrics.right), JSON.stringify(metrics)).toBeLessThan(2);
-        }
       }
       const below=g.rows.filter(r=>r.top>g.image!.bottom+15);
       expect(below.length).toBeGreaterThan(1);
@@ -234,8 +214,8 @@ test('debug console inserts editable alignment examples without replacing the do
     await (window as any).ng.getComponent(el).doc.navigateToBlock(id);
   },cases.dual);
   const dual=page.locator(`block-craft-editor [data-block-id="${cases.dual}"]`);
-  await expect(dual.locator('[data-bc-inline-fragment-group]')).toBeAttached();
-  await dual.screenshot({path:testInfo.outputPath('debug-distributed-dual-wrap.png')});
+  await expect(dual.locator('.bc-inline-image-shell')).toHaveCSS('float', 'left');
+  await dual.screenshot({path:testInfo.outputPath('debug-distributed-auto-fallback-wrap.png')});
   expect(await page.locator('block-craft-editor').evaluate(el=>(window as any).ng.getComponent(el).doc.virtualization.fullMountFallback)).toBe(false);
   await page.locator('block-craft-editor').evaluate(el=>(window as any).ng.getComponent(el).doc.crud.undoManager.undo());
   expect(await page.locator('block-craft-editor').evaluate(el=>(window as any).ng.getComponent(el).doc.exportSnapshot().children.length)).toBe(before);

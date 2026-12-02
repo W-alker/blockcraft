@@ -19,12 +19,24 @@ function copyContent(source: Node, doc: Document, wrap = false): Node | null {
   if (source.nodeType === Node.TEXT_NODE) return doc.createTextNode(source.textContent ?? '')
   if (!(source instanceof Element)) return null
   if (source.matches(VIEW_ONLY)) return null
+  if (source.hasAttribute('data-bc-inline-page-slice')) {
+    const fragment = doc.createDocumentFragment()
+    for (const child of Array.from(source.childNodes)) {
+      const cloned = copyContent(child, doc, wrap)
+      if (cloned) fragment.appendChild(cloned)
+    }
+    return fragment.hasChildNodes() ? fragment : null
+  }
   if (source.tagName === 'BR') return doc.createElement('br')
   const style = doc.defaultView!.getComputedStyle(source)
   if (style.display === 'none' || style.position === 'absolute' || style.position === 'fixed') return null
 
   const copy = doc.createElement('span')
   for (const name of TEXT_STYLES) copy.style.setProperty(name, style.getPropertyValue(name))
+  if (source.querySelector(':scope > [data-bc-inline-page-slice]')) {
+    copy.style.display = 'block'
+    copy.style.removeProperty('flex-direction')
+  }
   // 固定宽度和当前软换行不能进入自然宽度计算。显式 br/文本换行仍保留。
   copy.style.whiteSpace = wrap ? style.whiteSpace : 'pre'
   copy.style.flex = wrap ? style.flex : '0 0 auto'

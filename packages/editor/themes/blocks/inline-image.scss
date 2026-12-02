@@ -14,35 +14,33 @@
   overflow: hidden;
 }
 
-[data-blockcraft-root="true"] [data-bc-inline-float-owner] {
+[data-blockcraft-root="true"] [data-bc-inline-float-owner],
+[data-blockcraft-root="true"]
+  .edit-container:not([data-bc-inline-paginated]):has(
+    [data-bc-inline-float][data-bc-inline-image-layout="wrap"],
+    [data-bc-inline-float][data-bc-inline-float-layout="wrap"]
+  ) {
   display: flow-root;
   min-width: 0;
 }
 
 [data-blockcraft-root="true"]
-  [data-bc-inline-float-owner]
-  c-element:has([data-bc-inline-logical-anchor]) {
-  display: inline-block;
-  width: 0;
-  height: 0;
-  overflow: visible;
-
+  :is(
+    [data-bc-inline-float-owner],
+    .edit-container:has(
+      [data-bc-inline-float][data-bc-inline-image-layout="wrap"],
+      [data-bc-inline-float][data-bc-inline-float-layout="wrap"]
+    )
+  )
+  c-element:has(
+    > span[contenteditable='false']
+      > :is(
+        .bc-inline-image-shell[data-bc-inline-image-layout="wrap"],
+        .bc-inline-object-shell[data-bc-inline-float-layout="wrap"]
+      )
+  )
   > span[contenteditable='false'] {
-    display: inline-block;
-    width: 0;
-    height: 0;
-    margin: 0;
-    overflow: visible;
-  }
-}
-
-[data-blockcraft-root="true"]
-  [data-bc-inline-logical-anchor] {
-  position: static;
-  display: inline-block;
-  width: 0 !important;
-  height: 0 !important;
-  overflow: visible;
+  margin: 0;
 }
 
 [data-blockcraft-root="true"]
@@ -152,7 +150,7 @@
   width: 100%;
   height: 100%;
   max-width: 100%;
-  object-fit: contain;
+  object-fit: fill;
 }
 
 .bc-inline-image-drag-proxy,
@@ -191,27 +189,5 @@
     max-height: 100%;
     overflow: hidden;
     white-space: pre-wrap;
-  }
-}
-
-// Dual-side rows reserve a fixed image exclusion band. Justify each text
-// interval independently, otherwise spacing would move glyphs into the image.
-[data-blockcraft-root="true"] [data-bc-text-align] {
-  --_bc-fragment-display: inline-block;
-
-  [data-bc-inline-fragment-row] {
-    text-align: start;
-    text-align-last: auto;
-  }
-  [data-bc-inline-fragment-side] {
-    text-align: justify;
-    text-align-last: justify;
-    vertical-align: top;
-  }
-  [data-bc-inline-fragment-side='right'] {
-    --_bc-fragment-gap: var(--_bc-fragment-exclusion-gap);
-  }
-  &[data-bc-text-align='justify'] [data-bc-inline-fragment-terminal] {
-    text-align-last: auto;
   }
 }

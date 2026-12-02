@@ -102,7 +102,11 @@ for (const scale of [1, 1.25]) {
       )) as HTMLElement[]
       const left = runtime.container.getBoundingClientRect().left
       const shifted = markers.map(marker => {
-        const next = runtime.scrollBlot.leaves.find((leaf: any) => leaf.domNode === marker.nextElementSibling)
+        const sibling = marker.nextElementSibling
+        const targetNode = sibling?.hasAttribute('data-bc-inline-page-slice')
+          ? sibling.firstElementChild
+          : sibling
+        const next = runtime.scrollBlot.leaves.find((leaf: any) => leaf.domNode === targetNode)
         const offset = next ? runtime.offsetOf(next) : -1
         const glyph = runtime.modelRangeToClientRects(offset, offset + 1)
           .find((rect: DOMRect) => rect.width > 0.01)

@@ -6,6 +6,10 @@ import {TextBlot} from "../blot/text-blot";
 import {EmbedBlot} from "../blot/embed-blot";
 import {BlotType} from "../blot/blot";
 import {getLogicalLineAccess} from "../blot/logical-line-access";
+import {
+  INLINE_PAGE_SLICE_ATTRIBUTE,
+  INLINE_PAGINATION_GAP_ATTRIBUTE,
+} from "../runtime/inline-pagination-projection";
 
 /**
  * Affinity for caret positioning at embed boundaries.
@@ -90,6 +94,13 @@ export class InlinePositionMapper {
     // Find the c-element this node belongs to
     const cElement = this._findCElement(node, container)
     if (!cElement) {
+      if (
+        node instanceof HTMLElement
+        && container.contains(node)
+        && isInlineProjectionElement(node)
+      ) {
+        return this._resolveProjectionElementOffset(container, node, offset)
+      }
       throw new BlockCraftError(ErrorCode.SelectionError, 'DOM node not within inline container')
     }
 
@@ -162,7 +173,7 @@ export class InlinePositionMapper {
       const found = sb.findByOffset(index)
       if (found && found.localOffset >= 0 && found.localOffset <= found.blot.length) {
         return this._leafPointToDomPoint(
-          found.blot, found.localOffset, _affinity,
+          container, found.blot, found.localOffset, _affinity,
           () => access.nextLeaf(found.blot),
         )
       }
@@ -174,7 +185,7 @@ export class InlinePositionMapper {
     for (let leafIndex = 0; leafIndex < leaves.length; leafIndex++) {
       const leaf = leaves[leafIndex]
       if (remaining <= leaf.length) {
-        return this._leafPointToDomPoint(leaf, remaining, _affinity, () => leaves[leafIndex + 1])
+        return this._leafPointToDomPoint(container, leaf, remaining, _affinity, () => leaves[leafIndex + 1])
       }
       remaining -= leaf.length
     }
@@ -194,12 +205,15 @@ export class InlinePositionMapper {
     endIndex?: number
   ): Range {
     const range = document.createRange()
-    const start = this.modelPointToDomPoint(container, startIndex)
+    const start = this.modelPointToDomPoint(container, startIndex, 'after')
     range.setStart(start.node, start.offset)
     if (endIndex == null || endIndex === startIndex) {
       range.collapse(true)
     } else {
-      const end = this.modelPointToDomPoint(container, endIndex)
+      const endAffinity: PointAffinity = getLogicalLineAccess(this.scrollBlot)
+        ? 'after'
+        : 'before'
+      const end = this.modelPointToDomPoint(container, endIndex, endAffinity)
       range.setEnd(end.node, end.offset)
     }
     return range
@@ -227,11 +241,23 @@ export class InlinePositionMapper {
   // ─── Private helpers ───
 
   private _leafPointToDomPoint(
+    container: HTMLElement,
     leaf: TextBlot | EmbedBlot,
     localOffset: number,
     affinity: PointAffinity,
     nextLeaf: () => TextBlot | EmbedBlot | undefined,
   ): IDomPoint {
+    if (affinity === 'after' && localOffset === leaf.length) {
+      if (leaf.type === BlotType.Text && (leaf as TextBlot).text.endsWith('\n')) {
+        const nextLineStart = this._nextCanonicalLineStart(leaf as TextBlot, nextLeaf())
+        if (nextLineStart) return nextLineStart
+      }
+      const following = nextLeaf()
+      if (following && hasPaginationGapBetween(container, leaf.domNode, following.domNode)) {
+        return leafStartDomPoint(following)
+      }
+    }
+
     if (leaf.type === BlotType.Embed) {
       if (localOffset === 1) {
         // Keep the marker on the non-composing side of the caret. WebKit can
@@ -243,14 +269,9 @@ export class InlinePositionMapper {
         }
         return {node: gap, offset: gap.childNodes.length}
       }
-      const wrapper = (leaf as EmbedBlot).cElement.querySelector('span[contenteditable="false"]')!
-      return {node: wrapper, offset: 0}
+      return leafStartDomPoint(leaf)
     }
 
-    if (affinity === 'after' && localOffset === leaf.length && (leaf as TextBlot).text.endsWith('\n')) {
-      const nextLineStart = this._nextCanonicalLineStart(leaf as TextBlot, nextLeaf())
-      if (nextLineStart) return nextLineStart
-    }
     return {node: (leaf as TextBlot).textNode, offset: localOffset}
   }
 
@@ -374,6 +395,72 @@ export class InlinePositionMapper {
 
     return Math.min(offset, leaf.length)
   }
+
+  private _resolveProjectionElementOffset(
+    container: HTMLElement,
+    element: HTMLElement,
+    offset: number,
+  ): number {
+    if (element.hasAttribute(INLINE_PAGINATION_GAP_ATTRIBUTE)) {
+      const topChild = directChildOf(container, element)
+      if (!topChild) return 0
+      const childIndex = Array.from(container.childNodes).indexOf(topChild as ChildNode)
+      return childIndex <= 0 ? 0 : this._resolveContainerOffset(container, childIndex)
+    }
+
+    const leaves = this.scrollBlot.leaves
+    if (!leaves.length) return 0
+    const boundary = Math.max(0, Math.min(element.childNodes.length, offset))
+    const precedingChildren = new Set<Node>(
+      Array.from(element.childNodes).slice(0, boundary),
+    )
+    let modelOffset = 0
+    for (const leaf of leaves) {
+      const directChild = directChildOf(element, leaf.domNode)
+      if (directChild !== null) {
+        if (precedingChildren.has(directChild)) {
+          modelOffset += leaf.length
+        }
+      } else if (element.compareDocumentPosition(leaf.domNode) & Node.DOCUMENT_POSITION_PRECEDING) {
+        modelOffset += leaf.length
+      }
+    }
+    return modelOffset
+  }
+}
+
+function isInlineProjectionElement(element: HTMLElement): boolean {
+  return element.hasAttribute(INLINE_PAGE_SLICE_ATTRIBUTE)
+    || element.hasAttribute(INLINE_PAGINATION_GAP_ATTRIBUTE)
+}
+
+function leafStartDomPoint(leaf: TextBlot | EmbedBlot): IDomPoint {
+  if (leaf.type === BlotType.Embed) {
+    const wrapper = (leaf as EmbedBlot).cElement.querySelector('span[contenteditable="false"]')
+    return {node: wrapper ?? (leaf as EmbedBlot).cElement, offset: 0}
+  }
+  return {node: (leaf as TextBlot).textNode, offset: 0}
+}
+
+function hasPaginationGapBetween(
+  container: HTMLElement,
+  leftNode: Node,
+  rightNode: Node,
+): boolean {
+  const leftChild = directChildOf(container, leftNode)
+  const rightChild = directChildOf(container, rightNode)
+  if (!leftChild || !rightChild || leftChild === rightChild) return false
+  let cursor = leftChild.nextSibling
+  while (cursor && cursor !== rightChild) {
+    if (
+      cursor instanceof HTMLElement
+      && cursor.hasAttribute(INLINE_PAGINATION_GAP_ATTRIBUTE)
+    ) {
+      return true
+    }
+    cursor = cursor.nextSibling
+  }
+  return false
 }
 
 function directChildOf(container: HTMLElement, node: Node): Node | null {

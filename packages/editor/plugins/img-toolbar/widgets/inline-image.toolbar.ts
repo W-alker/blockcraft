@@ -13,13 +13,16 @@ import {
 import {
   BLOCK_OBJECT_LAYOUT_OPTIONS,
 } from '../../../framework';
-import {INLINE_IMAGE_WRAP_LAYOUT_OPTION} from './inline-image-layout-options';
+import {
+  INLINE_IMAGE_WRAP_LAYOUT_OPTIONS,
+  type InlineWrapLayoutValue,
+} from './inline-image-layout-options';
 
-export type InlineImageToolbarLayout = 'inline' | 'wrap';
+export type InlineImageToolbarLayout = 'inline' | InlineWrapLayoutValue | 'wrap';
 
 const INLINE_IMAGE_LAYOUT_OPTIONS = [
   BLOCK_OBJECT_LAYOUT_OPTIONS[0],
-  INLINE_IMAGE_WRAP_LAYOUT_OPTION,
+  ...INLINE_IMAGE_WRAP_LAYOUT_OPTIONS,
   ...BLOCK_OBJECT_LAYOUT_OPTIONS.slice(1),
 ] as const;
 
@@ -35,7 +38,8 @@ const INLINE_IMAGE_LAYOUT_OPTIONS = [
           name="object-layout"
           [value]="item.value"
           [csTooltip]="item.label"
-          [active]="item.value === layout" />
+          [attr.aria-label]="item.label"
+          [active]="item.value === normalizedLayout" />
       }
     </bc-float-toolbar>
   `,
@@ -61,6 +65,10 @@ export class InlineImageToolbar {
   @Input({required: true}) width = 0;
   @Input({required: true}) height = 0;
   @Input() layout: InlineImageToolbarLayout = 'inline';
+
+  protected get normalizedLayout(): 'inline' | InlineWrapLayoutValue {
+    return this.layout === 'wrap' ? 'wrap-left' : this.layout;
+  }
 
   @Output()
   readonly onItemClicked = new EventEmitter<BcFloatToolbarItemComponent>();

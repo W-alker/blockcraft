@@ -5,7 +5,10 @@ import {
   BLOCK_OBJECT_LAYOUT_OPTIONS,
   BlockObjectLayout,
 } from "../../../framework";
-import {INLINE_IMAGE_WRAP_LAYOUT_OPTION} from './inline-image-layout-options';
+import {
+  INLINE_IMAGE_WRAP_LAYOUT_OPTIONS,
+  isInlineWrapLayoutValue,
+} from './inline-image-layout-options';
 import {OBJECT_FORMAT_POPUP_STYLES, ObjectFormatPopupState} from '../../object-format-toolbar/object-format-popup';
 
 export interface IImageToolbarItem {
@@ -163,8 +166,10 @@ export class ImageToolbar {
 
   get layoutOptions() {
     return this.LAYOUT_OPTIONS.filter(({value}) =>
-      (value !== 'wrap' || this.isAbsolute) &&
-      this.imgBlock.doc.placement.supportsObjectLayout(this.imgBlock, value === 'wrap' ? 'inline' : value))
+      this.imgBlock.doc.placement.supportsObjectLayout(
+        this.imgBlock,
+        isInlineWrapLayoutValue(value) ? 'inline' : value,
+      ))
   }
 
   get canMoveForward(): boolean {
@@ -189,7 +194,7 @@ export class ImageToolbar {
   protected readonly ALIGN_LIST = ALIGN_LIST;
   protected readonly LAYOUT_OPTIONS = [
     BLOCK_OBJECT_LAYOUT_OPTIONS[0],
-    INLINE_IMAGE_WRAP_LAYOUT_OPTION,
+    ...INLINE_IMAGE_WRAP_LAYOUT_OPTIONS,
     ...BLOCK_OBJECT_LAYOUT_OPTIONS.slice(1),
   ] as const;
 }

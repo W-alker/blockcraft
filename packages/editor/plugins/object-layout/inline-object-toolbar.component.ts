@@ -11,15 +11,16 @@ import {
   BcFloatToolbarItemComponent,
 } from '../../components'
 import {BLOCK_OBJECT_LAYOUT_OPTIONS, type BlockObjectLayout} from '../../framework'
-export const INLINE_OBJECT_WRAP_LAYOUT_OPTION = {
-  value: 'wrap',
-  label: '四周型环绕',
-  icon: 'bc_tuwenraopai',
-} as const
+import {
+  INLINE_IMAGE_WRAP_LAYOUT_OPTIONS,
+  type InlineWrapLayoutValue,
+} from '../img-toolbar/widgets/inline-image-layout-options'
+
+export const INLINE_OBJECT_WRAP_LAYOUT_OPTIONS = INLINE_IMAGE_WRAP_LAYOUT_OPTIONS
 
 export const INLINE_OBJECT_LAYOUT_OPTIONS = [
   BLOCK_OBJECT_LAYOUT_OPTIONS[0],
-  INLINE_OBJECT_WRAP_LAYOUT_OPTION,
+  ...INLINE_OBJECT_WRAP_LAYOUT_OPTIONS,
   ...BLOCK_OBJECT_LAYOUT_OPTIONS.slice(1),
 ] as const
 
@@ -45,7 +46,7 @@ export const INLINE_OBJECT_LAYOUT_OPTIONS = [
           [value]="item.value"
           [csTooltip]="item.label"
           [attr.aria-label]="item.label"
-          [active]="item.value === layout" />
+          [active]="item.value === normalizedLayout" />
       }
     </bc-float-toolbar>
   `,
@@ -62,7 +63,11 @@ export const INLINE_OBJECT_LAYOUT_OPTIONS = [
 })
 export class InlineObjectToolbarComponent {
   @Input() label = '对象'
-  @Input() layout: BlockObjectLayout | 'wrap' = 'inline'
+  @Input() layout: BlockObjectLayout | InlineWrapLayoutValue | 'wrap' = 'inline'
+
+  protected get normalizedLayout(): BlockObjectLayout | InlineWrapLayoutValue {
+    return this.layout === 'wrap' ? 'wrap-left' : this.layout
+  }
 
   @Output()
   readonly onItemClicked = new EventEmitter<BcFloatToolbarItemComponent>()

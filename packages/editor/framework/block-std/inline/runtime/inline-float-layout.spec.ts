@@ -5,134 +5,104 @@ import {
 } from './inline-float-layout'
 
 describe('inline float layout', () => {
-  it('exposes both readable text intervals for a centered auto image', () => {
-    const result = resolveInlineFloatGeometry({
+  it('maps legacy auto wrap data to left or right edge floats by x threshold', () => {
+    const leftFloat = resolveInlineFloatGeometry({
       containerWidth: 600,
       imageWidth: 180,
       imageHeight: 108,
-      x: .35,
+      x: 0.35,
+      side: 'auto',
+      gap: 12,
+    })
+    const rightFloat = resolveInlineFloatGeometry({
+      containerWidth: 600,
+      imageWidth: 180,
+      imageHeight: 108,
+      x: 0.5,
       side: 'auto',
       gap: 12,
     })
 
-    expect(result.layoutMode).toBe('dual')
-    expect(result.leftTextWidth).toBe(198)
-    expect(result.rightTextWidth).toBe(198)
-    expect(result.availableTextWidth).toBe(396)
-    expect(result.textIntervals).toEqual([
-      {side: 'left', start: 0, width: 198},
-      {side: 'right', start: 402, width: 198},
-    ])
-  })
-
-  it('requires both auto intervals to meet the minimum readable width', () => {
-    const eligible = resolveInlineFloatGeometry({
-      containerWidth: 404,
-      imageWidth: 188,
-      imageHeight: 94,
-      x: 108 / 404,
-      side: 'auto',
-      gap: 12,
-      minTextWidth: 96,
-    })
-    expect(eligible.leftTextWidth).toBeCloseTo(96, 5)
-    expect(eligible.rightTextWidth).toBeCloseTo(96, 5)
-    expect(eligible.layoutMode).toBe('dual')
-
-    const fallback = resolveInlineFloatGeometry({
-      containerWidth: 404,
-      imageWidth: 188,
-      imageHeight: 94,
-      x: .265,
-      side: 'auto',
-      gap: 12,
-      minTextWidth: 96,
-    })
-    expect(fallback.layoutMode).toBe('single')
-    expect(fallback.resolvedTextSide).toBe('right')
-    expect(fallback.textIntervals).toEqual([
-      jasmine.objectContaining({side: 'right'}),
-    ])
-  })
-
-  it('keeps explicit side modes single-sided even when both sides fit', () => {
-    const left = resolveInlineFloatGeometry({
-      containerWidth: 600,
-      imageWidth: 180,
-      imageHeight: 108,
-      x: .35,
-      side: 'left',
-      gap: 12,
-    })
-    const right = resolveInlineFloatGeometry({
-      containerWidth: 600,
-      imageWidth: 180,
-      imageHeight: 108,
-      x: .35,
-      side: 'right',
-      gap: 12,
-    })
-
-    expect(left.layoutMode).toBe('single')
-    expect(left.textIntervals).toEqual([
-      {side: 'left', start: 0, width: 198},
-    ])
-    expect(right.layoutMode).toBe('single')
-    expect(right.textIntervals).toEqual([
-      {side: 'right', start: 402, width: 198},
-    ])
-  })
-
-  it('resolves right-side text with a left float exclusion', () => {
-    expect(resolveInlineFloatGeometry({
-      containerWidth: 600,
-      imageWidth: 180,
-      imageHeight: 108,
-      x: .1,
-      side: 'right',
-      gap: 12,
-    })).toEqual(jasmine.objectContaining({
+    expect(leftFloat).toEqual(jasmine.objectContaining({
+      layoutMode: 'single',
       resolvedTextSide: 'right',
       floatDirection: 'left',
-      imageX: 60,
+      imageX: 0,
+      normalizedX: 0,
       imageWidth: 180,
       imageHeight: 108,
-      exclusionWidth: 252,
-      exclusionHeight: 120,
-      frameLeft: 60,
+      exclusionWidth: 192,
+      exclusionHeight: 108,
+      frameLeft: 0,
+      leftTextWidth: 0,
+      rightTextWidth: 408,
+      availableTextWidth: 408,
     }))
-  })
+    expect(leftFloat.textIntervals).toEqual([
+      {side: 'right', start: 192, width: 408},
+    ])
 
-  it('resolves left-side text with a right float exclusion', () => {
-    expect(resolveInlineFloatGeometry({
-      containerWidth: 600,
-      imageWidth: 180,
-      imageHeight: 108,
-      x: .6,
-      side: 'left',
-      gap: 12,
-    })).toEqual(jasmine.objectContaining({
+    expect(rightFloat).toEqual(jasmine.objectContaining({
+      layoutMode: 'single',
       resolvedTextSide: 'left',
       floatDirection: 'right',
-      imageX: 360,
-      exclusionWidth: 252,
-      exclusionHeight: 120,
-      frameLeft: 12,
+      imageX: 420,
+      normalizedX: 1,
+      imageWidth: 180,
+      imageHeight: 108,
+      exclusionWidth: 192,
+      exclusionHeight: 108,
+      frameLeft: 0,
+      leftTextWidth: 408,
+      rightTextWidth: 0,
+      availableTextWidth: 408,
+    }))
+    expect(rightFloat.textIntervals).toEqual([
+      {side: 'left', start: 0, width: 408},
+    ])
+  })
+
+  it('resolves explicit left and right text sides as edge-pinned floats', () => {
+    const textOnLeft = resolveInlineFloatGeometry({
+      containerWidth: 600,
+      imageWidth: 180,
+      imageHeight: 108,
+      x: 0.1,
+      side: 'left',
+      gap: 12,
+    })
+    const textOnRight = resolveInlineFloatGeometry({
+      containerWidth: 600,
+      imageWidth: 180,
+      imageHeight: 108,
+      x: 0.9,
+      side: 'right',
+      gap: 12,
+    })
+
+    expect(textOnLeft).toEqual(jasmine.objectContaining({
+      layoutMode: 'single',
+      resolvedTextSide: 'left',
+      floatDirection: 'right',
+      imageX: 420,
+      normalizedX: 1,
+      exclusionWidth: 192,
+      exclusionHeight: 108,
+      frameLeft: 0,
+    }))
+    expect(textOnRight).toEqual(jasmine.objectContaining({
+      layoutMode: 'single',
+      resolvedTextSide: 'right',
+      floatDirection: 'left',
+      imageX: 0,
+      normalizedX: 0,
+      exclusionWidth: 192,
+      exclusionHeight: 108,
+      frameLeft: 0,
     }))
   })
 
-  it('chooses the wider side and clamps unsafe geometry', () => {
-    const left = resolveInlineFloatGeometry({
-      containerWidth: 600,
-      imageWidth: 180,
-      imageHeight: 90,
-      x: .7,
-      side: 'auto',
-      gap: 12,
-    })
-    expect(left.resolvedTextSide).toBe('left')
-    expect(left.availableTextWidth).toBeGreaterThanOrEqual(96)
-
+  it('clamps oversized images and unsafe gap values to container width', () => {
     const narrow = resolveInlineFloatGeometry({
       containerWidth: 180,
       imageWidth: 400,
@@ -145,6 +115,7 @@ describe('inline float layout', () => {
     expect(narrow.imageHeight).toBe(90)
     expect(narrow.imageX).toBe(0)
     expect(narrow.exclusionWidth).toBe(180)
+    expect(narrow.exclusionHeight).toBe(90)
     expect(Number.isFinite(narrow.normalizedX)).toBeTrue()
   })
 
@@ -153,7 +124,7 @@ describe('inline float layout', () => {
       containerWidth: 0,
       imageWidth: 180,
       imageHeight: 90,
-      x: .5,
+      x: 0.5,
       side: 'auto',
       gap: 12,
     })
@@ -197,8 +168,11 @@ describe('inline float layout', () => {
 
     expect(owner.hasAttribute('data-bc-inline-float-owner')).toBeTrue()
     expect(shell.style.cssFloat).toBe('left')
-    expect(shell.style.width).toBe('252px')
-    expect(frame.style.left).toBe('60px')
+    expect(shell.style.width).toBe('180px')
+    expect(shell.style.height).toBe('108px')
+    expect(shell.style.marginRight).toBe('12px')
+    expect(shell.style.marginBottom).toBe('0px')
+    expect(frame.style.left).toBe('0px')
 
     shell.remove()
     controller.sync()
@@ -214,7 +188,7 @@ describe('inline float layout', () => {
     shell.dataset['bcInlineFloat'] = 'true'
     shell.dataset['bcInlineFloatLayout'] = 'wrap'
     shell.dataset['bcInlineFloatSide'] = 'right'
-    shell.dataset['bcInlineFloatX'] = '.1'
+    shell.dataset['bcInlineFloatX'] = '0'
     shell.dataset['bcInlineFloatGap'] = '10'
     shell.dataset['bcInlineFloatWidth'] = '160'
     shell.dataset['bcInlineFloatHeight'] = '80'
@@ -231,6 +205,7 @@ describe('inline float layout', () => {
 
     expect(owner.hasAttribute('data-bc-inline-float-owner')).toBeTrue()
     expect(shell.style.cssFloat).toBe('left')
+    expect(shell.style.marginRight).toBe('10px')
     expect(frame.style.width).toBe('160px')
     expect(frame.style.height).toBe('80px')
     controller.destroy()
@@ -247,7 +222,7 @@ describe('inline float layout', () => {
       containerWidth: 500,
       imageWidth: 160,
       imageHeight: 80,
-      x: .6,
+      x: 1,
       side: 'left',
       gap: 10,
     })
@@ -255,6 +230,8 @@ describe('inline float layout', () => {
     expect(geometry.resolvedTextSide).toBe('left')
     expect(shell.dataset['bcInlineImageWrapX']).toBe('.2')
     expect(shell.dataset['bcInlineImageResolvedTextSide']).toBe('left')
+    expect(shell.style.cssFloat).toBe('right')
+    expect(shell.style.marginLeft).toBe('10px')
     expect(frame.style.width).toBe('160px')
   })
 
@@ -284,5 +261,53 @@ describe('inline float layout', () => {
     expect(shell.style.width).toBe('300px')
     expect(frame.style.left).toBe('180px')
     controller.destroy()
+  })
+
+  it('sizes edge-pinned left and right floats 1:1 with horizontal-only margin so bottom lines do not over-wrap', () => {
+    const leftShell = document.createElement('span')
+    const leftFrame = document.createElement('span')
+    leftFrame.className = 'bc-inline-image-frame'
+    leftShell.appendChild(leftFrame)
+
+    applyInlineImageFloatLayout(leftShell, {
+      containerWidth: 600,
+      imageWidth: 92,
+      imageHeight: 61,
+      x: 0,
+      side: 'right',
+      gap: 12,
+    })
+
+    expect(leftShell.style.cssFloat).toBe('left')
+    expect(leftShell.style.width).toBe('92px')
+    expect(leftShell.style.height).toBe('61px')
+    expect(leftShell.style.marginTop).toBe('0px')
+    expect(leftShell.style.marginRight).toBe('12px')
+    expect(leftShell.style.marginBottom).toBe('0px')
+    expect(leftShell.style.marginLeft).toBe('0px')
+    expect(leftFrame.style.left).toBe('0px')
+
+    const rightShell = document.createElement('span')
+    const rightFrame = document.createElement('span')
+    rightFrame.className = 'bc-inline-image-frame'
+    rightShell.appendChild(rightFrame)
+
+    applyInlineImageFloatLayout(rightShell, {
+      containerWidth: 600,
+      imageWidth: 92,
+      imageHeight: 61,
+      x: 1,
+      side: 'left',
+      gap: 12,
+    })
+
+    expect(rightShell.style.cssFloat).toBe('right')
+    expect(rightShell.style.width).toBe('92px')
+    expect(rightShell.style.height).toBe('61px')
+    expect(rightShell.style.marginTop).toBe('0px')
+    expect(rightShell.style.marginRight).toBe('0px')
+    expect(rightShell.style.marginBottom).toBe('0px')
+    expect(rightShell.style.marginLeft).toBe('12px')
+    expect(rightFrame.style.left).toBe('0px')
   })
 })

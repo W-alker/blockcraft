@@ -56,4 +56,28 @@ describe('table column content fitting', () => {
       cell.remove()
     }
   })
+
+  it('unwraps inline pagination slices so split text preserves natural single-line width', () => {
+    const unsplit = document.createElement('div')
+    const split = document.createElement('div')
+    for (const cell of [unsplit, split]) {
+      cell.style.cssText = 'font:16px/24px monospace;padding:0 8px'
+      document.body.appendChild(cell)
+    }
+    unsplit.innerHTML = '<div class="edit-container"><c-element><c-text>abcdefghij</c-text></c-element></div>'
+    split.innerHTML = [
+      '<div class="edit-container" style="display:flex;flex-direction:column">',
+      '<span data-bc-inline-page-slice="0" style="display:flow-root"><c-element><c-text>abcde</c-text></c-element></span>',
+      '<span data-bc-inline-pagination-gap style="display:block;height:120px"></span>',
+      '<span data-bc-inline-page-slice="1" style="display:flow-root"><c-element><c-text>fghij</c-text></c-element></span>',
+      '</div>',
+    ].join('')
+    try {
+      const [unsplitWidth, splitWidth] = measureTableCellWidths([unsplit, split])
+      expect(splitWidth).toBeCloseTo(unsplitWidth, 1)
+    } finally {
+      unsplit.remove()
+      split.remove()
+    }
+  })
 })

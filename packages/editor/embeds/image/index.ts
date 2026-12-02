@@ -9,12 +9,14 @@ import {INLINE_IMAGE_INTRINSIC_SIZE_EVENT} from './events'
 import {
   INLINE_IMAGE_EMBED_KEY, DEFAULT_INLINE_IMAGE_WIDTH, DEFAULT_INLINE_IMAGE_HEIGHT,
   readInlineImageDelta, createInlineImageDelta,
+  applyStaticInlineFloatShellStyles,
   type InlineImageWrapSide,
 } from '../../framework/block-std/inline/image-data'
 import {finiteNumber, nonNegativeNumber} from '../../framework/block-std/inline/image-numbers'
 export {
   INLINE_IMAGE_EMBED_KEY, DEFAULT_INLINE_IMAGE_WIDTH, DEFAULT_INLINE_IMAGE_HEIGHT,
   DEFAULT_INLINE_IMAGE_WRAP_GAP, normalizeInlineImageWrapOptions,
+  resolveInlineFloatDirection, applyStaticInlineFloatShellStyles,
   createInlineImageDelta, readInlineImageDelta,
 } from '../../framework/block-std/inline/image-data'
 export type {InlineImageWrapSide, InlineImageWrapOptions, InlineImageData} from '../../framework/block-std/inline/image-data'
@@ -42,6 +44,7 @@ export const inlineImageEmbedConverter: EmbedConverter = {
     frame.classList.add(INLINE_IMAGE_FRAME_CLASS)
     frame.setAttribute('data-bc-inline-float-frame', '')
     frame.style.width = `${width}px`
+    frame.style.height = `${height}px`
     frame.style.aspectRatio = `${width} / ${height}`
     if (data.wrap) {
       shell.dataset['bcInlineFloat'] = 'true'
@@ -53,8 +56,10 @@ export const inlineImageEmbedConverter: EmbedConverter = {
       }
       shell.dataset['bcInlineImageWidth'] = String(width)
       shell.dataset['bcInlineImageHeight'] = String(height)
+      applyStaticInlineFloatShellStyles(shell, frame, width, height, data)
     } else {
       shell.style.width = `${width}px`
+      shell.style.height = `${height}px`
       shell.style.aspectRatio = `${width} / ${height}`
     }
     image.classList.add(INLINE_IMAGE_CLASS)

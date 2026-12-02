@@ -28,7 +28,7 @@ async function setup(page: Page, inColumn: boolean, flavour = 'sticker') {
 }
 
 for (const layout of ['flow', 'column', 'over'] as const) {
-  test(`贴纸 ${layout} 可直接切换四周型环绕，撤销恢复，工具栏没有类型文案`, async ({page}) => {
+  test(`贴纸 ${layout} 可直接切换左/右环绕，撤销恢复，工具栏没有类型文案`, async ({page}) => {
     const {sourceId} = await setup(page, layout === 'column')
     const source = page.locator(`[data-block-id="${sourceId}"]`)
     await source.evaluate((element, layout) => {
@@ -39,11 +39,17 @@ for (const layout of ['flow', 'column', 'over'] as const) {
     }, layout)
     await source.locator('img').click()
     const toolbar = page.locator('bc-inline-object-toolbar')
-    await expect(toolbar.getByLabel('四周型环绕')).toBeVisible()
+    await expect(toolbar.getByLabel('左环绕')).toBeVisible()
+    await expect(toolbar.getByLabel('右环绕')).toBeVisible()
     await expect(toolbar).not.toContainText('贴纸')
-    await expect(toolbar.locator('bc-float-toolbar-item')).toHaveCount(layout === 'column' ? 3 : 5)
+    const expectedCount = await source.evaluate(element => {
+      const block = (window as any).ng.getComponent(element)
+      return ['inline', 'inline', 'inline', 'top-bottom', 'under', 'over']
+        .filter(value => block.doc.placement.supportsObjectLayout(block, value)).length
+    })
+    await expect(toolbar.locator('bc-float-toolbar-item')).toHaveCount(expectedCount)
     await expect(toolbar.getByLabel(layout === 'over' ? '浮于文字上方' : '上下型')).toHaveClass(/active/)
-    await toolbar.getByLabel('四周型环绕').click()
+    await toolbar.getByLabel('左环绕').click()
     const inline = page.locator('.bc-inline-object-shell[data-bc-inline-object="sticker"]')
     await expect(inline).toHaveCount(1)
     await expect(source).toHaveCount(0)
@@ -64,10 +70,11 @@ for (const layout of ['flow', 'column', 'over'] as const) {
     })).toBe(layout === 'over' ? 'over' : 'top-bottom')
     await source.evaluate(element => (window as any).ng.getComponent(element).doc.crud.undoManager.redo())
     await expect.poll(wrap).toBe(true)
-    // 从贴纸顶部的可见区域拾取，避免命中相邻正文段落的覆盖区域。
-    await inline.locator('.bc-inline-object-frame').click({position: {x: 25, y: 15}})
+    // 从贴纸中部可见区域拾取，避开分栏左顶角插入栏按钮与相邻正文段落。
+    await inline.locator('.bc-inline-object-frame').click({position: {x: 66, y: 40}})
     const inlineToolbar = page.locator('bc-inline-object-toolbar')
-    await expect(inlineToolbar.getByLabel('四周型环绕')).toBeVisible()
+    await expect(inlineToolbar.getByLabel('左环绕')).toBeVisible()
+    await expect(inlineToolbar.getByLabel('右环绕')).toBeVisible()
     await expect(inlineToolbar.locator('.bc-inline-object-toolbar__type')).toHaveCount(0)
     await expect(inlineToolbar.locator('.bc-float-toolbar__divider')).toHaveCount(0)
     await inlineToolbar.getByLabel('嵌入型').click()
@@ -301,6 +308,11 @@ for (const flavour of ['image', 'sticker']) {
     await expect(source).toHaveClass(/\bselected\b/)
     await surface.click()
     await expect(toolbar).toBeVisible()
+    if (flavour === 'image') {
+      await expect(page.locator('.viewer-container.viewer-in')).toBeVisible()
+      await page.locator('.viewer-container .viewer-close').click()
+      await expect(page.locator('.viewer-container')).toBeHidden()
+    }
     await source.evaluate(element => {
       const block = (window as any).ng.getComponent(element)
       block.doc.placement.setObjectLayout(block, 'over')
@@ -343,7 +355,14 @@ for (const container of ['root', 'column', 'render-unit']) {
     await toolbar.getByRole('button', {name: '布局', exact: true}).click()
     const expected = await source.evaluate(element => {
       const block = (window as any).ng.getComponent(element)
-      return [['inline', '嵌入型'], ['top-bottom', '上下型'], ['under', '衬于文字下方'], ['over', '浮于文字上方']]
+      return [
+        ['inline', '嵌入型'],
+        ['inline', '左环绕'],
+        ['inline', '右环绕'],
+        ['top-bottom', '上下型'],
+        ['under', '衬于文字下方'],
+        ['over', '浮于文字上方'],
+      ]
         .filter(([value]) => block.doc.placement.supportsObjectLayout(block, value))
         .map(([, label]) => label)
     })

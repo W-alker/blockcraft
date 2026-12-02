@@ -987,6 +987,48 @@ describe("ImgToolbarPlugin lifecycle", () => {
     h.rootHost.remove();
   }));
 
+  it("converts a relative image directly to wrap-left or wrap-right from the layout popup", fakeAsync(() => {
+    for (const [value, expected] of [
+      ["wrap-left", {side: "right", x: 0}],
+      ["wrap-right", {side: "left", x: 1}],
+    ] as const) {
+      const h = makeHarness();
+      h.doc.model.toSnapshot.and.returnValue({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {src: "https://example.com/a.png", width: 320, height: 180},
+        meta: {},
+        children: [],
+      });
+      h.plugin.init();
+
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      tick(250);
+      h.toolbarClicks.next({name: "object-layout", value});
+
+      const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
+      expect(h.doc.placement.resolveFlowAnchor).not.toHaveBeenCalled();
+      expect(h.doc.placement.reanchorToFlow).not.toHaveBeenCalled();
+      expect(h.replaceWithSnapshots).toHaveBeenCalledOnceWith("img-1", [paragraph]);
+      expect(paragraph.children[0]).toEqual({
+        insert: {image: "https://example.com/a.png"},
+        attributes: {
+          width: 320,
+          height: 180,
+          wrap: true,
+          side: expected.side,
+          x: expected.x,
+          gap: 12,
+        },
+      });
+
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
+  }));
+
   it("reanchors an absolute image before replacing it with an inline paragraph", fakeAsync(() => {
     const h = makeHarness();
     h.placementMode.current = "absolute";
@@ -1041,10 +1083,6 @@ describe("ImgToolbarPlugin lifecycle", () => {
       meta: {},
       children: [],
     });
-    const placementWidth = Math.max(
-      1,
-      h.imageBlock.hostElement.parentElement?.clientWidth ?? 0,
-    );
     h.plugin.init();
 
     h.selectionValue.current = h.imageSelection;
@@ -1059,15 +1097,11 @@ describe("ImgToolbarPlugin lifecycle", () => {
         width: 320,
         height: 180,
         wrap: true,
-        side: "auto",
-        x: jasmine.any(Number),
+        side: "right",
+        x: 0,
         gap: 12,
       },
     });
-    expect(paragraph.children[0].attributes.x).toBeCloseTo(
-      36 / placementWidth,
-      8,
-    );
     expect(h.doc.placement.resolveFlowAnchor).toHaveBeenCalledOnceWith(h.imageBlock);
     expect(h.doc.placement.reanchorToFlow).toHaveBeenCalledTimes(1);
     expect(h.doc.placement.setObjectLayout).not.toHaveBeenCalled();
