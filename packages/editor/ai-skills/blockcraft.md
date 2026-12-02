@@ -4,7 +4,7 @@
 >
 > Last updated: 2026-12-02 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
-## 行内图片与行内对象左右环绕收口（未发布）
+## 行内图片与行内对象左右环绕收口（0.12.33）
 
 行内图片、形状、艺术字、贴纸的环绕模式统一收口为贴边原生 CSS `float: left / right`（**左环绕** `wrap-left` 图标 `bc_fuwenben-qianruzuo`、**右环绕** `wrap-right` 图标 `bc_fuwenben-qianruyou`），移除旧双侧 DOM 分片投影模块 `inline-fragment-layout.ts`。历史 `{ wrap: true, side: 'auto', x }` 数据在读取渲染时按 `x >= 0.5` 自动归位右环绕、`< 0.5` 归位左环绕，不静默改写 Yjs 文档；`toView` 直接静态输出浮动与仅水平避让间距（上下 `0px`），行内图片 1:1 铺满（`object-fit: fill`），`SnapshotViewer` 与分页打印同构生效；块级图片工具栏（流式与浮动）同步提供“左环绕 / 右环绕”直接转换。详见 `blockcraft-inline.md`、`blockcraft-plugins-toolbar.md`。
 

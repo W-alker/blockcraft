@@ -4,9 +4,9 @@
 >
 > Last updated: 2026-12-02 | Tracks `@ccc/blockcraft` npm releases.
 
-## 未发布 — 行内图片与行内对象收口为左右侧浮动环绕（2026-12-02）
+## 0.12.33 — 行内图片与行内对象收口为左右侧浮动环绕（2026-12-02）
 
-- Severity: minor（行内图片与行内对象环绕布局统一收口为贴边原生 CSS `float: left / right`，新增左/右环绕布局常量与静态壳体投影辅助函数，移除包内旧双侧分片投影模块 `inline-fragment-layout.ts`；历史文档零迁移成本直接兼容；未调整版本号）。
+- Severity: patch（按用户指定随 0.12.33 patch 发布；行内图片与行内对象环绕布局统一收口为贴边原生 CSS `float: left / right`，新增左/右环绕布局常量与静态壳体投影辅助函数，移除包内旧双侧分片投影模块 `inline-fragment-layout.ts`；历史文档零迁移成本直接兼容）。
 - New APIs:
   - `@ccc/blockcraft`（`embeds/image` 与 `framework/block-std/inline/image-data`）新增导出 `resolveInlineFloatDirection(side, x)` 与 `applyStaticInlineFloatShellStyles(shell, frame, width, height, options)`。
   - `plugins/img-toolbar/widgets/inline-image-layout-options` 导出 `InlineWrapLayoutValue`（`'wrap-left' | 'wrap-right'`）、`INLINE_IMAGE_WRAP_LEFT_LAYOUT_OPTION`（`左环绕`，图标 `bc_fuwenben-qianruzuo`）、`INLINE_IMAGE_WRAP_RIGHT_LAYOUT_OPTION`（`右环绕`，图标 `bc_fuwenben-qianruyou`）、`INLINE_IMAGE_WRAP_LAYOUT_OPTIONS`；移除临时单按钮常量 `INLINE_IMAGE_WRAP_LAYOUT_OPTION`。
@@ -21,9 +21,9 @@
 - Migration Recipe: 存量 Yjs 文档、JSON 快照与 HTML 数据无需任何迁移脚本即可自动贴边兜底渲染。若宿主自定义菜单曾引用内部常量 `INLINE_IMAGE_WRAP_LAYOUT_OPTION` 或派发 `'wrap'`，请改为展开 `...INLINE_IMAGE_WRAP_LAYOUT_OPTIONS`（`'wrap-left'` / `'wrap-right'`）。
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-inline.md`、`blockcraft-embed.md`、`blockcraft-block.md`、`blockcraft-plugins-toolbar.md`。
 
-## 未发布 — 外部文件拖入空白区响应与拖拽离开清理（2026-12-02）
+## 0.12.33 — 外部文件拖入空白区响应与拖拽离开清理（2026-12-02）
 
-- Severity: minor（兼容新增可选宿主元素 `DocConfig.fileDropHost`，修复外部文件拖入空白区无响应及移出后蓝线残留；未调整版本号）。
+- Severity: patch（随 0.12.33 patch 发布；兼容新增可选宿主元素 `DocConfig.fileDropHost`，修复外部文件拖入空白区无响应及移出后蓝线残留）。
 - New APIs: `DocConfig.fileDropHost?: HTMLElement | null`。
 - What changed / Why: 外部 OS 文件拖入此前仅在 `root.hostElement` 上监听 `dragenter`，命中根容器留白、块间外边距、首尾留白时直接返回，且 `dragleave` 仅按视口 `0..innerWidth/innerHeight` 判断退出，导致纸面空白处不响应、拖向侧栏/标题头或快速甩出 WebView 窗口后蓝线残留。
 - Behavior Changes:
