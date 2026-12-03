@@ -2,6 +2,7 @@ import {NgZone} from '@angular/core';
 import {FlexibleConnectedPositionStrategy, type ConnectedPosition, type OverlayRef} from '@angular/cdk/overlay';
 import {type Observable, Subscription, take} from 'rxjs';
 import {getPositionWithOffset} from '../../framework/angular/overlay.service';
+import {getElementVisualRect} from '../../framework/utils/visual-rect';
 
 type Side = 'right' | 'left' | 'top' | 'bottom';
 type Bounds = {left: number; top: number; right: number; bottom: number};
@@ -57,7 +58,7 @@ export function positionObjectToolbar(options: {
     const left = viewport?.offsetLeft ?? 0;
     const top = viewport?.offsetTop ?? 0;
     const element = options.boundary;
-    const rect = element?.getBoundingClientRect();
+    const rect = element ? getElementVisualRect(element) : undefined;
     const scaleX = element?.offsetWidth && rect ? rect.width / element.offsetWidth : 1;
     const scaleY = element?.offsetHeight && rect ? rect.height / element.offsetHeight : 1;
     const owner = element && rect ? {
@@ -93,7 +94,7 @@ export function positionObjectToolbar(options: {
       root?.toggleAttribute('data-bc-toolbar-horizontal', value);
     };
     const limit = bounds();
-    const target = options.getOriginRect?.() ?? origin.getBoundingClientRect();
+    const target = options.getOriginRect?.() ?? getElementVisualRect(origin);
     if (limit.right <= limit.left || limit.bottom <= limit.top) return false;
     // Measure both real CSS layouts, including custom actions and coarse-pointer sizes.
     // This runs only in coalesced geometry work, never in Angular's render path.
@@ -107,7 +108,7 @@ export function positionObjectToolbar(options: {
     if (current.width <= 0 || current.height <= 0) return false;
     const clearance = {left: target.left, right: target.right, top: target.top, bottom: target.bottom};
     for (const element of Array.from(blockHost.querySelectorAll<HTMLElement>('.shape-resizer__handle, .shape-resizer__rotate'))) {
-      const rect = element.getBoundingClientRect();
+      const rect = getElementVisualRect(element);
       if (!rect.width || !rect.height) continue;
       clearance.left = Math.min(clearance.left, rect.left);
       clearance.right = Math.max(clearance.right, rect.right);
@@ -193,7 +194,11 @@ export function positionObjectToolbar(options: {
   // Prop notifications may precede Angular's projected transform. Follow the
   // actual block styles too, so pure translations/rotations cannot keep stale offsets.
   const geometryObserver = new MutationObserver(schedule);
-  geometryObserver.observe(blockHost, {attributes: true, attributeFilter: ['style'], subtree: true});
+  geometryObserver.observe(blockHost, {attributes: true, attributeFilter: ['style', 'data-bc-view-scale'], subtree: true});
+  const scaleSurface = origin.closest<HTMLElement>('[data-bc-view-scale]');
+  if (scaleSurface && scaleSurface !== blockHost) {
+    geometryObserver.observe(scaleSurface, {attributes: true, attributeFilter: ['data-bc-view-scale']});
+  }
   const onScroll = (event: Event) => {
     if (event.target instanceof Node && event.target.contains(origin)) schedule();
   };

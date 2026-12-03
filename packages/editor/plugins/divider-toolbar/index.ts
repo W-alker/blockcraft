@@ -9,6 +9,7 @@ import type {ComponentRef} from '@angular/core';
 import { OverlayRef } from "@angular/cdk/overlay";
 import { DividerStylePopupComponent } from "./widgets/divider-style-popup.component";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
+import {getElementVisualRect} from "../../framework/utils/visual-rect";
 import {DIVIDER_TOOLBAR_INTERACTION} from './interaction-config';
 import {DividerToolbarComponent} from './widgets/divider-toolbar.component';
 export {DIVIDER_TOOLBAR_INTERACTION} from './interaction-config';
@@ -195,7 +196,7 @@ export class DividerExtensionPlugin extends DocPlugin {
       target: block,
       origin,
       component: DividerStylePopupComponent,
-      getOriginRect: () => origin.getBoundingClientRect(),
+      getOriginRect: () => getElementVisualRect(origin),
       positions: [
         getPositionWithOffset('bottom-left', 0, 8),
         getPositionWithOffset('top-left', 0, 8),

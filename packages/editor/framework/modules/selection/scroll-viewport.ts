@@ -1,3 +1,5 @@
+import {getElementVisualRect} from '../../utils/visual-rect'
+
 /** Internal DOM geometry for revealing a selection through nested editing viewports. */
 export function selectionScrollViewports(head: HTMLElement | undefined, boundary: HTMLElement): HTMLElement[] {
   if (!head || !boundary.contains(head)) return []
@@ -44,7 +46,7 @@ function readViewport(element: HTMLElement): ViewportGeometry | null {
   }
   if (!matrix.is2D || Math.abs(matrix.a * matrix.d - matrix.b * matrix.c) < 0.00001) return null
   matrix.e = matrix.f = 0
-  const rect = element.getBoundingClientRect()
+  const rect = getElementVisualRect(element)
   const xs = [0, matrix.a * element.offsetWidth, matrix.c * element.offsetHeight]
   const ys = [0, matrix.b * element.offsetWidth, matrix.d * element.offsetHeight]
   xs.push(xs[1] + xs[2])

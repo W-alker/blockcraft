@@ -1,0 +1,116 @@
+<main class="oz-page">
+  <header class="oz-header">
+    <div>
+      <a class="oz-back" href="/">← 返回 Playground</a>
+      <h1>浮层缩放定位 &amp; 协同标签层级实机测试页</h1>
+      <p>用于验证 macOS 14 Tauri WKWebView / Safari 在不同缩放比例下的浮层对齐与人员标签层级（<code>z-index: 15</code>）。</p>
+    </div>
+    <div class="oz-ua" [title]="userAgent">{{ userAgent }}</div>
+  </header>
+
+  <section class="oz-toolbar" aria-label="缩放与模拟控制">
+    <div class="oz-row">
+      <span class="oz-label">文档缩放：</span>
+      @for (preset of zoomPresets; track preset) {
+        <button
+          type="button"
+          [class.active]="scale === preset"
+          [disabled]="!ready"
+          (click)="setScale(preset)"
+        >
+          {{ preset * 100 }}%
+        </button>
+      }
+      <input
+        type="range"
+        min="0.5"
+        max="2"
+        step="0.05"
+        [value]="scale"
+        [disabled]="!ready"
+        (input)="onScaleSlider($event)"
+      />
+      <strong class="oz-scale-readout">{{ (scale * 100).toFixed(0) }}%</strong>
+    </div>
+
+    <div class="oz-row">
+      <span class="oz-label">协同光标 &amp; 浮层：</span>
+      <button type="button" [class.active]="remoteCursorsEnabled" [disabled]="!ready" (click)="toggleRemoteCursors()">
+        {{ remoteCursorsEnabled ? '隐藏模拟远程光标' : '显示模拟远程光标' }}
+      </button>
+      <button type="button" [disabled]="!ready" (click)="cycleRemoteCursors()">
+        切换远程光标位置（顶/中/底）
+      </button>
+      <button type="button" class="primary" [disabled]="!ready" (click)="selectSampleText()">
+        选中测试段文字（触发划词浮层）
+      </button>
+      <button type="button" [class.active]="showHostPanel && hostPanelZ === 20" (click)="setHostPanelZ(20)">
+        宿主面板 z=20（应盖住标签）
+      </button>
+      <button type="button" [class.active]="showHostPanel && hostPanelZ === 10" (click)="setHostPanelZ(10)">
+        低层面板 z=10（应被标签盖住）
+      </button>
+      @if (showHostPanel) {
+        <button type="button" (click)="toggleHostPanel()">关闭对照面板</button>
+      }
+      <button type="button" [disabled]="!ready" (click)="refreshDiagnostics()">刷新读数</button>
+    </div>
+  </section>
+
+  <section class="oz-diag" aria-label="实时坐标与探测诊断">
+    <div>
+      <span>引擎缩放探测（getZoomRectCapabilities）</span>
+      <strong>
+        element={{ caps?.elementBcrDividedByZoom ? '需补偿(旧WebKit)' : '标准' }} ·
+        range={{ caps?.rangeBcrDividedByZoom ? '需补偿' : '标准' }}
+      </strong>
+      <small>
+        clientRects={{ caps?.rangeClientRectsDividedByZoom ? '需补偿' : '标准' }} ·
+        computedZoomInherits={{ caps?.computedZoomInherits ? 'true' : 'false' }}
+      </small>
+    </div>
+    <div>
+      <span>当前缩放参数</span>
+      <strong>viewScale={{ scale }} · effective={{ effectiveZoom }}</strong>
+      <small>doc.viewScale.geometryScale={{ geometryScale.toFixed(2) }}</small>
+    </div>
+    <div>
+      <span>参考段 BCR 原始 vs 视觉</span>
+      <strong>{{ visualAnchorSummary }}</strong>
+      <small>原始 BCR: {{ rawAnchorSummary }}</small>
+    </div>
+    <div>
+      <span>协同标签误差 &amp; 层级</span>
+      <strong>{{ labelDeltaSummary }}</strong>
+      <small>{{ labelZSummary }} · {{ activeOverlaySummary }}</small>
+    </div>
+  </section>
+
+  @if (error) {
+    <p class="oz-error">{{ error }}</p>
+  }
+
+  <div class="oz-editor-stage">
+    <block-craft-editor [showFixedToolbar]="true" [virtualizationEnabled]="false" />
+
+    @if (showHostPanel) {
+      <aside class="oz-host-panel" [style.zIndex]="hostPanelZ">
+        <h3>宿主对照面板（z-index: {{ hostPanelZ }}）</h3>
+        <p>
+          当前人员名称标签层为 <code>z-index: 15</code>、光标条为 <code>z-index: 14</code>。<br />
+          • <code>z=20</code> 时，本面板应完全盖住人员标签；<br />
+          • <code>z=10</code> 时，人员标签应显示在本面板之上。
+        </p>
+        <p class="oz-tip">可横向覆盖到模拟协同光标位置观察叠放顺序。</p>
+      </aside>
+    }
+  </div>
+
+  <footer class="oz-checklist">
+    <strong>实机验收清单：</strong>
+    1）切到 125% / 150% / 200% 缩放，看顶部/中部/底部“张三 · 光标”“李四 · 选区”标签是否紧贴光标无线性偏移；
+    2）划词触发浮动工具栏、输入 <code>/</code> 触发斜杠菜单、输入 <code>&#64;</code> 触发提及面板；
+    3）悬停左侧块抓手打开块菜单与子菜单；点击提示块 Emoji、代码块语言、表格单元格抓手/菜单、分割线、浮动形状工具栏；
+    4）打开“宿主面板 z=20”验证不会再被协同人员标签穿透。
+  </footer>
+</main>

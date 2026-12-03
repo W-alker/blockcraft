@@ -2,6 +2,7 @@ import { BehaviorSubject, Observable, Subscription } from "rxjs"
 import { IBlockProps } from "../../block-std"
 import { calcDragLineRect, calcPositionByRect, type DragLineRect, type DragPosition } from "./_dnd-geometry"
 import { closetBlockId } from "../../utils"
+import { getElementVisualRect } from "../../utils/visual-rect"
 import { BlockReadonlyError, BlockReadonlyOperation } from "../../doc/block-readonly.types"
 import { ColumnDragPreview } from '../columns/column-drag-preview'
 import { captureRelativeSelectionBookmark, resolveRelativeSelectionBookmark, RelativeSelectionBookmark } from '../selection/relative-bookmark'
@@ -805,11 +806,11 @@ export class DocInternalDragController {
       return this._clearDropTarget()
     }
     const element = document.elementFromPoint(x, y)
-    const bounds = group.hostElement.getBoundingClientRect()
+    const bounds = getElementVisualRect(group.hostElement)
     if (!element || !group.hostElement.contains(element) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
       return this._clearDropTarget()
     }
-    const columns = group.getChildrenBlocks().map(block => ({block, rect: block.hostElement.getBoundingClientRect()}))
+    const columns = group.getChildrenBlocks().map(block => ({block, rect: getElementVisualRect(block.hostElement)}))
     const from = columns.findIndex(item => item.block.id === source.id)
     const target = columns.find(item => x < item.rect.right) ?? columns.at(-1)
     if (from < 0 || !target) return this._clearDropTarget()

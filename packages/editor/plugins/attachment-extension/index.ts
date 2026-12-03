@@ -15,6 +15,7 @@ import {RenameInputPad} from "./widgets/rename-input-pad";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
 import {ComponentRef} from "@angular/core";
 import {focusAfterImageInsertion} from '../../framework/modules/selection/after-insertion';
+import {getElementVisualRect} from '../../framework/utils/visual-rect';
 import {ATTACHMENT_TOOLBAR_INTERACTION} from './interaction-config';
 export {ATTACHMENT_TOOLBAR_INTERACTION} from './interaction-config';
 
@@ -262,7 +263,7 @@ export class AttachmentExtensionPlugin extends DocPlugin {
     const {componentRef, overlayRef} = this.doc.overlayService.createConnectedOverlay<AttachmentBlockToolbar>({
       target: attachmentBlock,
       // Follow card width changes in columns without changing selection or layout.
-      getOriginRect: () => attachmentBlock.hostElement.getBoundingClientRect(),
+      getOriginRect: () => getElementVisualRect(attachmentBlock.hostElement),
       component: AttachmentBlockToolbar,
       allowReadonly: this.doc.isReadonly,
       positions: [

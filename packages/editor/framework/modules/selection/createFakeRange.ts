@@ -3,6 +3,12 @@ import {EditableBlockComponent} from "../../block-std";
 import {BlockCraftError, ErrorCode} from "../../../global";
 import {BlockSelection} from "./blockSelection";
 import {getBlockGapCaretSpan} from "../../utils/zero-gap";
+import {
+  getEffectiveCssZoom,
+  getElementVisualRect,
+  getRangeVisualClientRects,
+  getZoomRectCapabilities,
+} from "../../utils/visual-rect";
 
 export interface IFakeRangeConfig {
   bgColor?: string,
@@ -244,7 +250,7 @@ export class FakeRange {
       display: block;
       inset: 0;
       box-sizing: border-box;
-      z-index: 100;
+      z-index: 14;
       pointer-events: none;
       --bgColor: ${this.config.bgColor || 'var(--bc-select-background-color)'};
     `
@@ -274,25 +280,29 @@ export class FakeRange {
     const ownerDocument = host.ownerDocument
     this._ensureOverlayContainingBlock(host)
 
-    const hostRect = host.getBoundingClientRect()
+    const caps = getZoomRectCapabilities(ownerDocument)
+    const scale = (caps.elementBcrDividedByZoom || caps.rangeClientRectsDividedByZoom
+      ? getEffectiveCssZoom(host, caps)
+      : (this.doc.viewScale?.geometryScale ?? 1)) || 1
+    const hostRect = getElementVisualRect(host, caps)
     const gap = getBlockGapCaretSpan(host, side)
-    const gapRect = gap?.getBoundingClientRect()
+    const gapRect = gap ? getElementVisualRect(gap, caps) : undefined
     const computedStyle = ownerDocument.defaultView?.getComputedStyle.bind(ownerDocument.defaultView) ?? getComputedStyle
     const computed = gap ? computedStyle(gap) : computedStyle(host)
     const parsedHeight = Number.parseFloat(computed.height)
     const fallbackHeight = Number.parseFloat(computed.lineHeight)
     const height = Math.max(
-      gapRect?.height || 0,
+      (gapRect?.height || 0) / scale,
       Number.isFinite(parsedHeight) ? parsedHeight : 0,
       Number.isFinite(fallbackHeight) ? fallbackHeight : 0,
       16,
     )
     const left = gapRect
-      ? gapRect.left - hostRect.left
-      : side === 'before' ? -2 : Math.max(0, hostRect.width - 1)
+      ? (gapRect.left - hostRect.left) / scale
+      : side === 'before' ? -2 : Math.max(0, hostRect.width / scale - 1)
     const top = gapRect
-      ? gapRect.top - hostRect.top
-      : side === 'before' ? 0 : Math.max(0, hostRect.height - height)
+      ? (gapRect.top - hostRect.top) / scale
+      : side === 'before' ? 0 : Math.max(0, hostRect.height / scale - height)
 
     const span = ownerDocument.createElement('span')
     span.classList.add('blockcraft-cursor', 'blockcraft-cursor--gap')
@@ -302,7 +312,7 @@ export class FakeRange {
       position: absolute;
       display: block;
       inset: 0;
-      z-index: 100;
+      z-index: 14;
       pointer-events: none;
       overflow: visible;
       --bgColor: ${this.config.bgColor || 'var(--bc-select-background-color)'};
@@ -408,14 +418,17 @@ export class FakeRange {
     const overlayHost = wrapper.closest<HTMLElement>(
       `[${FAKE_RANGE_OVERLAY_HOST_ATTR}]`,
     ) ?? wrapper
-    const wrapRect = overlayHost.getBoundingClientRect()
+    const caps = getZoomRectCapabilities(ownerDocument)
+    const wrapRect = getElementVisualRect(overlayHost, caps)
     const span = ownerDocument.createElement('span');
     span.classList.add('blockcraft-cursor')
     span.style.setProperty('--bgColor', this.config.bgColor || 'var(--bc-select-background-color)')
-    const _rRects = range.getClientRects();
-    // Range/host rects use visual pixels; the overlay inherits the document's
-    // zoom, so its inline styles must stay in layout pixels.
-    const scale = this.doc.viewScale?.geometryScale ?? 1
+    const _rRects = getRangeVisualClientRects(range, caps, container);
+    // Range/host rects are normalized to visual pixels; the overlay inherits
+    // the document's zoom, so its inline styles must stay in layout pixels.
+    const scale = (caps.elementBcrDividedByZoom || caps.rangeClientRectsDividedByZoom
+      ? getEffectiveCssZoom(overlayHost, caps)
+      : (this.doc.viewScale?.geometryScale ?? 1)) || 1
 
     const createPart = (rect: DOMRect) => {
       const span = ownerDocument.createElement('span');

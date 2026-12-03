@@ -3,11 +3,12 @@ import type {
   ResolvedBlockPosition,
 } from '../../../block-std/types'
 import type {PlacementBox, PlacementPlaneBounds} from './types'
+import {getElementVisualRect} from '../../../utils/visual-rect'
 
 export const resolvePlacementContainerBox = (
   container: HTMLElement,
 ): PlacementBox => {
-  const rect = container.getBoundingClientRect()
+  const rect = getElementVisualRect(container)
   const measuredScale = container.clientWidth > 0
     ? rect.width / container.clientWidth
     : 1
@@ -81,7 +82,7 @@ export function measureObjectPlacement(
   layer: BlockPlacementLayer = 'over',
 ): ResolvedBlockPosition {
   const box = resolvePlacementContainerBox(container)
-  const rect = element.getBoundingClientRect()
+  const rect = getElementVisualRect(element)
   return {
     mode: 'absolute',
     x: Math.round((rect.left - box.originX) / box.visualScale),

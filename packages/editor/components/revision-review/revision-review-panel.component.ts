@@ -17,6 +17,7 @@ import {CsButtonComponent, CsTooltipDirective} from '@cses/ui'
 import {Subscription} from 'rxjs'
 import type {BlockCraftDoc} from '../../framework/doc'
 import type {RevisionOverlapConflict} from '../../framework/revision'
+import {getElementVisualRect} from '../../framework/utils/visual-rect'
 import type {
   RevisionReviewContentSegment,
   RevisionReviewItem,
@@ -429,7 +430,7 @@ export class RevisionReviewPanelComponent
       return []
     }
 
-    const listRect = listShell.getBoundingClientRect()
+    const listRect = getElementVisualRect(listShell)
     this.captureMountedCardHeights(listShell)
     const anchorTopByItem = new Map<string, number>()
     const markers = [
@@ -440,9 +441,9 @@ export class RevisionReviewPanelComponent
     ]
 
     for (const marker of markers) {
-      const markerRect = marker.getBoundingClientRect()
+      const markerRect = getElementVisualRect(marker)
       const blockHost = marker.closest<HTMLElement>('[data-block-id]')
-      const blockRect = blockHost?.getBoundingClientRect()
+      const blockRect = blockHost ? getElementVisualRect(blockHost) : undefined
       const rect = hasRenderableBox(markerRect)
         ? markerRect
         : (blockRect && hasRenderableBox(blockRect) ? blockRect : null)

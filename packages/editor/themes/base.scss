@@ -696,7 +696,7 @@
   }
 
   .blockcraft-cursor {
-    z-index: 100;
+    z-index: 14;
     position: absolute;
     top: 0;
     left: 0;
@@ -726,7 +726,7 @@
   left: 0;
   width: 0;
   height: 0;
-  z-index: 101;
+  z-index: 15;
   overflow: hidden;
   pointer-events: none;
   @include user-select(none);
@@ -734,7 +734,7 @@
 }
 
 .blockcraft-cursor-tag {
-  z-index: 100;
+  z-index: 1;
   position: absolute;
   top: 0;
   left: 0;

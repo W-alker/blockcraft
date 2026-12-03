@@ -8,8 +8,13 @@ import {
   PositionStrategy,
 } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
-import { filter, fromEvent, merge, Subject, take, takeUntil } from 'rxjs';
+import { filter, fromEvent, merge, skip, Subject, take, takeUntil } from 'rxjs';
 import { throttle } from '../../global';
+import {
+  createLiveVisualOriginPoint,
+  getElementVisualRect,
+  getZoomRectCapabilities,
+} from '../utils/visual-rect';
 
 // export const DOC_OVERLAY_SERVICE_TOKEN = new InjectionToken<OverlayService>('DOC_OVERLAY_SERVICE');
 
@@ -229,9 +234,14 @@ export class DocOverlayService {
       const el = params.origin ?? (params.target instanceof HTMLElement
         ? params.target : params.target.hostElement);
       const rect = params.getOriginRect?.();
+      const origin = rect
+        ? {x: rect.left, y: rect.top, width: rect.width, height: rect.height}
+        : getZoomRectCapabilities(el.ownerDocument).elementBcrDividedByZoom
+          ? createLiveVisualOriginPoint(el)
+          : el;
       return this.overlay
         .position()
-        .flexibleConnectedTo(rect ? {x: rect.left, y: rect.top, width: rect.width, height: rect.height} : el)
+        .flexibleConnectedTo(origin)
         .withFlexibleDimensions(params.flexibleDimensions ?? false)
         .withGrowAfterOpen(true)
         .withPush(true)
@@ -315,7 +325,7 @@ export class DocOverlayService {
     overlayElement: HTMLElement,
     connection?: ConnectedOverlayState,
   ): DOMRect {
-    const currentRect = overlayElement.getBoundingClientRect();
+    const currentRect = getElementVisualRect(overlayElement);
     const content = connection?.fitToAvailableSpace ? connection.content : undefined;
     if (!content?.isConnected) return currentRect;
 
@@ -368,7 +378,7 @@ export class DocOverlayService {
       }
     }
 
-    const contentRect = content.getBoundingClientRect();
+    const contentRect = getElementVisualRect(content);
     const scaleX = content.offsetWidth ? contentRect.width / content.offsetWidth : 1;
     const scaleY = content.offsetHeight ? contentRect.height / content.offsetHeight : 1;
     const chromeWidth = Math.max(0, currentRect.width - contentRect.width);
@@ -401,9 +411,9 @@ export class DocOverlayService {
     const hostElement = overlayRef.hostElement;
     if (!overlayElement?.isConnected || !hostElement?.isConnected) return;
 
-    const scrollRect = scrollContainer.getBoundingClientRect();
+    const scrollRect = getElementVisualRect(scrollContainer);
     const clampRect = clampTo?.isConnected
-      ? clampTo.getBoundingClientRect()
+      ? getElementVisualRect(clampTo)
       : null;
     // An explicit clamp owner is authoritative. This matters for in-place
     // fullscreen blocks: their controls live in viewport coordinates while the
@@ -443,7 +453,7 @@ export class DocOverlayService {
     let fitted = false;
     if (connection?.fitToAvailableSpace && origin?.isConnected) {
       const naturalRect = this._measureNaturalOverlayRect(overlayElement, connection);
-      const targetRect = connection.getOriginRect?.() ?? origin.getBoundingClientRect();
+      const targetRect = connection.getOriginRect?.() ?? getElementVisualRect(origin);
       fitted = this._fitConnectedOverlay(overlayRef, connection, targetRect, naturalRect, {
         left: Math.max(minLeft, CONNECTED_OVERLAY_MARGIN),
         top: Math.max(minTop, CONNECTED_OVERLAY_MARGIN),
@@ -463,12 +473,12 @@ export class DocOverlayService {
         overlayElement.scrollHeight > maxHeight ? 'auto' : '';
     }
 
-    overlayRect = overlayElement.getBoundingClientRect();
+    overlayRect = getElementVisualRect(overlayElement);
     if (!fitted && connection && origin?.isConnected && (overlayRect.left < minLeft || overlayRect.right > maxRight ||
       overlayRect.top < minTop || overlayRect.bottom > maxBottom)) {
       const strategy = connection.strategy;
       const positions = strategy.positions;
-      const targetRect = connection.getOriginRect?.() ?? origin.getBoundingClientRect();
+      const targetRect = connection.getOriginRect?.() ?? getElementVisualRect(origin);
       const viewport = origin.ownerDocument.documentElement;
       const rtl = overlayRef.getDirection() === 'rtl';
       const xRatio = (alignment: 'start' | 'center' | 'end') =>
@@ -494,7 +504,7 @@ export class DocOverlayService {
           // 保留调用方的优先顺序，滚回或再次更新时仍可恢复首选位置。
           strategy.withPositions([...positions]);
         }
-        overlayRect = overlayElement.getBoundingClientRect();
+        overlayRect = getElementVisualRect(overlayElement);
       }
     }
 
@@ -570,7 +580,7 @@ export class DocOverlayService {
 
     const content = connection.content;
     if (content) {
-      const rect = content.getBoundingClientRect();
+      const rect = getElementVisualRect(content);
       const scaleX = content.offsetWidth ? rect.width / content.offsetWidth : 1;
       const scaleY = content.offsetHeight ? rect.height / content.offsetHeight : 1;
       const styles = content.ownerDocument.defaultView!.getComputedStyle(content);
@@ -716,11 +726,15 @@ export class DocOverlayService {
     } : undefined;
     if (connection) {
       let clampFrame: number | null = null;
-      const scheduleClamp = () => {
+      let pendingReposition = false;
+      const scheduleClamp = (reposition = false) => {
+        if (reposition) pendingReposition = true;
         if (clampFrame !== null || !overlayRef.hasAttached()) return;
         clampFrame = requestAnimationFrame(() => {
+          const shouldReposition = pendingReposition;
+          pendingReposition = false;
           clampFrame = null;
-          if (connection.getOriginRect) {
+          if (shouldReposition || connection.getOriginRect) {
             updatePosition();
             return;
           }
@@ -741,9 +755,23 @@ export class DocOverlayService {
         });
 
       let resizeObserver: ResizeObserver | undefined;
+      let lastOverlayWidth = overlayRef.overlayElement?.offsetWidth ?? 0;
+      let lastOverlayHeight = overlayRef.overlayElement?.offsetHeight ?? 0;
       if (typeof ResizeObserver !== 'undefined' && this.doc.scrollContainer) {
-        resizeObserver = new ResizeObserver(() => {
-          scheduleClamp();
+        resizeObserver = new ResizeObserver((entries) => {
+          let overlayResized = false;
+          for (const entry of entries) {
+            if (entry.target === overlayRef.overlayElement) {
+              const nextWidth = overlayRef.overlayElement.offsetWidth;
+              const nextHeight = overlayRef.overlayElement.offsetHeight;
+              if (nextWidth !== lastOverlayWidth || nextHeight !== lastOverlayHeight) {
+                lastOverlayWidth = nextWidth;
+                lastOverlayHeight = nextHeight;
+                overlayResized = true;
+              }
+            }
+          }
+          scheduleClamp(overlayResized);
         });
         resizeObserver.observe(this.doc.scrollContainer);
         resizeObserver.observe(overlayRef.overlayElement);
@@ -753,12 +781,19 @@ export class DocOverlayService {
       }
       if ((connection.fitToAvailableSpace || connection.getOriginRect) && connection.origin.ownerDocument.defaultView) {
         fromEvent(connection.origin.ownerDocument.defaultView, 'resize')
-          .pipe(takeUntil(close$)).subscribe(scheduleClamp);
+          .pipe(takeUntil(close$)).subscribe(() => scheduleClamp());
+      }
+      if (this.doc.viewScale?.change$) {
+        // CSS zoom 不一定触发 ResizeObserver；视图缩放变化后在下一帧重新定位并校验边界。
+        this.doc.viewScale.change$
+          .pipe(skip(1), takeUntil(close$))
+          .subscribe(() => scheduleClamp(true));
       }
 
       close$.pipe(take(1)).subscribe(() => {
         if (clampFrame !== null) cancelAnimationFrame(clampFrame);
         clampFrame = null;
+        pendingReposition = false;
         resizeObserver?.disconnect();
       });
 
@@ -778,7 +813,7 @@ export class DocOverlayService {
     const updatePosition = () => {
       if (!overlayRef.hasAttached()) return;
       if (connection?.getOriginRect) {
-        const rect = connection.getOriginRect() ?? connection.origin.getBoundingClientRect();
+        const rect = connection.getOriginRect() ?? getElementVisualRect(connection.origin);
         connection.strategy.setOrigin({x: rect.left, y: rect.top, width: rect.width, height: rect.height});
       }
       if (
@@ -790,6 +825,9 @@ export class DocOverlayService {
       ) {
         this._clampConnectedOverlay(overlayRef, 'target' in params ? params.clampTo : undefined, connection);
         return;
+      }
+      if (overlayRef.hostElement) {
+        overlayRef.hostElement.style.transform = '';
       }
       overlayRef.updatePosition();
       if (connection) {

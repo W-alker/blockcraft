@@ -1,4 +1,9 @@
 import {focusEditingHostForBlock} from './focus-editing-host';
+import {
+  getElementVisualRect,
+  getRangeVisualClientRects,
+  getRangeVisualRect,
+} from '../../utils/visual-rect';
 
 export interface SelectionSurfaceAdapter {
   readonly ownerDocument: Document
@@ -126,15 +131,15 @@ export class DOMSelectionSurfaceAdapter implements SelectionSurfaceAdapter {
   }
 
   getElementRect(element: Element): DOMRect {
-    return element.getBoundingClientRect()
+    return getElementVisualRect(element)
   }
 
   getRangeRect(range: Range): DOMRect {
-    return range.getBoundingClientRect()
+    return getRangeVisualRect(range)
   }
 
   getRangeRects(range: Range): DOMRectList {
-    return range.getClientRects()
+    return getRangeVisualClientRects(range)
   }
 
   private get root(): HTMLElement {

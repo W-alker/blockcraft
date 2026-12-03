@@ -1,5 +1,6 @@
 import {DomPortal} from '@angular/cdk/portal'
 import {resolvePlacementBox} from './geometry'
+import {getElementVisualRect} from '../../../utils/visual-rect'
 
 /** @internal Lift only the existing controls out of the under-content stacking context. */
 export class UnderlayObjectChrome {
@@ -45,8 +46,8 @@ export class UnderlayObjectChrome {
       if (disposed || !surface.isConnected) return
       // All geometry reads precede writes; resize/rotation previews, scroll and
       // view-scale changes share one frame, with no idle polling.
-      const rect = surface.getBoundingClientRect()
-      const clip = scrollContainer.getBoundingClientRect()
+      const rect = getElementVisualRect(surface)
+      const clip = getElementVisualRect(scrollContainer)
       const width = surface.offsetWidth
       const height = surface.offsetHeight
       const scale = resolvePlacementBox(block.hostElement)?.visualScale ?? 1

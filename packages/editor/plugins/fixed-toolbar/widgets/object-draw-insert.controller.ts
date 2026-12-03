@@ -1,4 +1,5 @@
 import { resolvePlacementContainerBox } from "../../../framework/modules/object/block-placement/geometry";
+import { getElementVisualRect } from "../../../framework/utils/visual-rect";
 
 const DRAG_THRESHOLD_PX = 4;
 const MIN_OBJECT_WIDTH = 48;
@@ -80,7 +81,7 @@ export class ObjectDrawInsertController {
     const view = ownerDocument.defaultView;
     if (!view || !ownerDocument.body) return false;
 
-    const constraintRect = constraint.getBoundingClientRect();
+    const constraintRect = getElementVisualRect(constraint);
     if (constraintRect.width <= 0 || constraintRect.height <= 0) return false;
 
     const layer = ownerDocument.createElement("div");
@@ -420,7 +421,7 @@ export class ObjectDrawInsertController {
   private measureSurface(): DrawSurfaceBox | null {
     if (!this.surface || !this.constraint) return null;
     const placement = resolvePlacementContainerBox(this.surface);
-    const constraintRect = this.constraint.getBoundingClientRect();
+    const constraintRect = getElementVisualRect(this.constraint);
     const minX =
       (constraintRect.left - placement.originX) / placement.visualScale;
     const maxX =

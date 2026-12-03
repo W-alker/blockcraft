@@ -1,5 +1,6 @@
 import {BehaviorSubject, Subject} from 'rxjs'
 import {BlockCraftAwareness} from './awa'
+import {setZoomRectCapabilitiesForTest} from '../framework/utils/visual-rect'
 import {ISelectionJSON} from '../framework'
 
 class AwarenessHarness {
@@ -701,6 +702,107 @@ describe('BlockCraftAwareness cursor view reconciliation', () => {
       rootHost.remove()
       selectionChange$.complete()
       onTextUpdate$.complete()
+      onDestroy$.complete()
+    }
+  })
+
+  it('positions remote cursor labels in visual viewport pixels under pre-17.4 WebKit zoom and refreshes on viewScale change', () => {
+    const selectionChange$ = new BehaviorSubject<any>(null)
+    const onTextUpdate$ = new Subject<any>()
+    const onDestroy$ = new Subject<void>()
+    const viewScaleChange$ = new BehaviorSubject<{scale: number; source: 'api' | 'wheel'}>({scale: 1.5, source: 'api'})
+    const scrollContainer = document.createElement('div')
+    const surface = document.createElement('div')
+    const rootHost = document.createElement('div')
+    surface.style.zoom = '1.5'
+    scrollContainer.appendChild(surface)
+    surface.appendChild(rootHost)
+    document.body.appendChild(scrollContainer)
+    spyOn(scrollContainer, 'getBoundingClientRect').and.returnValue(new DOMRect(40, 60, 800, 600))
+
+    let anchorRect = new DOMRect(200, 140, 2, 18)
+    const createFakeRange = jasmine.createSpy('createFakeRange').and.callFake(() => {
+      const overlay = document.createElement('span')
+      const part = document.createElement('span')
+      spyOn(part, 'getBoundingClientRect').and.callFake(() => anchorRect)
+      overlay.appendChild(part)
+      rootHost.appendChild(overlay)
+      return {
+        fakeSpans: [overlay],
+        hasLostRenderedSpans: false,
+        destroy: () => overlay.remove(),
+      }
+    })
+    const point = {blockId: 'p1', type: 'selected'}
+    const doc = {
+      selection: {
+        selectionChange$,
+        value: null,
+        createSelection: () => ({
+          start: point,
+          end: point,
+          firstBlockId: 'p1',
+          lastBlockId: 'p1',
+          isInSameBlock: true,
+          collapsed: true,
+        }),
+        createFakeRange,
+      },
+      crud: {onTextUpdate$},
+      viewScale: {change$: viewScaleChange$},
+      onDestroy$,
+      afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
+      scrollContainer,
+      config: {},
+      queryBlocksBetween: () => [],
+      logger: {warn: jasmine.createSpy('warn')},
+    }
+    const queuedFrames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    spyOn(window, 'cancelAnimationFrame')
+
+    const awareness = new AwarenessHarness()
+    let manager: BlockCraftAwareness | undefined
+    try {
+      setZoomRectCapabilitiesForTest(document, {
+        cssZoomSupported: true,
+        computedZoomInherits: false,
+        elementBcrDividedByZoom: true,
+        rangeBcrDividedByZoom: true,
+        rangeClientRectsDividedByZoom: true,
+      })
+      manager = new BlockCraftAwareness(doc as any, awareness as any)
+      manager.setLocalUser({id: 'local', name: 'Local'})
+      awareness.states.set(9, {
+        user: {id: 'remote', name: 'Alice'},
+        cursor: {anchor: point, head: point, commonParent: 'root'},
+      })
+      awareness.emitChange({added: [9], updated: [], removed: []})
+
+      const label = document.querySelector<HTMLElement>('.blockcraft-cursor-label-layer .blockcraft-cursor-tag')!
+      // Visual anchor = (200 * 1.5, 140 * 1.5) = (300, 210); relative to scrollContainer (40, 60) => (260, 150).
+      expect(label.style.left).toBe('260px')
+      expect(label.style.top).toBe('150px')
+
+      surface.style.zoom = '2'
+      anchorRect = new DOMRect(180, 125, 2, 18)
+      viewScaleChange$.next({scale: 2, source: 'api'})
+      expect(queuedFrames.length).toBe(1)
+      queuedFrames.shift()!(16)
+
+      // Visual anchor = (180 * 2, 125 * 2) = (360, 250); relative to scrollContainer (40, 60) => (320, 190).
+      expect(label.style.left).toBe('320px')
+      expect(label.style.top).toBe('190px')
+    } finally {
+      setZoomRectCapabilitiesForTest(document, null)
+      manager?.destroy()
+      scrollContainer.remove()
+      selectionChange$.complete()
+      onTextUpdate$.complete()
+      viewScaleChange$.complete()
       onDestroy$.complete()
     }
   })

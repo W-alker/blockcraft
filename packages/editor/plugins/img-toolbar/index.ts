@@ -4,6 +4,7 @@ export {IMAGE_TOOLBAR_INTERACTION} from './interaction-config'
 import {FloatingToolbarState, type FloatingToolbarOptions} from '../../components/floating-toolbar';
 import {storeBlockPosition} from '../../framework/modules/object/block-placement/state'
 import {resolveObjectToolbarContentTarget} from '../object-layout/object-toolbar-content-target'
+import {getElementVisualRect} from '../../framework/utils/visual-rect'
 import {
   BindHotKey,
   BlockObjectLayout,
@@ -615,14 +616,14 @@ export class ImgToolbarPlugin extends DocPlugin {
     image: HTMLImageElement,
   ): DOMRect {
     const frame = block.hostElement.querySelector<HTMLElement>('.shape-resizer__frame');
-    const rect = frame?.getBoundingClientRect();
-    if (!frame || !rect?.width || !rect.height) return image.getBoundingClientRect();
+    const rect = frame ? getElementVisualRect(frame) : undefined;
+    if (!frame || !rect?.width || !rect.height) return getElementVisualRect(image);
     let left = rect.left;
     let right = rect.right;
     // The resizer host is a paint-invalidation box, including invisible reserve.
     // Side toolbars follow the visible frame top and clear only real controls.
     for (const control of Array.from(frame.querySelectorAll<HTMLElement>('.shape-resizer__handle, .shape-resizer__rotate'))) {
-      const bounds = control.getBoundingClientRect();
+      const bounds = getElementVisualRect(control);
       if (!bounds.width || !bounds.height) continue;
       left = Math.min(left, bounds.left);
       right = Math.max(right, bounds.right);

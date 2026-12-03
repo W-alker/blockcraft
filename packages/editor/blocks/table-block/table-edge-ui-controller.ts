@@ -1,7 +1,8 @@
 import type { OverlayRef } from '@angular/cdk/overlay';
 import type { ComponentRef } from '@angular/core';
-import { fromEvent, merge, Subject, takeUntil } from 'rxjs';
+import { fromEvent, merge, skip, Subject, takeUntil } from 'rxjs';
 import { getPositionWithOffset } from '../../framework';
+import { getElementVisualRect } from '../../framework/utils/visual-rect';
 import { TABLE_TOOLBAR_INTERACTION } from './interaction-config';
 import { TableCellBlockComponent } from './table-cell.block';
 import type { TableEdgeUiContext } from './table-edge-ui-context';
@@ -246,6 +247,7 @@ export class TableEdgeUiController {
           this.scheduleRefresh();
         });
       fromEvent(this.context.hostElement.ownerDocument.defaultView!, 'resize').pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(() => this.scheduleRefresh());
+      this.context.doc.viewScale?.change$?.pipe(skip(1), takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(() => this.scheduleRefresh());
       fromEvent<MouseEvent>(this.context.hostElement.ownerDocument, 'mousedown', { capture: true }).pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
         const target = event.target as Element | null;
         if (!this.menuOpen || target?.closest?.('bc-table-edge-controls,table-structure-toolbar,table-structure-submenu,bc-color-picker,.cs-dropdown-menu,.cs-color-picker-panel'))
@@ -271,8 +273,8 @@ export class TableEdgeUiController {
 
   edgeViewport(table: DOMRect) {
     const win = this.context.hostElement.ownerDocument.defaultView!;
-    const editor = ((this.context.isFullscreen ? this.context.hostElement : this.context.doc.scrollContainer) ?? this.context.hostElement).getBoundingClientRect();
-    const scroll = this.context.scroller.getBoundingClientRect();
+    const editor = getElementVisualRect((this.context.isFullscreen ? this.context.hostElement : this.context.doc.scrollContainer) ?? this.context.hostElement);
+    const scroll = getElementVisualRect(this.context.scroller);
     return {
       left: Math.max(8, editor.left), right: Math.min(win.innerWidth - 8, editor.right),
       top: Math.max(8, editor.top, this.context.isFullscreen ? scroll.top : editor.top), bottom: Math.min(win.innerHeight - 8, editor.bottom),
@@ -300,7 +302,7 @@ export class TableEdgeUiController {
       const element = cell?.hostElement;
       if (!element?.isConnected)
         continue;
-      const rect = element.getBoundingClientRect();
+      const rect = getElementVisualRect(element);
       if (rect.width > 0 && rect.height > 0)
         rects.push(rect);
       // Pagination owns a bounded set of split projections. Match their source
@@ -309,7 +311,7 @@ export class TableEdgeUiController {
         const projection = split.hostElement;
         if (!projection.isConnected)
           continue;
-        const fragment = projection.getBoundingClientRect();
+        const fragment = getElementVisualRect(projection);
         if (fragment.width > 0 && fragment.height > 0)
           rects.push(fragment);
       }
@@ -357,7 +359,7 @@ export class TableEdgeUiController {
       this._edgeFocusedElement = focused;
       focused?.classList.add('bc-table-cell-focused');
     }
-    const table = this.context.scroller.querySelector('table')!.getBoundingClientRect();
+    const table = getElementVisualRect(this.context.scroller.querySelector('table')!);
     const v = this.edgeViewport(table);
     if (v.right <= v.left || v.bottom <= v.top) {
       this.menuOpen = false;
@@ -381,11 +383,11 @@ export class TableEdgeUiController {
       const id = this.context.modelCellIdFromElement(hover), cell = id ? this.context.getLiveBlockById<TableCellBlockComponent>(id) : null;
       const physical = this.context.getModelGrid()?.getCellCoordinate(hover.getAttribute('data-block-id') ?? '');
       const coordinate = physical ? { rowIdx: physical[0], colIdx: physical[1] } : this.context.getCellCoordinate(cell);
-      const rect = hover.getBoundingClientRect();
+      const rect = getElementVisualRect(hover);
       // A rowspan cell can extend beyond its owning <tr>. Anchor to the visible
       // cell fragment, while retaining the physical row index for row gestures.
-      const row = (hover as HTMLTableCellElement).rowSpan > 1
-        ? rect : hover.closest('tr')?.getBoundingClientRect() ?? rect;
+      const rowElement = (hover as HTMLTableCellElement).rowSpan > 1 ? null : hover.closest('tr');
+      const row = rowElement ? getElementVisualRect(rowElement) : rect;
       if (coordinate && row.bottom > v.top && row.top < v.bottom && rect.right > v.tableLeft && rect.left < v.tableRight) {
         view.rowIndex = coordinate.rowIdx;
         view.colIndex = coordinate.colIdx;

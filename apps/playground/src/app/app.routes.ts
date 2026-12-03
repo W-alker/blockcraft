@@ -25,6 +25,11 @@ export const routes: Routes = [
       import('./floating-text-test/floating-text-test.component').then(m => m.FloatingTextTestComponent),
   },
   {
+    path: 'tests/overlay-zoom',
+    loadComponent: () =>
+      import('./overlay-zoom-test/overlay-zoom-test.component').then(m => m.OverlayZoomTestComponent),
+  },
+  {
     path: 'template',
     loadComponent: () =>
       import('./template-deco/template-page.component').then(m => m.TemplatePageComponent),

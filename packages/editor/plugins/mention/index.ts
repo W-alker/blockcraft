@@ -7,10 +7,15 @@ import {
   UIEventStateContext
 } from "../../framework";
 import {characterAtDelta, nextTick} from "../../global";
-import {debounceTime, filter, fromEvent, merge, skip, Subject, take, takeUntil} from "rxjs";
+import {animationFrameScheduler, auditTime, debounceTime, filter, fromEvent, merge, skip, Subject, take, takeUntil} from "rxjs";
 import {DeltaInsert} from "../../framework/block-std/types";
 import {IMentionPanel, MentionPluginConfig} from "./types";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
+import {
+  getElementVisualRect,
+  getRangeVisualClientRects,
+  scaleRectForNode,
+} from "../../framework/utils/visual-rect";
 
 export {createDefaultMentionPanel} from "./widget/default-panel";
 export type {DefaultMentionPanelConfig} from "./widget/default-panel";
@@ -251,10 +256,15 @@ export class MentionPlugin extends DocPlugin {
       panel.updatePosition(r)
     }
 
-    // ─ Lifecycle: scroll → reposition ─
+    // ─ Lifecycle: scroll / viewScale → reposition ─
     if (this.doc.scrollContainer) {
       fromEvent(this.doc.scrollContainer, 'scroll')
         .pipe(takeUntil(this._close$))
+        .subscribe(() => updatePosition())
+    }
+    if (this.doc.viewScale?.change$) {
+      this.doc.viewScale.change$
+        .pipe(skip(1), auditTime(0, animationFrameScheduler), takeUntil(this._close$))
         .subscribe(() => updatePosition())
     }
 
@@ -425,7 +435,7 @@ export class MentionPlugin extends DocPlugin {
         modelIndex + 1,
       )
       const rect = rects.find(item => item.width || item.height) ?? rects[0]
-      if (rect) return rect
+      if (rect) return scaleRectForNode(rect, block.containerElement, 'range-client-rects')
 
       // Keep a defensive fallback for zero-layout/test surfaces that expose a
       // blot but no client rects.
@@ -433,13 +443,13 @@ export class MentionPlugin extends DocPlugin {
       if (!result) return null
       const {blot, localOffset} = result
       if (!(blot instanceof TextBlot)) {
-        return (blot.domNode as HTMLElement).getBoundingClientRect()
+        return getElementVisualRect(blot.domNode as HTMLElement)
       }
       const range = document.createRange()
       if (localOffset < 0 || localOffset >= blot.length) return null
       range.setStart(blot.textNode, localOffset)
       range.setEnd(blot.textNode, localOffset + 1)
-      return range.getClientRects()[0] || null
+      return getRangeVisualClientRects(range)[0] || null
     } catch {
       return null
     }

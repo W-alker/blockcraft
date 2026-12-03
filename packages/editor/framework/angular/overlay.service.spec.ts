@@ -1,4 +1,5 @@
 import {DocOverlayService, getPositionWithOffset, type OverlayPosition} from './overlay.service'
+import {setZoomRectCapabilitiesForTest} from '../utils/visual-rect'
 import type {ConnectedPosition} from '@angular/cdk/overlay'
 import {BehaviorSubject, Subject} from 'rxjs'
 
@@ -83,11 +84,13 @@ describe('DocOverlayService', () => {
     }
     const rootHost = document.createElement('div')
     document.body.appendChild(rootHost)
+    const viewScaleChange$ = new BehaviorSubject<{scale: number; source: 'api' | 'wheel'}>({scale: 1, source: 'api'})
     const doc = {
       injector: {get: () => overlay},
       virtualization,
       logger: {warn: jasmine.createSpy('warn')},
       scrollContainer,
+      viewScale: {change$: viewScaleChange$},
       readonlySwitch$,
       onDestroy$: docDestroy$,
       isInitialized: false,
@@ -105,6 +108,7 @@ describe('DocOverlayService', () => {
       positionChanges.complete()
       backdropClick$.complete()
       readonlySwitch$.complete()
+      viewScaleChange$.complete()
       docDestroy$.complete()
       blockDestroy$.complete()
       scrollContainer.remove()
@@ -131,6 +135,7 @@ describe('DocOverlayService', () => {
       service,
       scrollContainer,
       targetElement,
+      viewScaleChange$,
       virtualization,
     }
   }
@@ -679,5 +684,64 @@ describe('DocOverlayService', () => {
 
     fullscreenHost.remove()
     h.cleanup()
+  })
+
+  it('uses a live visual origin under pre-17.4 WebKit zoom and repositions on viewScale change', () => {
+    const h = createOverlayHarness()
+    const surface = document.createElement('div')
+    surface.style.zoom = '1.5'
+    surface.appendChild(h.targetElement)
+    document.body.appendChild(surface)
+    const queuedFrames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    spyOn(window, 'cancelAnimationFrame')
+
+    try {
+      setZoomRectCapabilitiesForTest(document, {
+        cssZoomSupported: true,
+        computedZoomInherits: false,
+        elementBcrDividedByZoom: true,
+        rangeBcrDividedByZoom: true,
+        rangeClientRectsDividedByZoom: true,
+      })
+      spyOn(h.targetElement, 'getBoundingClientRect').and.returnValue(new DOMRect(200, 120, 80, 20))
+
+      h.service.createConnectedOverlay({
+        target: h.targetElement,
+        component: TestOverlayComponent,
+      }, h.close$)
+
+      const originArg = h.flexibleConnectedTo.calls.mostRecent().args[0] as {
+        x: number; y: number; width: number; height: number
+      }
+      expect(originArg).not.toBe(h.targetElement as any)
+      expect(originArg.x).toBeCloseTo(300, 4)
+      expect(originArg.y).toBeCloseTo(180, 4)
+      expect(originArg.width).toBeCloseTo(120, 4)
+      expect(originArg.height).toBeCloseTo(30, 4)
+
+      // Drain initial clamp frame.
+      while (queuedFrames.length) queuedFrames.shift()!(16)
+      h.overlayRef.updatePosition.calls.reset()
+
+      // Changing viewScale schedules a full reposition and clears stale host transform before CDK updates.
+      h.overlayHost.style.transform = 'translate(12px, -8px)'
+      let transformDuringUpdate = 'unset'
+      h.overlayRef.updatePosition.and.callFake(() => {
+        transformDuringUpdate = h.overlayHost.style.transform
+      })
+      h.viewScaleChange$.next({scale: 1.8, source: 'api'})
+      expect(queuedFrames.length).toBe(1)
+      queuedFrames.shift()!(32)
+      expect(h.overlayRef.updatePosition).toHaveBeenCalledTimes(1)
+      expect(transformDuringUpdate).toBe('')
+    } finally {
+      setZoomRectCapabilitiesForTest(document, null)
+      surface.remove()
+      h.cleanup()
+    }
   })
 })

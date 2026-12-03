@@ -13,6 +13,7 @@ import {
 import {
   TableModelGrid
 } from "../../framework/modules/table";
+import { getElementVisualRect } from "../../framework/utils/visual-rect";
 import { buildCellMatrix } from "./callback";
 import { TableCellBlockComponent } from "./table-cell.block";
 import type { TablePaginationBreak, TablePaginationContext } from "./table-pagination-context";
@@ -656,7 +657,7 @@ export class TablePaginationController {
 
   containsCellFlowMask(clientX: number, clientY: number): boolean {
     for (const mask of this._cellFlowMasks) {
-      const rect = mask.getBoundingClientRect()
+      const rect = getElementVisualRect(mask)
       if (
         clientX >= rect.left
         && clientX <= rect.right

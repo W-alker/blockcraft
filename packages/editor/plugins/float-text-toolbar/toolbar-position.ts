@@ -1,5 +1,6 @@
 import {ConnectedPosition} from "@angular/cdk/overlay";
 import {POSITION_MAP, type EditableBlockComponent} from "../../framework";
+import {getElementVisualRect} from "../../framework/utils/visual-rect";
 import {isFloatTextToolbarSelection} from "./selection";
 
 /** 文字与颜色工具栏共用的虚拟选区锚点；元素仅负责滚动跟随与生命周期。 */
@@ -18,7 +19,7 @@ export function calcFloatToolbarPosition(
   const relativeBlock = isForward ? selection.lastBlock : selection.firstBlock;
   const readLines = () => {
     const rects = relativeBlock.nodeType !== 'editable'
-      ? [relativeBlock.hostElement.getBoundingClientRect()]
+      ? [getElementVisualRect(relativeBlock.hostElement)]
       : Array.from(doc.selection.getSelectionRects() ?? []);
     // WebKit 可返回重复片段、零高矩形和段首 gap；空行的零宽、有高度矩形仍有效。
     const valid = rects.filter(rect => rect.height > 0 && rect.width >= 0 &&
@@ -48,7 +49,7 @@ export function calcFloatToolbarPosition(
   };
   const lines = readLines();
   if (!lines) return null;
-  const containerRect = doc.scrollContainer!.getBoundingClientRect();
+  const containerRect = getElementVisualRect(doc.scrollContainer!);
   const viewport = relativeBlock.hostElement.ownerDocument.documentElement;
   const gap = 8;
   const canTop = lines.top - toolbarHeight - gap >= Math.max(containerRect.top, 0) + gap;

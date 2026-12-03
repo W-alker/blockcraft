@@ -1,5 +1,5 @@
 import { Awareness } from 'y-protocols/awareness';
-import { Subject, takeUntil } from 'rxjs';
+import { skip, Subject, takeUntil } from 'rxjs';
 import {debounce, getScrollContainer} from "../global";
 import {
   BlockSelection,
@@ -8,6 +8,7 @@ import {
   ISelectionJSON,
   ISelectionPointJSON,
 } from "../framework";
+import {getEffectiveCssZoom, getElementVisualRect} from "../framework/utils/visual-rect";
 import {
   resolveCollaborationCursorColor,
 } from "./collaboration-cursor-color";
@@ -75,7 +76,7 @@ class CursorLabelLayer {
         this.detach(label);
         return;
       }
-      const anchorRect = anchor.getBoundingClientRect();
+      const anchorRect = getElementVisualRect(anchor);
       positions.push({
         label,
         left: anchorRect.left - this.viewportLeft,
@@ -109,12 +110,13 @@ class CursorLabelLayer {
       return;
     }
 
-    const rect = container.getBoundingClientRect();
+    const rect = getElementVisualRect(container);
+    const zoom = getEffectiveCssZoom(container);
     this._setViewportBounds(
-      rect.left + container.clientLeft,
-      rect.top + container.clientTop,
-      container.clientWidth,
-      container.clientHeight,
+      rect.left + container.clientLeft * zoom,
+      rect.top + container.clientTop * zoom,
+      container.clientWidth * zoom,
+      container.clientHeight * zoom,
     );
   }
 
@@ -125,7 +127,7 @@ class CursorLabelLayer {
   }
 
   private _updatePosition(label: HTMLElement, anchor: HTMLElement) {
-    const anchorRect = anchor.getBoundingClientRect();
+    const anchorRect = getElementVisualRect(anchor);
     label.style.left = `${anchorRect.left - this.viewportLeft}px`;
     label.style.top = `${anchorRect.top - this.viewportTop}px`;
   }
@@ -501,6 +503,15 @@ export class BlockCraftAwareness {
     });
     document.addEventListener('scroll', this._handleScroll, true);
     window.addEventListener('resize', this._handleResize, {passive: true});
+    this.doc.viewScale?.change$?.pipe(
+      skip(1),
+      takeUntil(this._destroy$),
+      takeUntil(this.doc.onDestroy$),
+    ).subscribe(() => {
+      this._labelViewportRefreshPending = true;
+      this._labelLayer?.markViewportBoundsDirty();
+      this._scheduleLabelRefresh();
+    });
     this.doc.onDestroy$.pipe(takeUntil(this._destroy$)).subscribe(() => this.destroy());
 
     if (this.doc.virtualization?.enabled) {

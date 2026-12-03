@@ -1,6 +1,7 @@
 import {FakeRange} from "./createFakeRange";
 import {BlockSelection} from "./blockSelection";
 import {createBlockGapSpace} from "../../utils/zero-gap";
+import {setZoomRectCapabilitiesForTest} from "../../utils/visual-rect";
 
 describe("FakeRange gap cursor", () => {
   it("paints a caret on the requested gap side instead of a whole-block border", () => {
@@ -142,6 +143,73 @@ describe("FakeRange text overlay host", () => {
     fakeRange.destroy();
     expect(surface.querySelector(".blockcraft-cursor")).toBeNull();
     surface.remove();
+  });
+
+  it("normalizes mixed element/range zoom coordinates back into layout pixels under pre-17.4 WebKit", () => {
+    const zoomedSurface = document.createElement("div");
+    zoomedSurface.style.zoom = "1.5";
+    const editor = document.createElement("div");
+    editor.style.cssText = "position:relative;width:320px;height:96px";
+    const text = document.createTextNode("Hello world");
+    editor.appendChild(text);
+    zoomedSurface.appendChild(editor);
+    document.body.appendChild(zoomedSurface);
+
+    try {
+      // Simulate a WebKit quirk where Element.getBoundingClientRect divides by zoom
+      // while Range.getClientRects already reports visual viewport pixels.
+      setZoomRectCapabilitiesForTest(document, {
+        cssZoomSupported: true,
+        computedZoomInherits: false,
+        elementBcrDividedByZoom: true,
+        rangeBcrDividedByZoom: false,
+        rangeClientRectsDividedByZoom: false,
+      });
+
+      // True visual host left=150, top=300 => raw element BCR divided by 1.5 is (100, 200).
+      spyOn(editor, "getBoundingClientRect").and.returnValue(new DOMRect(100, 200, 320, 96));
+      // True visual text rect at layout offset (20, 10) size (40, 16) => visual (150 + 30, 300 + 15) size (60, 24).
+      const visualTextRect = new DOMRect(180, 315, 60, 24);
+      const block = {
+        id: "p-zoom-1",
+        flavour: "paragraph",
+        hostElement: editor,
+        containerElement: editor,
+        textLength: text.length,
+        runtime: {
+          mapper: {
+            modelRangeToDomRange: jasmine.createSpy("modelRangeToDomRange")
+              .and.returnValue({
+                startContainer: text,
+                commonAncestorContainer: text,
+                getClientRects: () => [visualTextRect],
+              }),
+          },
+        },
+      };
+      const doc = {
+        getBlockById: () => block,
+        isEditable: () => true,
+        viewScale: {geometryScale: 1},
+        queryBlocksBetween: jasmine.createSpy("queryBlocksBetween").and.returnValue([]),
+      };
+
+      const fakeRange = new FakeRange(doc as any, {
+        from: {blockId: block.id, index: 0, length: 5, type: "text"},
+        to: null,
+      });
+
+      const part = fakeRange.fakeSpans[0].firstElementChild as HTMLElement;
+      expect(parseFloat(part.style.left)).toBeCloseTo(20, 4);
+      expect(parseFloat(part.style.top)).toBeCloseTo(10, 4);
+      expect(parseFloat(part.style.width)).toBeCloseTo(40, 4);
+      expect(parseFloat(part.style.height)).toBeCloseTo(16, 4);
+
+      fakeRange.destroy();
+    } finally {
+      setZoomRectCapabilitiesForTest(document, null);
+      zoomedSurface.remove();
+    }
   });
 });
 

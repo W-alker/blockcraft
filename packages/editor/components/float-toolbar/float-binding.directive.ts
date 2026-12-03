@@ -10,8 +10,9 @@ import {
 import {FlexibleConnectedPositionStrategy, Overlay, OverlayRef} from '@angular/cdk/overlay';
 import {TemplatePortal} from '@angular/cdk/portal';
 import {generateId, getPositionWithOffset, OverlayPosition} from "../../framework";
+import {createLiveVisualOriginPoint, getZoomRectCapabilities} from "../../framework/utils/visual-rect";
 import {nextTick} from "../../global";
-import {fromEvent, Subscription, takeUntil} from "rxjs";
+import {fromEvent, skip, Subscription, takeUntil} from "rxjs";
 
 const overlayScrollOrigins = new WeakMap<HTMLElement, HTMLElement>();
 const overlayDocuments = new WeakMap<HTMLElement, BlockCraft.Doc>();
@@ -136,11 +137,14 @@ export class BcOverlayTriggerDirective implements OnDestroy {
     this.clearOpenDelayTimer()
     if (persistent) this.retainOverlay()
     if (this.overlayRef) return
+    const host = this.elementRef.nativeElement
+    const origin = getZoomRectCapabilities(host.ownerDocument).elementBcrDividedByZoom
+      ? createLiveVisualOriginPoint(host)
+      : this.elementRef
     const positionStrategy = this.overlay.position()
-      .flexibleConnectedTo(this.elementRef)
+      .flexibleConnectedTo(origin)
       .withPositions(this.positions.map(position => getPositionWithOffset(position, this.offsetX, this.offsetY)))
 
-    const host = this.elementRef.nativeElement
     const familyHost = host.ownerDocument.querySelector<HTMLElement>(
       `[data-float-id="${this._dataFloatBindingId}"][data-float-index="0"]`,
     ) ?? host
@@ -196,6 +200,9 @@ export class BcOverlayTriggerDirective implements OnDestroy {
       if (frame !== undefined) return
       frame = view.requestAnimationFrame(() => {
         frame = undefined
+        if (this.overlayRef?.hostElement) {
+          this.overlayRef.hostElement.style.transform = ''
+        }
         this.overlayRef?.updatePosition()
         this.constrainOverlay()
       })
@@ -215,10 +222,20 @@ export class BcOverlayTriggerDirective implements OnDestroy {
         // placement inside the editor before the menu becomes visible.
         this.scrollSubscription.add(this.positionStrategy!.positionChanges.subscribe(() => this.constrainOverlay()))
         this.scrollSubscription.add(fromEvent(view, 'resize').subscribe(schedule))
+        if (this.constraintDoc.viewScale?.change$) {
+          this.scrollSubscription.add(this.constraintDoc.viewScale.change$.pipe(skip(1)).subscribe(schedule))
+        }
         const observer = new ResizeObserver(schedule)
         if (this.constraintDoc.scrollContainer) observer.observe(this.constraintDoc.scrollContainer)
         observer.observe(this.overlayRef.overlayElement)
         this.scrollSubscription.add(() => observer.disconnect())
+      } else {
+        const scaleSurface = host.closest<HTMLElement>('[data-bc-view-scale]')
+        if (scaleSurface) {
+          const scaleObserver = new MutationObserver(schedule)
+          scaleObserver.observe(scaleSurface, {attributes: true, attributeFilter: ['data-bc-view-scale']})
+          this.scrollSubscription.add(() => scaleObserver.disconnect())
+        }
       }
       this.scrollSubscription.add(() => {
         if (frame !== undefined) view.cancelAnimationFrame(frame)
