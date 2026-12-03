@@ -40,14 +40,19 @@ class CursorLabelLayer {
   private viewportBoundsDirty = true;
   private viewportLeft = 0;
   private viewportTop = 0;
+  private appliedLeft = 0;
+  private appliedTop = 0;
 
   constructor(private readonly scrollContainer: HTMLElement | null) {
-    const host = document.createElement('div');
+    const ownerDocument = scrollContainer?.ownerDocument ?? document;
+    const host = ownerDocument.createElement('div');
     host.classList.add('blockcraft-cursor-label-layer');
     host.setAttribute('data-blockcraft-cursor-label-layer', 'true');
     host.setAttribute('contenteditable', 'false');
     host.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(host);
+    host.style.left = '0px';
+    host.style.top = '0px';
+    this._resolveMountContainer(ownerDocument).appendChild(host);
     this.hostElement = host;
   }
 
@@ -56,6 +61,7 @@ class CursorLabelLayer {
       this.detach(label);
       return;
     }
+    this._ensureMounted();
     if (this.viewportBoundsDirty) this.refreshViewportBounds();
     this.anchors.set(label, anchor);
     if (label.parentElement !== this.hostElement) {
@@ -95,17 +101,19 @@ class CursorLabelLayer {
 
   refreshViewportBounds() {
     this.viewportBoundsDirty = false;
+    this._ensureMounted();
     const container = this.scrollContainer;
+    const ownerDocument = container?.ownerDocument ?? this.hostElement.ownerDocument;
     if (
       !container?.isConnected ||
-      container === document.body ||
-      container === document.documentElement
+      container === ownerDocument.body ||
+      container === ownerDocument.documentElement
     ) {
       this._setViewportBounds(
         0,
         0,
-        document.documentElement.clientWidth,
-        document.documentElement.clientHeight,
+        ownerDocument.documentElement.clientWidth,
+        ownerDocument.documentElement.clientHeight,
       );
       return;
     }
@@ -126,6 +134,44 @@ class CursorLabelLayer {
     this.hostElement.remove();
   }
 
+  /**
+   * 优先挂到 scrollContainer 所在的同级非缩放容器中，使人员标签留在文档所属的
+   * 层叠上下文内（不会逃逸到 body 盖过宿主的局部抽屉/侧栏），同时避开滚动内容
+   * 区的 CSS zoom 缩放。
+   */
+  private _resolveMountContainer(ownerDocument: Document): HTMLElement {
+    const container = this.scrollContainer;
+    if (
+      !container?.isConnected ||
+      container === ownerDocument.body ||
+      container === ownerDocument.documentElement
+    ) {
+      return ownerDocument.body;
+    }
+    let candidate = container.parentElement;
+    while (
+      candidate &&
+      candidate !== ownerDocument.body &&
+      candidate !== ownerDocument.documentElement
+    ) {
+      if (Math.abs(getEffectiveCssZoom(candidate) - 1) < 0.0001) {
+        return candidate;
+      }
+      candidate = candidate.parentElement;
+    }
+    return ownerDocument.body;
+  }
+
+  private _ensureMounted() {
+    if (this.hostElement.isConnected) return;
+    const ownerDocument = this.scrollContainer?.ownerDocument ?? this.hostElement.ownerDocument;
+    this._resolveMountContainer(ownerDocument).appendChild(this.hostElement);
+    this.appliedLeft = 0;
+    this.appliedTop = 0;
+    this.hostElement.style.left = '0px';
+    this.hostElement.style.top = '0px';
+  }
+
   private _updatePosition(label: HTMLElement, anchor: HTMLElement) {
     const anchorRect = getElementVisualRect(anchor);
     label.style.left = `${anchorRect.left - this.viewportLeft}px`;
@@ -135,8 +181,25 @@ class CursorLabelLayer {
   private _setViewportBounds(left: number, top: number, width: number, height: number) {
     this.viewportLeft = left;
     this.viewportTop = top;
-    this.hostElement.style.left = `${left}px`;
-    this.hostElement.style.top = `${top}px`;
+    let fixedOriginLeft = 0;
+    let fixedOriginTop = 0;
+    const view = this.hostElement.ownerDocument.defaultView;
+    if (
+      view &&
+      this.hostElement.isConnected &&
+      this.hostElement.getClientRects().length > 0 &&
+      view.getComputedStyle(this.hostElement).position === 'fixed'
+    ) {
+      const hostRect = getElementVisualRect(this.hostElement);
+      fixedOriginLeft = hostRect.left - this.appliedLeft;
+      fixedOriginTop = hostRect.top - this.appliedTop;
+    }
+    const nextLeft = left - fixedOriginLeft;
+    const nextTop = top - fixedOriginTop;
+    this.appliedLeft = nextLeft;
+    this.appliedTop = nextTop;
+    this.hostElement.style.left = `${nextLeft}px`;
+    this.hostElement.style.top = `${nextTop}px`;
     this.hostElement.style.width = `${width}px`;
     this.hostElement.style.height = `${height}px`;
   }

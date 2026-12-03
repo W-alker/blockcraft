@@ -806,6 +806,103 @@ describe('BlockCraftAwareness cursor view reconciliation', () => {
       onDestroy$.complete()
     }
   })
+
+  it('mounts cursor label layer inside the scrollContainer stacking context and compensates fixed containing-block offset', () => {
+    const selectionChange$ = new BehaviorSubject<any>(null)
+    const onTextUpdate$ = new Subject<any>()
+    const onDestroy$ = new Subject<void>()
+
+    // Simulate a host shell with its own stacking context (like .content { z-index: 0 })
+    // and a transformed drawer/container that establishes a fixed containing block.
+    const hostContent = document.createElement('div')
+    hostContent.style.cssText = 'position:relative;z-index:0;transform:translateX(120px);width:600px;height:400px;'
+    const pageMainShell = document.createElement('div')
+    pageMainShell.className = 'page-main-shell'
+    const scrollContainer = document.createElement('div')
+    scrollContainer.style.cssText = 'position:relative;width:500px;height:300px;margin-left:30px;margin-top:40px;overflow:auto;'
+    const rootHost = document.createElement('div')
+    scrollContainer.appendChild(rootHost)
+    pageMainShell.appendChild(scrollContainer)
+    hostContent.appendChild(pageMainShell)
+    document.body.appendChild(hostContent)
+
+    const createFakeRange = jasmine.createSpy('createFakeRange').and.callFake(() => {
+      const overlay = document.createElement('span')
+      const part = document.createElement('span')
+      const containerRect = scrollContainer.getBoundingClientRect()
+      spyOn(part, 'getBoundingClientRect').and.returnValue(
+        new DOMRect(containerRect.left + 80, containerRect.top + 50, 2, 18),
+      )
+      overlay.appendChild(part)
+      rootHost.appendChild(overlay)
+      return {
+        fakeSpans: [overlay],
+        hasLostRenderedSpans: false,
+        destroy: () => overlay.remove(),
+      }
+    })
+    const point = {blockId: 'p1', type: 'selected'}
+    const doc = {
+      selection: {
+        selectionChange$,
+        value: null,
+        createSelection: () => ({
+          start: point,
+          end: point,
+          firstBlockId: 'p1',
+          lastBlockId: 'p1',
+          isInSameBlock: true,
+          collapsed: true,
+        }),
+        createFakeRange,
+      },
+      crud: {onTextUpdate$},
+      onDestroy$,
+      afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
+      scrollContainer,
+      config: {},
+      queryBlocksBetween: () => [],
+      logger: {warn: jasmine.createSpy('warn')},
+    }
+
+    const awareness = new AwarenessHarness()
+    let manager: BlockCraftAwareness | undefined
+    try {
+      manager = new BlockCraftAwareness(doc as any, awareness as any)
+      manager.setLocalUser({id: 'local', name: 'Local'})
+      const layer = pageMainShell.querySelector<HTMLElement>('[data-blockcraft-cursor-label-layer="true"]')
+      expect(layer).not.toBeNull()
+      expect(layer!.parentElement).toBe(pageMainShell)
+      expect(document.body.querySelector(':scope > [data-blockcraft-cursor-label-layer="true"]')).toBeNull()
+
+      // Apply the fixed positioning from base.scss to verify containing-block origin compensation.
+      layer!.style.position = 'fixed'
+
+      awareness.states.set(11, {
+        user: {id: 'remote', name: 'Bob'},
+        cursor: {anchor: point, head: point, commonParent: 'root'},
+      })
+      awareness.emitChange({added: [11], updated: [], removed: []})
+
+      const expectedContainerRect = scrollContainer.getBoundingClientRect()
+      const actualLayerRect = layer!.getBoundingClientRect()
+      expect(actualLayerRect.left).toBeCloseTo(expectedContainerRect.left, 1)
+      expect(actualLayerRect.top).toBeCloseTo(expectedContainerRect.top, 1)
+
+      const label = layer!.querySelector<HTMLElement>('.blockcraft-cursor-tag')!
+      expect(label.style.left).toBe('80px')
+      expect(label.style.top).toBe('50px')
+
+      manager.destroy()
+      expect(pageMainShell.querySelector('[data-blockcraft-cursor-label-layer="true"]')).toBeNull()
+    } finally {
+      manager?.destroy()
+      hostContent.remove()
+      selectionChange$.complete()
+      onTextUpdate$.complete()
+      onDestroy$.complete()
+    }
+  })
 })
 
 describe('BlockCraftAwareness local cursor broadcast control', () => {

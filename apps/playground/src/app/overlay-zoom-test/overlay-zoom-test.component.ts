@@ -260,9 +260,12 @@ export class OverlayZoomTestComponent implements AfterViewInit, OnDestroy {
     let labelZSummary = '—';
     if (labelLayer) {
       const layerZ = getComputedStyle(labelLayer).zIndex;
+      const mountHost = labelLayer.parentElement
+        ? `${labelLayer.parentElement.tagName.toLowerCase()}${labelLayer.parentElement.classList[0] ? '.' + labelLayer.parentElement.classList[0] : ''}`
+        : 'detached';
       const cursorEl = doc.querySelector<HTMLElement>('.blockcraft-cursor');
       const cursorZ = cursorEl ? getComputedStyle(cursorEl).zIndex : '—';
-      labelZSummary = `labelLayer=${layerZ} / cursor=${cursorZ}`;
+      labelZSummary = `labelLayer=${layerZ} (${mountHost}) / cursor=${cursorZ}`;
     }
     if (primaryTag && primaryCursorPart) {
       const tagRect = primaryTag.getBoundingClientRect();
