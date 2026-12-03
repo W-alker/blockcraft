@@ -1,4 +1,51 @@
+import type {IBlockSnapshot} from "../../block-std/types/block.type";
 import {ClipboardDataType} from "./types";
+
+/** Mirrors `MAX_TAB_INDENT_DEPTH` in `InputTransformer`. */
+export const MAX_PASTE_INDENT_DEPTH = 8;
+
+function normalizePasteDepth(value: unknown): number {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.floor(num);
+}
+
+/**
+ * Rebase top-level pasted block depths onto `targetDepth` while preserving
+ * relative indentation from the first pasted block.
+ *
+ * - Keeps pasted content from escaping left of `targetDepth` (clamped at `[targetDepth, upperBound]`).
+ * - Caps resulting depth at `maxDepth` (default `8`), unless `targetDepth` itself exceeds it.
+ * - Mutates only top-level sibling snapshots; nested children inside container blocks keep
+ *   their container-local depths untouched.
+ */
+export function rebasePasteSnapshotsDepth(
+  snapshots: readonly IBlockSnapshot[],
+  targetDepth: unknown,
+  maxDepth = MAX_PASTE_INDENT_DEPTH,
+): void {
+  if (!snapshots.length) return;
+  const baseTarget = normalizePasteDepth(targetDepth);
+  const firstDepth = normalizePasteDepth(snapshots[0]?.props?.depth);
+  const upperBound = Math.max(normalizePasteDepth(maxDepth), baseTarget);
+
+  for (const snapshot of snapshots) {
+    if (!snapshot) continue;
+    const srcDepth = normalizePasteDepth(snapshot.props?.depth);
+    const nextDepth = Math.min(
+      upperBound,
+      Math.max(baseTarget, baseTarget + (srcDepth - firstDepth)),
+    );
+    const currentDepth = snapshot.props?.depth;
+    if (currentDepth === nextDepth) continue;
+    if (nextDepth === 0 && currentDepth === undefined) continue;
+    if (!snapshot.props) {
+      snapshot.props = {depth: nextDepth};
+    } else {
+      snapshot.props.depth = nextDepth;
+    }
+  }
+}
 
 const MARKDOWN_PATTERNS = [
   /(^|\n)\s{0,3}#{1,6}\s+\S+/,

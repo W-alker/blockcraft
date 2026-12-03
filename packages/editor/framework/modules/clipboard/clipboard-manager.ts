@@ -46,7 +46,7 @@ import {
   serializeClipboardSnapshot,
   supportsClipboardWriteType,
 } from "./internal-clipboard";
-import {cloneSnapshot, getMarkdownClipboardText, looksLikeMarkdown} from "./paste-utils";
+import {cloneSnapshot, getMarkdownClipboardText, looksLikeMarkdown, rebasePasteSnapshotsDepth} from "./paste-utils";
 import {logPasteFormats} from "./paste-debug";
 import type {ClipboardSourceAdapter, ClipboardSourceData} from './source-adapter';
 import * as Y from "yjs";
@@ -877,6 +877,7 @@ export class ClipboardManager {
     const {isInSameBlock, collapsed} = selection
     const snapshots: IBlockSnapshot[] = snapshot.children as IBlockSnapshot[]
     replaceSnapshotsIdDeeply(snapshots)
+    rebasePasteSnapshotsDepth(snapshots, editableBlock.props?.depth)
 
     // All structural writes go into ONE transaction so the entire re-apply is a
     // single undo step (matching onPaste). Previously delete/split/insert landed in
@@ -979,7 +980,8 @@ export class ClipboardManager {
     const gapBlock = gapPoint.block
     if (!gapBlock?.parentId) return null
 
-    const payload = await this._collectGapPasteSnapshot(state, gapBlock.props?.depth ?? 0)
+    const gapDepth = gapBlock.props?.depth ?? 0
+    const payload = await this._collectGapPasteSnapshot(state, gapDepth)
     const rootSnapshot = payload?.rootSnapshot
     if (!rootSnapshot || !rootSnapshot.children.length || rootSnapshot.nodeType !== BlockNodeType.root) {
       return null
@@ -1003,6 +1005,7 @@ export class ClipboardManager {
     const savedHtmlSnapshot = payload.exposeFormattedSnapshot ? cloneSnapshot(rootSnapshot) : null
     const snapshots: IBlockSnapshot[] = rootSnapshot.children as IBlockSnapshot[]
     replaceSnapshotsIdDeeply(snapshots)
+    rebasePasteSnapshotsDepth(snapshots, gapDepth)
 
     // Insert as siblings at the gap index. insertBlocksBefore/After resolve the
     // parent + index from the live block and run inside their own transaction, so
@@ -1398,6 +1401,7 @@ export class ClipboardManager {
       const textLength = editableBlock.textLength
 
       replaceSnapshotsIdDeeply(snapshots)
+      rebasePasteSnapshotsDepth(snapshots, editableBlock.props?.depth)
 
       // 同一文本块
       if (isInSameBlock) {
