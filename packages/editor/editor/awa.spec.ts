@@ -1053,3 +1053,505 @@ describe('BlockCraftAwareness local cursor broadcast control', () => {
     }
   })
 })
+
+describe('BlockCraftAwareness cursor label auto-hide and hover reveal', () => {
+  it('shows label on enter, auto-hides after 3000ms, skips scroll reads while hidden, and reveals on caret hover with hit slop', () => {
+    jasmine.clock().install()
+    jasmine.clock().mockDate(new Date(2026, 0, 1, 0, 0, 0))
+    const selectionChange$ = new BehaviorSubject<any>(null)
+    const onTextUpdate$ = new Subject<any>()
+    const onDestroy$ = new Subject<void>()
+    const scrollContainer = document.createElement('div')
+    scrollContainer.style.cssText = 'position:relative;width:500px;height:300px;overflow:auto;'
+    const rootHost = document.createElement('div')
+    scrollContainer.appendChild(rootHost)
+    document.body.appendChild(scrollContainer)
+    Object.defineProperty(scrollContainer, 'clientWidth', {configurable: true, value: 500})
+    Object.defineProperty(scrollContainer, 'clientHeight', {configurable: true, value: 300})
+    spyOn(scrollContainer, 'getBoundingClientRect').and.returnValue(new DOMRect(20, 30, 500, 300))
+
+    let caretRect = new DOMRect(120, 100, 2, 18)
+    let caretRectSpy!: jasmine.Spy
+    const createFakeRange = jasmine.createSpy('createFakeRange').and.callFake(() => {
+      const overlay = document.createElement('span')
+      const part = document.createElement('span')
+      caretRectSpy = spyOn(part, 'getBoundingClientRect').and.callFake(() => caretRect)
+      overlay.appendChild(part)
+      rootHost.appendChild(overlay)
+      return {
+        fakeSpans: [overlay],
+        hasLostRenderedSpans: false,
+        destroy: () => overlay.remove(),
+      }
+    })
+    const runOutsideAngular = jasmine.createSpy('runOutsideAngular').and.callFake((fn: () => any) => fn())
+    const point = {blockId: 'p1', type: 'text' as const, offset: 2}
+    const editableBlock = {id: 'p1', textLength: 10, runtime: {textLength: 10}}
+    const doc = {
+      selection: {
+        selectionChange$,
+        value: null,
+        createSelection: (sel: ISelectionJSON) => ({
+          ...sel,
+          start: {...sel.anchor, block: editableBlock},
+          end: {...sel.head, block: editableBlock},
+          firstBlockId: 'p1',
+          lastBlockId: 'p1',
+          isInSameBlock: true,
+          collapsed: true,
+        }),
+        createFakeRange,
+      },
+      crud: {onTextUpdate$},
+      ngZone: {runOutsideAngular},
+      onDestroy$,
+      afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
+      scrollContainer,
+      config: {},
+      model: {getTextLength: () => 10},
+      getBlockById: () => editableBlock,
+      isEditable: () => true,
+      queryBlocksBetween: () => [],
+      logger: {warn: jasmine.createSpy('warn')},
+    }
+    const queuedFrames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    spyOn(window, 'cancelAnimationFrame')
+
+    const awareness = new AwarenessHarness()
+    let manager: BlockCraftAwareness | undefined
+    try {
+      manager = new BlockCraftAwareness(doc as any, awareness as any)
+      manager.setLocalUser({id: 'local', name: 'Local'})
+      expect(runOutsideAngular).toHaveBeenCalled()
+
+      awareness.states.set(15, {
+        user: {id: 'remote', name: 'Alice'},
+        cursor: {anchor: point, head: point, commonParent: 'p1'},
+      })
+      awareness.emitChange({added: [15], updated: [], removed: []})
+
+      const label = document.querySelector<HTMLElement>('[data-blockcraft-cursor-label-layer="true"] .blockcraft-cursor-tag')!
+      expect(label.getAttribute('data-visible')).toBe('true')
+      expect(label.style.left).toBe('100px')
+      expect(label.style.top).toBe('70px')
+
+      // Still visible just before 3000ms, then hides at 3000ms.
+      jasmine.clock().tick(2999)
+      expect(label.getAttribute('data-visible')).toBe('true')
+      jasmine.clock().tick(1)
+      expect(label.getAttribute('data-visible')).toBe('false')
+
+      // After fade-out completes, scroll does not schedule rAF or read caret geometry.
+      jasmine.clock().tick(200)
+      const readsWhileHidden = caretRectSpy.calls.count()
+      scrollContainer.dispatchEvent(new Event('scroll'))
+      expect(queuedFrames.length).toBe(0)
+      expect(caretRectSpy.calls.count()).toBe(readsWhileHidden)
+
+      // Move caret (simulating scroll) and hover within ±8px hit slop of the 2px caret.
+      caretRect = new DOMRect(120, 160, 2, 18)
+      scrollContainer.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: 127,
+        clientY: 168,
+        pointerType: 'mouse',
+        buttons: 0,
+      }))
+      expect(queuedFrames.length).toBe(1)
+      queuedFrames.shift()!(16)
+
+      expect(label.getAttribute('data-visible')).toBe('true')
+      expect(label.getAttribute('data-hovered')).toBe('true')
+      // Coordinates refreshed immediately upon reveal.
+      expect(label.style.left).toBe('100px')
+      expect(label.style.top).toBe('130px')
+
+      // Active drag (buttons !== 0) suppresses hover.
+      scrollContainer.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: 121,
+        clientY: 168,
+        pointerType: 'mouse',
+        buttons: 1,
+      }))
+      expect(label.getAttribute('data-visible')).toBe('false')
+      expect(label.hasAttribute('data-hovered')).toBeFalse()
+
+      // Hover again, then leave container -> hides immediately.
+      scrollContainer.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: 114,
+        clientY: 165,
+        pointerType: 'mouse',
+        buttons: 0,
+      }))
+      queuedFrames.shift()!(16)
+      expect(label.getAttribute('data-visible')).toBe('true')
+
+      scrollContainer.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse'}))
+      expect(label.getAttribute('data-visible')).toBe('false')
+      expect(label.hasAttribute('data-hovered')).toBeFalse()
+    } finally {
+      manager?.destroy()
+      scrollContainer.remove()
+      selectionChange$.complete()
+      onTextUpdate$.complete()
+      onDestroy$.complete()
+      jasmine.clock().uninstall()
+    }
+  })
+
+  it('re-shows label when virtual scroll mounts or remounts a cursor, without re-flashing on partial window growth', () => {
+    jasmine.clock().install()
+    const selectionChange$ = new Subject<any>()
+    const onTextUpdate$ = new Subject<any>()
+    const onDestroy$ = new Subject<void>()
+    const viewChange$ = new Subject<{mountedRootIds: readonly string[]}>()
+    const structureChange$ = new Subject<void>()
+    const scrollContainer = document.createElement('div')
+    const rootHost = document.createElement('div')
+    scrollContainer.appendChild(rootHost)
+    document.body.appendChild(scrollContainer)
+
+    let mountedRootIds: readonly string[] = ['other']
+    const createFakeRange = jasmine.createSpy('createFakeRange').and.callFake(() => {
+      const overlay = document.createElement('span')
+      const caret = document.createElement('span')
+      overlay.appendChild(caret)
+      rootHost.appendChild(overlay)
+      return {
+        fakeSpans: [overlay],
+        hasLostRenderedSpans: false,
+        destroy: () => overlay.remove(),
+      }
+    })
+    const blockA = {id: 'a', textLength: 5, runtime: {textLength: 5}}
+    const blockB = {id: 'b', textLength: 5, runtime: {textLength: 5}}
+    const normalizedSelection = {
+      start: {blockId: 'a', type: 'text', offset: 1, block: blockA},
+      end: {blockId: 'b', type: 'text', offset: 3, block: blockB},
+      firstBlockId: 'a',
+      lastBlockId: 'b',
+      isInSameBlock: false,
+      collapsed: false,
+      contains: (blockId: string) => blockId === 'a' || blockId === 'b',
+    }
+    const doc = {
+      rootId: 'root',
+      isInitialized: true,
+      selection: {
+        selectionChange$,
+        createFakeRange,
+        createSelection: () => normalizedSelection,
+      },
+      crud: {onTextUpdate$},
+      onDestroy$,
+      afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
+      scrollContainer,
+      config: {},
+      virtualization: {enabled: true, viewChange$},
+      vm: {
+        getMountedRootChildIds: () => [...mountedRootIds],
+        isMounted: (id: string) => mountedRootIds.includes(id),
+      },
+      model: {
+        structureChange$,
+        getTextLength: () => 5,
+        getPath: (id: string) => ['root', id],
+      },
+      getBlockById: (id: string) => (id === 'a' ? blockA : blockB),
+      isEditable: () => true,
+      queryBlocksBetween: () => [],
+      logger: {warn: jasmine.createSpy('warn')},
+    }
+    const awareness = new AwarenessHarness()
+    const manager = new BlockCraftAwareness(doc as any, awareness as any)
+    manager.setLocalUser({id: 'local', name: 'Local'})
+
+    try {
+      awareness.states.set(21, {
+        user: {id: 'remote', name: 'Bob'},
+        cursor: {
+          anchor: {blockId: 'a', type: 'text', offset: 1},
+          head: {blockId: 'b', type: 'text', offset: 3},
+          commonParent: 'root',
+        },
+      })
+      awareness.emitChange({added: [21], updated: [], removed: []})
+
+      // Offscreen initially: nothing mounted yet, timer does not fire prematurely.
+      jasmine.clock().tick(5000)
+      expect(document.querySelector('[data-blockcraft-cursor-label-layer="true"] .blockcraft-cursor-tag')).toBeNull()
+
+      // First virtual mount: label appears immediately and auto-hides after 3000ms.
+      mountedRootIds = ['a']
+      viewChange$.next({mountedRootIds})
+      const label = document.querySelector<HTMLElement>('[data-blockcraft-cursor-label-layer="true"] .blockcraft-cursor-tag')!
+      expect(label).not.toBeNull()
+      expect(label.getAttribute('data-visible')).toBe('true')
+
+      jasmine.clock().tick(3000)
+      expect(label.getAttribute('data-visible')).toBe('false')
+
+      // Partial window growth on an already-mounted multi-block cursor must NOT re-flash the label.
+      mountedRootIds = ['a', 'b']
+      viewChange$.next({mountedRootIds})
+      expect(label.getAttribute('data-visible')).toBe('false')
+
+      // Unmount completely, then scroll back into view -> re-shows for 3000ms.
+      mountedRootIds = ['other']
+      viewChange$.next({mountedRootIds})
+      expect(label.isConnected).toBeFalse()
+
+      mountedRootIds = ['a']
+      viewChange$.next({mountedRootIds})
+      expect(label.isConnected).toBeTrue()
+      expect(label.getAttribute('data-visible')).toBe('true')
+
+      jasmine.clock().tick(3000)
+      expect(label.getAttribute('data-visible')).toBe('false')
+    } finally {
+      manager.destroy()
+      scrollContainer.remove()
+      selectionChange$.complete()
+      onTextUpdate$.complete()
+      onDestroy$.complete()
+      viewChange$.complete()
+      structureChange$.complete()
+    }
+    jasmine.clock().uninstall()
+  })
+
+  it('ignores awareness heartbeats and local redraws, re-shows on remote move, keeps hovered labels open across timer expiry, and supports multi-span ranges under zoom', async () => {
+    jasmine.clock().install()
+    const selectionChange$ = new BehaviorSubject<any>(null)
+    const onTextUpdate$ = new Subject<any>()
+    const onDestroy$ = new Subject<void>()
+    const scrollContainer = document.createElement('div')
+    const surface = document.createElement('div')
+    const rootHost = document.createElement('div')
+    surface.style.zoom = '1.5'
+    surface.appendChild(rootHost)
+    scrollContainer.appendChild(surface)
+    document.body.appendChild(scrollContainer)
+    Object.defineProperty(scrollContainer, 'clientWidth', {configurable: true, value: 800})
+    Object.defineProperty(scrollContainer, 'clientHeight', {configurable: true, value: 600})
+    spyOn(scrollContainer, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 0, 800, 600))
+
+    const overlays: HTMLElement[] = []
+    const createFakeRange = jasmine.createSpy('createFakeRange').and.callFake(() => {
+      const overlay = document.createElement('span')
+      const line1 = document.createElement('span')
+      const line2 = document.createElement('span')
+      // Raw pre-17.4 WebKit rects divided by zoom 1.5 -> visual: (150, 90, 120, 24) and (150, 120, 90, 24)
+      spyOn(line1, 'getBoundingClientRect').and.returnValue(new DOMRect(100, 60, 80, 16))
+      spyOn(line2, 'getBoundingClientRect').and.returnValue(new DOMRect(100, 80, 60, 16))
+      overlay.appendChild(line1)
+      overlay.appendChild(line2)
+      rootHost.appendChild(overlay)
+      overlays.push(overlay)
+      return {
+        fakeSpans: [overlay],
+        get hasLostRenderedSpans() {
+          return !overlay.isConnected
+        },
+        destroy: () => overlay.remove(),
+      }
+    })
+    const editableBlock = {id: 'p1', textLength: 20, runtime: {textLength: 20}}
+    const doc = {
+      selection: {
+        selectionChange$,
+        value: null,
+        createSelection: (sel: ISelectionJSON) => ({
+          ...sel,
+          start: {...sel.anchor, block: editableBlock},
+          end: {...sel.head, block: editableBlock},
+          firstBlockId: 'p1',
+          lastBlockId: 'p1',
+          isInSameBlock: true,
+          collapsed: sel.anchor.offset === sel.head.offset,
+        }),
+        createFakeRange,
+      },
+      crud: {onTextUpdate$},
+      onDestroy$,
+      afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
+      scrollContainer,
+      config: {},
+      model: {getTextLength: () => 20},
+      getBlockById: () => editableBlock,
+      isEditable: () => true,
+      queryBlocksBetween: () => [],
+      logger: {warn: jasmine.createSpy('warn')},
+    }
+    const queuedFrames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    spyOn(window, 'cancelAnimationFrame')
+
+    const awareness = new AwarenessHarness()
+    let manager: BlockCraftAwareness | undefined
+    try {
+      setZoomRectCapabilitiesForTest(document, {
+        cssZoomSupported: true,
+        computedZoomInherits: false,
+        elementBcrDividedByZoom: true,
+        rangeBcrDividedByZoom: true,
+        rangeClientRectsDividedByZoom: true,
+      })
+      manager = new BlockCraftAwareness(doc as any, awareness as any)
+      manager.setLocalUser({id: 'local', name: 'Local'})
+
+      const initialCursor: ISelectionJSON = {
+        anchor: {blockId: 'p1', type: 'text', offset: 1},
+        head: {blockId: 'p1', type: 'text', offset: 10},
+        commonParent: 'p1',
+      }
+      awareness.states.set(31, {
+        user: {id: 'remote', name: 'Carol'},
+        cursor: initialCursor,
+      })
+      awareness.emitChange({added: [31], updated: [], removed: []})
+      const label = document.querySelector<HTMLElement>('[data-blockcraft-cursor-label-layer="true"] .blockcraft-cursor-tag')!
+      expect(label.getAttribute('data-visible')).toBe('true')
+
+      jasmine.clock().tick(3000)
+      expect(label.getAttribute('data-visible')).toBe('false')
+
+      // Awareness heartbeat with identical selection must NOT re-show the label.
+      awareness.states.set(31, {
+        user: {id: 'remote', name: 'Carol'},
+        cursor: {
+          anchor: {blockId: 'p1', type: 'text', offset: 1},
+          head: {blockId: 'p1', type: 'text', offset: 10},
+          commonParent: 'p1',
+        },
+      })
+      awareness.emitChange({added: [], updated: [31], removed: []})
+      expect(label.getAttribute('data-visible')).toBe('false')
+
+      // Local inline rerender detaching fake span must NOT re-show the hidden label.
+      overlays[overlays.length - 1].remove()
+      onTextUpdate$.next({transactions: [{block: {id: 'p1'}}]})
+      await Promise.resolve()
+      expect(label.getAttribute('data-visible')).toBe('false')
+
+      // Remote cursor move re-shows label and starts a fresh 3000ms timer.
+      awareness.states.set(31, {
+        user: {id: 'remote', name: 'Carol'},
+        cursor: {
+          anchor: {blockId: 'p1', type: 'text', offset: 2},
+          head: {blockId: 'p1', type: 'text', offset: 12},
+          commonParent: 'p1',
+        },
+      })
+      awareness.emitChange({added: [], updated: [31], removed: []})
+      expect(label.getAttribute('data-visible')).toBe('true')
+
+      // Hover over the second span of the range in visual (zoomed) coordinates before timer expires.
+      // Visual rect of line2 is (150, 120, 90, 24) => point (200, 130) hits it.
+      scrollContainer.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: 200,
+        clientY: 130,
+        pointerType: 'mouse',
+        buttons: 0,
+      }))
+      queuedFrames.shift()!(16)
+      expect(label.getAttribute('data-hovered')).toBe('true')
+
+      // Auto-hide timer expires while hovered -> label stays visible.
+      jasmine.clock().tick(3500)
+      expect(label.getAttribute('data-visible')).toBe('true')
+
+      // Move pointer away -> hides immediately.
+      scrollContainer.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: 50,
+        clientY: 50,
+        pointerType: 'mouse',
+        buttons: 0,
+      }))
+      queuedFrames.shift()!(16)
+      expect(label.getAttribute('data-visible')).toBe('false')
+      expect(label.hasAttribute('data-hovered')).toBeFalse()
+    } finally {
+      setZoomRectCapabilitiesForTest(document, null)
+      manager?.destroy()
+      scrollContainer.remove()
+      selectionChange$.complete()
+      onTextUpdate$.complete()
+      onDestroy$.complete()
+      jasmine.clock().uninstall()
+    }
+  })
+
+  it('keeps labels permanently visible when labelAutoHideMs is false', () => {
+    jasmine.clock().install()
+    const selectionChange$ = new BehaviorSubject<any>(null)
+    const onTextUpdate$ = new Subject<any>()
+    const onDestroy$ = new Subject<void>()
+    const rootHost = document.createElement('div')
+    document.body.appendChild(rootHost)
+    const createFakeRange = jasmine.createSpy('createFakeRange').and.callFake(() => {
+      const overlay = document.createElement('span')
+      overlay.appendChild(document.createElement('span'))
+      rootHost.appendChild(overlay)
+      return {
+        fakeSpans: [overlay],
+        hasLostRenderedSpans: false,
+        destroy: () => overlay.remove(),
+      }
+    })
+    const point = {blockId: 'p1', type: 'selected' as const}
+    const doc = {
+      selection: {
+        selectionChange$,
+        value: null,
+        createSelection: () => ({
+          start: point,
+          end: point,
+          firstBlockId: 'p1',
+          lastBlockId: 'p1',
+          isInSameBlock: true,
+          collapsed: true,
+        }),
+        createFakeRange,
+      },
+      crud: {onTextUpdate$},
+      onDestroy$,
+      afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
+      scrollContainer: null,
+      config: {},
+      queryBlocksBetween: () => [],
+      logger: {warn: jasmine.createSpy('warn')},
+    }
+    const awareness = new AwarenessHarness()
+    const manager = new BlockCraftAwareness(doc as any, awareness as any, {
+      labelAutoHideMs: false,
+    })
+
+    try {
+      manager.setLocalUser({id: 'local', name: 'Local'})
+      awareness.states.set(41, {
+        user: {id: 'remote', name: 'Dave'},
+        cursor: {anchor: point, head: point, commonParent: 'root'},
+      })
+      awareness.emitChange({added: [41], updated: [], removed: []})
+
+      const label = document.querySelector<HTMLElement>('[data-blockcraft-cursor-label-layer="true"] .blockcraft-cursor-tag')!
+      expect(label.getAttribute('data-visible')).toBe('true')
+      jasmine.clock().tick(10000)
+      expect(label.getAttribute('data-visible')).toBe('true')
+    } finally {
+      manager.destroy()
+      rootHost.remove()
+      selectionChange$.complete()
+      onTextUpdate$.complete()
+      onDestroy$.complete()
+      jasmine.clock().uninstall()
+    }
+  })
+})

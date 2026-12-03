@@ -268,12 +268,19 @@ export class OverlayZoomTestComponent implements AfterViewInit, OnDestroy {
       labelZSummary = `labelLayer=${layerZ} (${mountHost}) / cursor=${cursorZ}`;
     }
     if (primaryTag && primaryCursorPart) {
-      const tagRect = primaryTag.getBoundingClientRect();
-      const anchorRaw = primaryCursorPart.getBoundingClientRect();
-      const anchorVisual = getElementVisualRect(primaryCursorPart);
-      const dx = tagRect.left - anchorVisual.left;
-      const dy = tagRect.bottom + 2 - anchorVisual.top;
-      labelDeltaSummary = `Δx=${dx.toFixed(1)}px, Δy=${dy.toFixed(1)}px (tag=${Math.round(tagRect.left)},${Math.round(tagRect.bottom + 2)} / raw=${Math.round(anchorRaw.left)},${Math.round(anchorRaw.top)})`;
+      const visible = primaryTag.getAttribute('data-visible') !== 'false';
+      const hovered = primaryTag.getAttribute('data-hovered') === 'true';
+      if (!visible) {
+        labelDeltaSummary = '已自动隐藏（移到伪光标/选区上可重新显示）';
+      } else {
+        const tagRect = primaryTag.getBoundingClientRect();
+        const anchorRaw = primaryCursorPart.getBoundingClientRect();
+        const anchorVisual = getElementVisualRect(primaryCursorPart);
+        const dx = tagRect.left - anchorVisual.left;
+        const dy = tagRect.bottom + 2 - anchorVisual.top;
+        const stateText = hovered ? '悬停显示' : '自动显示';
+        labelDeltaSummary = `[${stateText}] Δx=${dx.toFixed(1)}px, Δy=${dy.toFixed(1)}px (tag=${Math.round(tagRect.left)},${Math.round(tagRect.bottom + 2)} / raw=${Math.round(anchorRaw.left)},${Math.round(anchorRaw.top)})`;
+      }
     }
 
     const pane = doc.querySelector<HTMLElement>('.cdk-overlay-pane');

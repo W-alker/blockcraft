@@ -2,7 +2,21 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-02 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-03 | Tracks `@ccc/blockcraft` npm releases.
+
+## 0.12.38 — 协同光标人员标签默认自动隐藏与悬停重显（2026-12-03）
+
+- Severity: patch（按用户指定随 0.12.38 patch 发布；兼容新增配置项 `BlockCraftAwarenessConfig.labelAutoHideMs`，变更协同光标人员名称标签默认可见性交互）。
+- New APIs:
+  - `BlockCraftAwarenessConfig.labelAutoHideMs?: number | false`（默认 `3000` ms；传 `false` 或 `<= 0` 关闭自动隐藏并保持常驻显示）。
+- What changed / Why:
+  - 协同场景下多人光标名称标签常驻显示会持续遮挡邻近正文。本次将人员名称标签改为“进入 / 虚拟滚动挂载 / 远端光标移动时展示，3 秒后自动淡出，仅保留伪光标与选区高亮；鼠标移到伪光标或选区上时重新显示”。
+- Behavior Changes:
+  - **自动展示与收起**：远端光标首次出现、虚拟滚动从卸载态重新挂载进视口、或远端选区真正发生变化时，标签显示 `labelAutoHideMs`（默认 `3000ms`）后通过 `data-visible="false"` 平滑淡出；Awareness 心跳重复推送相同选区、本地编辑重绘或跨块选区已挂载后的局部增减不会误弹标签。
+  - **无干扰悬停显示**：伪光标与标签层全程保持 `pointer-events: none`，不拦截点击落光标与拖选；`BlockCraftAwareness` 在 Angular Zone 外通过 `requestAnimationFrame` 合并的视觉坐标命中检测（复用 `getElementVisualRect`，兼容旧版 WebKit 缩放）识别悬停，对 2px 折叠光标提供横向热区扩展，对多行/跨块非折叠选区覆盖全部高亮片段，悬停期间暂停自动隐藏且拖拽态（`buttons !== 0`）不误触发。
+  - **滚动性能优化**：所有标签隐藏并完成淡出后，滚动不再调度 rAF 或读取伪光标几何；再次悬停显现前即时刷新视口与锚点坐标，避免错位跳动。
+- Migration Recipe: 无需迁移现有代码即可获得默认自动隐藏与悬停显示体验；若宿主希望恢复旧版标签常驻显示，构造 `BlockCraftAwareness` 时传入 `{ labelAutoHideMs: false }` 即可。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-selection.md`。
 
 ## 0.12.33 — 行内图片与行内对象收口为左右侧浮动环绕（2026-12-02）
 

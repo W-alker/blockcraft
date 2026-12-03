@@ -749,6 +749,26 @@
   box-shadow: var(--bc-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.18));
   border-radius: var(--bc-radius-sm, 2px);
   padding: 0 2px;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.16s ease, visibility 0s linear 0s;
+
+  &[data-visible="false"] {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.16s ease, visibility 0s linear 0.16s;
+  }
+
+  &[data-hovered="true"] {
+    z-index: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blockcraft-cursor-tag,
+  .blockcraft-cursor-tag[data-visible="false"] {
+    transition: none;
+  }
 }
 
 .bc-scrollable-container {

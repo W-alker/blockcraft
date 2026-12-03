@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-02 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-03 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 ## 行内图片与行内对象左右环绕收口（0.12.33）
 
@@ -1619,6 +1619,7 @@ import { BlockCraftAwareness } from '@ccc/blockcraft'
 
 const cursorAwareness = new BlockCraftAwareness(doc, provider.awareness, {
   shouldRenderRemoteCursor: state => state['status'] !== 'viewing',
+  labelAutoHideMs: 3000, // default 3000ms; pass false / <= 0 to keep labels always visible
 })
 cursorAwareness.setLocalUser({
   id: currentUser.id,

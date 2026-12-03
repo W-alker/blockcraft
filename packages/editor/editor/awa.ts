@@ -8,7 +8,13 @@ import {
   ISelectionJSON,
   ISelectionPointJSON,
 } from "../framework";
-import {getEffectiveCssZoom, getElementVisualRect} from "../framework/utils/visual-rect";
+import {
+  getEffectiveCssZoom,
+  getElementVisualRect,
+  getZoomRectCapabilities,
+  scaleDomRect,
+  type ZoomRectCapabilities,
+} from "../framework/utils/visual-rect";
 import {
   resolveCollaborationCursorColor,
 } from "./collaboration-cursor-color";
@@ -23,6 +29,122 @@ export type {CollaborationUser} from "./collaboration-cursor-color";
 export interface BlockCraftAwarenessConfig {
   throttleTime?: number;
   shouldRenderRemoteCursor?: (state: Readonly<Record<string, unknown>>) => boolean;
+  /**
+   * 远端协作者姓名标签在展示后自动隐藏的时长（毫秒）。
+   * - 缺省：3000ms（进入、虚拟滚动重新挂载或远端光标移动后显示 3 秒自动隐藏，鼠标移到伪光标上时再次显示）。
+   * - 传 `false` 或 `<= 0`：关闭自动隐藏，标签始终常驻显示。
+   */
+  labelAutoHideMs?: number | false;
+}
+
+const DEFAULT_LABEL_AUTO_HIDE_MS = 3000;
+const LABEL_FADE_OUT_MS = 180;
+const THIN_CARET_MAX_WIDTH = 8;
+const CARET_HIT_SLOP_X = 8;
+const CARET_HIT_SLOP_Y = 3;
+const RANGE_HIT_SLOP_X = 2;
+const RANGE_HIT_SLOP_Y = 2;
+
+type RenderTrigger = 'redraw' | 'remote-move';
+
+interface LabelEntry {
+  anchor: HTMLElement;
+  visible: boolean;
+  fadeUntil: number;
+}
+
+interface VisualRectContext {
+  caps: ZoomRectCapabilities;
+  zoom: number | null;
+}
+
+interface HitBox {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+interface LabelVisibilityBatchItem {
+  label: HTMLElement;
+  visible: boolean;
+  hovered: boolean;
+  precomputedAnchorRect?: DOMRect | null;
+}
+
+interface MeasuredViewportBounds {
+  viewportLeft: number;
+  viewportTop: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  nextLeft: number;
+  nextTop: number;
+}
+
+function createVisualRectContext(ownerDocument: Document): VisualRectContext {
+  return {
+    caps: getZoomRectCapabilities(ownerDocument),
+    zoom: null,
+  };
+}
+
+function readElementVisualRectWithContext(
+  element: Element,
+  ctx: VisualRectContext,
+): DOMRect {
+  const rect = element.getBoundingClientRect();
+  if (!ctx.caps.elementBcrDividedByZoom) return rect;
+  if (ctx.zoom === null) {
+    ctx.zoom = getEffectiveCssZoom(element, ctx.caps);
+  }
+  return scaleDomRect(rect, ctx.zoom);
+}
+
+function isSameStringArray(
+  a: readonly string[] | null,
+  b: readonly string[] | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function resolveLabelAutoHideMs(value: number | false | undefined): number | null {
+  if (value === undefined) return DEFAULT_LABEL_AUTO_HIDE_MS;
+  if (value === false) return null;
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function isSameSelectionPoint(
+  a: ISelectionPointJSON | null | undefined,
+  b: ISelectionPointJSON | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.blockId === b.blockId &&
+    a.type === b.type &&
+    a.offset === b.offset &&
+    a.side === b.side &&
+    a.index === b.index &&
+    a.tableId === b.tableId
+  );
+}
+
+function isSameSelectionJSON(
+  a: ISelectionJSON | null,
+  b: ISelectionJSON | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.commonParent === b.commonParent &&
+    isSameSelectionPoint(a.anchor, b.anchor) &&
+    isSameSelectionPoint(a.head, b.head)
+  );
 }
 
 interface IAwarenessState {
@@ -35,13 +157,19 @@ interface IAwarenessState {
 type clientId = number;
 
 class CursorLabelLayer {
-  private readonly anchors = new Map<HTMLElement, HTMLElement>();
+  private readonly entries = new Map<HTMLElement, LabelEntry>();
   private readonly hostElement: HTMLElement;
   private viewportBoundsDirty = true;
+  private hasMeasuredBounds = false;
+  private containerZoom: number | null = null;
   private viewportLeft = 0;
   private viewportTop = 0;
+  private viewportWidth = 0;
+  private viewportHeight = 0;
   private appliedLeft = 0;
   private appliedTop = 0;
+  private appliedWidth = -1;
+  private appliedHeight = -1;
 
   constructor(private readonly scrollContainer: HTMLElement | null) {
     const ownerDocument = scrollContainer?.ownerDocument ?? document;
@@ -56,33 +184,190 @@ class CursorLabelLayer {
     this.hostElement = host;
   }
 
-  attach(label: HTMLElement, anchor: HTMLElement) {
+  attach(label: HTMLElement, anchor: HTMLElement, visible = true) {
     if (!anchor.isConnected) {
       this.detach(label);
       return;
     }
     this._ensureMounted();
     if (this.viewportBoundsDirty) this.refreshViewportBounds();
-    this.anchors.set(label, anchor);
+    const now = this._now();
+    const prev = this.entries.get(label);
+    const fadeUntil = visible
+      ? 0
+      : (prev?.visible ? now + LABEL_FADE_OUT_MS : (prev?.fadeUntil ?? 0));
+    this.entries.set(label, {anchor, visible, fadeUntil});
+    label.setAttribute('data-visible', visible ? 'true' : 'false');
     if (label.parentElement !== this.hostElement) {
       this.hostElement.appendChild(label);
     }
-    this._updatePosition(label, anchor);
+    if (visible || fadeUntil > now) {
+      this._updatePosition(label, anchor);
+    }
+  }
+
+  setVisible(label: HTMLElement, visible: boolean, precomputedAnchorRect?: DOMRect | null) {
+    const entry = this.entries.get(label);
+    if (!entry) return;
+    if (!entry.anchor.isConnected) {
+      this.detach(label);
+      return;
+    }
+    if (entry.visible === visible) return;
+    if (visible) {
+      this._ensureMounted();
+      // Re-sync scroll container viewport bounds on reveal in case an outer
+      // banner/sidebar shifted the editor without firing window.resize or scroll.
+      const measuredBounds = this._measureViewportBounds();
+      const anchorRect = precomputedAnchorRect ?? getElementVisualRect(entry.anchor);
+      this._commitViewportBounds(measuredBounds);
+      entry.visible = true;
+      entry.fadeUntil = 0;
+      label.style.left = `${anchorRect.left - this.viewportLeft}px`;
+      label.style.top = `${anchorRect.top - this.viewportTop}px`;
+      label.setAttribute('data-visible', 'true');
+    } else {
+      entry.visible = false;
+      entry.fadeUntil = this._now() + LABEL_FADE_OUT_MS;
+      label.setAttribute('data-visible', 'false');
+    }
+  }
+
+  /**
+   * 批量提交多个标签的悬停/显隐变更：严格遵循先读后写，避免多光标同时显现时发生同步回流。
+   */
+  applyHoverVisibilityBatch(
+    items: readonly LabelVisibilityBatchItem[],
+    ctx?: VisualRectContext,
+  ) {
+    if (items.length === 0) return;
+    const now = this._now();
+    let needsBoundsMeasure = false;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const entry = this.entries.get(item.label);
+      if (entry && entry.anchor.isConnected && !entry.visible && item.visible) {
+        needsBoundsMeasure = true;
+        break;
+      }
+    }
+
+    let measuredBounds: MeasuredViewportBounds | null = null;
+    if (needsBoundsMeasure) {
+      this._ensureMounted();
+      measuredBounds = this._measureViewportBounds();
+    }
+    const vLeft = measuredBounds ? measuredBounds.viewportLeft : this.viewportLeft;
+    const vTop = measuredBounds ? measuredBounds.viewportTop : this.viewportTop;
+    const readCtx = ctx ?? createVisualRectContext(this.hostElement.ownerDocument);
+
+    // Phase 1: Read-only geometry collection.
+    const planned: Array<{
+      item: LabelVisibilityBatchItem;
+      entry: LabelEntry | null;
+      detached: boolean;
+      visibilityChanged: boolean;
+      left?: number;
+      top?: number;
+    }> = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const entry = this.entries.get(item.label) ?? null;
+      if (!entry) {
+        planned.push({item, entry: null, detached: false, visibilityChanged: false});
+        continue;
+      }
+      if (!entry.anchor.isConnected) {
+        planned.push({item, entry, detached: true, visibilityChanged: false});
+        continue;
+      }
+      const visibilityChanged = entry.visible !== item.visible;
+      if (visibilityChanged && item.visible) {
+        const anchorRect =
+          item.precomputedAnchorRect ??
+          readElementVisualRectWithContext(entry.anchor, readCtx);
+        planned.push({
+          item,
+          entry,
+          detached: false,
+          visibilityChanged: true,
+          left: anchorRect.left - vLeft,
+          top: anchorRect.top - vTop,
+        });
+      } else {
+        planned.push({item, entry, detached: false, visibilityChanged});
+      }
+    }
+
+    // Phase 2: Write-only DOM updates.
+    if (measuredBounds) {
+      this._commitViewportBounds(measuredBounds);
+    }
+    for (let i = 0; i < planned.length; i++) {
+      const step = planned[i];
+      const {label, visible, hovered} = step.item;
+      if (hovered) {
+        label.setAttribute('data-hovered', 'true');
+      } else {
+        label.removeAttribute('data-hovered');
+      }
+      if (step.detached) {
+        this.detach(label);
+        continue;
+      }
+      if (!step.entry || !step.visibilityChanged) continue;
+      step.entry.visible = visible;
+      if (visible) {
+        step.entry.fadeUntil = 0;
+        if (step.left !== undefined && step.top !== undefined) {
+          label.style.left = `${step.left}px`;
+          label.style.top = `${step.top}px`;
+        }
+        label.setAttribute('data-visible', 'true');
+      } else {
+        step.entry.fadeUntil = now + LABEL_FADE_OUT_MS;
+        label.setAttribute('data-visible', 'false');
+      }
+    }
+  }
+
+  hasRefreshableLabels(): boolean {
+    const now = this._now();
+    for (const entry of this.entries.values()) {
+      if (entry.visible || entry.fadeUntil > now) return true;
+    }
+    return false;
+  }
+
+  containsViewportPoint(clientX: number, clientY: number): boolean {
+    if (this.viewportBoundsDirty) this.refreshViewportBounds();
+    if (this.viewportWidth <= 0 || this.viewportHeight <= 0) return true;
+    return (
+      clientX >= this.viewportLeft &&
+      clientX <= this.viewportLeft + this.viewportWidth &&
+      clientY >= this.viewportTop &&
+      clientY <= this.viewportTop + this.viewportHeight
+    );
   }
 
   detach(label: HTMLElement) {
-    this.anchors.delete(label);
+    this.entries.delete(label);
     label.remove();
   }
 
-  refresh() {
+  refresh(ctx?: VisualRectContext) {
+    const now = this._now();
+    const readCtx = ctx ?? createVisualRectContext(this.hostElement.ownerDocument);
     const positions: Array<{label: HTMLElement, left: number, top: number}> = [];
-    this.anchors.forEach((anchor, label) => {
-      if (!anchor.isConnected) {
+    this.entries.forEach((entry, label) => {
+      if (!entry.anchor.isConnected) {
         this.detach(label);
         return;
       }
-      const anchorRect = getElementVisualRect(anchor);
+      if (!entry.visible && now >= entry.fadeUntil) {
+        return;
+      }
+      const anchorRect = readElementVisualRectWithContext(entry.anchor, readCtx);
       positions.push({
         label,
         left: anchorRect.left - this.viewportLeft,
@@ -97,41 +382,28 @@ class CursorLabelLayer {
 
   markViewportBoundsDirty() {
     this.viewportBoundsDirty = true;
+    this.containerZoom = null;
+  }
+
+  refreshViewportBoundsIfDirty() {
+    if (this.viewportBoundsDirty) {
+      this.refreshViewportBounds();
+    }
   }
 
   refreshViewportBounds() {
-    this.viewportBoundsDirty = false;
     this._ensureMounted();
-    const container = this.scrollContainer;
-    const ownerDocument = container?.ownerDocument ?? this.hostElement.ownerDocument;
-    if (
-      !container?.isConnected ||
-      container === ownerDocument.body ||
-      container === ownerDocument.documentElement
-    ) {
-      this._setViewportBounds(
-        0,
-        0,
-        ownerDocument.documentElement.clientWidth,
-        ownerDocument.documentElement.clientHeight,
-      );
-      return;
-    }
-
-    const rect = getElementVisualRect(container);
-    const zoom = getEffectiveCssZoom(container);
-    this._setViewportBounds(
-      rect.left + container.clientLeft * zoom,
-      rect.top + container.clientTop * zoom,
-      container.clientWidth * zoom,
-      container.clientHeight * zoom,
-    );
+    this._commitViewportBounds(this._measureViewportBounds());
   }
 
   destroy() {
-    this.anchors.forEach((_anchor, label) => label.remove());
-    this.anchors.clear();
+    this.entries.forEach((_entry, label) => label.remove());
+    this.entries.clear();
     this.hostElement.remove();
+  }
+
+  private _now(): number {
+    return Date.now();
   }
 
   /**
@@ -166,8 +438,12 @@ class CursorLabelLayer {
     if (this.hostElement.isConnected) return;
     const ownerDocument = this.scrollContainer?.ownerDocument ?? this.hostElement.ownerDocument;
     this._resolveMountContainer(ownerDocument).appendChild(this.hostElement);
+    this.hasMeasuredBounds = false;
+    this.containerZoom = null;
     this.appliedLeft = 0;
     this.appliedTop = 0;
+    this.appliedWidth = -1;
+    this.appliedHeight = -1;
     this.hostElement.style.left = '0px';
     this.hostElement.style.top = '0px';
   }
@@ -178,9 +454,46 @@ class CursorLabelLayer {
     label.style.top = `${anchorRect.top - this.viewportTop}px`;
   }
 
-  private _setViewportBounds(left: number, top: number, width: number, height: number) {
-    this.viewportLeft = left;
-    this.viewportTop = top;
+  private _measureViewportBounds(): MeasuredViewportBounds | null {
+    const container = this.scrollContainer;
+    const ownerDocument = container?.ownerDocument ?? this.hostElement.ownerDocument;
+    let left: number;
+    let top: number;
+    let width: number;
+    let height: number;
+    if (
+      !container?.isConnected ||
+      container === ownerDocument.body ||
+      container === ownerDocument.documentElement
+    ) {
+      left = 0;
+      top = 0;
+      width = ownerDocument.documentElement.clientWidth;
+      height = ownerDocument.documentElement.clientHeight;
+    } else {
+      const caps = getZoomRectCapabilities(ownerDocument);
+      const zoom = this.containerZoom ?? (this.containerZoom = getEffectiveCssZoom(container, caps));
+      const rawRect = container.getBoundingClientRect();
+      const rect = caps.elementBcrDividedByZoom ? scaleDomRect(rawRect, zoom) : rawRect;
+      left = rect.left + container.clientLeft * zoom;
+      top = rect.top + container.clientTop * zoom;
+      width = container.clientWidth * zoom;
+      height = container.clientHeight * zoom;
+    }
+
+    // Fast path: when viewport bounds are clean and the scroll container has not
+    // shifted or resized, skip fixed-origin getComputedStyle & host BCR reads.
+    if (
+      !this.viewportBoundsDirty &&
+      this.hasMeasuredBounds &&
+      this.viewportLeft === left &&
+      this.viewportTop === top &&
+      this.viewportWidth === width &&
+      this.viewportHeight === height
+    ) {
+      return null;
+    }
+
     let fixedOriginLeft = 0;
     let fixedOriginTop = 0;
     const view = this.hostElement.ownerDocument.defaultView;
@@ -194,14 +507,40 @@ class CursorLabelLayer {
       fixedOriginLeft = hostRect.left - this.appliedLeft;
       fixedOriginTop = hostRect.top - this.appliedTop;
     }
-    const nextLeft = left - fixedOriginLeft;
-    const nextTop = top - fixedOriginTop;
-    this.appliedLeft = nextLeft;
-    this.appliedTop = nextTop;
-    this.hostElement.style.left = `${nextLeft}px`;
-    this.hostElement.style.top = `${nextTop}px`;
-    this.hostElement.style.width = `${width}px`;
-    this.hostElement.style.height = `${height}px`;
+    return {
+      viewportLeft: left,
+      viewportTop: top,
+      viewportWidth: width,
+      viewportHeight: height,
+      nextLeft: left - fixedOriginLeft,
+      nextTop: top - fixedOriginTop,
+    };
+  }
+
+  private _commitViewportBounds(bounds: MeasuredViewportBounds | null) {
+    this.viewportBoundsDirty = false;
+    if (!bounds) return;
+    this.hasMeasuredBounds = true;
+    this.viewportLeft = bounds.viewportLeft;
+    this.viewportTop = bounds.viewportTop;
+    this.viewportWidth = bounds.viewportWidth;
+    this.viewportHeight = bounds.viewportHeight;
+    if (this.appliedLeft !== bounds.nextLeft) {
+      this.appliedLeft = bounds.nextLeft;
+      this.hostElement.style.left = `${bounds.nextLeft}px`;
+    }
+    if (this.appliedTop !== bounds.nextTop) {
+      this.appliedTop = bounds.nextTop;
+      this.hostElement.style.top = `${bounds.nextTop}px`;
+    }
+    if (this.appliedWidth !== bounds.viewportWidth) {
+      this.appliedWidth = bounds.viewportWidth;
+      this.hostElement.style.width = `${bounds.viewportWidth}px`;
+    }
+    if (this.appliedHeight !== bounds.viewportHeight) {
+      this.appliedHeight = bounds.viewportHeight;
+      this.hostElement.style.height = `${bounds.viewportHeight}px`;
+    }
   }
 }
 
@@ -218,11 +557,23 @@ class Cursor {
   private _mountedRootIds: readonly string[] | null = null;
   private _projectionKey: string | null = null;
   private _projectionDeferredForView = false;
+  private _autoVisible = false;
+  private _hovered = false;
+  private _autoHideTimer: ReturnType<typeof setTimeout> | null = null;
+  private _hitBoxes: HitBox[] | null = null;
+  private _hitMinX = 0;
+  private _hitMaxX = 0;
+  private _hitMinY = 0;
+  private _hitMaxY = 0;
+  private _hitCacheEpoch = -1;
+  private _cachedAnchorRect: DOMRect | null = null;
 
   constructor(
     private readonly doc: BlockCraft.Doc,
     user: CollaborationUser,
     private readonly getLabelLayer: () => CursorLabelLayer | null,
+    private readonly autoHideMs: number | null,
+    private readonly runOutsideAngular: <T>(fn: () => T) => T,
   ) {
     this._user = {...user};
     this._colors = resolveCollaborationCursorColor(user);
@@ -234,31 +585,119 @@ class Cursor {
     this._nameSpan = nameSpan;
   }
 
-  updateUser(user: CollaborationUser) {
+  get hasRenderedSpans(): boolean {
+    return !!this._labelAnchor && !!this._fakeCursor && this._fakeCursor.fakeSpans.length > 0;
+  }
+
+  get isHovered(): boolean {
+    return this._hovered;
+  }
+
+  updateUser(user: CollaborationUser): boolean {
     const nameChanged = user.name !== this._user.name;
     const colorChanged =
       user.id !== this._user.id ||
       user.color !== this._user.color;
-    if (!nameChanged && !colorChanged) return;
+    if (!nameChanged && !colorChanged) return false;
 
     this._user = {...user};
     if (nameChanged) this._nameSpan.innerText = user.name;
-    if (!colorChanged) return;
+    if (!colorChanged) return false;
 
     this._colors = resolveCollaborationCursorColor(user);
     this._nameSpan.style.backgroundColor = this._colors.solid;
     this._fakeCursor?.setColor({bgColor: this._getRangeColor()});
+    return true;
   }
 
   updatePosition(
     selection: ISelectionJSON | null,
     mountedRootIds: readonly string[] | null = null,
-  ) {
-    this._selection = this._clampSelectionToModel(selection);
+    forceRender = false,
+  ): boolean {
+    const nextSelection = this._clampSelectionToModel(selection);
+    const selectionChanged = !isSameSelectionJSON(this._selection, nextSelection);
+    const mountedChanged = !isSameStringArray(this._mountedRootIds, mountedRootIds);
+    if (!forceRender && !selectionChanged && !mountedChanged) {
+      if (!nextSelection && !this._fakeCursor) return false;
+      if (nextSelection && this._fakeCursor && !this._fakeCursor.hasLostRenderedSpans) {
+        return false;
+      }
+    }
+    this._selection = nextSelection;
     this._mountedRootIds = mountedRootIds;
     this._normalizedSelection = this._normalizeSelection(this._selection);
     this._coveredBlockIds = this._collectCoveredBlockIds(this._selection);
-    this._render(true);
+    if (selectionChanged && this._hovered) {
+      this._setHoveredState(false);
+    }
+    this._render(true, selectionChanged ? 'remote-move' : 'redraw');
+    return selectionChanged;
+  }
+
+  setHovered(hovered: boolean, epoch?: number) {
+    if (!this._labelAnchor) hovered = false;
+    if (this._hovered === hovered) return;
+    this._setHoveredState(hovered);
+    const precomputed =
+      epoch !== undefined && this._hitCacheEpoch === epoch ? this._cachedAnchorRect : null;
+    this._syncLabelVisibility(precomputed);
+  }
+
+  /**
+   * 更新内部悬停状态并生成批量提交项，交由 CursorLabelLayer.applyHoverVisibilityBatch 统一先读后写。
+   */
+  prepareHoverVisibilityChange(
+    hovered: boolean,
+    epoch: number,
+  ): LabelVisibilityBatchItem | null {
+    if (!this._labelAnchor) hovered = false;
+    if (this._hovered === hovered) return null;
+    this._hovered = hovered;
+    if (!this._labelAnchor) {
+      if (hovered) {
+        this._nameSpan.setAttribute('data-hovered', 'true');
+      } else {
+        this._nameSpan.removeAttribute('data-hovered');
+      }
+      return null;
+    }
+    return {
+      label: this._nameSpan,
+      visible: this._isLabelVisible(),
+      hovered: this._hovered,
+      precomputedAnchorRect:
+        this._hitCacheEpoch === epoch ? this._cachedAnchorRect : null,
+    };
+  }
+
+  hitTest(clientX: number, clientY: number, epoch: number, ctx?: VisualRectContext): boolean {
+    if (!this._labelAnchor || !this._fakeCursor) return false;
+    if (this._hitCacheEpoch !== epoch || this._hitBoxes === null) {
+      this._rebuildHitBoxes(epoch, ctx);
+    }
+    const boxes = this._hitBoxes;
+    if (!boxes || boxes.length === 0) return false;
+    if (
+      clientX < this._hitMinX ||
+      clientX > this._hitMaxX ||
+      clientY < this._hitMinY ||
+      clientY > this._hitMaxY
+    ) {
+      return false;
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      if (
+        clientX >= b.left &&
+        clientX <= b.right &&
+        clientY >= b.top &&
+        clientY <= b.bottom
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   refreshAfterTextViewChange(affectedBlockIds: ReadonlySet<string>) {
@@ -274,7 +713,7 @@ class Cursor {
         !this._fakeCursor ||
         this._fakeCursor.hasLostRenderedSpans
       ) {
-        this._render(true);
+        this._render(true, 'redraw');
       }
       return;
     }
@@ -282,7 +721,7 @@ class Cursor {
 
   refreshAfterViewChange(mountedRootIds: readonly string[]) {
     this._mountedRootIds = mountedRootIds;
-    this._render(false);
+    this._render(false, 'redraw');
   }
 
   refreshAfterStructureChange() {
@@ -290,16 +729,18 @@ class Cursor {
     this._selection = this._clampSelectionToModel(this._selection);
     this._normalizedSelection = this._normalizeSelection(this._selection);
     this._coveredBlockIds = this._collectCoveredBlockIds(this._selection);
-    this._render(true);
+    this._render(true, 'redraw');
   }
 
-  private _render(force: boolean) {
+  private _render(force: boolean, trigger: RenderTrigger = 'redraw') {
+    const hadLabelAnchor = this._labelAnchor !== null;
     const projectionKey = this._projectionSignature();
     if (!force && projectionKey === this._projectionKey) {
       if (this._fakeCursor && !this._fakeCursor.hasLostRenderedSpans) return;
       if (!this._fakeCursor && !projectionKey) return;
     }
     this._projectionKey = projectionKey;
+    this._invalidateHitCache();
 
     this.getLabelLayer()?.detach(this._nameSpan);
     this._labelAnchor = null;
@@ -308,11 +749,15 @@ class Cursor {
       this._fakeCursor = null;
     }
     this._projectionDeferredForView = false;
-    if (!this._selection || (this._isSparseView() && !projectionKey)) return;
+    if (!this._selection || (this._isSparseView() && !projectionKey)) {
+      this._resetLabelVisibilityState();
+      return;
+    }
     try {
       const projectionSelection = this._normalizedSelection;
       if (!projectionSelection || !this._canProjectSelection(projectionSelection)) {
         this._projectionDeferredForView = !!projectionSelection;
+        this._resetLabelVisibilityState();
         return;
       }
       this._fakeCursor = this.doc.selection.createFakeRange(projectionSelection, {
@@ -322,11 +767,126 @@ class Cursor {
       const labelHost = this._fakeCursor.fakeSpans[0]?.firstElementChild;
       if (labelHost instanceof HTMLElement) {
         this._labelAnchor = labelHost;
+        if (!hadLabelAnchor || trigger === 'remote-move') {
+          this._startAutoShowTimer();
+        }
         this.refreshLabelPosition();
+      } else {
+        this._resetLabelVisibilityState();
       }
     } catch (e) {
+      this._resetLabelVisibilityState();
       this.doc.logger.warn(`update cursor error: ${e}`);
     }
+  }
+
+  private _isLabelVisible(): boolean {
+    if (this.autoHideMs === null) return true;
+    return this._autoVisible || this._hovered;
+  }
+
+  private _startAutoShowTimer() {
+    if (this.autoHideMs === null) return;
+    this._clearAutoHideTimer();
+    this._autoVisible = true;
+    this._autoHideTimer = this.runOutsideAngular(() =>
+      setTimeout(() => {
+        this._autoHideTimer = null;
+        this._autoVisible = false;
+        this._syncLabelVisibility();
+      }, this.autoHideMs!),
+    );
+  }
+
+  private _clearAutoHideTimer() {
+    if (this._autoHideTimer !== null) {
+      clearTimeout(this._autoHideTimer);
+      this._autoHideTimer = null;
+    }
+  }
+
+  private _resetLabelVisibilityState() {
+    this._clearAutoHideTimer();
+    this._autoVisible = false;
+    this._setHoveredState(false);
+  }
+
+  private _setHoveredState(hovered: boolean) {
+    this._hovered = hovered;
+    if (hovered) {
+      this._nameSpan.setAttribute('data-hovered', 'true');
+    } else {
+      this._nameSpan.removeAttribute('data-hovered');
+    }
+  }
+
+  private _syncLabelVisibility(precomputedAnchorRect?: DOMRect | null) {
+    if (!this._labelAnchor) return;
+    this.getLabelLayer()?.setVisible(this._nameSpan, this._isLabelVisible(), precomputedAnchorRect);
+  }
+
+  private _invalidateHitCache() {
+    this._hitBoxes = null;
+    this._hitCacheEpoch = -1;
+    this._cachedAnchorRect = null;
+  }
+
+  private _rebuildHitBoxes(epoch: number, ctx?: VisualRectContext) {
+    const boxes: HitBox[] = [];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let anchorRect: DOMRect | null = null;
+    const spans = this._fakeCursor?.fakeSpans;
+    const ownerDocument = this._labelAnchor?.ownerDocument ?? document;
+    const readCtx = ctx ?? createVisualRectContext(ownerDocument);
+
+    const pushElement = (el: HTMLElement) => {
+      const rect = readElementVisualRectWithContext(el, readCtx);
+      if (el === this._labelAnchor) {
+        anchorRect = rect;
+      }
+      if (rect.width <= 0 && rect.height <= 0) return;
+      const isThinCaret = rect.width <= THIN_CARET_MAX_WIDTH;
+      const slopX = isThinCaret ? CARET_HIT_SLOP_X : RANGE_HIT_SLOP_X;
+      const slopY = isThinCaret ? CARET_HIT_SLOP_Y : RANGE_HIT_SLOP_Y;
+      const left = rect.left - slopX;
+      const right = rect.right + slopX;
+      const top = rect.top - slopY;
+      const bottom = rect.bottom + slopY;
+      boxes.push({left, right, top, bottom});
+      if (left < minX) minX = left;
+      if (right > maxX) maxX = right;
+      if (top < minY) minY = top;
+      if (bottom > maxY) maxY = bottom;
+    };
+
+    if (spans) {
+      for (let i = 0; i < spans.length; i++) {
+        const span = spans[i];
+        if (!span.isConnected) continue;
+        const children = span.children;
+        if (children.length === 0) {
+          pushElement(span);
+          continue;
+        }
+        for (let j = 0; j < children.length; j++) {
+          const part = children[j];
+          if (part instanceof HTMLElement && part.isConnected) {
+            pushElement(part);
+          }
+        }
+      }
+    }
+
+    this._hitBoxes = boxes;
+    this._hitMinX = minX;
+    this._hitMaxX = maxX;
+    this._hitMinY = minY;
+    this._hitMaxY = maxY;
+    this._cachedAnchorRect = anchorRect;
+    this._hitCacheEpoch = epoch;
   }
 
   private _isSparseView() {
@@ -468,7 +1028,7 @@ class Cursor {
 
   refreshLabelPosition() {
     if (!this._labelAnchor) return;
-    this.getLabelLayer()?.attach(this._nameSpan, this._labelAnchor);
+    this.getLabelLayer()?.attach(this._nameSpan, this._labelAnchor, this._isLabelVisible());
   }
 
   private _collectCoveredBlockIds(selection: ISelectionJSON | null) {
@@ -492,6 +1052,8 @@ class Cursor {
   }
 
   destroy() {
+    this._invalidateHitCache();
+    this._resetLabelVisibilityState();
     this._selection = null;
     this._normalizedSelection = null;
     this._coveredBlockIds.clear();
@@ -516,9 +1078,16 @@ export class BlockCraftAwareness {
   private _textViewRefreshScheduled = false;
   private _labelLayer: CursorLabelLayer | null = null;
   private _labelRefreshFrame: number | null = null;
-  private _labelViewportRefreshPending = false;
   private _mountedRootIds: readonly string[] | null = null;
   private _localCursorEnabled = true;
+  private readonly _labelAutoHideMs: number | null;
+  private _pointerTarget: HTMLElement | null = null;
+  private _rootHost: HTMLElement | null = null;
+  private _lastPointer: {x: number; y: number} | null = null;
+  private _hoverCheckFrame: number | null = null;
+  private _resizeObserver: ResizeObserver | null = null;
+  private _observedContainerSizes = new Map<Element, {width: number; height: number}>();
+  private _geometryEpoch = 0;
 
   private _localUser?: IAwarenessState['user'];
 
@@ -531,6 +1100,7 @@ export class BlockCraftAwareness {
   constructor(private readonly doc: BlockCraft.Doc,
               private readonly awareness: Awareness,
               private readonly config: BlockCraftAwarenessConfig = {}) {
+    this._labelAutoHideMs = resolveLabelAutoHideMs(config.labelAutoHideMs);
 
     this.doc.selection.selectionChange$.pipe(
       takeUntil(this._destroy$),
@@ -547,6 +1117,7 @@ export class BlockCraftAwareness {
       takeUntil(this.doc.onDestroy$),
     ).subscribe(event => {
       if (this.cursors.size === 0) return;
+      this._geometryEpoch++;
       event.transactions.forEach(transaction => {
         this._pendingTextViewChanges.add(transaction.block.id);
       });
@@ -555,6 +1126,7 @@ export class BlockCraftAwareness {
 
     this.doc.afterInit(root => {
       if (this._destroyed) return;
+      this._rootHost = root.hostElement;
       if (this.doc.virtualization?.enabled) {
         this._mountedRootIds = this.doc.vm.getMountedRootChildIds();
       }
@@ -562,16 +1134,33 @@ export class BlockCraftAwareness {
         this.doc.config?.scrollContainer ??
         getScrollContainer(root.hostElement);
       this._labelLayer ??= new CursorLabelLayer(scrollContainer);
+      const ownerDocument = root.hostElement.ownerDocument;
+      const isDedicatedScrollContainer =
+        !!scrollContainer?.isConnected &&
+        scrollContainer !== ownerDocument.body &&
+        scrollContainer !== ownerDocument.documentElement;
+      this._observeLayoutResize(
+        isDedicatedScrollContainer ? scrollContainer : null,
+        root.hostElement,
+      );
+      if (this._labelAutoHideMs !== null) {
+        const pointerTarget = isDedicatedScrollContainer
+          ? scrollContainer
+          : root.hostElement;
+        this._attachPointerListeners(pointerTarget);
+      }
       this.cursors.forEach(cursor => cursor.refreshLabelPosition());
     });
-    document.addEventListener('scroll', this._handleScroll, true);
-    window.addEventListener('resize', this._handleResize, {passive: true});
+    this._runOutsideAngular(() => {
+      document.addEventListener('scroll', this._handleScroll, true);
+      window.addEventListener('resize', this._handleResize, {passive: true});
+    });
     this.doc.viewScale?.change$?.pipe(
       skip(1),
       takeUntil(this._destroy$),
       takeUntil(this.doc.onDestroy$),
     ).subscribe(() => {
-      this._labelViewportRefreshPending = true;
+      this._geometryEpoch++;
       this._labelLayer?.markViewportBoundsDirty();
       this._scheduleLabelRefresh();
     });
@@ -585,6 +1174,7 @@ export class BlockCraftAwareness {
         takeUntil(this._destroy$),
         takeUntil(this.doc.onDestroy$),
       ).subscribe(({mountedRootIds}) => {
+        this._geometryEpoch++;
         this._mountedRootIds = mountedRootIds;
         this.cursors.forEach(cursor => cursor.refreshAfterViewChange(mountedRootIds));
       });
@@ -592,6 +1182,7 @@ export class BlockCraftAwareness {
         takeUntil(this._destroy$),
         takeUntil(this.doc.onDestroy$),
       ).subscribe(() => {
+        this._geometryEpoch++;
         this.cursors.forEach(cursor => cursor.refreshAfterStructureChange());
       });
     }
@@ -630,8 +1221,26 @@ export class BlockCraftAwareness {
               this.addCursor(id);
             }
             const cursor = this.cursors.get(id);
-            cursor?.updateUser(state.user);
-            cursor?.updatePosition(state['cursor'], this._mountedRootIds);
+            if (!cursor) return;
+            const wasHovered = cursor.isHovered;
+            const colorChanged = cursor.updateUser(state.user);
+            const selectionChanged = cursor.updatePosition(
+              state['cursor'],
+              this._mountedRootIds,
+              colorChanged,
+            );
+            if (
+              selectionChanged &&
+              wasHovered &&
+              this._lastPointer &&
+              cursor.hasRenderedSpans &&
+              (!this._labelLayer || this._labelLayer.containsViewportPoint(this._lastPointer.x, this._lastPointer.y))
+            ) {
+              cursor.setHovered(
+                cursor.hitTest(this._lastPointer.x, this._lastPointer.y, this._geometryEpoch),
+                this._geometryEpoch,
+              );
+            }
           });
         }
 
@@ -687,6 +1296,8 @@ export class BlockCraftAwareness {
       this.doc,
       state.user,
       () => this._labelLayer,
+      this._labelAutoHideMs,
+      this._runOutsideAngular,
     ));
   }
 
@@ -697,6 +1308,174 @@ export class BlockCraftAwareness {
 
   private _shouldRenderRemoteCursor(state: IAwarenessState) {
     return this.config.shouldRenderRemoteCursor?.(state) ?? true;
+  }
+
+  private readonly _runOutsideAngular = <T>(fn: () => T): T => {
+    return this.doc.ngZone ? this.doc.ngZone.runOutsideAngular(fn) : fn();
+  };
+
+  private _observeLayoutResize(
+    scrollContainer: HTMLElement | null,
+    rootHost: HTMLElement,
+  ) {
+    if (this._resizeObserver || typeof ResizeObserver === 'undefined') return;
+    this._observedContainerSizes.clear();
+    const ownerDocument = rootHost.ownerDocument;
+    const parent = scrollContainer?.parentElement ?? null;
+    const observeParent =
+      !!parent &&
+      parent !== ownerDocument.body &&
+      parent !== ownerDocument.documentElement;
+    const observeRootHost =
+      rootHost.isConnected &&
+      rootHost !== scrollContainer &&
+      rootHost !== parent;
+    if (!scrollContainer && !observeRootHost) return;
+    this._runOutsideAngular(() => {
+      const observer = new ResizeObserver(entries => {
+        if (this._destroyed) return;
+        let viewportChanged = false;
+        let contentChanged = false;
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          const rect = entry.contentRect;
+          const prev = this._observedContainerSizes.get(entry.target);
+          this._observedContainerSizes.set(entry.target, {width: rect.width, height: rect.height});
+          if (
+            prev &&
+            (Math.abs(prev.width - rect.width) >= 0.5 || Math.abs(prev.height - rect.height) >= 0.5)
+          ) {
+            if (entry.target === rootHost) {
+              contentChanged = true;
+            } else {
+              viewportChanged = true;
+            }
+          }
+        }
+        if (viewportChanged || contentChanged) {
+          this._geometryEpoch++;
+        }
+        if (!viewportChanged) return;
+        this._labelLayer?.markViewportBoundsDirty();
+        this._scheduleLabelRefresh();
+      });
+      if (scrollContainer) {
+        observer.observe(scrollContainer);
+      }
+      if (observeParent) {
+        observer.observe(parent);
+      }
+      if (observeRootHost) {
+        observer.observe(rootHost);
+      }
+      this._resizeObserver = observer;
+    });
+  }
+
+  private _attachPointerListeners(target: HTMLElement) {
+    if (this._pointerTarget === target) return;
+    this._detachPointerListeners();
+    this._pointerTarget = target;
+    this._runOutsideAngular(() => {
+      target.addEventListener('pointermove', this._handlePointerMove, {passive: true});
+      target.addEventListener('pointerleave', this._handlePointerLeave, {passive: true});
+      target.addEventListener('pointercancel', this._handlePointerLeave, {passive: true});
+      window.addEventListener('blur', this._handlePointerLeave);
+    });
+  }
+
+  private _detachPointerListeners() {
+    if (!this._pointerTarget) return;
+    this._pointerTarget.removeEventListener('pointermove', this._handlePointerMove);
+    this._pointerTarget.removeEventListener('pointerleave', this._handlePointerLeave);
+    this._pointerTarget.removeEventListener('pointercancel', this._handlePointerLeave);
+    window.removeEventListener('blur', this._handlePointerLeave);
+    this._pointerTarget = null;
+  }
+
+  private readonly _handlePointerMove = (event: PointerEvent) => {
+    if (this._destroyed || this._labelAutoHideMs === null || this.cursors.size === 0) return;
+    if (event.pointerType === 'touch') return;
+    if (event.buttons !== 0) {
+      this._lastPointer = null;
+      this._cancelHoverCheck();
+      this._clearAllHover();
+      return;
+    }
+    this._lastPointer = {x: event.clientX, y: event.clientY};
+    this._scheduleHoverCheck();
+  };
+
+  private readonly _handlePointerLeave = () => {
+    this._lastPointer = null;
+    this._cancelHoverCheck();
+    this._clearAllHover();
+  };
+
+  private _scheduleHoverCheck() {
+    if (this._destroyed || this._hoverCheckFrame !== null) return;
+    this._hoverCheckFrame = this._runOutsideAngular(() =>
+      requestAnimationFrame(() => {
+        this._hoverCheckFrame = null;
+        if (this._destroyed || !this._lastPointer) return;
+        this._evaluateHoverAt(this._lastPointer.x, this._lastPointer.y);
+      }),
+    );
+  }
+
+  private _cancelHoverCheck() {
+    if (this._hoverCheckFrame !== null) {
+      cancelAnimationFrame(this._hoverCheckFrame);
+      this._hoverCheckFrame = null;
+    }
+  }
+
+  private _hasHoveredCursor(): boolean {
+    for (const cursor of this.cursors.values()) {
+      if (cursor.isHovered) return true;
+    }
+    return false;
+  }
+
+  private _clearAllHover() {
+    if (this.cursors.size === 0) return;
+    const batch: LabelVisibilityBatchItem[] = [];
+    this.cursors.forEach(cursor => {
+      if (!cursor.isHovered) return;
+      const item = cursor.prepareHoverVisibilityChange(false, this._geometryEpoch);
+      if (item) batch.push(item);
+    });
+    if (batch.length > 0) {
+      this._labelLayer?.applyHoverVisibilityBatch(batch);
+    }
+  }
+
+  private _evaluateHoverAt(clientX: number, clientY: number, sharedCtx?: VisualRectContext) {
+    if (this._labelLayer && !this._labelLayer.containsViewportPoint(clientX, clientY)) {
+      this._clearAllHover();
+      return;
+    }
+    const ownerDocument = this._pointerTarget?.ownerDocument ?? this._rootHost?.ownerDocument ?? document;
+    const ctx = sharedCtx ?? createVisualRectContext(ownerDocument);
+    const epoch = this._geometryEpoch;
+    const batch: LabelVisibilityBatchItem[] = [];
+    this.cursors.forEach(cursor => {
+      if (!cursor.hasRenderedSpans) {
+        if (cursor.isHovered) {
+          const item = cursor.prepareHoverVisibilityChange(false, epoch);
+          if (item) batch.push(item);
+        }
+        return;
+      }
+      const hit = cursor.hitTest(clientX, clientY, epoch, ctx);
+      if (hit !== cursor.isHovered) {
+        const item = cursor.prepareHoverVisibilityChange(hit, epoch);
+        if (item) batch.push(item);
+      }
+    });
+    if (batch.length > 0) {
+      this._labelLayer?.applyHoverVisibilityBatch(batch, ctx);
+    }
   }
 
   private _scheduleTextViewRefresh() {
@@ -712,32 +1491,43 @@ export class BlockCraftAwareness {
   }
 
   private readonly _scheduleLabelRefresh = () => {
-    if (this._destroyed || !this._labelLayer || this.cursors.size === 0 || this._labelRefreshFrame !== null) return;
-    this._labelRefreshFrame = requestAnimationFrame(() => {
-      this._labelRefreshFrame = null;
-      if (this._labelViewportRefreshPending) {
-        this._labelViewportRefreshPending = false;
-        this._labelLayer?.refreshViewportBounds();
-      }
-      this._labelLayer?.refresh();
-    });
+    if (
+      this._destroyed ||
+      !this._labelLayer ||
+      this.cursors.size === 0 ||
+      this._labelRefreshFrame !== null ||
+      !this._labelLayer.hasRefreshableLabels()
+    ) return;
+    this._labelRefreshFrame = this._runOutsideAngular(() =>
+      requestAnimationFrame(() => {
+        this._labelRefreshFrame = null;
+        if (this._destroyed) return;
+        const ownerDocument = this._pointerTarget?.ownerDocument ?? this._rootHost?.ownerDocument ?? document;
+        const ctx = createVisualRectContext(ownerDocument);
+        this._labelLayer?.refreshViewportBoundsIfDirty();
+        if (this._lastPointer && this._hasHoveredCursor()) {
+          this._evaluateHoverAt(this._lastPointer.x, this._lastPointer.y, ctx);
+        }
+        this._labelLayer?.refresh(ctx);
+      }),
+    );
   };
 
   private readonly _handleScroll = (event: Event) => {
+    this._geometryEpoch++;
     const target = event.target;
     const scrollContainer = this.doc.scrollContainer;
     if (
       target === document ||
       (target instanceof Node && target !== scrollContainer && target.contains(scrollContainer))
     ) {
-      this._labelViewportRefreshPending = true;
       this._labelLayer?.markViewportBoundsDirty();
     }
     this._scheduleLabelRefresh();
   };
 
   private readonly _handleResize = () => {
-    this._labelViewportRefreshPending = true;
+    this._geometryEpoch++;
     this._labelLayer?.markViewportBoundsDirty();
     this._scheduleLabelRefresh();
   };
@@ -761,6 +1551,13 @@ export class BlockCraftAwareness {
     this.awareness.off('change', this._awarenessChangeHandler);
     document.removeEventListener('scroll', this._handleScroll, true);
     window.removeEventListener('resize', this._handleResize);
+    this._detachPointerListeners();
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+    this._observedContainerSizes.clear();
+    this._rootHost = null;
+    this._lastPointer = null;
+    this._cancelHoverCheck();
     if (this._labelRefreshFrame !== null) {
       cancelAnimationFrame(this._labelRefreshFrame);
       this._labelRefreshFrame = null;

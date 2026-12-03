@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-02
+> Last updated: 2026-12-03
 
 ## 关闭文档时的本机未完成上传（0.12.26）
 
@@ -2234,6 +2234,7 @@ Connect a Yjs provider (`y-websocket`, `y-webrtc`, custom) to `doc.yDoc`. Initia
 const provider = new WebsocketProvider(WS_URL, this.docId, this.doc.yDoc)
 const cursorAwareness = new BlockCraftAwareness(this.doc, provider.awareness, {
   shouldRenderRemoteCursor: state => state['status'] !== 'viewing',
+  labelAutoHideMs: 3000, // default 3000ms; pass false / <= 0 to keep labels always visible
 })
 cursorAwareness.setLocalUser({
   id: currentUser.id,
@@ -2265,6 +2266,7 @@ for viewing/readonly states instead of forking the cursor projection runtime.
 `shouldRenderRemoteCursor(state)` is an optional host presence filter. Returning
 `false` suppresses that state's cursor without removing the collaborator or
 disconnecting Awareness.
+`labelAutoHideMs` controls auto-hide behavior for remote user name tags (default `3000` ms). Tags appear on initial entry, virtual-scroll remount, and remote cursor movement, then fade out leaving only the fake cursor/range; hovering over any rendered fake caret (with horizontal hit slop) or range highlight reveals the tag without enabling `pointer-events` on cursor overlays. Pass `false` or `<= 0` to keep tags permanently visible.
 
 ## Step 10 — Cleanup
 
