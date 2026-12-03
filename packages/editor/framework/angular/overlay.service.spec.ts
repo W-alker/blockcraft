@@ -344,6 +344,132 @@ describe('DocOverlayService', () => {
     h.cleanup()
   })
 
+  it('positions fitToAvailableSpace overlays in a single pass without a positionChanges loop', () => {
+    const h = createOverlayHarness()
+    spyOnProperty(document.documentElement, 'clientWidth', 'get').and.returnValue(1000)
+    spyOnProperty(document.documentElement, 'clientHeight', 'get').and.returnValue(800)
+    const content = document.createElement('div')
+    content.style.cssText = 'width:320px;max-height:400px;overflow-y:auto'
+    const inner = document.createElement('div')
+    inner.style.height = '900px'
+    content.appendChild(inner)
+    h.overlayElement.appendChild(content)
+    h.overlayRef.attach.and.returnValue({instance: {}, location: {nativeElement: content}})
+    spyOn(h.scrollContainer, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 160, 800, 560))
+
+    let lastPair: ConnectedPosition | undefined
+    h.overlayRef.updatePosition.and.callFake(() => {
+      const nextPair = h.flexiblePosition.positions[0]
+      if (nextPair && nextPair !== lastPair) {
+        lastPair = nextPair
+        ;(h.flexiblePosition.positionChanges as any).next({connectionPair: nextPair})
+      }
+    })
+
+    const queuedFrames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    spyOn(window, 'cancelAnimationFrame')
+
+    const preferred = [
+      getPositionWithOffset('top-left', 0, 8),
+      getPositionWithOffset('bottom-left', 0, 8),
+    ]
+    h.service.createConnectedOverlay({
+      target: h.targetElement,
+      getOriginRect: () => new DOMRect(120, 410, 2, 24),
+      fitToAvailableSpace: true,
+      positions: preferred,
+      component: TestOverlayComponent,
+    }, h.close$)
+
+    expect(queuedFrames.length).toBe(1)
+    const firstFrame = queuedFrames.shift()!
+    firstFrame(16)
+
+    expect(h.overlayRef.updatePosition).toHaveBeenCalledTimes(1)
+    expect(lastPair).toBe(preferred[1])
+    expect(queuedFrames.length).toBe(0)
+    h.cleanup()
+  })
+
+  it('measures fitted scrollable overlays non-destructively without clearing maxHeight or losing scrollTop', () => {
+    const h = createOverlayHarness()
+    spyOnProperty(document.documentElement, 'clientWidth', 'get').and.returnValue(1000)
+    spyOnProperty(document.documentElement, 'clientHeight', 'get').and.returnValue(800)
+    const content = document.createElement('div')
+    content.style.cssText = 'display:block;width:320px;overflow-y:auto'
+    const styleSheet = document.createElement('style')
+    content.className = 'test-fitted-slash-menu'
+    styleSheet.textContent = '.test-fitted-slash-menu { max-height: 400px; }'
+    document.head.appendChild(styleSheet)
+    const inner = document.createElement('div')
+    inner.style.height = '900px'
+    content.appendChild(inner)
+    h.overlayElement.appendChild(content)
+    h.overlayRef.attach.and.returnValue({instance: {}, location: {nativeElement: content}})
+    spyOn(h.scrollContainer, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 160, 800, 560))
+
+    let originRect = new DOMRect(120, 410, 2, 24)
+    const preferred = [
+      getPositionWithOffset('top-left', 0, 8),
+      getPositionWithOffset('bottom-left', 0, 8),
+    ]
+    const opened = h.service.createConnectedOverlay({
+      target: h.targetElement,
+      getOriginRect: () => originRect,
+      fitToAvailableSpace: true,
+      positions: preferred,
+      component: TestOverlayComponent,
+    }, h.close$)
+
+    opened.updatePosition()
+    expect(content.clientHeight).toBe(270)
+    const maxScrollAtFittedHeight = content.scrollHeight - content.clientHeight
+    content.scrollTop = maxScrollAtFittedHeight
+    expect(content.scrollTop).toBe(630)
+
+    // Subsequent updates must never transiently clear inline maxHeight or reset scrollTop.
+    const seenMaxHeights: string[] = []
+    const styleDescriptor = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'maxHeight')
+    if (styleDescriptor?.set && styleDescriptor.get) {
+      spyOnProperty(content.style, 'maxHeight', 'set').and.callFake((value: string) => {
+        seenMaxHeights.push(value)
+        styleDescriptor.set!.call(content.style, value)
+      })
+      spyOnProperty(content.style, 'maxHeight', 'get').and.callFake(() => styleDescriptor.get!.call(content.style))
+    }
+
+    opened.updatePosition()
+    expect(seenMaxHeights).not.toContain('')
+    expect(content.scrollTop).toBe(630)
+
+    // Filtering to a short list lets the preferred upper side fit again, and
+    // clearing the filter restores the full list height on the larger lower side.
+    inner.style.height = '60px'
+    h.flexiblePosition.withPositions.calls.reset()
+    opened.updatePosition()
+    expect(h.flexiblePosition.withPositions.calls.first().args[0]).toEqual([preferred[0]])
+    expect(content.getBoundingClientRect().height).toBe(60)
+
+    inner.style.height = '900px'
+    h.flexiblePosition.withPositions.calls.reset()
+    opened.updatePosition()
+    expect(h.flexiblePosition.withPositions.calls.first().args[0]).toEqual([preferred[1]])
+    expect(content.clientHeight).toBe(270)
+
+    // When available space exceeds the CSS 400px cap, inline maxHeight is released.
+    originRect = new DOMRect(120, 220, 2, 24)
+    opened.updatePosition()
+    expect(content.style.maxHeight).toBe('')
+    expect(content.clientHeight).toBe(400)
+
+    styleSheet.remove()
+    h.cleanup()
+  })
+
   it('releases a BlockComponent target lease when OverlayRef is disposed directly', () => {
     const h = createOverlayHarness()
     const {overlayRef} = h.service.createConnectedOverlay({

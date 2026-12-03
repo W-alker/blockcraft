@@ -65,6 +65,92 @@ for (const {zoom, longParagraph} of [1, 1.3].flatMap(zoom =>
   });
 }
 
+test('slash menu opened below the caret scrolls to the bottom without bouncing back', async ({page}) => {
+  await initialize(page);
+  const id = await createEmptyBlockWithCaret(page);
+  await page.evaluate(async blockId => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc;
+    const block = doc.getBlockById(blockId);
+    const scroller = doc.scrollContainer as HTMLElement;
+    // Place the caret where the editor's lower space exceeds its upper space
+    // (so the menu opens below and shrinks below 50vh), while the browser
+    // viewport above the caret still exceeds that shrunk height.
+    block.hostElement.style.marginTop = '500px';
+    block.hostElement.style.marginBottom = '900px';
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    doc.selection.setCursorAt(block, 0);
+    const bounds = scroller.getBoundingClientRect();
+    const viewportBottom = Math.min(document.documentElement.clientHeight, bounds.bottom);
+    const desiredTop = (Math.max(0, bounds.top) + viewportBottom) / 2 - 36;
+    const caret = doc.selection.getSelectionRect();
+    scroller.scrollTop += caret.top - desiredTop;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  }, id);
+
+  await page.keyboard.type('/');
+  const menu = page.locator('block-transformer-contextmenu');
+  await expect(menu).toBeVisible();
+
+  await expect.poll(() => page.evaluate(() => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc;
+    const target = doc.selection.getSelectionRect();
+    const el = document.querySelector('block-transformer-contextmenu') as HTMLElement;
+    const rect = el.getBoundingClientRect();
+    return {
+      openedBelow: rect.top >= target.bottom + 7,
+      shrunkBelowCssCap: el.clientHeight < document.documentElement.clientHeight * 0.5 - 4,
+      scrollable: el.scrollHeight > el.clientHeight + 40,
+    };
+  })).toEqual({openedBelow: true, shrunkBelowCssCap: true, scrollable: true});
+
+  await menu.hover();
+  for (let step = 0; step < 20; step++) {
+    await page.mouse.wheel(0, 500);
+    const remaining = await page.evaluate(() => {
+      const el = document.querySelector('block-transformer-contextmenu') as HTMLElement;
+      return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+    });
+    if (remaining <= 2) break;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  }
+  await expect.poll(() => page.evaluate(() => {
+    const el = document.querySelector('block-transformer-contextmenu') as HTMLElement;
+    return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+  })).toBeLessThanOrEqual(2);
+
+  // Wait across multiple animation frames to verify no background clamp loop bounces scrollTop back.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 8; i++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
+  });
+
+  const readBottomState = () => page.evaluate(() => {
+    const el = document.querySelector('block-transformer-contextmenu') as HTMLElement;
+    const items = el.querySelectorAll<HTMLElement>('.list__item');
+    const last = items[items.length - 1]!;
+    const menuRect = el.getBoundingClientRect();
+    const lastRect = last.getBoundingClientRect();
+    return {
+      remainingScroll: Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop),
+      lastItemVisible: lastRect.top >= menuRect.top - 1 && lastRect.bottom <= menuRect.bottom + 1,
+    };
+  });
+  expect(await readBottomState()).toEqual({remainingScroll: expect.any(Number), lastItemVisible: true});
+  expect((await readBottomState()).remainingScroll).toBeLessThanOrEqual(2);
+
+  // Even a legitimate reposition while open below must preserve the scrolled menu offset.
+  await page.evaluate(async () => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc;
+    doc.scrollContainer.scrollTop += 6;
+    for (let i = 0; i < 4; i++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
+  });
+  expect((await readBottomState()).remainingScroll).toBeLessThanOrEqual(2);
+  expect((await readBottomState()).lastItemVisible).toBe(true);
+});
+
 async function initialize(page: Page) {
   await page.goto("/");
   await page.getByRole("button", {name: "初始化", exact: true}).click();
