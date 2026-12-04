@@ -12,6 +12,9 @@
     }
 
     .todo-block-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
       flex-shrink: 0;
       margin-right: .25em;
       cursor: pointer;
@@ -19,18 +22,28 @@
       border: none;
       background: none;
       color: var(--bc-active-color);
-      height: 1lh;
-      line-height: 1lh;
+      // WebKit 在祖先 zoom 下会重复缩放 line-height: 1lh，令按钮偏离首行。
+      // 用当前字号与段落行高计算首行盒，图标在盒内居中。
+      height: calc(1em * var(--bc-block-lh, var(--bc-lh)));
+      line-height: inherit;
       font-size: 1em;
       min-width: 1em;
+      min-height: calc(1em * var(--bc-block-lh, var(--bc-lh)));
 
       > i {
+        line-height: 1;
         pointer-events: none;
       }
     }
 
     .edit-container {
       width: fit-content;
+
+      &[data-bc-inline-float-owner] {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+      }
     }
 
   }

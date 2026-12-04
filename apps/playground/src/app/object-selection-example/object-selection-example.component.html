@@ -1,0 +1,29 @@
+<header class="example-header"><a href="/">BlockCraft Playground</a><strong>对象选择 · 宿主接入示例</strong><span>真实编辑器</span></header>
+<nav class="example-tools" aria-label="宿主自定义对象操作">
+  <button [disabled]="!ready()" [class.active]="mode() === 'objects'" [attr.aria-pressed]="mode() === 'objects'" (mousedown)="$event.preventDefault()" (click)="toggleMode()"><i class="bc_icon bc_quanxuan-" aria-hidden="true"></i>选择对象</button>
+  <button [disabled]="!ready()" (mousedown)="$event.preventDefault()" (click)="navigate('previous')" title="选择上一个对象"><i class="bc_icon bc_chevron-left" aria-hidden="true"></i></button>
+  <button [disabled]="!ready()" (mousedown)="$event.preventDefault()" (click)="navigate('next')" title="选择下一个对象"><i class="bc_icon bc_chevron-left next" aria-hidden="true"></i></button>
+  <span class="mode-hint">{{ mode() === 'objects' ? '点击对象或拖动框选，Esc 退出' : '常规编辑 · Tab 只在对象选中时切换对象' }}</span>
+  <button [disabled]="!ready()" [attr.aria-expanded]="paneOpen()" (mousedown)="$event.preventDefault()" (click)="togglePane()"><i class="bc_icon bc_liebiao" aria-hidden="true"></i>对象窗格</button>
+</nav>
+<main class="example-workspace">
+  <block-craft-editor [showFixedToolbar]="true" [virtualizationEnabled]="true" />
+  @if (paneOpen()) {
+    <aside class="object-pane" [class.compact]="compact()" aria-label="宿主自定义对象窗格">
+      <div class="pane-title"><h1>对象</h1><span>{{ objects().length }}</span><button (click)="toggleDensity()">{{ compact() ? '舒展' : '紧凑' }}</button></div>
+      <label class="object-search"><i class="bc_icon bc_search" aria-hidden="true"></i><input type="search" placeholder="搜索对象" aria-label="搜索对象" [value]="query()" (input)="query.set($any($event.target).value)"></label>
+      <div class="object-list">
+        @for (item of visibleObjects(); track item.id) {
+          <div class="object-row" [class.selected]="selected().includes(item.id)" [style.padding-left.px]="8 + item.depth * 16">
+            @if (item.isGroup) { <button class="disclosure" [attr.aria-expanded]="!collapsed().has(item.id)" [attr.aria-label]="(collapsed().has(item.id) ? '展开' : '收起') + item.label" (mousedown)="$event.preventDefault()" (click)="toggleGroup(item.id)"><i class="bc_icon bc_xiajaintou" [class.closed]="collapsed().has(item.id)" aria-hidden="true"></i></button> }
+            <button class="object-select" [attr.data-object-id]="item.id" [attr.aria-pressed]="selected().includes(item.id)" (mousedown)="$event.preventDefault()" (click)="select(item)"><i [class]="item.icon" aria-hidden="true"></i><span>{{ item.label }}</span>@if(item.layer === 'under'){<small>正文下方</small>}</button>
+          </div>
+        } @empty { <p class="empty">没有匹配的对象</p> }
+      </div>
+      <button class="locate" [disabled]="!selected().length" (mousedown)="$event.preventDefault()" (click)="locate()">定位选中对象</button>
+      <p class="pane-note">这是宿主组件，可以替换布局和样式。<br>收起后暂停目录订阅；文档选区继续由框架管理。</p>
+    </aside>
+  }
+</main>
+<footer role="status">{{ notice() || (ready() ? '选中 ' + selected().length + ' 个对象 · 操作仅作用于本页示例' : '正在准备示例…') }}</footer>
+<ng-template #preview><div class="selection-preview"></div></ng-template>

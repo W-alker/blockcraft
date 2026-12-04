@@ -25,13 +25,7 @@ export interface DemoCoverBlockModel extends NoEditableBlockNative {
 @Component({
   selector: "demo-cover-block",
   template: `
-    @if (props.banner?.url) {
-      <div class="banner">
-        <img [src]="props.banner!.url" alt="Cover Banner">
-      </div>
-    }
-
-    <div class="content-area">
+    <div class="content-area" [class.without-banner]="!props.banner?.url">
       <div class="title">{{ props.title }}</div>
       <div class="auth-info">
         @if(props.author?.avatar) {
@@ -51,44 +45,16 @@ export interface DemoCoverBlockModel extends NoEditableBlockNative {
       display: flex;
       flex-direction: column;
       justify-content: center;
-      height: 80vh;
+      height: calc(80vh / var(--demo-view-scale, 1));
       width: 100%;
       position: relative;
-      background: white;
+      background: transparent;
       transform: none !important;
-      // 给文字 mix-blend-mode 限定混合范围：只与本封面内的 banner / 白底参与差异运算，
-      // 不与外层 .presentation-stage 或更外层的内容混合，避免视觉串扰。
+      /* 背景由未缩放的演示舞台绘制，块内只承载标题、作者和时间。 */
       isolation: isolate;
 
       &.selected {
-        background: white !important;
-      }
-
-      .banner {
-        margin: -10vh 0 0 -10vw;
-        max-height: 100vh;
-        overflow: hidden;
-        width: calc(100% + 20vw);
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
-        position: absolute;
-        top: 0;
-        left: 0;
-
-        &::before {
-          content: '';
-          position: absolute;
-          bottom: 0;
-          left: 0;
-          width: 100%;
-          height: 70%;
-          background: linear-gradient(to top, rgba(255, 255, 255), transparent);
-        }
-
-        img {
-          width: 100%;
-        }
+        background: transparent !important;
       }
 
       .content-area {
@@ -101,15 +67,23 @@ export interface DemoCoverBlockModel extends NoEditableBlockNative {
         align-items: center;
         padding: 3rem 2rem;
         text-align: center;
+
+        // 让反色文字在本层白底上混合，无图时保留清晰的黑字。
+        &.without-banner {
+          background: white;
+
+          .auth-info {
+            mix-blend-mode: normal;
+          }
+
+          .author-text {
+            mix-blend-mode: difference;
+          }
+        }
       }
 
-      // 文字采用「白色 + mix-blend-mode: difference」+ 多层 text-shadow 兜底：
-      //   * difference 模式下，白色 (1,1,1) 与背景做 |1 - bg| 运算 → 永远是背景的反色，
-      //     白底变黑字、黑底变白字、彩图变互补色，保证最大亮度对比，不需要额外面板。
-      //   * 多层深色阴影构成柔和描边，给文字加体积感；同时也是不支持 difference 的浏览器
-      //     （极少数）的可读性兜底。
-      //   * isolation 放在 :host 上，让混合范围限定在封面内（不污染外部），文本元素本身
-      //     不需要再次创建 stacking context。
+      /* 保留已有的白色反色文字与阴影。有图时沿用原有文字外观；无图时在内容层白底上
+         混合得到深色文字，作者头像保持正常颜色。isolation 避免影响其他页面与控制栏。 */
       .title, .auth-info, .current-time {
         color: #ffffff;
         mix-blend-mode: difference;

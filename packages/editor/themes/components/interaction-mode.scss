@@ -1,0 +1,55 @@
+// Interaction chrome is local to this editor and never changes printed document layout.
+@media screen {
+  [data-blockcraft-root='true'][data-bc-interaction-move-existing-blocks='false']:not(.readonly) {
+    [data-bc-object-drag-handle], [data-bc-object-select-handle] { cursor: default; touch-action: auto; }
+  }
+
+  [data-blockcraft-root='true'][data-bc-interaction-object-floating-handles='false'] {
+    // Only the floating button: object borders, edge hit areas and resize handles retain their own policies.
+    [data-bc-object-floating-handle] { display: none !important; }
+    // Content-region borders only select; keep them reachable without floating buttons.
+    .render-unit-block > shape-resizer .shape-resizer__move-edge[data-bc-object-select-handle] { display: block; }
+  }
+
+  [data-blockcraft-root='true'][data-bc-interaction-layout-controls='false']:not(.readonly) {
+    bc-object-corner-controls,
+    bc-object-edge-controls,
+    block-resizer,
+    shape-resizer,
+    shape-geometry-editor,
+    shape-adjustment-editor,
+    .object-group-block__move-edge {
+      display: none !important;
+    }
+  }
+  [data-blockcraft-root='true'][data-bc-interaction-group-outline='false']:not(.readonly) {
+    .object-group-block:is(.selected, .bc-object-group--selection-within),
+    .object-group-block > shape-resizer > .shape-resizer__frame {
+      outline: none !important;
+    }
+  }
+  [data-blockcraft-root='true'][data-bc-interaction-group-content-outline='false']:not(.readonly) {
+    // Content focus must not suppress the explicitly selected group's resizer frame.
+    .object-group-block.bc-object-group--selection-within:not(.selected) {
+      outline: none !important;
+    }
+  }
+}
+
+// Reuse Selection's focused class: focus is often on the editing root rather
+// than the object's DOM node. Restrict chrome to the nearest text-bearing
+// object; ordinary paragraphs/tables never gain object selection semantics.
+@media screen {
+  [data-blockcraft-root='true'][data-bc-interaction-content-resize-handles='true']:not(.readonly):not(.bc-print-content) {
+    // Regions may contain ordinary containers; stop at the nearest nested object.
+    .render-unit-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]):has(> .render-unit-content .focused):not(:has(> .render-unit-content :is([data-bc-object], .render-unit-block).focused, > .render-unit-content :is([data-bc-object], .render-unit-block) .focused)),
+    .text-box-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]):has(> .text-box-block__surface > [data-bc-text-box-viewport] > .text-box-block__content > .focused)
+      > .text-box-block__surface,
+    .word-art-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]).focused > .word-art-block__surface,
+    .shape-block:is(:where([data-blockcraft-root]:focus-within *), [data-bc-object-toolbar-content]):has(> .shape-block__shell > .shape-block__text-frame > .focused) > .shape-block__shell {
+      > shape-resizer { display: block; }
+      > bc-object-corner-controls,
+      > bc-object-edge-controls { display: none; }
+    }
+  }
+}

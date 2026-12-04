@@ -1,0 +1,143 @@
+import { Subject } from 'rxjs';
+import type { TableEdgeUiContext } from './table-edge-ui-context';
+import { TableEdgeUiController } from './table-edge-ui-controller';
+
+describe('TableEdgeUiController lifecycle and model anchors', () => {
+  it('binds the original table and releases listeners before recreating an edge overlay', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const table = Object.create(null) as BlockCraft.IBlockComponents['table'];
+    const onDestroy$ = new Subject<void>();
+    const rowBar = {}, colBar = {};
+    const ref = {
+      setInput: jasmine.createSpy('setInput'),
+      instance: { rowBar, colBar },
+      changeDetectorRef: { detectChanges: jasmine.createSpy('detectChanges') },
+    };
+    let close: () => void = () => undefined;
+    const overlay = {
+      hostElement: document.createElement('div'),
+      overlayElement: document.createElement('div'),
+      dispose: jasmine.createSpy('dispose').and.callFake(() => close()),
+    };
+    const create = jasmine.createSpy('createGlobalOverlay').and.callFake((options, signal, onClose) => {
+      close = onClose;
+      return { componentRef: ref, overlayRef: overlay };
+    });
+    const context = {
+      table, hostElement: host, onDestroy$,
+      doc: { overlayService: { createGlobalOverlay: create }, ngZone: { runOutsideAngular: (run: () => void) => run() } },
+      rowReordering: false, colReordering: false,
+      keepEdgeHover: () => controller.keepEdgeHover(),
+    } as unknown as TableEdgeUiContext;
+    const controller = new TableEdgeUiController(context);
+    const schedule = spyOn(controller, 'scheduleRefresh');
+    try {
+      controller.ensureEdges();
+      controller.ensureEdges();
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(ref.setInput).toHaveBeenCalledOnceWith('table', table);
+      expect(context.rowBarComponent).toBe(rowBar as typeof context.rowBarComponent);
+      expect(context.colBarComponent).toBe(colBar as typeof context.colBarComponent);
+      window.dispatchEvent(new Event('resize'));
+      expect(schedule).toHaveBeenCalledTimes(1);
+
+      controller.disposeEdges();
+      schedule.calls.reset();
+      window.dispatchEvent(new Event('resize'));
+      document.dispatchEvent(new Event('scroll'));
+      expect(schedule).not.toHaveBeenCalled();
+      expect(context.rowBarComponent).toBeUndefined();
+      expect(context.colBarComponent).toBeUndefined();
+
+      controller.ensureEdges();
+      expect(create).toHaveBeenCalledTimes(2);
+      window.dispatchEvent(new Event('resize'));
+      expect(schedule).toHaveBeenCalledTimes(1);
+      controller.disposeEdges();
+      controller.disposeEdges();
+      expect(overlay.dispose).toHaveBeenCalledTimes(2);
+    } finally {
+      controller.disposeEdges();
+      onDestroy$.next();
+      onDestroy$.complete();
+      host.remove();
+    }
+  });
+
+  it('coalesces delayed actions and cancels action and hover work during disposal', () => {
+    jasmine.clock().install();
+    let gone = false;
+    const finish = jasmine.createSpy('finishCellAction');
+    const context = {
+      isGone: () => gone,
+      finishCellAction: finish,
+      rowReordering: false, colReordering: false,
+      keepEdgeHover: () => controller.keepEdgeHover(),
+    } as unknown as TableEdgeUiContext;
+    const controller = new TableEdgeUiController(context);
+    const schedule = spyOn(controller, 'scheduleRefresh');
+    try {
+      controller.finishEdgeCellAction();
+      controller.finishEdgeCellAction();
+      jasmine.clock().tick(0);
+      expect(finish).toHaveBeenCalledTimes(1);
+
+      controller.finishEdgeCellAction();
+      controller.cancelPendingAction();
+      controller.tableHovered = controller.hoverVisible = true;
+      controller.releaseEdgeHover();
+      controller.disposeEdges();
+      jasmine.clock().tick(1000);
+      expect(finish).toHaveBeenCalledTimes(1);
+      expect(controller.tableHovered).toBeTrue();
+      expect(controller.hoverVisible).toBeTrue();
+      expect(schedule).not.toHaveBeenCalled();
+
+      gone = true;
+      controller.finishEdgeCellAction();
+      jasmine.clock().tick(0);
+      expect(finish).toHaveBeenCalledTimes(1);
+    } finally {
+      controller.cancelPendingAction();
+      controller.keepEdgeHover();
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('resolves the captured row and column IDs after insertions and first-row changes', () => {
+    const state = { rows: ['r0', 'r1', 'r2'], cells: ['c0', 'c1', 'c2'], firstCells: ['c0', 'c1', 'c2'], anchorRowExists: true };
+    const context = {
+      hostElement: document.createElement('div'),
+      get childrenIds() { return state.rows; },
+      get firstRow() { return { childrenIds: state.firstCells }; },
+      doc: {
+model: {
+          exists: (id: string) => id === 'r0' && state.anchorRowExists,
+          getChildrenIds: () => state.cells,
+        }
+},
+      isReadonly: false, isFullscreen: false, isSelectingCell: false,
+      menu: { visible: false },
+    } as unknown as TableEdgeUiContext;
+    const controller = new TableEdgeUiController(context);
+    spyOn(controller, 'isUiLive').and.returnValue(true);
+    spyOn(controller, 'canShowToolbar').and.returnValue(true);
+    spyOn(controller, 'scheduleRefresh');
+    controller.showMenu({ rowIndex: 1, colIndex: 1, colCount: 2, selectionKind: 'cells' });
+
+    state.rows = ['new-row', 'r0', 'r1', 'r2'];
+    state.firstCells = ['foreign-cell'];
+    state.cells = ['new-cell', 'c0', 'c1', 'c2'];
+    expect(controller.resolveMenuSpan()).toEqual({ start: [2, 2], end: [2, 3] });
+
+    // 列锚点绑定原首行 ID，不能改用当前首行重新解释列索引。
+    state.anchorRowExists = false;
+    expect(controller.resolveMenuColSpan()).toBeNull();
+    expect(controller.resolveMenuSpan()).toBeNull();
+    state.anchorRowExists = true;
+    state.rows = ['new-row', 'r0', 'r2'];
+    expect(controller.resolveMenuRowSpan()).toBeNull();
+    expect(controller.resolveEdgeMenuTarget()).toBeNull();
+  });
+});

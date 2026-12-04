@@ -1,601 +1,352 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output} from "@angular/core";
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  NgZone,
+  OnDestroy,
+  OnInit,
+  Optional,
+  Output,
+  Type,
+  ViewChild,
+} from "@angular/core";
+import {
+  CsColorPickerPanelComponent,
+  CsDropdownDirective,
+  CsDropdownMenuComponent,
+  CsIconComponent,
+  CsMenuDirective,
+  CsMenuItemComponent,
+  CsModalService,
+  CsSubmenuComponent,
+  CsTooltipDirective,
+} from "@cses/ui";
+import {
+  debounceTime,
+  filter,
+  fromEvent,
+  Subject,
+  Subscription,
+  take,
+  takeUntil,
+} from "rxjs";
+import {
+  applyOrderedMarkerStyle,
+  isOrderedMarkerStyleId,
+  OrderedMarkerStyleId,
+} from "../../../blocks/ordered-block";
+import {
+  type ShapeKind
+} from "../../../blocks/shape-block";
+import {
+  type TextBoxPresetId
+} from "../../../blocks/text-box-block";
+import {
+  type WordArtPresetId
+} from "../../../blocks/word-art-block";
 import {
   BcColumnCountPickerComponent,
   BcFloatToolbarComponent,
   BcFloatToolbarItemComponent,
-  BcFontScalePickerComponent,
-  BcOverlayTriggerDirective,
+  BcOrderedMarkerPickerComponent,
   BcTableSizePickerComponent,
-  ColorGroup,
-  ColorPickerComponent,
   IColumnCountPickedEvent,
-  ITableSizePickedEvent
+  ITableSizePickedEvent,
 } from "../../../components";
+import { ShapePickerComponent } from "../../../components/shape-picker";
+import { TextBoxPresetPickerComponent } from "../../../components/text-box-preset-picker";
 import {
-  BLOCK_CREATOR_SERVICE_TOKEN,
+  createInlineTypographyPatch,
+  DeltaInsert,
+  getPositionWithOffset,
+  getTypographyFontFamily,
+  IBlockProps,
   IEditableBlockProps,
   IInlineNodeAttrs,
   ISelectionJSON,
-  TextToolbarHelper
+  normalizeTypographyLineHeight,
+  PARAGRAPH_LINE_HEIGHT_PRESETS,
+  TextToolbarHelper,
+  TYPOGRAPHY_FONT_FAMILIES,
+  type TypographyFontFamilyId
 } from "../../../framework";
-import {fromEvent, merge, Subscription} from "rxjs";
-import {debounce, IS_MAC, nextTick} from "../../../global";
-import {Overlay} from "@angular/cdk/overlay";
-import {ComponentPortal} from "@angular/cdk/portal";
-import {takeUntilDestroyed} from "@angular/core/rxjs-interop";
-import {LinkInputPad} from "../../float-text-toolbar/widgets/link-input-pad";
+import { debounce, IS_MAC, sliceDelta } from "../../../global";
+import { LinkInputPad } from "../../float-text-toolbar/widgets/link-input-pad";
+import { FormulaBlockToolbar } from "../../formula-extension/widgets/formula-toolbar";
+import { PARAGRAPH_ALIGNMENT_OPTIONS } from "../../paragraph-alignment-options";
+import { FixedToolbarLayoutController } from "./fixed-toolbar-layout.controller";
+import { FormatBrushController } from "./format-brush.controller";
+import { ToolbarColumnsCommands } from "./toolbar-columns.commands";
+import { ToolbarInsertController } from "./toolbar-insert.controller";
+import { ToolbarSelectionSession } from "./toolbar-selection-session";
+import { ToolbarStateReader } from "./toolbar-state.reader";
+import { TypographySettingsController } from './typography-settings-controller';
+import type {
+  FontSettingsTarget,
+  ParagraphSettingsTarget,
+} from "./typography-settings-dialog.types";
+import { WordArtPresetPickerComponent } from "./word-art-preset-picker.component";
 
-type TInlineToggle = 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'sup' | 'sub'
-type TAlignValue = 'left' | 'center' | 'right'
-type TListFlavour = 'ordered' | 'bullet' | 'todo'
+type TInlineToggle =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "strike"
+  | "code"
+  | "sup"
+  | "sub";
+type TScriptToggle = Extract<TInlineToggle, "sup" | "sub">;
+type TAlignValue = NonNullable<IEditableBlockProps["textAlign"]> | "left";
+type TListFlavour = "ordered" | "bullet" | "todo";
 interface IStyleMenuItem {
-  name: string
-  value: any
-  intro: string
+  name: string;
+  value: any;
+  intro: string;
+  icon: string;
 }
 
 interface IToolbarIconAction<T extends string = string> {
-  value: T
-  icon: string
-  title: string
+  value: T;
+  icon: string;
+  title: string;
 }
 
-interface IFormatBrushPayload {
-  inlineAttrs: IInlineNodeAttrs
+interface IToolbarPopupController {
+  close(restoreFocus?: boolean): void;
 }
+
+interface IInlineTypographyState {
+  ff: TypographyFontFamilyId | null | undefined;
+  fs: number | null | undefined;
+  ls: number | null | undefined;
+}
+
+interface IParagraphTypographyState {
+  pfs: number | null | undefined;
+  lh: number | null | undefined;
+  psb: number | null | undefined;
+  psa: number | null | undefined;
+}
+
+type InsertPlacement =
+  | { kind: "before"; anchor: BlockCraft.BlockComponent; }
+  | { kind: "after"; anchor: BlockCraft.BlockComponent; }
+  | { kind: "index"; parentId: string; index: number; };
 
 export interface IFixedToolbarExtensionAction {
-  key: string
-  icon: string
-  title: string
-  active?: boolean
-  disabled?: boolean
-  dividerBefore?: boolean
+  key: string;
+  icon: string;
+  title: string;
+  active?: boolean;
+  disabled?: boolean;
+  dividerBefore?: boolean;
 }
 
 export interface IFixedToolbarExtensionActionContext {
-  action: IFixedToolbarExtensionAction
-  selection: ISelectionJSON | null
-  doc: BlockCraft.Doc
+  action: IFixedToolbarExtensionAction;
+  selection: ISelectionJSON | null;
+  doc: BlockCraft.Doc;
 }
 
 const HEADING_MENU_LIST: IStyleMenuItem[] = [
-  {name: 'heading', intro: '正文', value: null},
-  {name: 'heading', value: 1, intro: '一级标题'},
-  {name: 'heading', value: 2, intro: '二级标题'},
-  {name: 'heading', value: 3, intro: '三级标题'},
-  {name: 'heading', value: 4, intro: '四级标题'},
-]
+  { name: "heading", intro: "正文", value: null, icon: "bc_wenben" },
+  {
+    name: "heading",
+    value: 1,
+    intro: "一级标题",
+    icon: "bc_biaoti_1",
+  },
+  {
+    name: "heading",
+    value: 2,
+    intro: "二级标题",
+    icon: "bc_biaoti_2",
+  },
+  {
+    name: "heading",
+    value: 3,
+    intro: "三级标题",
+    icon: "bc_biaoti_3",
+  },
+  {
+    name: "heading",
+    value: 4,
+    intro: "四级标题",
+    icon: "bc_biaoti_4",
+  },
+];
 
 const INLINE_TOGGLE_ACTIONS: IToolbarIconAction<TInlineToggle>[] = [
-  {value: 'bold', icon: 'bc_jiacu', title: '加粗'},
-  {value: 'italic', icon: 'bc_xieti', title: '斜体'},
-  {value: 'underline', icon: 'bc_xiahuaxian', title: '下划线'},
-  {value: 'strike', icon: 'bc_shanchuxian', title: '删除线'},
-  {value: 'code', icon: 'bc_daimakuai', title: '行内代码'},
-  {value: 'sup', icon: 'bc_shangbiao', title: '上标'},
-  {value: 'sub', icon: 'bc_xiabiao', title: '下标'}
-]
+  { value: "bold", icon: "bc_jiacu", title: "加粗" },
+  { value: "italic", icon: "bc_xieti", title: "斜体" },
+  { value: "underline", icon: "bc_xiahuaxian", title: "下划线" },
+  { value: "strike", icon: "bc_shanchuxian", title: "删除线" },
+  { value: "code", icon: "bc_daimakuai", title: "行内代码" },
+];
+
+const SCRIPT_ACTIONS: IToolbarIconAction<TScriptToggle>[] = [
+  { value: "sup", icon: "bc_shangbiao", title: "上标" },
+  { value: "sub", icon: "bc_xiabiao", title: "下标" },
+];
+
+const NARROW_INLINE_ACTIONS: IToolbarIconAction<TInlineToggle>[] = [
+  ...INLINE_TOGGLE_ACTIONS,
+  ...SCRIPT_ACTIONS,
+];
 
 const LIST_ACTIONS: IToolbarIconAction<TListFlavour>[] = [
-  {value: 'todo', icon: 'bc_gongzuoshixiang', title: '待办事项'},
-  {value: 'bullet', icon: 'bc_wuxuliebiao', title: '无序列表'},
-  {value: 'ordered', icon: 'bc_youxuliebiao', title: '有序列表'}
-]
+  { value: "todo", icon: "bc_gongzuoshixiang", title: "待办事项" },
+  { value: "bullet", icon: "bc_wuxuliebiao", title: "无序列表" },
+  { value: "ordered", icon: "bc_youxuliebiao", title: "有序列表" },
+];
 
-const ALIGN_ACTIONS: IToolbarIconAction<TAlignValue>[] = [
-  {value: 'left', icon: 'bc_zuoduiqi', title: '左对齐'},
-  {value: 'center', icon: 'bc_juzhongduiqi', title: '居中'},
-  {value: 'right', icon: 'bc_youduiqi', title: '右对齐'}
-]
+/** 高频快捷档位；完整范围由“更多设置”中的数值控件承接。 */
+const FIXED_TOOLBAR_FONT_SIZE_PRESETS = [
+  12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72,
+];
 
-const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
+const FIXED_TOOLBAR_LETTER_SPACING_PRESETS = [
+  -0.05, -0.025, 0.025, 0.05, 0.1,
+] as const;
+
+const ALIGN_ACTIONS: IToolbarIconAction<TAlignValue>[] =
+  PARAGRAPH_ALIGNMENT_OPTIONS;
+
+const BG_GRAPH_LIST: Array<{ attr: string | null; class: string; title: string; }> = [
   {
     attr: null,
-    class: 'none'
+    class: "none",
+    title: "无背景图形",
   },
   {
-    attr: 'r1',
-    class: 'radius-1'
+    attr: "r1",
+    class: "radius-1",
+    title: "圆角背景",
   },
   {
-    attr: 'rb',
-    class: 'right-border'
-  }
-]
+    attr: "rb",
+    class: "right-border",
+    title: "侧边强调背景",
+  },
+];
 
 @Component({
   selector: "bc-fixed-toolbar",
-  template: `
-    <ng-content select="[fixed-toolbar-prefix]"></ng-content>
-
-    <button
-      class="toolbar-btn"
-      title="撤销"
-      (mousedown)="onActionMouseDown($event)"
-      (click)="undo()"
-      [disabled]="!doc?.crud?.undoManager?.isCanUndo()"
-    >
-      <i class="bc_icon bc_chehui"></i>
-    </button>
-    <button
-      class="toolbar-btn"
-      title="重做"
-      (mousedown)="onActionMouseDown($event)"
-      (click)="redo()"
-      [disabled]="!doc?.crud?.undoManager?.isCanRedo()"
-    >
-      <i class="bc_icon bc_huitui"></i>
-    </button>
-
-    <span class="toolbar-divider"></span>
-
-    <button
-      class="toolbar-btn toolbar-btn--style"
-      [disabled]="readonly || !canTransformBlocks"
-      [bcOverlayTrigger]="styleDropdown"
-      [bcOverlayDisabled]="readonly || !canTransformBlocks"
-      #styleTrigger="bcOverlayTrigger"
-    >
-      <span>{{ activeStyleItem.intro }}</span>
-      <i class="bc_icon bc_xiajaintou"></i>
-    </button>
-
-    <button
-      class="toolbar-btn toolbar-btn--dropdown"
-      title="字体缩放"
-      [disabled]="readonly || !allEditable"
-      [bcOverlayTrigger]="fontScalePicker"
-      [bcOverlayDisabled]="readonly || !allEditable"
-    >
-      <i class="bc_icon bc_wenben"></i>
-      <span class="toolbar-btn__scale">{{ activeFontScaleLabel }}</span>
-      <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
-    </button>
-
-    @for (item of inlineToggleActions; track item.value) {
-      <button
-        class="toolbar-btn"
-        [class.active]="isAttrActive(item.value)"
-        [title]="item.title"
-        [disabled]="readonly || !allEditable"
-        (mousedown)="onActionMouseDown($event)"
-        (click)="toggleInlineAttr(item.value)"
-      >
-        <i [class]="['bc_icon', item.icon]"></i>
-      </button>
-    }
-
-    <button
-      class="toolbar-btn"
-      title="文字/背景颜色"
-      [attr.disabled]="readonly || !allEditable ? '' : null"
-      [disabled]="readonly || !allEditable"
-      [bcOverlayTrigger]="colorPicker"
-      [bcOverlayDisabled]="readonly || !allEditable"
-      [style.color]="activeColors['color']"
-      [style.background-color]="activeColors['backColor']"
-    >
-      <i class="bc_icon bc_bianji"></i>
-    </button>
-
-    <button
-      class="toolbar-btn"
-      title="清除格式"
-      [disabled]="readonly || !allEditable"
-      (mousedown)="onActionMouseDown($event)"
-      (click)="clearFormat()"
-    >
-      <i class="bc_icon bc_quxiao"></i>
-    </button>
-
-    <button
-      class="toolbar-btn"
-      [class.active]="formatBrushActive"
-      [title]="formatBrushTitle"
-      [disabled]="readonly || (!formatBrushActive && !canCaptureFormatBrush())"
-      (mousedown)="onActionMouseDown($event)"
-      (click)="toggleFormatBrush()"
-    >
-      <i class="bc_icon bc_geshishua"></i>
-    </button>
-
-    <span class="toolbar-divider"></span>
-
-    @for (item of listActions; track item.value) {
-      <button
-        class="toolbar-btn"
-        [class.active]="activeFlavour === item.value"
-        [title]="item.title"
-        [disabled]="readonly || !canTransformBlocks"
-        (mousedown)="onActionMouseDown($event)"
-        (click)="setList(item.value)"
-      >
-        <i [class]="['bc_icon', item.icon]"></i>
-      </button>
-    }
-
-    @for (item of alignActions; track item.value) {
-      <button
-        class="toolbar-btn"
-        [class.active]="isAlignActive(item.value)"
-        [title]="item.title"
-        [disabled]="readonly || !allEditable"
-        (mousedown)="onActionMouseDown($event)"
-        (click)="setAlign(item.value)"
-      >
-        <i [class]="['bc_icon', item.icon]"></i>
-      </button>
-    }
-
-    <span class="toolbar-divider"></span>
-
-    <button
-      class="toolbar-btn"
-      [class.active]="isAttrActive('link')"
-      title="链接"
-      [disabled]="readonly || !allEditable || !isLinkAble || !hasTextSelection"
-      (mousedown)="onActionMouseDown($event)"
-      (click)="onLinkAction()"
-    >
-      <i class="bc_icon bc_lianjie"></i>
-    </button>
-
-    <button
-      class="toolbar-btn"
-      title="行内公式"
-      [disabled]="readonly || !allEditable || !isLinkAble || !hasTextSelection"
-      (mousedown)="onActionMouseDown($event)"
-      (click)="insertFormula()"
-    >
-      <i class="bc_icon bc_gongshi"></i>
-    </button>
-
-    <button
-      class="toolbar-btn toolbar-btn--dropdown"
-      title="插入表格"
-      [disabled]="readonly || !selectionJSON"
-      [bcOverlayTrigger]="quickTablePicker"
-      [bcOverlayDisabled]="readonly || !selectionJSON"
-      #quickTableTrigger="bcOverlayTrigger"
-    >
-      <i class="bc_icon bc_column-vertical"></i>
-      <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
-    </button>
-
-    <button
-      class="toolbar-btn toolbar-btn--dropdown"
-      title="分栏"
-      [disabled]="readonly || !selectionJSON"
-      [bcOverlayTrigger]="columnCountPicker"
-      [bcOverlayDisabled]="readonly || !selectionJSON"
-      #columnCountTrigger="bcOverlayTrigger"
-    >
-      <i class="bc_icon bc_fenlan"></i>
-      <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
-    </button>
-
-    <button
-      class="toolbar-btn"
-      title="插入图片"
-      [disabled]="readonly || !selectionJSON"
-      (mousedown)="onActionMouseDown($event)"
-      (click)="insertSchemaBlock('image')"
-    >
-      <i class="bc_icon bc_tupian-color"></i>
-    </button>
-
-    <button
-      class="toolbar-btn toolbar-btn--dropdown"
-      title="插入视频或音频"
-      [disabled]="readonly || !selectionJSON"
-      [bcOverlayTrigger]="mediaTypePicker"
-      [bcOverlayDisabled]="readonly || !selectionJSON"
-      #mediaTypeTrigger="bcOverlayTrigger"
-    >
-      <i class="bc_icon bc_shipin"></i>
-      <i class="bc_icon bc_xiajaintou toolbar-btn__caret"></i>
-    </button>
-
-    @if (extensionActions.length) {
-      <span class="toolbar-divider"></span>
-
-      @for (item of extensionActions; track item.key) {
-        @if (item.dividerBefore) {
-          <span class="toolbar-divider"></span>
-        }
-
-        <button
-          class="toolbar-btn"
-          [class.active]="!!item.active"
-          [title]="item.title"
-          [disabled]="readonly || !!item.disabled"
-          (mousedown)="onActionMouseDown($event)"
-          (click)="onExtensionAction(item)"
-        >
-          <i [class]="['bc_icon', item.icon]"></i>
-        </button>
-      }
-    }
-
-    <ng-content></ng-content>
-    <ng-content select="[fixed-toolbar-suffix]"></ng-content>
-
-    <ng-template #colorPicker>
-      <bc-color-picker
-        (colorPicked)="onColorPicked($event)"
-        [gapAround]="8"
-        [activeColors]="activeColors"
-      >
-        <div class="bc-color-group">
-          <div class="bc-color-group-title">背景图形</div>
-          <div class="bg-list">
-            @for (item of bgGraphList; track item.attr) {
-              <div
-                class="bg-graph-item"
-                [class]="item.class"
-                [class.active]="activeAttrs.get('bg') == item.attr"
-                (click)="onBgGraphPicked(item.attr)"
-              >
-                <span
-                  [style.background-color]="
-                    activeColors['backColor'] || '#f4a1a1'
-                  "
-                  [style.color]="activeColors['color'] || '#ffffff'"
-                  >文本</span
-                >
-              </div>
-            }
-          </div>
-        </div>
-      </bc-color-picker>
-    </ng-template>
-
-    <ng-template #fontScalePicker>
-      <bc-font-scale-picker
-        [current]="activeFontScale"
-        (pick)="onFontScalePicked($event)"
-      ></bc-font-scale-picker>
-    </ng-template>
-
-    <ng-template #quickTablePicker>
-      <bc-table-size-picker
-        (pick)="insertQuickTable($event, quickTableTrigger)"
-      ></bc-table-size-picker>
-    </ng-template>
-
-    <ng-template #columnCountPicker>
-      <bc-column-count-picker
-        [current]="columnPickerCurrent"
-        (pick)="insertColumnsBlock($event, columnCountTrigger)"
-      ></bc-column-count-picker>
-    </ng-template>
-
-    <ng-template #mediaTypePicker>
-      <bc-float-toolbar
-        [direction]="'column'"
-        (onItemClick)="onMediaTypePicked($event, mediaTypeTrigger)"
-        [gapAround]="8"
-      >
-        <bc-float-toolbar-item name="media" value="video" icon="bc_shipin">
-          插入视频
-        </bc-float-toolbar-item>
-        <bc-float-toolbar-item name="media" value="audio" icon="bc_yinpin">
-          插入音频
-        </bc-float-toolbar-item>
-      </bc-float-toolbar>
-    </ng-template>
-
-    <ng-template #styleDropdown>
-      <bc-float-toolbar
-        [direction]="'column'"
-        (onItemClick)="onStyleItemClicked($event, styleTrigger)"
-        [gapAround]="8"
-      >
-        @for (item of headingMenuList; track item.value) {
-          <bc-float-toolbar-item
-            [name]="item.name"
-            [value]="item.value"
-            [active]="isHeadingItemActive(item)"
-            >{{ item.intro }}
-          </bc-float-toolbar-item>
-        }
-      </bc-float-toolbar>
-    </ng-template>
-  `,
-  styles: [
-    `
-      :host {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        flex-wrap: wrap;
-        width: max-content;
-        padding: var(--bc-fixed-toolbar-padding, 5px 8px);
-        border: var(
-          --bc-fixed-toolbar-border,
-          1px solid var(--bc-float-toolbar-divider-color)
-        );
-        box-shadow: var(
-          --bc-fixed-toolbar-shadow,
-          0 6px 16px rgba(15, 15, 15, 0.08)
-        );
-        pointer-events: auto;
-        transition: opacity 0.12s ease;
-        will-change: transform;
-      }
-
-      :host(.hidden) {
-        opacity: 0;
-        visibility: hidden;
-      }
-
-      :host(.readonly) {
-        opacity: 0.6;
-        pointer-events: none;
-      }
-
-      .toolbar-btn {
-        height: 28px;
-        min-width: 28px;
-        border-radius: 6px;
-        background: transparent;
-        color: var(--bc-float-toolbar-item-color);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: all var(--bc-transition-fast);
-        padding: 0 6px;
-        line-height: 1;
-        border: 0;
-      }
-
-      .toolbar-btn:hover:not(:disabled) {
-        background: var(--bc-float-toolbar-item-hover-bg);
-      }
-
-      .toolbar-btn.active {
-        background: var(--bc-float-toolbar-item-active-bg);
-        color: var(--bc-active-color);
-      }
-
-      .toolbar-btn:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
-      }
-
-      .toolbar-btn > i {
-        font-size: 14px;
-        color: inherit;
-      }
-
-      .toolbar-btn__caret {
-        font-size: 10px !important;
-        opacity: .6;
-        flex-shrink: 0;
-      }
-
-      .toolbar-btn__scale {
-        font-size: 12px;
-        min-width: 26px;
-        text-align: center;
-      }
-
-      .toolbar-btn--dropdown {
-        gap: 4px;
-      }
-
-      .toolbar-btn--style {
-        gap: 4px;
-        min-width: 80px;
-        border: 1px solid var(--bc-border-color);
-      }
-
-      .toolbar-btn--style > span {
-        font-size: 12px;
-        flex: 1;
-        text-align: left;
-      }
-
-      .toolbar-btn--style > i:last-child {
-        font-size: 10px;
-        opacity: 0.6;
-      }
-
-      .toolbar-divider {
-        width: 1px;
-        height: 20px;
-        background: var(--bc-float-toolbar-divider-color);
-        margin: 0 2px;
-        flex-shrink: 0;
-      }
-
-      .bg-list {
-        display: flex;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-
-      .bg-graph-item {
-        width: 46px;
-        height: 27px;
-        border-radius: 2px;
-        border: 1px solid var(--bc-border-color);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-      }
-
-      .bg-graph-item.active {
-        border: 2px solid var(--bc-active-color);
-      }
-
-      .bg-graph-item:hover {
-        border: 2px solid var(--bc-active-color-light);
-      }
-
-      .bg-graph-item > span {
-        width: 35px;
-        height: 16px;
-        font-size: 11px;
-        color: #fff;
-        text-align: center;
-        background-color: #f4a1a1;
-      }
-
-      .bg-graph-item.none {
-        background: linear-gradient(
-          -29deg,
-          transparent 49%,
-          var(--bc-color-dark) 50%,
-          transparent 51%
-        );
-      }
-
-      .bg-graph-item.none > span {
-        display: none;
-      }
-
-      .bg-graph-item.radius-1 > span {
-        border-radius: 1em;
-      }
-
-      .bg-graph-item.right-border > span {
-        border-radius: 0.3em;
-        border-right: 0.25em solid var(--bc-active-color);
-      }
-    `,
-  ],
+  templateUrl: "./fixed-toolbar.component.html",
+  styleUrl: "./fixed-toolbar.component.scss",
   standalone: true,
   imports: [
-    BcOverlayTriggerDirective,
+    CsDropdownDirective,
+    CsDropdownMenuComponent,
+    CsMenuDirective,
+    CsMenuItemComponent,
+    CsSubmenuComponent,
+    CsTooltipDirective,
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
-    ColorPickerComponent,
+    CsColorPickerPanelComponent,
+    CsIconComponent,
     BcTableSizePickerComponent,
     BcColumnCountPickerComponent,
-    BcFontScalePickerComponent,
+    BcOrderedMarkerPickerComponent,
+    ShapePickerComponent,
+    TextBoxPresetPickerComponent,
+    WordArtPresetPickerComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     contenteditable: "false",
     "[class.readonly]": "readonly",
     "[class.hidden]": "!visible",
+    "[class.toolbar-mode--full]": "toolbarMode === 'full'",
+    "[class.toolbar-layout--wide]": "toolbarLayout === 'wide'",
+    "[class.toolbar-layout--balanced]": "toolbarLayout === 'balanced'",
+    "[class.toolbar-layout--compact]": "toolbarLayout === 'compact'",
+    "[class.toolbar-layout--narrow]": "toolbarLayout === 'narrow'",
     "[style.--bc-fixed-toolbar-top.px]": "stickyTop",
     "(mousedown)": "onToolbarMouseDown($event)",
   },
 })
-export class FixedTextToolbarComponent implements OnInit, OnDestroy {
+export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestroy {
+
+  private readonly layoutController = new FixedToolbarLayoutController(this.cdr, this.hostRef, this.zone);
+
+  protected get toolbarLayout() { return this.layoutController.toolbarLayout; }
+  protected set toolbarLayout(value: "wide" | "balanced" | "compact" | "narrow") { this.layoutController.toolbarLayout = value; }
+  protected get overflowedGroups() { return this.layoutController.overflowedGroups; }
+  protected set overflowedGroups(value: Set<string>) { this.layoutController.overflowedGroups = value; }
+
   private readonly _sub = new Subscription();
   private _toolbarHelper?: TextToolbarHelper;
-  private _formatBrushPayload: IFormatBrushPayload | null = null;
-  private _formatBrushSourceKey: string | null = null;
-  private _formatBrushLastAppliedKey: string | null = null;
-  private _isApplyingFormatBrush = false;
+  private _stateReader?: ToolbarStateReader;
+  private get stateReader(): ToolbarStateReader {
+    return this._stateReader ??= new ToolbarStateReader(() => this.doc, () => this.toolbarHelper, () => this.typographySettings, () => this.columnsCommands);
+  }
+  private _insertCommands?: ToolbarInsertController;
+  private _columnsCommands?: ToolbarColumnsCommands;
+  private readonly commandContext = {
+    isReadonly: () => this.readonly,
+    isDestroyed: () => this._destroyed,
+    getSelectionJSON: () => this.selectionJSON,
+    restoreSelection: () => this.restoreSelection(),
+    isLiveSelection: (selection: BlockCraft.Selection | null | undefined): selection is BlockCraft.Selection => this.isLiveSelection(selection),
+    isReadonlySelection: (selection: BlockCraft.Selection) => this.isReadonlySelection(selection),
+    getSelectedBlockIds: (selection: BlockCraft.Selection) => this.getSelectedBlockIds(selection),
+    syncToolbarState: (selection: BlockCraft.Selection | null) => this.syncToolbarState(selection),
+    markForCheck: () => this.cdr.markForCheck(),
+  };
 
-  constructor(private readonly cdr: ChangeDetectorRef) {}
+  private get insertCommands(): ToolbarInsertController {
+    return this._insertCommands ??= new ToolbarInsertController(() => this.doc, this.commandContext);
+  }
+
+  private get columnsCommands(): ToolbarColumnsCommands {
+    return this._columnsCommands ??= new ToolbarColumnsCommands(() => this.doc, this.commandContext);
+  }
+  private _formatBrush?: FormatBrushController;
+  protected get formatBrushActive() { return this.formatBrush.formatBrushActive; }
+  protected set formatBrushActive(value: boolean) { this.formatBrush.formatBrushActive = value; }
+
+  private get formatBrush(): FormatBrushController {
+    return this._formatBrush ??= new FormatBrushController(() => this.doc, {
+      getHelper: () => this.toolbarHelper,
+      canFormatTextSelection: selection => this.canFormatTextSelection(selection),
+      getHost: () => this.hostRef?.nativeElement,
+      isDestroyed: () => this._destroyed,
+      syncToolbarState: selection => this.syncToolbarState(selection),
+      markForCheck: () => this.cdr.markForCheck(),
+    });
+  }
+  private _typographySettings?: TypographySettingsController;
+
+  @Input()
+  get toolbarMode(): "simple" | "full" { return this.layoutController.toolbarMode; }
+  set toolbarMode(mode: "simple" | "full") { this.layoutController.toolbarMode = mode; }
+
+  /** 仅用户点击切换时发出；宿主负责保存个人偏好。 */
+  @Output() toolbarModeChange = new EventEmitter<"simple" | "full">();
+  // Keep two-row tooltips outside the command rows, including after modal focus restoration.
+  protected get fontActionsTooltipPlacement(): "top" | "bottom" {
+    return this.toolbarMode === "full" &&
+      (this.toolbarLayout === "wide" || this.toolbarLayout === "balanced")
+      ? "bottom"
+      : "top";
+  }
+
+  protected orderedMarkerDropdownOpen = false;
+  protected scriptDropdownOpen = false;
+  private preferredScriptValue: TScriptToggle = "sup";
+
+  constructor(
+    private readonly cdr: ChangeDetectorRef,
+    private readonly hostRef?: ElementRef<HTMLElement>,
+    @Optional() private readonly modalService?: CsModalService,
+    @Optional() private readonly zone?: NgZone,
+  ) { }
 
   @Input({ required: true })
   doc!: BlockCraft.Doc;
@@ -621,19 +372,53 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
   @Input()
   activeProps: Partial<IEditableBlockProps> = {};
 
+  protected activeTypography: IInlineTypographyState = {
+    ff: null,
+    fs: null,
+    ls: null,
+  };
+
+  protected activeParagraphTypography: IParagraphTypographyState = {
+    pfs: null,
+    lh: null,
+    psb: null,
+    psa: null,
+  };
+
+  protected readonly fontFamilies = TYPOGRAPHY_FONT_FAMILIES;
+  protected readonly quickFontSizePresets = FIXED_TOOLBAR_FONT_SIZE_PRESETS;
+  protected readonly fontSizeDropdownStyle = { width: "min-content" };
+  protected activeFontWeight: number | null | undefined = null;
+  protected activeFontSizePixels: number | undefined = undefined;
+  protected readonly quickLetterSpacingPresets =
+    FIXED_TOOLBAR_LETTER_SPACING_PRESETS;
+  protected readonly lineHeightPresets = PARAGRAPH_LINE_HEIGHT_PRESETS;
   @Input()
   activeFlavour: BlockCraft.BlockFlavour = "paragraph";
 
   @Input()
   allEditable = false;
 
+  /** 行间距属于块属性；混合选区中存在一个可编辑文本块即可执行。 */
+  canSetLineHeight = false;
+  canSetParagraphSpacing = false;
+
+  /** 字体缩放支持完整段落、局部文字与光标三种目标。 */
+  canSetFontScale = false;
+
   canTransformBlocks = false;
+
+  canUseColumns = false;
 
   /** 分栏按钮回显的栏数：选区在分栏内为当前栏数，否则为 1（单栏） */
   columnPickerCurrent = 1;
 
   @Input()
   isLinkAble = false;
+  protected formulaActive = false;
+  private closeReferencePad?: () => void;
+  private colorSelection?: ToolbarSelectionSession;
+  private restoreColorOnClose = false;
 
   private _hasTextSelection = false;
 
@@ -657,17 +442,27 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
 
   protected readonly headingMenuList = HEADING_MENU_LIST;
   protected readonly inlineToggleActions = INLINE_TOGGLE_ACTIONS;
+  protected readonly narrowInlineActions = NARROW_INLINE_ACTIONS;
+  protected readonly scriptActions = SCRIPT_ACTIONS;
   protected readonly listActions = LIST_ACTIONS;
   protected readonly alignActions = ALIGN_ACTIONS;
   protected readonly bgGraphList = BG_GRAPH_LIST;
-  protected formatBrushActive = false;
+  private _destroyed = false;
 
   protected get formatBrushTitle() {
-    return `格式刷（${IS_MAC ? "⌘" : "Ctrl"}+Shift+C）`;
+    const modifier = IS_MAC ? "⌘+Option" : "Ctrl+Alt";
+    return `格式刷${this.formatBrush.locked ? "（连续）" : ""}：单击刷一次，双击连续刷；Esc 或再次单击退出；${modifier}+C 复制格式，${modifier}+V 应用格式`;
   }
 
   ngOnInit() {
+    this._destroyed = false;
     this.syncToolbarState(this.doc.selection.value);
+    if (this.doc.interaction) {
+      this._sub.add(this.doc.interaction.policyChanges$.subscribe(() => {
+        this._insertCommands?.cancelDrawing();
+        this.cdr.markForCheck();
+      }));
+    }
 
     this._sub.add(
       this.doc.selection.changeObserve().subscribe(
@@ -677,9 +472,16 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
       ),
     );
 
+    if (this.doc.model?.contentChange$) {
+      this._sub.add(this.doc.model.contentChange$.pipe(
+        filter(change => this.stateReader.hasTypographyContext(change.blockIds)),
+        debounceTime(40),
+      ).subscribe(() => this.syncToolbarState(this.doc.selection.value)));
+    }
+
     this._sub.add(
       this.doc.event.add("selectEnd", () => {
-        void this.tryApplyFormatBrush(this.doc.selection.value);
+        void this.formatBrush.tryApplyFormatBrush(this.doc.selection.value);
       }),
     );
 
@@ -687,34 +489,58 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
       this.doc.readonlySwitch$.subscribe((readonly) => {
         this.readonly = readonly;
         if (readonly) {
-          this.clearFormatBrush();
+          this._typographySettings?.close();
+          this.colorSelection?.dispose();
+          this.textColorTrigger?.close();
+          this.backgroundColorTrigger?.close();
+          this.formatBrush.clearFormatBrush();
+          this._insertCommands?.cancelDrawing();
         }
         this.cdr.markForCheck();
       }),
     );
 
     this._sub.add(
-      fromEvent<KeyboardEvent>(document, "keydown").subscribe((evt) => {
-        if (this.isNativeInputTarget(evt.target)) return;
-
-        if (this.isFormatBrushHotkey(evt)) {
-          if (this.formatBrushActive || !this.canCaptureFormatBrush()) return;
+      fromEvent<KeyboardEvent>(document, "keydown", { capture: true }).subscribe((evt) => {
+        if (evt.key === "Escape" && this.colorPanelOpen) {
+          const trigger = this.activeColorPanel === 'color' ? this.textColorTrigger : this.backgroundColorTrigger;
+          this.restoreColorOnClose = true;
+          trigger?.close();
           evt.preventDefault();
-          this.activateFormatBrush();
+          evt.stopPropagation();
           return;
         }
-
-        if (evt.key !== "Escape" || !this.formatBrushActive) return;
-        evt.preventDefault();
-        this.clearFormatBrush();
-        this.cdr.markForCheck();
+        this.formatBrush.handleFormatBrushKeydown(evt);
       }),
     );
   }
 
+  ngAfterViewInit(): void {
+    this.layoutController.observeToolbarWidth();
+  }
+
   ngOnDestroy() {
-    this.clearFormatBrush();
+    this._destroyed = true;
+    this._typographySettings?.close();
+    this.colorSelection?.dispose();
+    this.closeReferencePad?.();
+    this.layoutController.destroy();
+    this._typographySettings?.destroy();
+    this._formatBrush?.destroy();
+    this._insertCommands?.destroy();
     this._sub.unsubscribe();
+  }
+
+  protected setToolbarMode(mode: "simple" | "full"): void {
+    if (mode === this.toolbarMode) return;
+    this.toolbarMode = mode;
+    this.toolbarModeChange.emit(mode);
+  }
+
+  protected nextToolbarLayout(
+    layout: "wide" | "balanced" | "compact" | "narrow",
+  ): "balanced" | "compact" | "narrow" | null {
+    return this.layoutController.nextToolbarLayout(layout);
   }
 
   protected get activeStyleItem(): IStyleMenuItem {
@@ -760,14 +586,12 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
 
   protected onStyleItemClicked(
     item: BcFloatToolbarItemComponent,
-    trigger: BcOverlayTriggerDirective,
+    trigger: IToolbarPopupController,
   ) {
-    trigger.closePanel();
+    trigger.close();
     this.runWithSelection(
       () => {
-        this.toolbarHelper.updateBlockProps({
-          heading: item.value || undefined,
-        });
+        this.toolbarHelper.applyHeading((item.value || null) as number | null);
       },
       { allowBlockTransform: true },
     );
@@ -786,6 +610,48 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
     });
   }
 
+  protected onNarrowInlineItemClicked(
+    item: BcFloatToolbarItemComponent,
+    trigger: IToolbarPopupController,
+  ) {
+    trigger.close();
+    const value = item.value as TInlineToggle;
+    if (value === "sup" || value === "sub") {
+      this.toggleScriptAttr(value);
+      return;
+    }
+    this.toggleInlineAttr(value);
+  }
+
+  protected get activeScriptAction(): IToolbarIconAction<TScriptToggle> {
+    const selectedValue = this.isAttrActive("sub")
+      ? "sub"
+      : this.isAttrActive("sup")
+        ? "sup"
+        : this.preferredScriptValue;
+    return SCRIPT_ACTIONS.find((item) => item.value === selectedValue)!;
+  }
+
+  protected toggleScriptAttr(value: TScriptToggle) {
+    const active = this.isAttrActive(value);
+    const other: TScriptToggle = value === "sup" ? "sub" : "sup";
+    this.preferredScriptValue = value;
+    this.runWithSelection(() => {
+      this.toolbarHelper.formatText({
+        [`a:${value}`]: active ? null : true,
+        [`a:${other}`]: null,
+      } as IInlineNodeAttrs);
+    });
+  }
+
+  protected onScriptItemClicked(
+    item: BcFloatToolbarItemComponent,
+    trigger: IToolbarPopupController,
+  ) {
+    trigger.close();
+    this.toggleScriptAttr(item.value as TScriptToggle);
+  }
+
   protected setList(flavour: TListFlavour) {
     this.runWithSelection(
       () => {
@@ -797,15 +663,92 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
     );
   }
 
+  /** Common marker preset for the selected ordered blocks; undefined means mixed/not applicable. */
+  protected get activeOrderedMarkerStyle():
+    | OrderedMarkerStyleId
+    | null
+    | undefined {
+    const selection = this.doc?.selection?.value;
+    if (this.activeFlavour !== "ordered" || !selection) return undefined;
+    let initialized = false;
+    let common: OrderedMarkerStyleId | null = null;
+    let selectedIds: string[];
+    try {
+      selectedIds = this.getSelectedBlockIds(selection);
+    } catch {
+      return undefined;
+    }
+    for (const blockId of selectedIds) {
+      if (this.doc.model.getFlavour(blockId) !== "ordered") continue;
+      const props = this.doc.model.getProps(blockId) as IBlockProps | null;
+      const current = isOrderedMarkerStyleId(props?.["ms"])
+        ? (props!["ms"] as OrderedMarkerStyleId)
+        : null;
+      if (!initialized) {
+        initialized = true;
+        common = current;
+      } else if (common !== current) {
+        return undefined;
+      }
+    }
+    return initialized ? common : undefined;
+  }
+
+  protected applyOrderedMarker(
+    style: OrderedMarkerStyleId | null,
+    trigger: IToolbarPopupController,
+  ) {
+    trigger.close();
+    this.runWithSelection(
+      () => {
+        const selection = this.doc.selection.value;
+        if (!selection) return;
+        const selectedIds = this.getSelectedBlockIds(selection);
+        const orderedIds = selectedIds.filter(
+          (id) => this.doc.model.getFlavour(id) === "ordered",
+        );
+        applyOrderedMarkerStyle(this.doc, orderedIds, style);
+
+        if (orderedIds.length !== selectedIds.length) {
+          this.toolbarHelper.transformBlocks("ordered", selection, {
+            ms: style,
+          });
+        }
+      },
+      { allowBlockTransform: true },
+    );
+  }
+
   protected isAlignActive(align: TAlignValue) {
     if (align === "left") return !this.activeProps.textAlign;
     return this.activeProps.textAlign === align;
   }
 
+  protected get activeAlignAction(): IToolbarIconAction<TAlignValue> {
+    return (
+      ALIGN_ACTIONS.find((item) => this.isAlignActive(item.value)) ??
+      ALIGN_ACTIONS[0]
+    );
+  }
+
+  protected onAlignItemClicked(
+    item: BcFloatToolbarItemComponent,
+    trigger: IToolbarPopupController,
+  ) {
+    if (item.name === "more-paragraph-settings") {
+      this.closePopupBeforeSettings(trigger);
+      this.openParagraphSettings(item.value as ParagraphSettingsTarget);
+      return;
+    }
+    trigger.close();
+    const align = ALIGN_ACTIONS.find((action) => action.value === item.value);
+    if (align) this.setAlign(align.value);
+  }
+
   protected setAlign(align: TAlignValue) {
     this.runWithSelection(() => {
       this.toolbarHelper.updateBlockProps({
-        textAlign: align === "left" ? undefined : (align as any),
+        textAlign: align === "left" ? undefined : align,
       });
     });
   }
@@ -813,9 +756,8 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
   protected onColorPicked(evt: {
     type: string;
     color: string | null;
-    group: ColorGroup;
   }) {
-    this.runWithSelection(() => {
+    this.colorSelection?.run(() => {
       switch (evt.type) {
         case "color":
           this.toolbarHelper.formatText({ "s:color": evt.color });
@@ -829,183 +771,420 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
     });
   }
 
+  protected activeColorPanel: 'color' | 'backColor' | null = null;
+  protected get colorPanelOpen(): boolean {
+    return this.activeColorPanel !== null;
+  }
+  protected recentTextColors: readonly string[] = [];
+  protected recentBackgroundColors: readonly string[] = [];
+  @ViewChild("textColorTrigger") private textColorTrigger?: CsDropdownDirective;
+  @ViewChild("backgroundColorTrigger") private backgroundColorTrigger?: CsDropdownDirective;
+
+  protected onColorTriggerMouseDown(event: MouseEvent): void {
+    event.stopPropagation();
+    // Let a focused colour field blur and confirm before switching panels.
+    if (!this.colorPanelOpen) event.preventDefault();
+  }
+
+  protected onColorPanelOpenChange(type: 'color' | 'backColor', open: boolean): void {
+    if (open) {
+      if (!this.colorSelection && this.selectionJSON) {
+        this.colorSelection = new ToolbarSelectionSession(this.doc, this.selectionJSON, () => {
+          this.textColorTrigger?.close();
+          this.backgroundColorTrigger?.close();
+        });
+      }
+      this.activeColorPanel = type;
+      (type === 'color' ? this.backgroundColorTrigger : this.textColorTrigger)?.close();
+    } else if (this.activeColorPanel === type) {
+      this.activeColorPanel = null;
+      // An outside click can close the old panel before the other trigger opens.
+      // Reconcile after that click, so a switch retains the saved text range.
+      queueMicrotask(() => {
+        if (this._destroyed || this.colorPanelOpen) return;
+        const focused = this.hostRef?.nativeElement.ownerDocument.activeElement;
+        const returnToEditor = this.restoreColorOnClose || !!focused && !!this.hostRef?.nativeElement.contains(focused);
+        this.restoreColorOnClose = false;
+        this.colorSelection?.finish(returnToEditor && !this._destroyed && !this.readonly);
+        this.colorSelection = undefined;
+        this.syncToolbarState(this.doc.selection.value);
+        this.cdr.markForCheck();
+      });
+    }
+  }
+
   protected onBgGraphPicked(bg: string | null) {
-    this.runWithSelection(() => {
+    this.colorSelection?.run(() => {
       this.toolbarHelper.formatText({ "a:bg": bg });
     });
   }
 
-  /** 当前选区共有的字体缩放比例（1 = 默认/正文大小）。 */
-  protected get activeFontScale(): number {
-    return this.parseFontScale(this.activeAttrs.get("fontSize"));
+  protected get activeFontSizeLabel(): string {
+    return this.activeFontSizePixels === undefined
+      ? "混合"
+      : `${Math.round(this.activeFontSizePixels * 10) / 10}`;
   }
 
-  protected get activeFontScaleLabel(): string {
-    return `${this.activeFontScale}×`;
+  private applyFontSize(value: number | null): void {
+    this.runWithSelection(
+      () => this.toolbarHelper.formatFontSizePixels(value),
+      { allowFontScaleTargets: true },
+    );
   }
 
-  /** 仅把 `<n>em` 解析为相对比例；px 等非比例值或缺省一律回退 1（默认大小）。 */
-  private parseFontScale(value: unknown): number {
-    if (typeof value === "string") {
-      const match = /^([\d.]+)em$/.exec(value.trim());
-      if (match) {
-        const n = Number.parseFloat(match[1]);
-        if (Number.isFinite(n) && n > 0) return Math.round(n * 100) / 100;
-      }
-    }
-    return 1;
+  protected get activeLineHeightLabel(): string {
+    const value = this.activeParagraphTypography.lh;
+    if (value === undefined) return "混合";
+    if (value === null) return "默认";
+    return `${Math.round(value * 100) / 100}×`;
   }
 
-  protected onFontScalePicked(ratio: number) {
-    // 用实时选区（与取色器一致）：picker 里的按钮在 mousedown 已 preventDefault，
-    // 不会夺走编辑器焦点，故 selection 始终是最新的——不能用面板打开时的快照，
-    // 否则「选号→输入→再选号」时会把光标回放到输入之前。
-    // 光标（collapsed）场景下 formatText 会把比例写进 pendingInsertAttrs，
-    // 后续输入自动套用该字号。
+  protected get activeLetterSpacingLabel(): string {
+    const value = this.activeTypography.ls;
+    if (value === undefined) return "混合";
+    return this.letterSpacingOptionLabel(value ?? 0);
+  }
+
+  protected get activeFontFamilyLabel(): string {
+    const family = this.activeTypography.ff;
+    if (family === undefined) return "多种字体";
+    if (family === null) return "默认字体";
+    return getTypographyFontFamily(family)?.label ?? "默认字体";
+  }
+
+  private applyInlineTypography(key: "ff" | "ls", value: unknown) {
     this.runWithSelection(() => {
-      this.toolbarHelper.formatText({
-        "s:fontSize": ratio === 1 ? null : `${ratio}em`,
-      } as IInlineNodeAttrs);
+      this.toolbarHelper.formatText(
+        createInlineTypographyPatch(key, value) as IInlineNodeAttrs,
+      );
     });
   }
 
-  protected async insertQuickTable(
-    evt: ITableSizePickedEvent,
-    trigger: BcOverlayTriggerDirective,
+  protected onFontFamilyItemClicked(
+    item: BcFloatToolbarItemComponent,
+    trigger: IToolbarPopupController,
+    parentTrigger?: IToolbarPopupController,
   ) {
-    if (this.readonly || !this.selectionJSON) return;
-    this.restoreSelection();
-    const selection = this.doc.selection.value;
-    if (!selection) return;
-
-    const inserted = await this.insertTable(evt.rows, evt.cols, selection);
-    if (!inserted) return;
-    trigger.closePanel();
-    this.doc.selection.recalculate();
-    this.syncToolbarState(this.doc.selection.value);
-    this.cdr.markForCheck();
+    if (item.name === "more-font-settings") {
+      this.closePopupBeforeSettings(trigger, parentTrigger);
+      this.openFontSettings(item.value as FontSettingsTarget);
+      return;
+    }
+    trigger.close();
+    parentTrigger?.close();
+    this.applyInlineTypography("ff", item.value);
   }
 
-  protected async insertColumnsBlock(
-    evt: IColumnCountPickedEvent,
-    trigger: BcOverlayTriggerDirective,
+  protected onFontSizeItemClicked(
+    item: BcFloatToolbarItemComponent,
+    trigger: IToolbarPopupController,
+    parentTrigger?: IToolbarPopupController,
   ) {
-    if (this.readonly || !this.selectionJSON) return;
-    this.restoreSelection();
-    const selection = this.doc.selection.value;
-    if (!selection) return;
+    if (item.name === "more-font-settings") {
+      this.closePopupBeforeSettings(trigger, parentTrigger);
+      this.openFontSettings(item.value as FontSettingsTarget);
+      return;
+    }
+    trigger.close();
+    parentTrigger?.close();
+    this.applyFontSize(item.value);
+  }
 
-    const changed = await this.insertColumns(evt.count, selection);
-    trigger.closePanel();
-    if (!changed) return;
-    this.doc.selection.recalculate();
-    this.syncToolbarState(this.doc.selection.value);
-    this.cdr.markForCheck();
+  protected onLetterSpacingItemClicked(
+    item: BcFloatToolbarItemComponent,
+    trigger: IToolbarPopupController,
+    parentTrigger?: IToolbarPopupController,
+  ) {
+    if (item.name === "more-font-settings") {
+      this.closePopupBeforeSettings(trigger, parentTrigger);
+      this.openFontSettings(item.value as FontSettingsTarget);
+      return;
+    }
+    trigger.close();
+    parentTrigger?.close();
+    this.applyInlineTypography("ls", item.value);
+  }
+
+  protected onLineHeightItemClicked(
+    item: BcFloatToolbarItemComponent,
+    trigger: IToolbarPopupController,
+    parentTrigger?: IToolbarPopupController,
+  ) {
+    if (item.name === "more-paragraph-settings") {
+      this.closePopupBeforeSettings(trigger, parentTrigger);
+      this.openParagraphSettings(item.value as ParagraphSettingsTarget);
+      return;
+    }
+    trigger.close();
+    parentTrigger?.close();
+    const value = normalizeTypographyLineHeight(item.value);
+    this.runWithSelection(
+      () => {
+        this.toolbarHelper.updateBlockProps({ lh: value });
+      },
+      { allowPartialEditableBlocks: true },
+    );
+  }
+
+  private closePopupBeforeSettings(
+    trigger: IToolbarPopupController,
+    parentTrigger?: IToolbarPopupController,
+  ): void {
+    // The modal restores its previously focused element on close. Hand focus
+    // back to the toolbar button so focusing the editor root cannot scroll it.
+    trigger.close(!parentTrigger);
+    parentTrigger?.close(true);
+  }
+
+  protected letterSpacingOptionLabel(value: number): string {
+    return `${Math.round(value * 1000) / 1000}em`;
+  }
+
+  protected onMenuAction(
+    event: { originalEvent: Event; },
+    trigger: IToolbarPopupController,
+  ): void {
+    const target = event.originalEvent.target;
+    if (!(target instanceof Element)) return;
+    const item = target.closest<HTMLElement>("[data-toolbar-command]");
+    if (!item || item.getAttribute("aria-disabled") === "true") return;
+    const command = item.dataset["toolbarCommand"];
+    trigger.close();
+    switch (command) {
+      case "undo":
+        this.undo();
+        break;
+      case "redo":
+        this.redo();
+        break;
+      case "clear-format":
+        this.clearFormat();
+        break;
+      case "format-brush":
+        this.toggleFormatBrush();
+        break;
+      case "link":
+        this.onLinkAction();
+        break;
+      case "formula":
+        this.insertFormula();
+        break;
+      case "insert-image":
+        this.insertSchemaBlock("image");
+        break;
+      case "insert-video":
+        this.insertSchemaBlock("video");
+        break;
+      case "insert-audio":
+        this.insertSchemaBlock("audio");
+        break;
+      case "extension": {
+        const action = this.extensionActions.find(
+          (action) => action.key === item.dataset["extensionKey"],
+        );
+        if (action) this.onExtensionAction(action);
+        break;
+      }
+    }
+  }
+
+  protected openSettings(kind: "text" | "paragraph", event: Event): void {
+    // The modal must restore focus to its trigger, not scroll the editor root into view.
+    (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+    if (kind === "text") this.openFontSettings("font-size");
+    else this.openParagraphSettings("paragraph-align");
+  }
+
+  protected openFontSettings(target: FontSettingsTarget): void {
+    if (this.readonly || !this.selectionJSON) return;
+    this.typographySettings.openFontSettings(target, this.selectionJSON);
+  }
+
+  protected openParagraphSettings(target: ParagraphSettingsTarget): void {
+    if (this.readonly || !this.selectionJSON) return;
+    this.typographySettings.openParagraphSettings(target, this.selectionJSON);
+  }
+
+  protected insertQuickTable(
+    evt: ITableSizePickedEvent,
+    trigger: IToolbarPopupController,
+  ) {
+    return this.insertCommands.insertQuickTable(evt, trigger);
+  }
+
+  protected insertColumnsBlock(
+    evt: IColumnCountPickedEvent,
+    trigger: IToolbarPopupController,
+  ) {
+    return this.columnsCommands.insertColumnsBlock(evt, trigger);
   }
 
   protected onMediaTypePicked(
     item: BcFloatToolbarItemComponent,
-    trigger: BcOverlayTriggerDirective,
+    trigger: IToolbarPopupController,
   ) {
-    trigger.closePanel();
+    trigger.close();
     if (item.value === "video" || item.value === "audio") {
       void this.insertSchemaBlock(item.value);
     }
   }
 
+  protected insertShape(
+    shapeType: ShapeKind,
+    trigger: IToolbarPopupController,
+  ) {
+    return this.insertCommands.insertShape(shapeType, trigger);
+  }
+
+  protected insertTextBox(
+    presetId: TextBoxPresetId,
+    trigger: IToolbarPopupController,
+  ): void {
+    return this.insertCommands.insertTextBox(presetId, trigger);
+  }
+
+  protected insertWordArt(
+    presetId: WordArtPresetId,
+    trigger: IToolbarPopupController,
+  ) {
+    return this.insertCommands.insertWordArt(presetId, trigger);
+  }
+
   protected onLinkAction() {
-    if (
-      this.readonly ||
-      !this.allEditable ||
-      !this.isLinkAble ||
-      !this.hasTextSelection
-    )
-      return;
+    if (this.readonly || !this.allEditable || !this.isLinkAble) return;
     if (this.isAttrActive("link")) {
-      this.runWithSelection(() => {
-        this.toolbarHelper.formatText({ "a:link": null });
-      });
-      return;
+      this.runWithSelection(() => this.toolbarHelper.formatText({ "a:link": null }));
+    } else {
+      this.openLinkPad();
     }
-    this.openLinkPad();
   }
 
   protected openLinkPad() {
-    this.restoreSelection();
-    const selection = this.doc.selection.value;
-    if (
-      !selection ||
-      !selection.isInSameBlock ||
-      selection.start.type !== "text" ||
-      !this.hasTextSelection
-    )
-      return;
-    const selectionJSON = selection.toJSON();
-
-    const rect = this.doc.selection.getSelectionRect()!;
-    const fake = this.doc.selection.createFakeRange(selection);
-    const overlay = this.doc.injector.get(Overlay);
-
-    const positionStrategy = overlay
-      .position()
-      .global()
-      .top(rect.bottom + "px")
-      .left(rect.left + "px");
-    const portal = new ComponentPortal(LinkInputPad);
-    const ovr = overlay.create({
-      positionStrategy,
-      hasBackdrop: true,
-      backdropClass: "cdk-overlay-transparent-backdrop",
+    this.openReferencePad(LinkInputPad, (pad, selection, confirm, close$) => {
+      pad.setInput("showTextInput", selection.collapsed);
+      pad.instance.onCancel.pipe(takeUntil(close$)).subscribe(() => close$.next());
+      pad.instance.onConfirm.pipe(takeUntil(close$)).subscribe(url => {
+        const text = pad.instance.textValue;
+        confirm(live => {
+          if (live.collapsed) {
+            if (!text.trim()) return;
+            this.replaceReference(live, {
+              insert: text, attributes: {
+                ...this.referenceInsertAttrs(live), "a:link": url,
+              }
+            });
+          } else {
+            this.toolbarHelper.formatText({ "a:link": url }, live);
+          }
+        });
+      });
     });
-
-    const close = () => {
-      ovr.dispose();
-      fake.destroy();
-      nextTick().then(() => {
-        this.doc.selection.replay(selectionJSON);
-        this.doc.selection.recalculate();
-        this.syncToolbarState(this.doc.selection.value);
-        this.cdr.markForCheck();
-      });
-    };
-
-    const cpr = ovr.attach(portal);
-    merge(ovr.backdropClick(), cpr.instance.onCancel)
-      .pipe(takeUntilDestroyed(cpr.instance.destroyRef))
-      .subscribe(close);
-    cpr.instance.onConfirm
-      .pipe(takeUntilDestroyed(cpr.instance.destroyRef))
-      .subscribe((url: string) => {
-        close();
-        if (selection.start.type !== "text") return;
-        const startBlock = selection.firstBlock as any;
-        const startOff = selection.start.offset;
-        const len =
-          selection.isInSameBlock && selection.end.type === "text"
-            ? selection.end.offset - startOff
-            : startBlock.textLength - startOff;
-        startBlock.formatText(startOff, len, { "a:link": url });
-      });
   }
 
   protected insertFormula() {
-    if (!this.hasTextSelection) return;
+    if (this.readonly || !this.allEditable || !this.isLinkAble) return;
     this.runWithSelection(() => {
-      const selection = this.doc.selection.value;
-      if (!selection || selection.start.type !== "text") return;
-      const block = selection.firstBlock as any;
-      const index = selection.start.offset;
-      const length =
-        selection.isInSameBlock && selection.end.type === "text"
-          ? selection.end.offset - index
-          : block.textLength - index;
-      const text = this.doc.selection.getSelectedText();
-      block.applyDeltaOperations([
-        ...(index > 0 ? [{ retain: index }] : []),
-        { delete: length },
-        { insert: { latex: text } },
-      ]);
+      const selection = this.doc.selection.value!;
+      const formula = this.selectedFormula(selection);
+      if (formula && typeof formula.insert === 'object') {
+        this.replaceReference(selection, { insert: String(formula.insert['latex']), attributes: formula.attributes });
+      } else if (!selection.collapsed) {
+        // Keep the existing selected-text-to-formula shortcut.
+        this.replaceReference(selection, { insert: { latex: this.doc.selection.getSelectedText() } });
+      } else {
+        this.openReferencePad(FormulaBlockToolbar, (pad, _selection, confirm, close$) => {
+          pad.setInput("doc", this.doc);
+          pad.instance.confirm.pipe(takeUntil(close$)).subscribe(latex => {
+            if (!latex.trim()) return;
+            confirm(live => this.replaceReference(live, { insert: { latex } }));
+          });
+        });
+      }
     });
+  }
+
+  /** Only an explicitly selected formula is active; a caret beside it is plain text. */
+  private selectedFormula(selection: BlockCraft.Selection | null) {
+    if (!selection || !selection.isInSameBlock || selection.start.type !== "text" ||
+      selection.end.type !== "text" || selection.end.offset - selection.start.offset !== 1) return null;
+    const runs = sliceDelta(this.doc.model.getTextDeltas(selection.start.blockId) ?? [],
+      selection.start.offset, selection.end.offset);
+    const run = runs[0];
+    return runs.length === 1 && run && typeof run.insert === "object" && 'latex' in run.insert ? run : null;
+  }
+
+  private referenceInsertAttrs(selection: BlockCraft.Selection): IInlineNodeAttrs {
+    if (selection.start.type !== "text") return {};
+    const { blockId, offset } = selection.start;
+    const pending = this.doc.inputManger.peekNextInsertAttrs({ blockId, index: offset });
+    if (pending) return { ...pending };
+    const index = Math.max(0, offset - (selection.collapsed ? 1 : 0));
+    return { ...sliceDelta(this.doc.model.getTextDeltas(blockId) ?? [], index, index + 1)[0]?.attributes };
+  }
+
+  private replaceReference(selection: BlockCraft.Selection, run: DeltaInsert): void {
+    if (selection.start.type !== "text" || selection.end.type !== "text") return;
+    const { blockId, offset } = selection.start;
+    const attrs = this.referenceInsertAttrs(selection);
+    delete attrs['a:link'];
+    this.doc.crud.undoManager.stopCapturing();
+    this.doc.crud.applyTextDelta(blockId, [
+      ...(offset ? [{ retain: offset }] : []),
+      ...(selection.end.offset > offset ? [{ delete: selection.end.offset - offset }] : []),
+      run,
+    ]);
+    const end = offset + (typeof run.insert === 'string' ? run.insert.length : 1);
+    this.doc.selection.setSelection({ blockId, type: 'text', index: end, length: 0 });
+    // Links and formulas are explicit insertions; following text starts outside them.
+    this.doc.inputManger.setNextInsertAttrs(attrs, { blockId, index: end });
+    this.doc.crud.undoManager.stopCapturing();
+  }
+
+  private openReferencePad<T>(component: Type<T>, setup: (
+    pad: import('@angular/core').ComponentRef<T>, selection: BlockCraft.Selection,
+    confirm: (apply: (selection: BlockCraft.Selection) => void) => void, close$: Subject<void>,
+  ) => void): void {
+    this.restoreSelection();
+    const selection = this.doc.selection.value;
+    if (!this.canFormatTextSelection(selection) || !selection?.isInSameBlock ||
+      selection.start.type !== 'text' || selection.end.type !== 'text') return;
+    this.closeReferencePad?.();
+    const close$ = new Subject<void>();
+    const close = () => close$.next();
+    const session = new ToolbarSelectionSession(this.doc, selection.toJSON(), close);
+    if (!session.resolve()) return;
+    this.closeReferencePad = close;
+    const { componentRef, overlayRef } = this.doc.overlayService.createConnectedOverlay<T>({
+      target: selection.firstBlock,
+      // These input panels belong to the fixed toolbar, including hosts whose
+      // document canvas is wider than the visible viewport.
+      clampTo: this.doc.root.hostElement.ownerDocument.documentElement,
+      component,
+      backdrop: true,
+      positions: [getPositionWithOffset('bottom-left', 0, 8), getPositionWithOffset('top-left', 0, 8)],
+    }, close$);
+    close$.pipe(take(1)).subscribe(() => {
+      if (this.closeReferencePad === close) this.closeReferencePad = undefined;
+      if (session.finish(!this._destroyed && !this.readonly)) {
+        this.syncToolbarState(this.doc.selection.value);
+        this.cdr.markForCheck();
+      }
+    });
+    overlayRef.keydownEvents().pipe(takeUntil(close$)).subscribe(event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+    });
+    setup(componentRef, selection, apply => {
+      const saved = session.resolve();
+      close();
+      const live = this.doc.selection.value;
+      if (this.readonly || !this.canFormatTextSelection(live) || !live?.isInSameBlock ||
+        live.start.type !== 'text' || live.end.type !== 'text') return;
+      // A removed source block must never redirect confirmation to another selection.
+      if (!saved) return;
+      apply(live);
+      this.syncToolbarState(this.doc.selection.value);
+      this.cdr.markForCheck();
+    }, close$);
   }
 
   protected clearFormat() {
@@ -1022,8 +1201,12 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
         "a:link": null,
         "s:color": null,
         "s:background": null,
+        "t:ff": null,
+        "t:fs": null,
+        "t:ls": null,
         "s:fontSize": null,
         "s:fontFamily": null,
+        "s:letterSpacing": null,
       } as unknown as IInlineNodeAttrs);
       // if (this.activeFlavour !== 'paragraph') {
       //   this.toolbarHelper.transformBlocks('paragraph')
@@ -1031,44 +1214,31 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
       this.toolbarHelper.updateBlockProps({
         heading: undefined,
         textAlign: undefined,
+        pfs: null,
+        lh: null,
       });
     });
   }
 
-  protected toggleFormatBrush() {
-    if (this.formatBrushActive) {
-      this.clearFormatBrush();
-      this.cdr.markForCheck();
-      return;
-    }
-
-    this.activateFormatBrush();
+  protected toggleFormatBrush(event?: MouseEvent) {
+    return this.formatBrush.toggleFormatBrush(event);
   }
 
-  protected activateFormatBrush() {
-    if (this.formatBrushActive) {
-      this.cdr.markForCheck();
-      return;
-    }
-
-    const selection = this.doc.selection.value;
-    if (!this.canCaptureFormatBrush(selection)) return;
-    if (!selection) return;
-
-    const payload = this.buildFormatBrushPayload(selection);
-    if (!payload) return;
-
-    this._formatBrushPayload = payload;
-    this._formatBrushSourceKey = this.getSelectionKey(selection);
-    this._formatBrushLastAppliedKey = null;
-    this.formatBrushActive = true;
-    this.cdr.markForCheck();
+  protected activateFormatBrush(locked = false) {
+    return this.formatBrush.activateFormatBrush(locked);
   }
 
   protected onExtensionAction(action: IFixedToolbarExtensionAction) {
+    if (this.readonly || action.disabled) return;
+
+    const resolvedSelection = this.resolveExtensionActionSelection();
+    const selection = this.doc.selection.value;
+    if (this.isLiveSelection(selection) && this.isReadonlySelection(selection))
+      return;
+
     this.extensionAction.emit({
       action,
-      selection: this.selectionJSON,
+      selection: resolvedSelection,
       doc: this.doc,
     });
   }
@@ -1077,42 +1247,31 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
     this.syncToolbarState(selection);
   }
 
-  private clearFormatBrush() {
-    this.formatBrushActive = false;
-    this._formatBrushPayload = null;
-    this._formatBrushSourceKey = null;
-    this._formatBrushLastAppliedKey = null;
-    this._isApplyingFormatBrush = false;
-  }
-
-  private isNativeInputTarget(target: EventTarget | null) {
-    return target instanceof HTMLElement && !!target.closest("input,textarea,select");
-  }
-
-  private isFormatBrushHotkey(evt: KeyboardEvent) {
-    return (
-      evt.key.toLowerCase() === "c" &&
-      evt.shiftKey &&
-      !evt.altKey &&
-      (IS_MAC ? evt.metaKey : evt.ctrlKey)
-    );
-  }
-
   private runWithSelection(
     run: () => void,
-    options?: { allowBlockTransform?: boolean },
+    options?: {
+      allowBlockTransform?: boolean;
+      allowPartialEditableBlocks?: boolean;
+      allowParagraphSpacingTargets?: boolean;
+      allowFontScaleTargets?: boolean;
+    },
   ) {
     if (this.readonly) return;
     this.restoreSelection();
 
     const selection = this.doc.selection.value;
-    const canRun = options?.allowBlockTransform
-      ? this.canTransformSelection(selection)
-      : this.canFormatTextSelection(selection);
+    const canRun = options?.allowFontScaleTargets
+      ? this.canSetFontScaleForSelection(selection)
+      : options?.allowParagraphSpacingTargets
+        ? this.canSetParagraphSpacingForSelection(selection)
+        : options?.allowPartialEditableBlocks
+          ? this.canSetLineHeightForSelection(selection)
+          : options?.allowBlockTransform
+            ? this.canTransformSelection(selection)
+            : this.canFormatTextSelection(selection);
     if (!canRun) return;
     run();
 
-    this.doc.selection.recalculate();
     const current = this.doc.selection.value;
     this.syncToolbarState(current);
     this.cdr.markForCheck();
@@ -1120,486 +1279,93 @@ export class FixedTextToolbarComponent implements OnInit, OnDestroy {
 
   private restoreSelection() {
     if (!this.selectionJSON) return;
-    try {
-      this.doc.selection.replay(this.selectionJSON);
-    } catch {}
+    this.replaySelection(this.selectionJSON);
   }
 
-  private canInsertBlock(
+  private replaySelection(selectionJSON: ISelectionJSON | null) {
+    if (this._destroyed || !selectionJSON) return false;
+    try {
+      this.doc.selection.replay(selectionJSON);
+      return this.isLiveSelection(this.doc.selection.value);
+    } catch {
+      return false;
+    }
+  }
+
+  private resolveExtensionActionSelection() {
+    if (!this.selectionJSON) return null;
+    if (!this.replaySelection(this.selectionJSON)) {
+      this.syncToolbarState(this.doc.selection.value);
+      return null;
+    }
+    return this.doc.selection.value?.toJSON() ?? null;
+  }
+
+  protected canInsertBlock(
     flavour: BlockCraft.BlockFlavour,
     selection: BlockCraft.Selection | null = this.doc.selection.value,
   ) {
-    return !!selection;
+    return this.insertCommands.canInsertBlock(flavour, selection);
   }
 
   protected canCaptureFormatBrush(
     selection: BlockCraft.Selection | null = this.doc.selection.value,
   ) {
-    return this.canFormatTextSelection(selection);
+    return this.formatBrush.canCaptureFormatBrush(selection);
   }
 
-  private canApplyFormatBrush(selection: BlockCraft.Selection | null) {
-    return (
-      this.canFormatTextSelection(selection) &&
-      !!selection &&
-      !selection.collapsed &&
-      !selection.isEmpty
-    );
-  }
-
-  private buildFormatBrushPayload(selection: BlockCraft.Selection) {
-    const common = this.toolbarHelper.getCurrentCommonAttrs(selection);
-    if (!common.allEditable || selection.start.type !== "text") return null;
-
-    const inlineAttrs: IInlineNodeAttrs = {
-      "a:bold": this.readFormatBrushAttr(common.attrs, "bold"),
-      "a:italic": this.readFormatBrushAttr(common.attrs, "italic"),
-      "a:underline": this.readFormatBrushAttr(common.attrs, "underline"),
-      "a:strike": this.readFormatBrushAttr(common.attrs, "strike"),
-      "a:code": this.readFormatBrushAttr(common.attrs, "code"),
-      "a:sup": this.readFormatBrushAttr(common.attrs, "sup"),
-      "a:sub": this.readFormatBrushAttr(common.attrs, "sub"),
-      "a:bg": this.readFormatBrushAttr(common.attrs, "bg"),
-      "s:color": common.colors["color"] ?? null,
-      "s:background": common.colors["backColor"] ?? null,
-      "s:fontSize": this.readFormatBrushAttr(common.attrs, "fontSize"),
-    } as IInlineNodeAttrs;
-
-    return {
-      inlineAttrs,
-    } satisfies IFormatBrushPayload;
-  }
-
-  private readFormatBrushAttr(attrs: Map<string, any>, key: string) {
-    return attrs.has(key) ? attrs.get(key) : null;
-  }
-
-  private getSelectionKey(selection: BlockCraft.Selection | null) {
-    return selection ? JSON.stringify(selection.toJSON()) : null;
-  }
-
-  private resolveInsertAnchor(
-    flavour: BlockCraft.BlockFlavour,
-    selection: BlockCraft.Selection,
-  ) {
-    let anchor: BlockCraft.BlockComponent | null = selection.lastBlock;
-    while (
-      anchor?.parentBlock &&
-      !this.doc.schemas.isValidChildren(flavour, anchor.parentBlock.flavour)
-    ) {
-      anchor = anchor.parentBlock;
-    }
-    if (
-      !anchor ||
-      !anchor.parentBlock ||
-      !this.doc.schemas.isValidChildren(flavour, anchor.parentBlock.flavour)
-    ) {
-      return null;
-    }
-    return anchor;
-  }
-
-  private async tryApplyFormatBrush(selection: BlockCraft.Selection | null) {
-    if (
-      !this.formatBrushActive ||
-      !this._formatBrushPayload ||
-      this._isApplyingFormatBrush ||
-      !this.canApplyFormatBrush(selection)
-    ) {
-      return false;
-    }
-
-    const selectionKey = this.getSelectionKey(selection);
-    if (
-      !selectionKey ||
-      selectionKey === this._formatBrushSourceKey ||
-      selectionKey === this._formatBrushLastAppliedKey
-    ) {
-      return false;
-    }
-
-    this._isApplyingFormatBrush = true;
-    this._formatBrushLastAppliedKey = selectionKey;
-
-    try {
-      if (!selection) return false;
-      await this.applyFormatBrushPayload(selection, this._formatBrushPayload);
-      this.doc.selection.recalculate();
-      this.clearFormatBrush();
-      this.syncToolbarState(this.doc.selection.value);
-      this.cdr.markForCheck();
-      return true;
-    } finally {
-      void nextTick().then(() => {
-        this._isApplyingFormatBrush = false;
-      });
-    }
-  }
-
-  private async applyFormatBrushPayload(
-    selection: BlockCraft.Selection,
-    payload: IFormatBrushPayload,
-  ) {
-    this.toolbarHelper.formatText(payload.inlineAttrs, selection);
-  }
-
-  protected async insertSchemaBlock(flavour: "image" | "video" | "audio") {
-    if (this.readonly || !this.selectionJSON) return;
-    this.restoreSelection();
-    const selection = this.doc.selection.value;
-    if (!selection) return;
-
-    const schema = this.doc.schemas.get(flavour);
-    if (!schema) return;
-
-    const anchor = this.resolveInsertAnchor(flavour, selection);
-    if (!anchor) {
-      this.doc.messageService.warn(`此处不能添加${schema.metadata.label}`);
-      return;
-    }
-
-    const blockCreator = this.doc.injector.get(BLOCK_CREATOR_SERVICE_TOKEN);
-
-    try {
-      const params = await blockCreator.getParamsByScheme(schema as any);
-      if (!params) return;
-
-      const snapshot = this.doc.schemas.createSnapshot(flavour, params as any);
-      await this.doc.chain().insertAfterSnapshots(anchor, [snapshot]).run();
-      this.doc.selection.selectOrSetCursorAtBlock(snapshot.id, true);
-      this.doc.selection.recalculate();
-      this.syncToolbarState(this.doc.selection.value);
-      this.cdr.markForCheck();
-    } catch {
-    }
-  }
-
-  private async insertTable(
-    rows: number,
-    cols: number,
-    selection: BlockCraft.Selection,
-  ) {
-    const safeRows = Math.max(1, Math.min(12, Math.floor(rows) || 0));
-    const safeCols = Math.max(1, Math.min(12, Math.floor(cols) || 0));
-    const anchor = this.resolveInsertAnchor("table", selection);
-    if (!anchor) return null;
-
-    const tableSnapshot = this.doc.schemas.createSnapshot("table", [
-      safeRows,
-      safeCols,
-    ]);
-    await this.doc.chain().insertAfterSnapshots(anchor, [tableSnapshot]).run();
-
-    const firstParagraphId = (tableSnapshot as any).children?.[0]?.children?.[0]
-      ?.children?.[0]?.id as string | undefined;
-    if (firstParagraphId) {
-      this.doc.selection.setCursorAtBlock(firstParagraphId, true);
-    } else {
-      this.doc.selection.selectOrSetCursorAtBlock(tableSnapshot.id, true);
-    }
-    return tableSnapshot;
-  }
-
-  private async insertColumns(count: number, selection: BlockCraft.Selection) {
-    const safeCount = Math.max(1, Math.min(8, Math.floor(count) || 0));
-
-    // 选区在分栏内：调整当前分栏的栏数（目标 1 栏 = 取消分栏）
-    const columnsBlock = this.findColumnsAncestor(selection.firstBlock);
-    if (columnsBlock) {
-      return this.applyColumnCount(columnsBlock, safeCount);
-    }
-
-    // 选区在分栏外：选 1 栏视为维持单栏、不处理；≥2 栏把当前选区（单块或多块）就地转成分栏
-    if (safeCount < 2) return null;
-    return this.convertSelectedBlocksToColumns(safeCount, selection);
-  }
-
-  /** 从给定块向上查找最近的分栏（columns）祖先块；找不到返回 null。 */
-  private findColumnsAncestor(
-    block: BlockCraft.BlockComponent | null | undefined,
-  ): BlockCraft.BlockComponent | null {
-    let cur: BlockCraft.BlockComponent | null | undefined = block;
-    while (cur) {
-      if (cur.flavour === "columns") return cur;
-      cur = cur.parentBlock;
-    }
-    return null;
-  }
-
-  /**
-   * 调整已有分栏块的栏数：
-   * - 目标 1 栏 → 取消分栏（解散为上下布局）。
-   * - 目标 > 当前 → 末尾追加空栏。
-   * - 目标 < 当前 → 把多余栏的内容并入最后保留的栏，再删除多余栏。
-   * 列宽由分栏块的 onChildrenChange 自动按等分重算。
-   */
-  private applyColumnCount(
-    columnsBlock: BlockCraft.BlockComponent,
-    targetCount: number,
-  ) {
-    const current = columnsBlock.childrenLength;
-    if (targetCount <= 1) return this.dissolveColumns(columnsBlock);
-    if (targetCount === current) return columnsBlock;
-
-    if (targetCount > current) {
-      const newColumns = Array.from({ length: targetCount - current }, () =>
-        this.doc.schemas.createSnapshot("column", []),
-      );
-      this.doc.crud.transact(() => {
-        this.doc.crud.insertBlocks(columnsBlock.id, current, newColumns);
-      });
-      return columnsBlock;
-    }
-
-    // targetCount < current：把多余栏的内容并入最后保留的栏后删除；仅含空段落的栏直接丢弃
-    const columnIds = [...columnsBlock.childrenIds];
-    const keepLastId = columnIds[targetCount - 1];
-    const removeIds = columnIds.slice(targetCount);
-    this.doc.crud.transact(() => {
-      for (const removeId of removeIds) {
-        const removeCol = this.doc.getBlockById(removeId);
-        if (removeCol && !this.isColumnEffectivelyEmpty(removeCol)) {
-          const keepLen = this.doc.getBlockById(keepLastId)?.childrenLength ?? 0;
-          this.doc.crud.moveBlocks(
-            removeId,
-            0,
-            removeCol.childrenLength,
-            keepLastId,
-            keepLen,
-          );
-        }
-        this.doc.crud.deleteBlockById(removeId);
-      }
-    });
-    return columnsBlock;
-  }
-
-  /**
-   * 解散分栏：把分栏块内所有栏的内容按顺序平铺回分栏块所在的父级（上下布局），
-   * 随后删除已清空的分栏块。
-   */
-  private dissolveColumns(columnsBlock: BlockCraft.BlockComponent) {
-    const parent = columnsBlock.parentBlock;
-    if (!parent) return null;
-    const parentId = parent.id;
-    const columnIds = [...columnsBlock.childrenIds];
-
-    // 插入位置始终紧接在分栏块之前；每移走一栏内容，分栏块随之后移，insertAt 同步累加。
-    let insertAt = columnsBlock.getIndexOfParent();
-    let firstContentId: string | undefined;
-    let movedAny = false;
-    this.doc.crud.transact(() => {
-      for (const colId of columnIds) {
-        const col = this.doc.getBlockById(colId);
-        // 仅含空段落的栏直接丢弃，不平铺出来
-        if (!col || this.isColumnEffectivelyEmpty(col)) continue;
-        // 必须在移动前取数：moveBlocks 会清空该栏，移动后 childrenLength 归零，
-        // 直接复用会导致 insertAt 不前进、各栏内容被插到前一栏之前（顺序反转）。
-        const childCount = col.childrenLength;
-        if (!firstContentId) firstContentId = col.childrenIds[0];
-        this.doc.crud.moveBlocks(colId, 0, childCount, parentId, insertAt);
-        insertAt += childCount;
-        movedAny = true;
-      }
-      // 全部栏都为空时：仅当分栏块是父级唯一子块（删除后会留空洞）才补一个空段落占位
-      if (!movedAny && parent.childrenLength <= 1) {
-        const placeholder = this.doc.schemas.createSnapshot("paragraph", []);
-        this.doc.crud.insertBlocks(parentId, insertAt, [placeholder]);
-        firstContentId = placeholder.id;
-      }
-      // 各栏已清空，删除整个分栏块
-      this.doc.crud.deleteBlockById(columnsBlock.id);
-    });
-
-    if (firstContentId) {
-      this.doc.selection.selectOrSetCursorAtBlock(firstContentId, true);
-    }
-    return columnsBlock;
-  }
-
-  /** 判断某一栏是否"只有空段落"：无子块，或所有子块都是空文本段落 */
-  private isColumnEffectivelyEmpty(
-    columnBlock: BlockCraft.BlockComponent,
-  ): boolean {
-    const childIds = columnBlock.childrenIds;
-    if (!childIds.length) return true;
-    return childIds.every((id) => {
-      const child = this.doc.getBlockById(id);
-      if (!child || child.flavour !== "paragraph") return false;
-      return this.doc.isEditable(child) && child.textLength === 0;
-    });
-  }
-
-  /**
-   * 行转列：把选区覆盖的同级块（≥1 个）就地包进 `count` 个并排的栏中。
-   *
-   * - 单块选区（光标只在一个段落内）：该块进第一栏，其余栏保留默认空段落 →
-   *   当前段落原地变成分栏，而不是在下方新增空分栏。
-   * - 行数 == 栏数：一栏放一块（如选 2 行选 2 栏 → 上下两行变左右两栏）。
-   * - 行数 > 栏数：按顺序连续均分，靠前的栏多放一块。
-   * - 行数 < 栏数：靠前的栏每栏一块，多出来的空栏保留默认空段落。
-   *
-   * 仅当选中的块同属一个父块、可作为 column 子块、且父块允许放置 columns 时才生效；
-   * 否则返回 null（不创建分栏）。
-   */
-  private convertSelectedBlocksToColumns(
-    count: number,
-    selection: BlockCraft.Selection,
-  ) {
-    const columnSchema = this.doc.schemas.get("column");
-    if (!columnSchema) return null;
-
-    const betweenIds = this.doc.queryBlocksBetween(
-      selection.firstBlock,
-      selection.lastBlock,
-      true,
-    );
-    if (betweenIds.length < 1) return null;
-
-    const blocks = betweenIds
-      .map((id) => this.doc.getBlockById(id))
-      .filter((b) => !!b);
-    if (blocks.length < 1) return null;
-
-    const parent = blocks[0].parentBlock;
-    if (!parent) return null;
-
-    // 必须同父、可作为列内容、父块允许放置 columns，否则不转换
-    const sameParent = blocks.every((b) => b.parentId === parent.id);
-    const allValidChildren = blocks.every((b) =>
-      this.doc.schemas.isValidChildren(b.flavour, columnSchema),
-    );
-    if (
-      !sameParent ||
-      !allValidChildren ||
-      !this.doc.schemas.isValidChildren("columns", parent.flavour)
-    ) {
-      return null;
-    }
-
-    // 计算每栏分得的块数（连续均分，余数分给靠前的栏）
-    const total = blocks.length;
-    const base = Math.floor(total / count);
-    const remainder = total % count;
-    const takes = Array.from(
-      { length: count },
-      (_, c) => base + (c < remainder ? 1 : 0),
-    );
-
-    const columnsSnapshot = this.doc.schemas.createSnapshot("columns", [count]);
-    const columnSnapshots = (columnsSnapshot as any).children as any[];
-    // 接收块的栏清空默认段落；空栏保留默认段落以满足列容器非空约束
-    takes.forEach((take, c) => {
-      if (take > 0 && columnSnapshots[c]) columnSnapshots[c].children = [];
-    });
-
-    const parentId = parent.id;
-    const firstIndex = blocks[0].getIndexOfParent();
-    const firstBlockId = blocks[0].id;
-
-    // 插入 columns 后，源块整体后移一位，落在 [firstIndex + 1, ...) 的连续区间。
-    // 预先算出每栏对应的源块起始位置。
-    const starts: number[] = [];
-    let acc = firstIndex + 1;
-    for (let c = 0; c < count; c++) {
-      starts.push(acc);
-      acc += takes[c];
-    }
-
-    // 第一笔事务先插入 columns 块，待 VM 物化出 column 子块后，
-    // 第二笔事务再把源块移入对应栏（与 dnd.service 的分栏创建保持一致）。
-    this.doc.crud.transact(() => {
-      this.doc.crud.insertBlocks(parentId, firstIndex, [columnsSnapshot]);
-    });
-    this.doc.crud.transact(() => {
-      // 自右向左搬移：每次移走的都是当前末段，不会影响尚未搬移的靠前块的索引。
-      for (let c = count - 1; c >= 0; c--) {
-        const take = takes[c];
-        if (take <= 0) continue;
-        const colId = columnSnapshots[c]?.id;
-        if (!colId) continue;
-        this.doc.crud.moveBlocks(parentId, starts[c], take, colId, 0);
-      }
-    });
-
-    this.doc.selection.selectOrSetCursorAtBlock(firstBlockId, true);
-    return columnsSnapshot;
+  protected insertSchemaBlock(flavour: "image" | "video" | "audio") {
+    return this.insertCommands.insertSchemaBlock(flavour);
   }
 
   private syncToolbarState(selection: BlockCraft.Selection | null) {
-    if (!selection) {
-      this.activeAttrs = new Map<string, any>();
-      this.activeColors = {};
-      this.activeProps = {};
-      this.activeFlavour = "paragraph";
-      this.allEditable = false;
-      this.canTransformBlocks = false;
-      this.selectionJSON = null;
-      this.columnPickerCurrent = 1;
-      this.isLinkAble = false;
-      this.hasTextSelection = false;
-      this.cdr.markForCheck();
-      return;
-    }
-
-    this.selectionJSON = selection.toJSON();
-    // 分栏按钮回显：选区在分栏内显示当前栏数，否则按"单栏"显示
-    const columnsBlock = this.findColumnsAncestor(selection.firstBlock);
-    this.columnPickerCurrent = columnsBlock ? columnsBlock.childrenLength : 1;
-    this.canTransformBlocks = this.canTransformSelection(selection);
-    if (!this.canTransformBlocks) {
-      this.activeAttrs = new Map<string, any>();
-      this.activeColors = {};
-      this.activeProps = {};
-      this.activeFlavour = "paragraph";
-      this.allEditable = false;
-      this.isLinkAble = false;
-      this.hasTextSelection = false;
-      this.cdr.markForCheck();
-      return;
-    }
-
-    const common = this.toolbarHelper.getCurrentCommonAttrs(selection);
-    this.activeProps = { ...common.props };
-    this.activeFlavour = common.flavour || "paragraph";
-    this.allEditable = this.canFormatTextSelection(selection);
-    this.activeAttrs = this.allEditable
-      ? new Map(common.attrs)
-      : new Map<string, any>();
-    this.activeColors = this.allEditable ? { ...common.colors } : {};
-    this.isLinkAble =
-      this.allEditable &&
-      selection.isInSameBlock &&
-      selection.start.type === "text";
-    this.hasTextSelection =
-      this.allEditable &&
-      selection.isInSameBlock &&
-      selection.start.type === "text" &&
-      !selection.collapsed &&
-      !selection.isEmpty;
+    // 弹窗暂时持有焦点时，继续保留已有选区书签与按钮状态。
+    if (!selection && (this.colorPanelOpen || this.closeReferencePad || this._typographySettings?.isOpen)) return;
+    this.formulaActive = this.isLiveSelection(selection) && !!this.selectedFormula(selection);
+    Object.assign(this, this.stateReader.read(selection));
     this.cdr.markForCheck();
   }
 
   private canTransformSelection(selection: BlockCraft.Selection | null) {
-    if (!selection || selection.isAllSelected) return false;
+    return this.stateReader.canTransformSelection(selection);
+  }
 
-    const between = this.doc.queryBlocksBetween(
-      selection.firstBlock,
-      selection.lastBlock,
-      true,
-    );
-    return between.every((id) => {
-      const block = this.doc.getBlockById(id);
-      return this.doc.isEditable(block) && !block.plainTextOnly;
-    });
+  private getSelectedBlockIds(selection: BlockCraft.Selection) {
+    return this.typographySettings.getSelectedBlockIds(selection);
   }
 
   private canFormatTextSelection(selection: BlockCraft.Selection | null) {
-    return (
-      !!selection &&
-      selection.start.type === "text" &&
-      this.canTransformSelection(selection)
-    );
+    return this.typographySettings.canFormatTextSelection(selection);
+  }
+
+  private canSetLineHeightForSelection(selection: BlockCraft.Selection | null) {
+    return this.stateReader.canSetLineHeightForSelection(selection);
+  }
+
+  private canSetParagraphSpacingForSelection(selection: BlockCraft.Selection | null) {
+    return this.typographySettings.canSetParagraphSpacingForSelection(selection);
+  }
+
+  private canSetFontScaleForSelection(selection: BlockCraft.Selection | null) {
+    return this.typographySettings.canSetFontScaleForSelection(selection);
+  }
+
+  private isLiveSelection(
+    selection: BlockCraft.Selection | null | undefined,
+  ): selection is BlockCraft.Selection {
+    return this.typographySettings.isLiveSelection(selection);
+  }
+
+  private isReadonlySelection(selection: BlockCraft.Selection) {
+    return this.typographySettings.isReadonlySelection(selection);
+  }
+
+  private get typographySettings(): TypographySettingsController {
+    return this._typographySettings ||= new TypographySettingsController(this.doc, this.modalService, this.toolbarHelper, () => {
+      if (this._destroyed) return;
+      this.syncToolbarState(this.doc.selection.value);
+      this.cdr.markForCheck();
+    });
   }
 
   private get toolbarHelper() {

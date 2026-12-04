@@ -1,0 +1,42 @@
+<div class="table-structure-toolbar" role="dialog" aria-modal="false" [attr.aria-label]="kind === 'insert' ? '插入行/列' : kind === 'width' ? '列宽调整' : kind === 'color' ? '单元格颜色' : '单元格对齐'">
+  @if (kind === 'insert') {
+    <button type="button" (click)="controller.insertRowBefore($event)"><i aria-hidden="true" class="bc_icon bc_shangjiantou-jia"></i>上方插入行</button>
+    <button type="button" (click)="controller.insertRowAfter($event)"><i aria-hidden="true" class="bc_icon bc_xiajiantou-jia"></i>下方插入行</button>
+    <button type="button" (click)="controller.insertColBefore($event)"><i aria-hidden="true" class="bc_icon bc_zuojiantou-jia"></i>左侧插入列</button>
+    <button type="button" (click)="controller.insertColAfter($event)"><i aria-hidden="true" class="bc_icon bc_youjiantou-jia"></i>右侧插入列</button>
+  }
+  @if (kind === 'width') {
+    <button type="button" (click)="controller.equalColumnWidths($event)">均分列宽</button>
+    <button type="button" (click)="controller.optimizeColumnWidths($event)">智能调整列宽</button>
+  }
+  @if (kind === 'align') {
+<div class="align-items">
+      @for (item of controller.HORIZON_ALIGN_LIST; track item.text) {
+        <button type="button" [attr.aria-label]="item.text" [csTooltip]="item.text" csTooltipPlacement="top" [class.active]="controller.textAlign === item.value" (click)="controller.onAlignPicked($event, item)"><i aria-hidden="true" [class]="'bc_icon '+item.icon"></i></button>
+      }
+      <div class="divider"></div>
+      @for (item of controller.VERTICAL_ALIGN_LIST; track item.text) {
+        <button type="button" [attr.aria-label]="item.text" [csTooltip]="item.text" csTooltipPlacement="top" [class.active]="controller.verticalAlign === item.value" (click)="controller.onAlignPicked($event, item)"><i aria-hidden="true" [class]="'bc_icon '+item.icon"></i></button>
+      }
+    </div>
+  }
+  @if (kind === 'color') {
+<div class="color-panel" aria-label="单元格颜色">
+      @for (group of controller.colorGroups; track group.type) {
+        <div class="color-group" role="group" [attr.aria-label]="group.title">
+          <div class="color-heading">{{group.title}}</div>
+          <div class="color-items">
+            @for (item of group.list; track item.value) {
+              <button type="button" [attr.aria-label]="group.title + '：' + item.name" [attr.title]="item.name"
+                [class.active]="controller.activeColors[group.type] === item.value" [attr.aria-pressed]="controller.activeColors[group.type] === item.value"
+                (click)="controller.onColorPicked({type: group.type, color: item.value, group: group})">
+                @if (group.templateUse === 'font') {<span class="text-color" [style.color]="item.value" aria-hidden="true">A</span>}
+                @else {<span class="fill-color" [class.no-color]="item.value === 'transparent'" [style.background-color]="item.value" aria-hidden="true"></span>}
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

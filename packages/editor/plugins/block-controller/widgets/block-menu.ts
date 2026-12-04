@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
 import { NgComponentOutlet, NgTemplateOutlet } from "@angular/common";
+import { MatIcon } from "@angular/material/icon";
+import {CsSwitchComponent} from '@cses/ui';
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
 import {
   BlockMenuActionEvent,
@@ -22,7 +24,9 @@ import {
         @if (item.type === "divider") {
           <span class="bc-float-toolbar__divider"></span>
         } @else if (item.type === "custom") {
-          <bc-float-toolbar-item [disabled]="isDisabled(item)">
+          <bc-float-toolbar-item [class.compact-item]="compact" class="custom-item"
+                                 [class.appearance-picker-item]="item.name === 'block-appearance-colors'"
+                                 [disabled]="isDisabled(item)">
             <div class="custom-content" (mousedown)="$event.stopPropagation()">
               @if (item.template) {
                 <ng-container *ngTemplateOutlet="item.template; context: item.templateContext || {}"></ng-container>
@@ -34,7 +38,8 @@ import {
             </div>
           </bc-float-toolbar-item>
         } @else if (item.type === "dropdown") {
-          <bc-float-toolbar-item [icon]="item.icon" [title]="item.desc || item.label"
+          <bc-float-toolbar-item [class.compact-item]="compact" [icon]="item.icon" [svgIcon]="item.svgIcon" [title]="item.desc || item.label"
+                                 [class.appearance-menu-item]="item.name === 'block-appearance'"
                                  [disabled]="isDisabled(item)"
                                  [bcOverlayDisabled]="isDisabled(item)"
                                  [expandable]="true"
@@ -44,21 +49,27 @@ import {
             <span>{{ item.label }}</span>
           </bc-float-toolbar-item>
           <ng-template #subMenuTpl>
-            <bc-float-toolbar direction="column" [styles]="subMenuStyles">
+            <bc-float-toolbar direction="column" data-bc-overlay-scroll-content [class.bc-block-menu-surface]="compact" [styles]="getSubMenuStyles(item)">
               <ng-container
                 *ngTemplateOutlet="menuItemsTpl; context: { $implicit: item.items, path: appendPath(path, item) }"></ng-container>
             </bc-float-toolbar>
           </ng-template>
         } @else if (item.type === "switch") {
-          <bc-float-toolbar-item [icon]="item.icon" [title]="item.desc || item.label"
+          <bc-float-toolbar-item [class.compact-item]="compact" [icon]="item.icon" [svgIcon]="item.svgIcon" [title]="item.desc || item.label"
                                  [disabled]="isDisabled(item)"
                                  [active]="item.checked"
                                  (mousedown)="onSwitchItemClick(item, path, $event)">
             <span>{{ item.label }}</span>
-            <i class="bc_icon bc_duihao switch-check" [class.checked]="item.checked"></i>
+            @if (item.control === 'switch') {
+              <cs-switch csSize="sm" [attr.aria-label]="item.label" [csChecked]="item.checked" [csDisabled]="isDisabled(item)"
+                         (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()"
+                         (keydown.space)="$event.stopPropagation()" (csCheckedChange)="onSwitchValueChange(item, path, $event)" />
+            } @else {
+              <i class="bc_icon bc_duihao switch-check" [class.checked]="item.checked"></i>
+            }
           </bc-float-toolbar-item>
         } @else if (item.type === "sort") {
-          <bc-float-toolbar-item class="sort-item" [icon]="item.icon" [title]="item.desc || item.label"
+          <bc-float-toolbar-item [class.compact-item]="compact" class="sort-item" [icon]="item.icon" [svgIcon]="item.svgIcon" [title]="item.desc || item.label"
                                  [disabled]="isDisabled(item)">
             <span>{{ item.label }}</span>
             <div class="sort-actions">
@@ -68,7 +79,9 @@ import {
                         [class.disabled]="!!action.disabled"
                         [attr.title]="action.label"
                         (mousedown)="onSortActionClick(item, action, path, $event)">
-                  @if (action.icon) {
+                  @if (action.svgIcon) {
+                    <mat-icon class="sort-action-svg" [svgIcon]="action.svgIcon"></mat-icon>
+                  } @else if (action.icon) {
                     <i [class]="['bc_icon', action.icon]"></i>
                   } @else {
                     <span>{{ action.label || action.key }}</span>
@@ -78,7 +91,7 @@ import {
             </div>
           </bc-float-toolbar-item>
         } @else {
-          <bc-float-toolbar-item [icon]="item.icon" [title]="item.desc || item.label"
+          <bc-float-toolbar-item [class.compact-item]="compact" [icon]="item.icon" [svgIcon]="item.svgIcon" [title]="item.desc || item.label"
                                  [disabled]="isDisabled(item)"
                                  [active]="!!item.active"
                                  (mousedown)="onSimpleItemClick(item, path, $event)">
@@ -105,6 +118,28 @@ import {
       flex: 1;
     }
 
+    bc-float-toolbar-item.compact-item {height:30px;padding:5px 7px;gap:8px}
+    bc-float-toolbar-item.compact-item > span {font-size:14px;line-height:20px}
+    bc-float-toolbar-item.compact-item > i {font-size:14px;width:16px;flex:0 0 16px;text-align:center}
+    bc-float-toolbar-item.compact-item.custom-item {height:auto;padding:0}
+
+    bc-float-toolbar-item.custom-item {
+      height: auto;
+      padding: 0;
+      cursor: default;
+    }
+
+    bc-float-toolbar-item.custom-item.appearance-picker-item,
+    bc-float-toolbar-item.custom-item.appearance-picker-item:hover {
+      padding: 0;
+      background: transparent;
+    }
+
+    bc-float-toolbar-item.appearance-menu-item:hover,
+    bc-float-toolbar-item.appearance-menu-item.float-children-opened {
+      background: transparent;
+    }
+
     .switch-check {
       color: transparent;
       font-size: 14px;
@@ -128,6 +163,11 @@ import {
       display: inline-flex;
       gap: 2px;
       align-items: center;
+    }
+
+    .sort-action-svg {
+      width: 1em;
+      height: 1em;
     }
 
     .sort-action {
@@ -167,15 +207,20 @@ import {
     }
   `],
   imports: [
+    CsSwitchComponent,
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
     BcOverlayTriggerDirective,
+    MatIcon,
     NgTemplateOutlet,
     NgComponentOutlet
   ],
+  host: {'[class.compact]': 'compact'},
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BlockMenuComponent {
+  @Input() compact = false
+
   @Input()
   items: BlockMenuItem[] = []
 
@@ -183,7 +228,7 @@ export class BlockMenuComponent {
   direction: "row" | "column" = "column"
 
   @Input()
-  menuWidth = 224
+  menuWidth = 200
 
   @Input()
   styles = ""
@@ -215,8 +260,10 @@ export class BlockMenuComponent {
     return this.menuDisabled || !!("disabled" in item && item.disabled)
   }
 
-  get subMenuStyles() {
-    return `display: block; width: ${this.menuWidth}px; max-height: 70vh; overflow-y: auto;`
+  protected getSubMenuStyles(item: BlockMenuDropdownItem) {
+    const width = item.menuWidth ?? this.menuWidth
+    const padding = item.items.every(child => child.type === 'custom') ? '0' : this.compact ? '6px' : 'var(--bc-padding-sm)'
+    return `display: block; box-sizing: border-box; width: ${width}px; max-height: min(70vh, var(--_bc-overlay-content-max-height, 100vh)); padding: ${padding}; overflow-x: hidden; overflow-y: auto;`
   }
 
   protected appendPath(path: BlockMenuDropdownItem[], item: BlockMenuDropdownItem) {
@@ -244,12 +291,16 @@ export class BlockMenuComponent {
   protected onSwitchItemClick(item: BlockMenuSwitchItem, path: BlockMenuDropdownItem[], event: MouseEvent) {
     event.preventDefault()
     event.stopPropagation()
+    this.onSwitchValueChange(item, path, !item.checked)
+  }
+
+  protected onSwitchValueChange(item: BlockMenuSwitchItem, path: BlockMenuDropdownItem[], checked: boolean) {
     if (this.isDisabled(item)) return
     this.itemAction.emit({
       item,
       path,
       source: "switch",
-      checked: !item.checked
+      checked
     })
   }
 

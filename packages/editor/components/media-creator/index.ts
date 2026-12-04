@@ -10,8 +10,9 @@ import {
   ViewChild,
   inject
 } from '@angular/core';
+import {CsButtonComponent} from '@cses/ui';
 import {DOC_FILE_SERVICE_TOKEN, IBlockSchemaOptions} from "../../framework";
-import {urlRegex} from "../../global";
+import {extMimeMap, urlRegex} from "../../global";
 
 export type MediaSourceType = 'link' | 'local';
 
@@ -71,6 +72,9 @@ export interface MediaCreatorResult {
         </div>
         <input type="file" [accept]="getAcceptType()" (change)="onFileSelected($event)" #fileInputElement
                style="display: none;"/>
+        @if (fileError) {
+          <div class="mc-hint mc-file-error" role="alert">{{ fileError }}</div>
+        }
         @if (selectedFile) {
           <div class="mc-file-card">
             <div class="mc-file-icon">
@@ -92,8 +96,8 @@ export interface MediaCreatorResult {
     </div>
 
     <div class="mc-footer">
-      <button class="mc-btn mc-btn--cancel" (mousedown)="onCancel.emit()">取消</button>
-      <button class="mc-btn mc-btn--primary" [disabled]="isDisabled" (mousedown)="trySubmit()">确定</button>
+      <button cs-button csType="secondary" csSize="sm" class="mc-btn mc-btn--cancel" (mousedown)="onCancel.emit()">取消</button>
+      <button cs-button csType="primary" csSize="sm" class="mc-btn mc-btn--primary" [disabled]="isDisabled" [attr.aria-disabled]="isDisabled" (mousedown)="trySubmit()">确定</button>
     </div>
   `,
   styles: [`
@@ -221,6 +225,10 @@ export interface MediaCreatorResult {
       line-height: 1.5;
     }
 
+    .mc-file-error {
+      color: var(--bc-error-color);
+    }
+
     .mc-upload-area {
       display: flex;
       flex-direction: column;
@@ -235,7 +243,7 @@ export interface MediaCreatorResult {
                   background var(--bc-transition-fast, 0.15s ease);
       background: var(--bc-bg-secondary, #fafaf7);
 
-      &:hover, &--dragover {
+      &:hover, &.mc-upload-area--dragover {
         border-color: var(--bc-active-color, #4857E2);
         background: var(--bc-active-color-lighter, rgba(72, 87, 226, 0.1));
       }
@@ -331,46 +339,14 @@ export interface MediaCreatorResult {
       border-top: 1px solid var(--bc-border-color-light, #F1F1EF);
     }
 
-    .mc-btn {
-      appearance: none;
-      padding: 6px 16px;
-      border-radius: var(--bc-radius-md, 4px);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background var(--bc-transition-fast, 0.15s ease),
-                  border-color var(--bc-transition-fast, 0.15s ease),
-                  opacity var(--bc-transition-fast, 0.15s ease);
-
-      &--cancel {
-        border: 1px solid var(--bc-border-color, #E9E9E7);
-        background: var(--bc-bg-primary, #fff);
-        color: var(--bc-color-light, #5f7184);
-
-        &:hover {
-          background: var(--bc-bg-hover, #F1F1EF);
-          border-color: var(--bc-border-color-dark, #CCC);
-        }
-      }
-
-      &--primary {
-        border: 1px solid transparent;
-        background: var(--bc-active-color, #4857E2);
-        color: #fff;
-
-        &:hover:not([disabled]) {
-          opacity: 0.85;
-        }
-
-        &[disabled] {
-          background: var(--bc-bg-hover, #F1F1EF);
-          color: var(--bc-color-lighter, #8b9cad);
-          cursor: not-allowed;
-        }
-      }
+    .mc-btn--primary[aria-disabled="true"] {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
+
   `],
   standalone: true,
+  imports: [CsButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MediaCreatorComponent {
@@ -398,6 +374,7 @@ export class MediaCreatorComponent {
   isDisabled = true;
   selectedFile: File | null = null;
   isDragover = false;
+  protected fileError = '';
 
   constructor(
     public readonly destroyer: DestroyRef,
@@ -414,6 +391,7 @@ export class MediaCreatorComponent {
     this.activeTab = tab;
     this.isDisabled = true;
     this.selectedFile = null;
+    this.fileError = '';
     this.cdr.markForCheck();
 
     setTimeout(() => {
@@ -530,7 +508,10 @@ export class MediaCreatorComponent {
   }
 
   onFileSelected(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // File 对象由 selectedFile 持有；清空原生值，让重复选择同一文件也触发 change。
+    input.value = '';
     if (file) this.handleFile(file);
   }
 
@@ -544,8 +525,17 @@ export class MediaCreatorComponent {
     event.preventDefault();
     event.stopPropagation();
     this.isDragover = false;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) this.handleFile(file);
+    const transfer = event.dataTransfer;
+    const file = transfer?.files?.[0]
+      ?? Array.from(transfer?.items ?? []).find(item => item.kind === 'file')?.getAsFile();
+    if (file) {
+      this.handleFile(file);
+    } else {
+      this.selectedFile = null;
+      this.isDisabled = true;
+      this.fileError = '未读取到文件，请重新拖入或点击选择';
+      this.cdr.markForCheck();
+    }
   }
 
   handleFile(file: File) {
@@ -553,33 +543,35 @@ export class MediaCreatorComponent {
       ? !!this.fileService?.isOverMaxSize(file.size)
       : file.size > (this.mediaType === 'video' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
 
-    if (isOverSize) {
-      this.selectedFile = null;
-      this.isDisabled = true;
-      this.cdr.markForCheck();
-      return;
+    // Windows 拖入的文件可能缺少 MIME；只为未知类型补全，保留明确的类型校验。
+    let mime = file.type;
+    if (!mime || mime === 'application/octet-stream') {
+      const extension = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
+      const aliases = new Map([
+        ['jpg', 'image/jpeg'], ['tif', 'image/tiff'],
+        ['mov', 'video/quicktime'], ['mkv', 'video/x-matroska'], ['m4v', 'video/x-m4v'],
+        ['flac', 'audio/flac'], ['m4a', 'audio/mp4'], ['wma', 'audio/x-ms-wma'],
+        ['ogg', this.mediaType === 'video' ? 'video/ogg' : 'audio/ogg']
+      ]);
+      mime = extMimeMap.get(extension) ?? aliases.get(extension) ?? mime;
     }
+    const isValidType = mime.startsWith(`${this.mediaType}/`);
 
-    const isValidType = this.mediaType === 'image'
-      ? file.type.startsWith('image/')
-      : this.mediaType === 'video'
-        ? file.type.startsWith('video/')
-        : file.type.startsWith('audio/');
-
-    if (!isValidType) {
-      this.selectedFile = null;
-      this.isDisabled = true;
-      this.cdr.markForCheck();
-      return;
-    }
-
-    this.selectedFile = file;
-    this.isDisabled = false;
+    const label = this.mediaType === 'image' ? '图片' : this.mediaType === 'video' ? '视频' : '音频';
+    this.fileError = isOverSize
+      ? this.mediaType === 'image'
+        ? '图片文件过大，请选择更小的图片'
+        : `${label}文件过大，最大支持 ${this.mediaType === 'video' ? 100 : 50}MB`
+      : !isValidType ? `不支持该文件类型，请选择${label}文件` : '';
+    this.selectedFile = this.fileError ? null : mime === file.type ? file
+      : new File([file], file.name, {type: mime, lastModified: file.lastModified});
+    this.isDisabled = !!this.fileError;
     this.cdr.markForCheck();
   }
 
   clearFile() {
     this.selectedFile = null;
+    this.fileError = '';
     this.isDisabled = true;
     if (this.fileInputElement) {
       this.fileInputElement.nativeElement.value = '';

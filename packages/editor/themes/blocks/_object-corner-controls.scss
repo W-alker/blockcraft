@@ -1,0 +1,26 @@
+// 只投影对象自己的入口，不把内部正文变成拖动面。
+@mixin object-corner-controls($path, $selected: '.selected') {
+  // Keep transparent edges armed when movement or floating buttons are hidden. The
+  // existing focus/hover rules still own paint; nested-object ownership below wins.
+  &:where([data-blockcraft-root='true'][data-bc-interaction-layout-controls='true']:is([data-bc-interaction-move-existing-blocks='false'], [data-bc-interaction-object-floating-handles='false']):not(.readonly):not(.bc-print-content) *) #{$path} {
+    visibility: visible;
+  }
+
+  &:where([data-blockcraft-root]:not([data-bc-interaction-hover-controls='false']) *):hover #{$path},
+  &:focus-within #{$path},
+  &[data-bc-object-toolbar-content] #{$path},
+  &:where([data-blockcraft-root="true"]:focus-within *):is(.focused, :has(.focused)) #{$path} {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  // 鼠标/焦点位于内层对象时，由最近对象显示入口。
+  &:has(:is(.text-box-block, .word-art-block, .render-unit-block, .shape-block):is(:hover, :focus-within, .focused), :is(.text-box-block, .word-art-block, .render-unit-block, .shape-block) .focused) #{$path} {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  &#{$selected} #{$path},
+  &.bc-drag-source #{$path} { display: none; }
+
+}

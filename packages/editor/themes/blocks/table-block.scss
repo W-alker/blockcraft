@@ -1,7 +1,10 @@
 [data-blockcraft-root="true"] {
   @keyframes bc_ani_table_selected {
+    from {
+      box-shadow: inset 0 0 0 100vmax transparent;
+    }
     to {
-      background-color: var(--bc-select-background-color);
+      box-shadow: inset 0 0 0 100vmax var(--bc-select-background-color);
     }
   }
 
@@ -16,138 +19,82 @@
   }
 
   .table-block {
-    padding-bottom: 16px;
+    width: fit-content;
+    max-width: 100%;
+    overflow: hidden;
 
-    // Fullscreen view feature
     position: relative;
 
+    // Read-only documents keep their existing fullscreen reading action;
+    // editable tables use the complete block-controller menu.
     .bc-table-fullscreen-btn {
-      position: absolute;
-      top: 4px;
-      right: 4px;
-      width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 0;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--bc-color-light, #666);
-      cursor: pointer;
-      opacity: 0;
-      transition: opacity 0.15s ease, background-color 0.15s ease;
-      z-index: 12;
+      position:absolute; top:0; right:4px; z-index:12; width:28px; height:28px; padding:0; border:0; border-radius:4px;
+      display:flex; align-items:center; justify-content:center; background:transparent; color:var(--bc-color-light);
+      opacity:0; cursor:pointer; transition:opacity 120ms, background-color 120ms;
+      .bc_icon {font-size:16px}
+      &:hover {background:var(--bc-bg-hover)}
+      &:focus-visible {opacity:1; outline:2px solid var(--bc-active-color); outline-offset:-2px}
+    }
+    &:hover .bc-table-fullscreen-btn {opacity:1}
 
-      &:hover {
-        background: var(--bc-bg-hover, rgba(0, 0, 0, 0.06));
-      }
-
-      .bc_icon {
-        font-size: 16px;
-      }
+    [data-block-zero-space="true"][data-block-gap-side="before"] {
+      left: 0;
     }
 
-    &:hover .bc-table-fullscreen-btn,
-    &.is-fullscreen .bc-table-fullscreen-btn {
-      opacity: 1;
+    [data-block-zero-space="true"][data-block-gap-side="after"] {
+      right: 0;
     }
 
     &.is-fullscreen {
       position: fixed;
       inset: 0;
       z-index: var(--bc-table-fullscreen-z);
-      background: var(--bc-table-fullscreen-bg);
-      padding: 64px 0;
-      // 滚动下放到 .table-scrollable 内部，外层容器只布局不滚。
-      // 这样 top: 12px / bottom: 16px 的 position:absolute 工具栏始终
-      // 锚定在 viewport 边缘，不会跟着表格内容滚走。
-      overflow: auto;
-      border-radius: 0;
-      box-sizing: border-box;
-      margin: 0;
-
-      // 全屏视图下小表格在 viewport 内居中显示。
-      // 不用 `align-items: safe center`：WKWebView (Safari < 16.5 / iOS < 16.5)
-      // 不支持 `safe` 关键字——要么整条规则被当作无效退回 stretch，要么 safe
-      // 被忽略只剩 center。后者情况下放大后表格高度 > viewport，flex 居中把表头
-      // 推到 viewport 上方负坐标；overflow: auto 不允许 scrollTop 为负
-      // → 上方内容永久被裁掉、用户无法滚动到顶部。
-      // 改用子项 `margin: auto`：flex 容器里子项的 auto margin 自带 safe-center
-      // 语义——有剩余空间时吃掉空间居中，无剩余空间时收缩为 0、紧贴容器起点。
-      // Flexbox 一代特性，所有支持 flex 的浏览器都支持，无版本兼容隐患。
-      // 关闭按钮 / 顶部工具栏 / 底部缩放控件都是 position:absolute，
-      // 不参与 flex 布局，因此各自的 top/right/bottom/left 仍按原坐标生效。
       display: flex;
-      padding-left: var(--bc-table-fullscreen-padding);
-      padding-right: var(--bc-table-fullscreen-padding);
+      flex-direction: column;
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      margin: 0 !important;
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0;
+      background: var(--bc-table-fullscreen-bg);
 
-      // 全屏态下放大按钮、加底色，提升可见度（普通态保持 hover 才显的轻量风格）
-      .bc-table-fullscreen-btn {
-        top: 12px;
-        right: 12px;
-        width: 40px;
-        height: 40px;
-        // 全屏态下浮层工具栏统一压到 table-col-bar / table-row-bar (z=100) +
-        // resize-bar (z=102) + drop-line/preview (z=140/150) 之上。
-        // 不然向下滚动时，col-bar 会从下方滑到 viewport 顶部、盖住关闭按钮 / 结构工具栏。
-        z-index: 200;
-        background: var(--bc-bg-hover, rgba(0, 0, 0, 0.06));
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-
-        .bc_icon {
-          font-size: 22px;
-        }
-
-        &:hover {
-          background: var(--bc-bg-gray, rgba(0, 0, 0, 0.12));
-        }
-      }
-
-      .table-scrollable {
-        // safe center 的 flexbox 兼容替代——见上方 .is-fullscreen display: flex 注释。
-        // 内容比 viewport 小：vertical margin auto 吃掉剩余空间 → 自动垂直居中；
-        // 内容比 viewport 大（放大后）：margin 收缩为 0 → 表格顶部紧贴容器顶 padding，
-        // scrollTop=0 即对齐表头，避免老版本 WKWebView 上方被裁。
-        margin: auto;
+      > .table-scrollable {
+        order: 1;
+        flex: 1 1 auto;
+        min-height: 0;
+        min-width: 0;
         width: 100%;
-        overflow-y: hidden;
-        padding-top: var(--bc-table-fullscreen-padding-y);
-        padding-bottom: var(--bc-table-fullscreen-padding-y);
-        scroll-padding-top: 60px;
-        scroll-padding-bottom: 64px;
+        box-sizing: border-box;
+        display: flex;
+        overflow: auto;
+        padding: 64px var(--bc-table-fullscreen-padding);
+        scroll-padding: var(--bc-table-fullscreen-padding-y);
       }
 
       .table-wrapper {
-        margin-left: auto;
-        margin-right: auto;
+        // auto margin 安全居中；内容溢出时从起点滚动，兼容旧版 WKWebView。
+        flex: 0 0 auto;
+        margin: auto;
       }
 
-      // row-bar 现在放在 .table-wrapper 内部，containing block 自动是 wrapper，
-      // 跟着 wrapper 居中浮动 / CSS zoom 缩放 / 水平滚动一起走，全屏态无需任何覆盖。
-
       .bc-table-fullscreen-menu {
-        position: fixed;
+        position: absolute;
         top: 12px;
         left: 50%;
-        // 要高过 col-bar (100) / resize-bar (102) / drop-preview (140) / drop-line (150)，
-        // 否则向下滚动时 col-bar 会盖到结构工具栏上面。
+        transform: translateX(-50%);
         z-index: 200;
-        max-width: calc(100% - 120px); // 给右上角的 X 按钮让出空间
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.15s ease, transform 0.15s ease;
-
-        &.is-visible {
-          opacity: 1;
-          transform: translateX(-50%) translateY(0);
-          pointer-events: auto;
-        }
+        max-width: calc(100% - 32px);
+        table-structure-toolbar {max-width: 100%;}
       }
 
       // 底部居中浮动 toolbar：缩放控制 + 适合宽度
       .bc-table-fullscreen-controls {
-        position: fixed;
+        position: absolute;
         bottom: 16px;
         left: 50%;
         transform: translateX(-50%);
@@ -218,13 +165,7 @@
         }
       }
 
-      // 全屏 + row-head 组合：sticky 表头紧贴 viewport 最顶部。
-      // 顶部浮层结构工具栏（top:12 + ~40 高）默认 opacity:0 隐藏，选中单元格
-      // 时才浮现并覆盖表头上部分；用户接受这层遮挡换取"表头始终在 viewport 最顶"
-      // 的视觉。表头本身被覆盖的部分仍然可点击 / 可读，只是被工具栏背景挡住。
-      &.row-head tr:first-child > td {
-        top: 0;
-      }
+      &.row-head tr:first-child > td { top: 0; }
     }
 
     // 全屏 + selected 双类组合：覆盖下方 `.selected { background: unset !important }`
@@ -275,45 +216,31 @@
 
       table {
         position: relative;
-
-        td {
-          -webkit-user-modify: read-write;
-        }
-
-        &::after {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: calc(100% - 2px);
-          z-index: 3;
-          pointer-events: none;
-
-          animation: bc_ani_table_selected 0.15s ease forwards;
-        }
-
+        outline: 1px solid var(--bc-active-color);
+        outline-offset: -1px;
+        animation: bc_ani_table_selected 0.15s ease forwards;
       }
 
     }
 
     &:not(.selected) {
-      td.table-cell-block.selected::after {
-        z-index: 200;
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        pointer-events: none;
+      td.table-cell-block.bc-table-cell-focused {
+        // Generated positioned content can perturb native auto column sizing
+        // around inline floats. Paint focus without adding a layout box.
+        outline: 1px solid var(--bc-active-color);
+        outline-offset: -1px;
+      }
 
+      td.table-cell-block.bc-table-cell-selected {
+        // Paint the selection on the cell itself. Even a percentage-sized
+        // positioned pseudo-element can perturb native auto column sizing.
         animation: bc_ani_table_selected 0.15s ease forwards;
       }
     }
 
     &.col-head {
-      td:first-child {
+      // 明确结构行和单元格，避免通用对象布局的正文层级覆盖 sticky 标题列。
+      tr.table-row-block > td.table-cell-block:first-child {
         position: sticky;
         left: -1px;
         z-index: 2;
@@ -321,25 +248,12 @@
         font-weight: bold;
       }
 
-      table-col-bar > span:first-child {
-        position: sticky;
-        left: 0;
-        z-index: 2;
-      }
+
     }
 
     &.row-head {
       //position: sticky;
       //top: 0;
-
-      > table-row-bar {
-      }
-
-      > table-col-bar {
-        //position: sticky;
-        //top: 0;
-        //z-index: 1;
-      }
 
       // sticky 作用在 <td> 而不是 <tr>。原因：
       //   - Safari 16+ 才完整支持 sticky <tr>；早期 WebKit 对 sticky <tr> 支持不全，
@@ -347,10 +261,10 @@
       //   - 部分浏览器对 <tr> 的 background 不绘制 painting layer，
       //     导致 sticky tr 透出后面滚动过的内容
       // 改作用在 td 上后两个问题都消除：每个 td 自己是 sticky + 有 background。
-      tr:first-child {
+      tr.table-row-block:first-child {
         font-weight: bold;
 
-        > td {
+        > td.table-cell-block {
           position: sticky;
           top: -1px;
           z-index: 2;
@@ -358,11 +272,21 @@
         }
       }
 
+      // 续页重复表头克隆：复用表头底色 + 加粗，但**不** sticky（它是流内静态重复行，不是吸顶表头）。
+      // 表头底色/加粗由上面的 `tr:first-child` 提供，克隆插在 tbody 中间不是 first-child、匹配不到，
+      // 故单独补——否则续页重复表头透明、无底色，与原表头视觉不一致。
+      tr.bc-pagination-header-clone {
+        font-weight: bold;
+
+        > td {
+          background: var(--bc-table-head-bg) !important;
+        }
+      }
+
       // 让 sticky 表头跳出 .table-scrollable 的滚动容器，直接相对外层（viewport / 页面）sticky。
-      //   1. padding-top: 0 — 抹掉 .table-scrollable 默认 16px padding-top 把首行往下推的偏移
-      //   2. overflow-y: clip — `clip` 跟 `hidden` 一样裁切超出，但**不创建滚动容器**；
+      //   overflow-y: clip — `clip` 跟 `hidden` 一样裁切超出，但**不创建滚动容器**；
       //      这样 sticky 不再被 .table-scrollable 困住，而是挂到外层滚动容器（page/viewport）
-      //   3. 浏览器支持：Chrome 90+ / Firefox 81+ / Safari 16+。老浏览器回退到 `visible`，
+      //   浏览器支持：Chrome 90+ / Firefox 81+ / Safari 16+。老浏览器回退到 `visible`，
       //      被 overflow-x: auto 拉成 `auto`，相当于原 hidden 行为（sticky 内嵌行为不变，不炸）
       //
       // ⚠️ 必须用 :not(.is-fullscreen) 限定！全屏模式下 .table-scrollable 自己就是
@@ -370,7 +294,6 @@
       // 如果这里改成 clip，全屏会丢失垂直滚动。
       &:not(.is-fullscreen) {
         .table-scrollable {
-          //padding-top: 0;
           overflow-y: clip;
         }
         // row-bar 的 top: 1px 现在是全局默认（containing block 已改为 wrapper），
@@ -378,8 +301,32 @@
       }
     }
 
+    // 横向滚动时，交叉格盖住其他表头；整表选中的 ::after 仍绘制在它上方。
+    &.col-head.row-head tr.table-row-block:first-child > td.table-cell-block:first-child {
+      z-index: 3;
+    }
+
+    &.col-head,
+    &.row-head {
+      // 标题格需要跨行共享表格层叠上下文，结构行不作为对象层叠平面。
+      // 单元格内部仍由 children wrapper 维持衬底/正文/浮于文字的对象层级。
+      table > tbody.children-render-container > tr.table-row-block[data-block-id][data-bc-placement-container] {
+        isolation: auto;
+        z-index: auto;
+      }
+    }
+
+    // 分页占位行（页缝）始终透明，不继承表头底色，保证页缝透出页间背景。
+    &.col-head tr.bc-pagination-spacer > td,
+    &.row-head tr.bc-pagination-spacer > td,
+    tr.bc-pagination-spacer > td {
+      background: transparent !important;
+    }
+
     .table-scrollable {
-      padding-top: 16px;
+      // 为列抓手保留空间；只读/锁定时保留相同几何，避免模式切换改变表格与后续正文位置。
+      // 块间距仍由通用段落间距处理。
+      padding-top: 8px;
       overflow-x: auto;
       overflow-y: hidden;
       scrollbar-width: thin;
@@ -390,6 +337,64 @@
       user-select: none;
       -webkit-user-select: none;
       width: fit-content;
+    }
+
+    &.is-auto-column-width {
+      > .table-scrollable > .table-wrapper {
+        width: 100%;
+      }
+
+      &.is-fullscreen > .table-scrollable > .table-wrapper {
+        // 全屏只缩放文档布局，仍以正文父容器为宽度预算。
+        width: var(--bc-table-auto-content-width, 100%);
+      }
+
+      > .table-scrollable > .table-wrapper > table {
+        width: 100%;
+        table-layout: auto;
+        // 隐藏测量行仍参与 collapse 边框布局；底线交给最后一行单元格，
+        // 避免测量行与 table 外框之间额外撑出 1px。
+        border-bottom: 0;
+      }
+
+      // A media surface's requested pixels must contribute to the column's
+      // intrinsic width. Scope to direct cell children so nested fixed tables,
+      // columns and placement planes retain their existing width constraints.
+      > .table-scrollable > .table-wrapper > table > tbody > tr > td > .table-cell__children-wrapper {
+        > .image-block:not(.bc-snapshot-block) {
+          // The ordinary image grid has a zero minimum so it can shrink inside
+          // fixed containers. Here the track must also report its media width
+          // as a minimum, otherwise the image overflows without growing the cell.
+          grid-template-columns: max-content;
+        }
+
+        > .image-block:not(.bc-snapshot-block),
+        > .image-block:not(.bc-snapshot-block) > .image-block__container,
+        > .image-block:not(.bc-snapshot-block) > .image-block__container > .img-wrapper,
+        > .video-block:not(.bc-snapshot-block),
+        > .video-block:not(.bc-snapshot-block) > .video-block__wrapper,
+        > .embed-frame-block:not(.bc-snapshot-block),
+        > .embed-frame-block:not(.bc-snapshot-block) > embed-frame-card {
+          max-width: none;
+        }
+      }
+    }
+
+    .bc-table-column-metrics {
+      visibility: hidden;
+      pointer-events: none;
+
+      &, > tr, > tr > td {
+        height: 0;
+        padding: 0;
+        border: 0;
+        font-size: 0;
+        line-height: 0;
+      }
+
+      > tr > td {
+        min-width: 50px;
+      }
     }
 
     table {
@@ -420,7 +425,7 @@
 
       //tr.table-row-block,
       td.table-cell-block {
-        &.selected {
+        &.bc-table-cell-selected {
           background: unset;
         }
       }
@@ -439,6 +444,31 @@
           height: 100%;
           user-select: none;
           -webkit-user-select: none;
+
+          // 分页中不可拆的巨大原子子块（媒体/代码/嵌入）局部锁到一页高。
+          // 不改模型；可拆文字仍走单元格流式续排。
+          > .bc-page-nested-height-locked {
+            max-height: var(--bc-page-content-height) !important;
+            overflow: hidden !important;
+          }
+
+          // 代码块不能像媒体一样直接裁掉正文。标题保持可见，正文区域在
+          // 单页上限内滚动；分页关闭后 nested lock 被清除并恢复自然高度。
+          > .bc-page-nested-height-locked.code-block {
+            display: flex;
+            flex-direction: column;
+            overflow: visible !important;
+
+            > .code-block__head {
+              flex: 0 0 auto;
+            }
+
+            > .edit-container-wrapper {
+              flex: 1 1 auto;
+              min-height: 0;
+              overflow-y: auto;
+            }
+          }
 
           &[data-align="center"] {
             text-align: center;
@@ -464,19 +494,45 @@
 
   }
 
+  // Whole-table presentation must not create editable islands in a reading
+  // document (or a protected table); those islands trap native cross-block
+  // selection in Chromium. Preserve the existing editable-table behavior.
+  &:not(.readonly) .table-block.selected:not([data-bc-readonly]) table td {
+    -webkit-user-modify: read-write;
+  }
+
   @at-root #{selector-unify(&, '.readonly')} {
     .table-block {
 
       .table-col-resize-bar,
       table-col-bar,
       table-row-bar {
-        display: none;
+        display: none !important;
       }
     }
   }
 
+  // Block-level readonly keeps table content selectable, but structural
+  // controls must match the document-readonly state and expose no write affordance.
+  .table-block[data-bc-readonly] {
+    .table-col-resize-bar,
+    table-col-bar,
+    table-row-bar {
+      display: none !important;
+    }
+  }
+
   .table-block {
-    $ctrlBarSize: 16px;
+
+    // 手柄是 wrapper 内独立于 table painting layer 的 overlay。只有 hover
+    // 已解析到真实模型 cell 后才显示，避免分页重绘时孤立手柄误抢选区。
+    .table-wrapper > .table-col-resize-bar {
+      display: none;
+
+      &.is-visible {
+        display: block;
+      }
+    }
 
     .table-col-resize-bar,
     table-col-bar,
@@ -495,7 +551,7 @@
     &.is-reordering-col {
 
       .table-col-resize-bar {
-        display: none;
+        display: none !important;
       }
     }
 
@@ -513,11 +569,12 @@
       cursor: col-resize;
     }
 
-    .table-menu-anchor {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      pointer-events: none;
+    &.is-resizing-col {
+      cursor: col-resize;
+
+      .table-col-resize-bar > .bar {
+        opacity: 0;
+      }
     }
 
     .table-row-drop-line {
@@ -543,6 +600,15 @@
       outline: 1px solid var(--bc-active-color);
     }
 
+    // Only transient column feedback is clipped. It must not enlarge the
+    // table's real horizontal scroll range when the pointer passes an edge.
+    .table-col-drop-feedback {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
     .table-col-drop-line {
       position: absolute;
       top: 0;
@@ -566,16 +632,14 @@
       outline: 1px solid var(--bc-active-color);
     }
 
-    // Resize bar 现在是「悬停 cell」的 DOM 子节点（由 JS appendChild 切换归属）。
-    // 用 CSS 自动定位到 cell 右边界，跨浏览器 / 任何 zoom / 任何 border-spacing 都
-    // 不需要 JS 数学计算。详细原因见 TableBlockComponent._handleNativeMouseOver
-    // 旁的注释。
+    // Resize bar 位于 table 之后的 wrapper overlay 层，避免 Safari 在
+    // border-collapse 边界把右侧 td 绘制到手柄之上。
     .table-col-resize-bar {
       top: 0;
-      right: -6px;
+      right: auto;
+      left: 0;
       width: 12px;
-      height: 100%;
-      left: auto;
+      height: 1px;
 
       &:hover {
         > .bar {
@@ -587,11 +651,11 @@
         opacity: 0;
         position: absolute;
         top: 0;
-        // 改用 50% + translateX 居中，让宽度变化时也精确居中在 cell.right 边界上。
+        right: auto;
         left: 50%;
-        transform: translateX(-50%);
         height: 100%;
         width: 3px;
+        transform: translateX(-50%);
         background: var(--bc-active-color);
         border-radius: 1px;
       }
@@ -604,217 +668,57 @@
       }
     }
 
-    &:hover,
-    &.active,
-    &:has(.selected),
-    &:has(.focused) {
-
-      table-col-bar,
-      table-row-bar {
-        visibility: visible;
-      }
-    }
-
-    table-col-bar.reordering,
-    table-row-bar.reordering {
-      visibility: visible;
-    }
-
-    table-col-bar,
-    table-row-bar {
-      visibility: hidden;
-      display: flex;
-      z-index: 100;
-      transition: visibility .2s ease;
-
-      &.selecting {
-        .handle {
-          pointer-events: none;
-        }
-      }
-
-      .handle {
-        position: relative;
-        border: 0;
-        padding: 0;
-        background: transparent;
-        appearance: none;
-        -webkit-appearance: none;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 8px;
-        font-size: 0;
-        transition: background-color .16s ease, transform .16s ease;
-        opacity: 0;
-        pointer-events: none;
-        overflow: visible;
-
-        &:hover,
-        &.hover {
-          background: transparent;
-        }
-
-        // Only the .visible handle is shown and interactive — `.active` marks
-        // membership in a multi-row/col selection but doesn't paint its own
-        // handle, so a selection always surfaces exactly one bar handle even
-        // when the underlying range spans many rows/columns.
-        &.visible {
-          background: transparent;
-          opacity: 1;
-          pointer-events: auto;
-        }
-      }
-
-      .handle-line,
-      .handle-grip {
-        display: block;
-        transition: transform .16s ease, opacity .16s ease, background-color .16s ease, box-shadow .16s ease;
-      }
-
-      .handle-line {
-        position: absolute;
-        background: var(--bc-table-bar-pt-color);
-        border-radius: 999px;
-        border: 1px solid #fff;
-        box-sizing: border-box;
-        opacity: .9;
-      }
-
-      .handle-grip {
-        position: absolute;
-        opacity: 0;
-        background-color: #fff;
-        border: 1px solid var(--bc-float-toolbar-divider-color);
-        box-shadow: 0 6px 16px rgba(16, 24, 40, 0.14);
-        border-radius: 4px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .handle-grip > .bc_icon {
-        font-size: 12px;
-        color: #98a2b3;
-      }
-
-      .handle.hover .handle-line,
-      .handle:hover .handle-line {
-        opacity: 0;
-      }
-
-      .handle.hover .handle-grip,
-      .handle:hover .handle-grip {
-        opacity: 1;
-      }
-    }
-
-    table-col-bar {
-      position: absolute;
-      top: -7px;
-      left: 1px;
-      height: 8px;
-
-      .handle {
-        height: 8px;
-        align-items: stretch;
-      }
-
-      .handle-line {
-        left: 50%;
-        // bottom: -5px 而不是 -1px：把 line 整体下移 4px，让它落在 wrapper 内侧
-        // （wrapper 内 y=0~6，即首行 cell padding 区域），不再悬浮在 col-bar 上方外侧。
-        // 这样在 .table-scrollable padding-top: 0 的模式（fullscreen / row-head）下
-        // 也完全可见，不会被 scrollable 的 overflow 沿 wrapper 上边缘裁掉。
-        bottom: -4px;
-        width: 18px;
-        // 非 active 状态下用 6px 替代原来的 4px，跟 row-bar 的 width 保持一致。
-        height: 4px;
-        transform: translateX(-50%);
-      }
-
-      .handle-grip {
-        top: 100%;
-        left: 50%;
-        width: 22px;
-        height: 16px;
-        transform: translateX(-50%) translateY(-42%) scale(.92);
-      }
-
-      .handle-grip > .bc_icon {
-        transform: rotate(90deg);
-      }
-
-      .handle.hover .handle-grip,
-      .handle:hover .handle-grip {
-        transform: translateX(-50%) translateY(-42%) scale(1);
-      }
-    }
-
-    table-row-bar {
-      position: absolute;
-      // top: 1px — row-bar 在 .table-wrapper 内部，containing block = wrapper。
-      // wrapper 内部第一行 td 的 top edge 在 y=0（border-collapse: collapse 下），
-      // 所以 row-bar 顶部往下 1px 就对齐到首行顶部下 1px（视觉上 1px 缓冲）。
-      // 跟 col-bar 的 `top: -7px` 同思路：在 wrapper 局部坐标系里直接定位，
-      // 不依赖任何 padding-top / scrollLeft / zoom 计算。
-      top: 1px;
-      left: -7px;
-      width: 8px;
-      flex-direction: column;
-
-      .handle {
-        width: 8px;
-        justify-content: stretch;
-      }
-
-      .handle-line {
-        // right: -5px 而不是 -1px：把 line 整体右移 4px，让它落在 wrapper 内侧
-        // （wrapper 内 x=0~6，即首列 cell padding 区域），不再悬浮在 row-bar 左侧外侧。
-        // 解决在普通模式 / row-head 模式下 .table-scrollable 无 padding-left 时
-        // 被 overflow 沿 wrapper 左边缘裁掉的问题。
-        right: -4px;
-        top: 50%;
-        // 非 active 状态下用 6px 替代原来的 4px，跟 col-bar handle-line 的 height 一致。
-        width: 4px;
-        height: 18px;
-        transform: translateY(-50%);
-      }
-
-      .handle-grip {
-        top: 50%;
-        left: 100%;
-        width: 16px;
-        height: 22px;
-        transform: translateX(-42%) translateY(-50%) scale(.92);
-      }
-
-      .handle.hover .handle-grip,
-      .handle:hover .handle-grip {
-        transform: translateX(-42%) translateY(-50%) scale(1);
-      }
-    }
 
   }
 }
 
-// 表格全屏期间 body 锁滚动 + 全屏遮罩
+// 表格全屏期间锁定 body，并把宿主应用的其余视觉层隔离出去。
 //
-// 遮罩放在 body 层而不是表格内的 ::before，因为表格 .is-fullscreen 自己是
-// position: fixed + z-index: 800 → 会建立独立的 stacking context；
-// 内部的 ::before 即便 z-index 设很低，也只在「该子 context」内排序，
-// 反而会盖到表格内容上。body ::before 是兜底背景，z-index 在全局 stacking
-// 里低于表格容器，所以表格内容能正确地浮在遮罩之上。
+// 不能把宿主应用的顶层祖先直接设为 visibility:hidden：Chromium 会把隐藏祖先下的
+// contenteditable 当成没有活动 editing host，只发原生 input、不发 beforeinput，输入
+// 因而绕过 InputTransformer / Y.Text。BlockFullscreenController 改为仅隐藏活动块
+// DOM 路径两侧的 sibling branches；祖先和 root editing host 始终保持 visible。
+// 路径标记随分页/虚拟化重父更新，CSS 也会自动覆盖全屏期间新插入的 sibling。
+// CDK overlay container 保留，供表格内下拉菜单使用。
 body.bc-table-fullscreen-lock {
   overflow: hidden;
-  //
-  //&::before {
-  //  content: '';
-  //  position: fixed;
-  //  inset: 0;
-  //  background: var(--bc-table-fullscreen-overlay-bg);
-  //  z-index: var(--bc-table-fullscreen-mask-z);
-  //  pointer-events: none;
-  //}
+  background: var(--bc-table-fullscreen-bg);
+
+  // Fullscreen table stays in its Angular-owned tree. Explicit visibility is a
+  // compatibility guard for host themes; no ancestor in BlockCraft's isolation
+  // path is hidden.
+  .table-block.is-fullscreen,
+  .mermaid-block.is-fullscreen {
+    visibility: visible !important;
+  }
+
+  // Safari 的祖先层叠上下文可能继续裁剪 fixed 后代的合成层。
+  // 控制器已隔离路径两侧的分支，此处仅解除祖先层级，保留活动块和 overlay 层级。
+  // 不改 overflow：保留后台滚动锁；纸面等宿主自己的裁剪由宿主样式按此祖先标记解除。
+  .bc-table-fullscreen-isolation-container {
+    isolation: auto !important;
+    z-index: auto !important;
+  }
+
+  // CDK overlays created by table controls must remain usable above the table.
+  > .cdk-overlay-container {
+    visibility: visible !important;
+    z-index: calc(var(--bc-table-fullscreen-z) + 1);
+  }
+}
+
+body.bc-table-fullscreen-lock.bc-table-fullscreen-isolation-container
+  > :not(.bc-table-fullscreen-isolation-branch):not(.cdk-overlay-container):not([data-bc-table-col-resize-preview]),
+body.bc-table-fullscreen-lock
+  .bc-table-fullscreen-isolation-container
+  > :not(.bc-table-fullscreen-isolation-branch):not(.cdk-overlay-container):not([data-bc-table-col-resize-preview]) {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blockcraft-root="true"] .table-block {
+    td.bc-table-cell-selected, &.selected table { animation-duration: 0s; }
+  }
 }

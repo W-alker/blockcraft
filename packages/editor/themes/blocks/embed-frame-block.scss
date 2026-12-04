@@ -6,44 +6,67 @@
   }
 
   div.embed-frame-block {
+    // Live cards have a pixel width resolved against the document sizing plane.
+    // Let the block's hit area follow that card instead of filling the row.
+    // Static snapshot cards still use percentages of their full-width shell.
+    &:not(.bc-snapshot-block):not([data-bc-placement='absolute']) {
+      width: fit-content;
+      max-width: 100%;
+    }
 
-    &.selected {
+    &[data-block-id].selected {
       background: unset;
-      box-shadow: 0 0 4px var(--bc-active-color-light);
-
-      embed-frame-card {
-        border: 1px solid var(--bc-active-color);
-      }
 
       .iframe-mask {
         pointer-events: none;
       }
 
-      .iframe-link {
-        color: var(--bc-active-color);
-      }
     }
 
     embed-frame-card {
-      min-width: 320px;
+      box-sizing: border-box;
+      min-width: 0;
+      max-width: 100%;
       width: 100%;
-      height: 100%;
       display: flex;
       flex-direction: column;
-      gap: 8px;
 
-      padding: 8px 12px 8px;
+      padding: 0;
       border-radius: 4px;
       position: relative;
-      border: 1px solid var(--bc-border-color);
+      border: 1px solid transparent;
       transition: border 0.2s ease-in-out, box-shadow 0.2s ease-in-out, background 0.2s ease-in-out;
+
+    }
+
+    // Surface feedback is independent of editing-tool/resize-handle visibility.
+    @media screen {
+      &.selected > embed-frame-card,
+      &.focused > embed-frame-card,
+      embed-frame-card:focus-within {
+        border-color: var(--bc-border-color);
+      }
+      @media (hover: hover) {
+        embed-frame-card:hover { border-color: var(--bc-border-color); }
+      }
+    }
+
+    &.selected embed-frame-card > shape-resizer,
+    embed-frame-card > shape-resizer:focus-within {
+      display: block;
+    }
+
+    @media print {
+      embed-frame-card > shape-resizer { display: none !important; }
     }
 
     .iframe-wrapper {
-      flex: 1;
+      flex: 1 1 0%;
+      min-height: 0;
       width: 100%;
       position: relative;
       overflow: hidden;
+      border-radius: inherit;
       contain: layout paint;
 
       .iframe-mask {
@@ -64,43 +87,45 @@
       outline: none;
     }
 
-    .iframe-brand {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+  }
 
-      > span {
-        font-weight: bold;
-        font-size: 18px;
+  // Match the existing handle visibility policy: a visible resize frame owns
+  // focus/hover feedback; the neutral card border is only its fallback.
+  @media screen {
+    &:not(.readonly):not([data-bc-interaction-layout-controls='false']) {
+      div.embed-frame-block.selected > embed-frame-card:has(> shape-resizer),
+      div.embed-frame-block > embed-frame-card:has(> shape-resizer):focus-within {
+        border-color: transparent;
+      }
+      &:not([data-bc-interaction-hover-controls='false']) {
+        div.embed-frame-block > embed-frame-card:has(> shape-resizer):hover {
+          border-color: transparent;
+        }
       }
     }
+  }
 
-    .iframe-link {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      width: fit-content;
-      max-width: 100%;
-      color: var(--bc-color-light);
-      font-size: small;
+  &.bc-paginated div.embed-frame-block,
+  &.bc-pagination-print-source div.embed-frame-block,
+  &.bc-print-content div.embed-frame-block {
+    // Constrain the iframe viewport, keeping selection chrome outside the
+    // shrinking card. Clipping the block host leaves the bottom grip off-page.
+    display: flex;
+    flex-direction: column;
+    max-height: var(--bc-page-content-height);
+    min-height: 0;
+    overflow: visible;
 
-      &:hover {
-        color: var(--bc-active-color-light);
-      }
-
-      > span {
-        flex: 1;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        flex-direction: column;
-      }
-
-      > i {
-        font-size: small;
-      }
-
+    > embed-frame-card {
+      flex: 0 1 auto;
+      min-height: 0;
     }
+  }
 
+  // A column's drag button overlaps the last block's bottom-center edge.
+  // Keep this grip slightly inside the card without raising flow content over
+  // absolute objects or changing the column's controls.
+  .column-content .embed-frame-block embed-frame-card > shape-resizer [data-handle='south'] {
+    bottom: 1px;
   }
 }

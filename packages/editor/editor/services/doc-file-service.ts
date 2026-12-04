@@ -1,4 +1,4 @@
-import {DocAttachmentInfo, DocFileService, UploadProgressCallback} from "../../framework";
+import {DocAttachmentInfo, DocFileService, UploadProgressCallback, DocFileUploadOptions} from "../../framework";
 import {Injectable} from "@angular/core";
 import Viewer from "viewerjs";
 
@@ -10,26 +10,26 @@ export class MyDocFileService extends DocFileService {
 
   private _maxSize = 60 * 1024 * 1024 // 60MB
 
-  uploadImg(file: File, onProgress?: UploadProgressCallback): Promise<string> {
-    return this._simulateUpload(onProgress, () => this._createNativeObjectURL(file))
+  uploadImg(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<string> {
+    return this._simulateUpload(onProgress, () => this._createNativeObjectURL(file), options?.signal)
   }
 
-  uploadVideo(file: File, onProgress?: UploadProgressCallback): Promise<DocAttachmentInfo> {
+  uploadVideo(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<DocAttachmentInfo> {
     return this._simulateUpload(onProgress, () => ({
       name: file.name,
       size: file.size,
       type: file.type,
       url: this._createNativeObjectURL(file),
-    }))
+    }), options?.signal)
   }
 
-  uploadAttachment(file: File, onProgress?: UploadProgressCallback): Promise<DocAttachmentInfo> {
+  uploadAttachment(file: File, onProgress?: UploadProgressCallback, options?: DocFileUploadOptions): Promise<DocAttachmentInfo> {
     return this._simulateUpload(onProgress, () => ({
       name: file.name,
       size: file.size,
       type: file.type,
       url: this._createNativeObjectURL(file),
-    }))
+    }), options?.signal)
   }
 
   createObjectURL(file: File): string {
@@ -103,26 +103,39 @@ export class MyDocFileService extends DocFileService {
     }
   }
 
-  private _simulateUpload<T>(onProgress: UploadProgressCallback | undefined, fn: () => T, ms = 2000): Promise<T> {
-    return new Promise(resolve => {
+  private _simulateUpload<T>(onProgress: UploadProgressCallback | undefined, fn: () => T, signal?: AbortSignal, ms = 2000): Promise<T> {
+    return new Promise((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let interval: ReturnType<typeof setInterval> | undefined
+      const cleanup = () => {
+        clearTimeout(timer)
+        clearInterval(interval)
+        signal?.removeEventListener('abort', abort)
+      }
+      const abort = () => {
+        cleanup()
+        reject(new DOMException('Upload aborted', 'AbortError'))
+      }
+      if (signal?.aborted) { abort(); return }
+      signal?.addEventListener('abort', abort, {once: true})
       if (!onProgress) {
-        setTimeout(() => resolve(fn()), ms)
+        timer = setTimeout(() => { cleanup(); resolve(fn()) }, ms)
         return
       }
 
       const steps = 20
-      const interval = ms / steps
+      const stepMs = ms / steps
       let step = 0
 
-      const timer = setInterval(() => {
+      interval = setInterval(() => {
         step++
         onProgress(Math.min(Math.round((step / steps) * 100), 99))
         if (step >= steps) {
-          clearInterval(timer)
+          cleanup()
           onProgress(100)
           resolve(fn())
         }
-      }, interval)
+      }, stepMs)
     })
   }
 

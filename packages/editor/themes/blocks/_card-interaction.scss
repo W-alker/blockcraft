@@ -1,0 +1,7 @@
+// Shared card hover colors; callers retain their own selection and layout rules.
+@mixin card-hover-colors($surface) {
+  background: var(--bc-bg-hover);
+  border-color: var(--bc-color-lighter);
+  background: color-mix(in srgb, var(--bc-active-color) 4%, #{$surface});
+  border-color: color-mix(in srgb, var(--bc-active-color) 28%, var(--bc-border-color));
+}

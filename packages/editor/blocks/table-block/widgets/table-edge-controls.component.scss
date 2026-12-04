@@ -1,0 +1,28 @@
+:host { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; color: var(--bc-color); }
+table-row-bar, table-col-bar, button { position: fixed; pointer-events: auto; }
+button { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0;
+  font: inherit; cursor: pointer; background: transparent; color: var(--bc-color-light); border-radius: 4px; }
+button:focus-visible { outline: 2px solid var(--bc-active-color); outline-offset: 2px; }
+.cell-dot { color: var(--bc-bg-primary); isolation: isolate; }
+.cell-dot::before { content: ''; position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--bc-active-color);
+  z-index: -1; transition: width 140ms ease, height 140ms ease; }
+.cell-dot .bc_icon { opacity: 0; font-size: 11px; transition: opacity 120ms; }
+.cell-dot:hover::before, .cell-dot:focus-visible::before, .cell-dot[aria-expanded=true]::before { width: 16px; height: 16px; }
+.cell-dot:hover .bc_icon, .cell-dot:focus-visible .bc_icon, .cell-dot[aria-expanded=true] .bc_icon { opacity: 1; }
+.cell-dot, .extend { animation: bc-table-edge-enter 140ms ease-out backwards; }
+.extend { background: var(--bc-float-toolbar-bg); box-shadow: 0 1px 4px color-mix(in srgb, var(--bc-color) 12%, transparent);
+  transition: background-color 120ms, color 120ms; }
+.extend .bc_icon { font-size: 16px; }
+.extend--row {width:32px;}
+.extend--col {height:32px;}
+.extend:hover { background: var(--bc-float-toolbar-item-active-bg); color: var(--bc-active-color); }
+.table-controller-slot {position:fixed;display:flex;align-items:center;gap:4px;pointer-events:auto;}
+.table-quick-actions {display:flex;gap:2px;pointer-events:auto;
+  animation:bc-table-edge-enter 140ms ease-out backwards;}
+.table-quick-actions button {position:relative;font-size:14px;transition:background-color 120ms,color 120ms;}
+.table-quick-actions button.active {color:var(--bc-active-color);}
+.table-quick-actions button:hover:not(:disabled), .table-quick-actions button:focus-visible {
+  color:var(--bc-active-color);background:var(--bc-float-toolbar-item-active-bg);}
+.table-quick-actions button:disabled {color:var(--bc-color-lighter);cursor:default;}
+@keyframes bc-table-edge-enter { from {opacity: 0; transform: scale(.86)} to {opacity: 1; transform: none} }
+@media (prefers-reduced-motion: reduce) { *, *::before {animation: none!important; transition: none!important;} }

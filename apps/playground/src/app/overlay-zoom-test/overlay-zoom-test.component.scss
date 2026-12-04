@@ -1,0 +1,213 @@
+:host {
+  display: block;
+  min-height: 100vh;
+  background: var(--bc-bg-secondary);
+  color: var(--bc-color);
+  font-size: 14px;
+}
+
+.oz-page {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 18px 22px 28px;
+}
+
+.oz-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.oz-back {
+  font-size: 12px;
+  color: var(--bc-active-color);
+  text-decoration: none;
+}
+
+.oz-header h1 {
+  margin: 4px 0;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+.oz-header p {
+  margin: 0;
+  color: var(--bc-color-light);
+  font-size: 13px;
+}
+
+.oz-ua {
+  max-width: 420px;
+  font-size: 11px;
+  color: var(--bc-color-light);
+  background: var(--bc-bg-elevated);
+  border: 1px solid var(--bc-border-color-light);
+  border-radius: 8px;
+  padding: 6px 10px;
+  word-break: break-all;
+}
+
+.oz-toolbar {
+  position: relative;
+  z-index: 25;
+  background: var(--bc-bg-elevated);
+  border: 1px solid var(--bc-border-color-light);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.oz-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.oz-row + .oz-row {
+  margin-top: 10px;
+}
+
+.oz-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bc-color-light);
+}
+
+.oz-scale-readout {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  color: var(--bc-color);
+  background: var(--bc-bg-primary);
+  border: 1px solid var(--bc-border-color);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--bc-active-color);
+  color: var(--bc-active-color);
+}
+
+button.active,
+button.primary {
+  color: var(--bc-active-color);
+  background: var(--bc-active-color-lighter);
+  border-color: var(--bc-active-color);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.oz-diag {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.oz-diag > div {
+  background: var(--bc-bg-elevated);
+  border: 1px solid var(--bc-border-color-light);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 92px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.oz-diag span,
+.oz-diag small {
+  font-size: 11px;
+  color: var(--bc-color-light);
+}
+
+.oz-diag strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.oz-error {
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.oz-editor-stage {
+  position: relative;
+}
+
+.oz-host-panel {
+  position: fixed;
+  top: 210px;
+  left: 60px;
+  width: 320px;
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f2937;
+  border: 2px solid var(--bc-active-color);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+  pointer-events: auto;
+}
+
+.oz-host-panel h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.oz-host-panel p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.oz-host-panel .oz-tip {
+  color: #64748b;
+  margin-bottom: 0;
+}
+
+.oz-checklist {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--bc-color-light);
+}
+
+:host ::ng-deep block-craft-editor .editor-container {
+  height: 62vh;
+  min-height: 420px;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--bc-bg-primary);
+  border: 1px solid var(--bc-border-color-light);
+}
+
+:host ::ng-deep .overlay-zoom-surface {
+  position: relative;
+  width: 860px;
+  margin: 0 auto;
+  padding: 32px 64px 120px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 960px) {
+  .oz-diag {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

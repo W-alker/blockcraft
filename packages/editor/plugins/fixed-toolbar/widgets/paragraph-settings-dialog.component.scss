@@ -1,0 +1,109 @@
+:host {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--cs-color-text, var(--bc-color));
+  font-size: 13px;
+  --paragraph-control-height: 32px;
+}
+.bc-paragraph-layout { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+.bc-paragraph-tabs { display: flex; flex-shrink: 0; gap: 20px; margin-bottom: 10px; border-bottom: 1px solid var(--cs-color-border, var(--bc-border-color)); }
+.bc-paragraph-tabs button {
+  appearance: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin: 0 0 -1px;
+  padding: 0 0 7px; background: transparent; color: var(--cs-color-text-secondary, var(--bc-color-light));
+  font: inherit; cursor: pointer;
+}
+.bc-paragraph-tabs button[aria-selected='true'] { border-bottom-color: var(--cs-color-primary, var(--bc-active-color)); color: var(--cs-color-primary, var(--bc-active-color)); font-weight: 600; }
+.bc-paragraph-tabs button:hover { color: var(--cs-color-primary, var(--bc-active-color)); }
+.bc-paragraph-tabs button:focus-visible {
+  outline: 2px solid var(--cs-color-primary, var(--bc-active-color)); outline-offset: 3px; border-radius: 2px;
+}
+.bc-paragraph-form { min-width: 0; padding: 2px 3px; margin: -2px -3px; }
+[hidden] { display: none !important; }
+.bc-settings-section { min-width: 0; border: 0; border-top: 1px solid var(--cs-color-border, var(--bc-border-color)); margin: 0 0 10px; padding: 6px 0 0; }
+.bc-settings-section:last-child { margin-bottom: 0; }
+.bc-settings-section legend { width: auto; margin: 0; padding: 0 12px 0 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+.bc-settings-grid { display: grid; gap: 8px 20px; }
+.bc-settings-grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bc-settings-field { display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; border-radius: 4px; }
+.bc-settings-field > span { white-space: nowrap; }
+.bc-settings-field small { margin-left: 3px; font-size: 11px; color: var(--cs-color-text-secondary, var(--bc-color-light)); }
+.bc-settings-field cs-select, .bc-settings-field cs-input-number { width: 100%; min-width: 0; }
+.bc-settings-field--wide { grid-column: 1 / -1; }
+.bc-number-field { position: relative; min-width: 0; }
+.bc-number-field > span { position: absolute; top: 50%; right: 31px; transform: translateY(-50%); pointer-events: none; font-size: 12px; color: var(--cs-color-text-secondary, var(--bc-color-light)); }
+.bc-number-field:has(input:disabled) > span { color: var(--cs-color-text-disabled, var(--bc-color-light)); }
+.bc-spacing-note { margin: 6px 0 0; color: var(--cs-color-text-secondary, var(--bc-color-light)); font-size: 11px; line-height: 1.6; }
+/* The select's md and number's sm are both 32px in CSES. Keep local sizing
+   explicit so theme and disabled states cannot make the two surfaces diverge. */
+:host ::ng-deep {
+  cs-select { font: inherit; }
+  cs-select .cs-select-trigger { height: var(--paragraph-control-height); border-radius: 4px; font: inherit; }
+  cs-input-number.cs-input-number {
+    height: var(--paragraph-control-height); min-block-size: var(--paragraph-control-height);
+    --cs-input-number-height: var(--paragraph-control-height);
+    --cs-input-number-font: inherit;
+    border-radius: 4px;
+  }
+  .bc-number-field cs-input-number input { padding-right: 37px; }
+  cs-input-number input { min-block-size: 0; font: inherit; font-variant-numeric: tabular-nums; }
+}
+.bc-decoration-basics { margin-top: 8px; }
+.bc-color-field { display: flex; align-items: center; min-height: var(--paragraph-control-height); gap: 8px; min-width: 0; }
+.bc-color-field > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--cs-color-text-secondary, var(--bc-color-light)); }
+.bc-length-field { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 8px; }
+.bc-length-field--auto { grid-template-columns: minmax(0, 1fr); }
+.bc-decoration-options { margin-top: 10px; }
+.bc-decoration-options > summary { display: flex; align-items: center; gap: 8px; padding: 8px 0; list-style: none; cursor: pointer; border-top: 1px solid var(--cs-color-border, var(--bc-border-color)); }
+.bc-decoration-options > summary::-webkit-details-marker { display: none; }
+.bc-decoration-options > summary:hover { color: var(--cs-color-primary, var(--bc-active-color)); }
+.bc-decoration-options > summary:focus-visible { outline: 2px solid var(--cs-color-primary, var(--bc-active-color)); outline-offset: 2px; border-radius: 3px; }
+.bc-decoration-options__hint { color: var(--cs-color-text-secondary, var(--bc-color-light)); font-size: 11px; }
+.bc-disclosure-chevron { margin-left: auto; font-size: 12px; }
+.bc-decoration-options[open] .bc-disclosure-chevron { transform: rotate(180deg); }
+.bc-decoration-options[open] > .bc-settings-grid { padding-top: 4px; }
+.bc-paragraph-preview { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; min-width: 0; margin-top: 10px; }
+.bc-preview-label { font-size: 13px; font-weight: 600; }
+.bc-mini-paper {
+  height: 96px; box-sizing: border-box; overflow: auto; padding: 8px 12px; border: 1px solid var(--cs-color-border, var(--bc-border-color)); border-radius: 4px;
+  background: var(--cs-color-bg, var(--bc-bg)); color: var(--cs-color-text, var(--bc-color)); font-size: 12px; scrollbar-width: thin;
+}
+.bc-mini-paper p { margin: 0; }
+.bc-mini-paper > p:not(.bc-focus-paragraph) { color: var(--cs-color-text-secondary, var(--bc-color-light)); font-size: 11px; line-height: 1.4; }
+.bc-focus-paragraph { font-size: 13px; }
+@media (max-width: 540px) {
+  .bc-settings-grid--two { grid-template-columns: minmax(0, 1fr); }
+  .bc-settings-section { margin-bottom: 10px; }
+  .bc-mini-paper { height: 96px; }
+  .bc-length-field { grid-template-columns: minmax(0, 1fr) 72px; }
+}
+@media (pointer: coarse) {
+  :host { --paragraph-control-height: 44px; }
+  .bc-settings-grid--two { grid-template-columns: minmax(0, 1fr); }
+  .bc-paragraph-tabs button { min-height: 44px; }
+  :host ::ng-deep cs-input-number .cs-input-number__controls { flex-direction: column; flex-basis: 24px; }
+  :host ::ng-deep cs-input-number .cs-input-number__control { min-width: 0; min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :host ::ng-deep cs-select .cs-select-trigger, :host ::ng-deep cs-input-number { transition: none; }
+}
+
+/* Scope compact spacing to this dialog. Let its body size to the content;
+   constrained windows scroll the whole body instead of clipping an inner form. */
+::ng-deep .cs-modal-pane .cs-modal-container__surface:has(bc-paragraph-settings-dialog) {
+  max-block-size: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  .cs-modal-container__body { display: block; overflow: auto; padding: 12px 20px; scrollbar-width: thin; }
+  .cs-modal-container__header { padding: 8px 20px; }
+  .cs-modal-container__title { font-size: 17px; }
+  .cs-modal-container__footer { padding: 8px 20px; }
+  .cs-modal-container__footer > button { min-block-size: 32px; padding-block: 0; }
+  @media (max-width: 540px) {
+    max-block-size: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    .cs-modal-container__body { padding: 12px 16px; }
+    .cs-modal-container__header, .cs-modal-container__footer { padding-inline: 16px; }
+  }
+  @media (pointer: coarse) { .cs-modal-container__footer > button { min-block-size: 44px; } }
+}
