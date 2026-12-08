@@ -179,6 +179,32 @@ describe("snapshot-viewer renderers", () => {
       .not.toBeNull()
   })
 
+  it("falls back to the network icon and placeholder banner when bookmark images fail to load", () => {
+    const bookmarkSnapshot: IBlockSnapshot = {
+      ...createAllBlocksFixture().bookmark,
+      props: {
+        ...createAllBlocksFixture().bookmark.props,
+        icon: "https://example.invalid/bad-favicon",
+        image: "https://example.invalid/bad-banner",
+      },
+    }
+    const host = renderFixture(bookmarkSnapshot)
+    const bookmark = host.querySelector<HTMLElement>(".bookmark-block")!
+    const iconImg = bookmark.querySelector<HTMLImageElement>(".bookmark-icon img")!
+    const bannerImg = bookmark.querySelector<HTMLImageElement>(".bookmark-banner img")!
+
+    expect(iconImg).not.toBeNull()
+    expect(bannerImg).not.toBeNull()
+
+    iconImg.dispatchEvent(new Event("error"))
+    bannerImg.dispatchEvent(new Event("error"))
+
+    expect(bookmark.querySelector(".bookmark-icon img")).toBeNull()
+    expect(bookmark.querySelector(".bookmark-icon i.bc_icon.bc_wangluo")).not.toBeNull()
+    expect(bookmark.querySelector(".bookmark-banner img")).toBeNull()
+    expect(bookmark.querySelector(".bookmark-banner svg")).not.toBeNull()
+  })
+
   it("renders list-like text blocks with readonly prefixes", () => {
     const fixture = createAllBlocksFixture()
     const host = renderFixture([fixture.bullet, fixture.ordered, fixture.todo])

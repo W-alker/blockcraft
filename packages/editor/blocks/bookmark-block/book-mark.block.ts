@@ -1,8 +1,7 @@
-import {ChangeDetectionStrategy, Component, ElementRef, ViewChild} from "@angular/core";
+import {ChangeDetectionStrategy, Component, ElementRef, signal, ViewChild} from "@angular/core";
 import {takeUntil} from "rxjs";
 import {BaseBlockComponent, DOC_LINK_PREVIEWER_SERVICE_TOKEN} from "../../framework";
 import {BookmarkBlockModel} from "./index";
-import {JsonPipe} from "@angular/common";
 import {HostUrlPipe} from "../embed-blocks";
 
 @Component({
@@ -11,12 +10,11 @@ import {HostUrlPipe} from "../embed-blocks";
     <div class="bookmark-content">
       <div class="bookmark-title">
         <div class="bookmark-icon">
-          @if (props.icon) {
-            <object draggable="false" type="image/png" #iconEle>
-              <i class="bc_icon bc_wangluo"></i>
-            </object>
+          @if (activeIconUrl; as iconUrl) {
+            <img [src]="iconUrl" alt="" draggable="false" decoding="async"
+                 (error)="onIconError(iconUrl)" #iconEle/>
           } @else {
-            <i class="bc_icon bc_wangluo"></i>
+            <i class="bc_icon bc_wangluo" aria-hidden="true"></i>
           }
         </div>
 
@@ -31,8 +29,9 @@ import {HostUrlPipe} from "../embed-blocks";
     </div>
 
     <div class="bookmark-banner">
-      @if (props.image) {
-        <object type="image/webp" draggable="false" #bannerEle></object>
+      @if (activeImageUrl; as imageUrl) {
+        <img [src]="imageUrl" alt="" draggable="false" decoding="async"
+             (error)="onImageError(imageUrl)" #bannerEle/>
       } @else {
         <svg width="340" height="170" viewBox="0 0 340 170" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path
@@ -47,37 +46,47 @@ import {HostUrlPipe} from "../embed-blocks";
           <ellipse cx="19.6135" cy="19.8036" rx="19.6135" ry="19.8036" transform="matrix(1 0 2.70729e-05 1 38 17)"
                    fill="#C0BFC1"></ellipse>
         </svg>
-        <!--        <svg width="340" height="170" viewBox="0 0 340 170" fill="none" xmlns="http://www.w3.org/2000/svg">-->
-          <!--          <path-->
-          <!--            d="M0.000108291 4C4.84837e-05 1.79086 1.79086 0 4 0H336C338.209 0 340 1.79086 340 4L340.005 170H0.00460238L0.000108291 4Z"-->
-          <!--            fill="#252525"></path>-->
-          <!--          <path-->
-          <!--            d="M47.4226 181.578L133.723 53.5251C136.164 49.904 141.057 48.9089 144.718 51.2892L345.111 181.578H47.4226Z"-->
-          <!--            fill="#3E3E3F"></path>-->
-          <!--          <path-->
-          <!--            d="M0.00305283 184.375L71.1716 78.1816C73.6115 74.5409 78.5267 73.5413 82.195 75.9397L248.044 184.375H0.00305283Z"-->
-          <!--            fill="#727272"></path>-->
-          <!--          <ellipse cx="19.6135" cy="19.8036" rx="19.6135" ry="19.8036" transform="matrix(1 0 2.70729e-05 1 38 17)"-->
-          <!--                   fill="#3E3E3F"></ellipse>-->
-          <!--        </svg>-->
       }
     </div>
   `,
   standalone: true,
   imports: [
-    JsonPipe,
     HostUrlPipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class BookMarkBlockComponent extends BaseBlockComponent<BookmarkBlockModel> {
   @ViewChild('iconEle', {read: ElementRef})
-  iconEle?: ElementRef<HTMLObjectElement>;
+  iconEle?: ElementRef<HTMLImageElement>;
 
   @ViewChild('bannerEle', {read: ElementRef})
-  bannerEle?: ElementRef<HTMLObjectElement>;
+  bannerEle?: ElementRef<HTMLImageElement>;
 
+  private readonly _failedIconUrl = signal<string | null>(null);
+  private readonly _failedImageUrl = signal<string | null>(null);
   private _pendingPreviewProps: Partial<BookmarkBlockModel['props']> | null = null;
+
+  protected get activeIconUrl(): string | null {
+    const icon = this.props.icon?.trim();
+    return icon && icon !== this._failedIconUrl() ? icon : null;
+  }
+
+  protected get activeImageUrl(): string | null {
+    const image = this.props.image?.trim();
+    return image && image !== this._failedImageUrl() ? image : null;
+  }
+
+  protected onIconError(url: string): void {
+    if (this._failedIconUrl() !== url) {
+      this._failedIconUrl.set(url);
+    }
+  }
+
+  protected onImageError(url: string): void {
+    if (this._failedImageUrl() !== url) {
+      this._failedImageUrl.set(url);
+    }
+  }
 
   private _applyPreviewProps(props: Partial<BookmarkBlockModel['props']>, withVisualRefresh: boolean) {
     if (this._isGone() || this.isReadonly) return
@@ -88,9 +97,7 @@ export class BookMarkBlockComponent extends BaseBlockComponent<BookmarkBlockMode
     this._pendingPreviewProps = null
     this.setInitProps(props)
     if (withVisualRefresh) {
-      this.setIconAndBanner()
       this.changeDetectorRef.markForCheck()
-      requestAnimationFrame(() => this.setIconAndBanner())
     }
   }
 
@@ -102,7 +109,7 @@ export class BookMarkBlockComponent extends BaseBlockComponent<BookmarkBlockMode
         const pending = this._pendingPreviewProps
         this._applyPreviewProps(pending, true)
       } else {
-        this.setIconAndBanner()
+        this.changeDetectorRef.markForCheck()
       }
     })
 
@@ -130,18 +137,12 @@ export class BookMarkBlockComponent extends BaseBlockComponent<BookmarkBlockMode
         })
       return
     }
-
-    this.setIconAndBanner()
   }
 
   setIconAndBanner() {
-    if (this.iconEle && this.props.icon) {
-      this.iconEle.nativeElement.data = this.props.icon
-    }
-    if (this.bannerEle && this.props.image) {
-      this.bannerEle.nativeElement.data = this.props.image
-    }
-
+    this._failedIconUrl.set(null);
+    this._failedImageUrl.set(null);
+    this.changeDetectorRef.markForCheck();
   }
 
 

@@ -31,7 +31,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
             <span>点击插入视频</span>
           </div>
         } @else {
-          <div class="peer-uploading" contenteditable="false">
+          <div class="peer-uploading" contenteditable="false" data-bc-selection-interaction-frame>
             <div class="peer-uploading__spinner"></div>
             <span>同步中...</span>
           </div>
@@ -57,6 +57,9 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
                 allowfullscreen="true"
                 referrerpolicy="no-referrer">
               </iframe>
+              @if (!isReadonly) {
+                <div class="iframe-mask" data-bc-selection-interaction-frame></div>
+              }
             </div>
           } @else if (isDirectVideoUrl) {
             <div class="video-wrapper">
@@ -64,16 +67,18 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
                      [style.--video-view-scale]="(doc.viewScale.scale$ | async) ?? 1"
                      controls
                      [attr.poster]="props.poster || null"
-                     preload="metadata">
+                     preload="metadata"
+                     (pointerdown)="onVideoPointerDown($event)">
                 您的浏览器不支持视频播放
               </video>
             </div>
           } @else {
-            <div class="video-link-preview">
+            <div class="video-link-preview" data-bc-selection-interaction-frame>
               <div class="link-info">
                 <div class="link-title">视频链接</div>
                 <a class="link-url" [href]="props.url" target="_blank"
-                   rel="noopener noreferrer">
+                   rel="noopener noreferrer"
+                   data-bc-selection-interaction-ignore>
                   {{ props.url }}
                 </a>
                 <div class="link-hint">点击链接在新窗口打开视频</div>
@@ -128,6 +133,10 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
   protected onResizeStart(): void {
     this.resizeContainer!.nativeElement.classList.add('is-resizing');
     this.doc.selection.selectBlock(this);
+  }
+  protected onVideoPointerDown(event: PointerEvent): void {
+    if (this.isReadonly || event.defaultPrevented || !event.isPrimary || event.button !== 0) return;
+    this.doc.selection?.selectBlock(this);
   }
   protected onShapeResized(event: ShapeResizeCommit): void {
     this.resizeContainer!.nativeElement.style.height = '';

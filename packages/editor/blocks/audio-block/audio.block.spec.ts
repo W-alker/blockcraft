@@ -1,4 +1,113 @@
+import {TestBed} from '@angular/core/testing'
+import * as Y from 'yjs'
 import {AudioBlockComponent} from './audio.block'
+import {AudioBlockSchema} from './index'
+
+function mountAudioBlock(options: {
+  url: string
+  name?: string
+  isPeerUploading?: boolean
+  isReadonly?: boolean
+}) {
+  const snapshot = JSON.parse(JSON.stringify(AudioBlockSchema.createSnapshot({
+    sourceType: options.isPeerUploading ? 'local' : 'link',
+    url: options.url,
+    name: options.name ?? 'demo.mp3',
+  })))
+  const ydoc = new Y.Doc()
+  const yblock = new Y.Map<unknown>([
+    ['props', new Y.Map(Object.entries(snapshot.props))],
+    ['meta', new Y.Map()],
+    ['children', new Y.Array()],
+  ])
+  ydoc.getMap('blocks').set(snapshot.id, yblock)
+  const doc = {
+    isReadonly: options.isReadonly ?? false,
+    injector: {
+      get: () => ({
+        isLocalObjectURL: (url: string) => options.isPeerUploading ? url === options.url : false,
+        getFileByObjectURL: () => undefined,
+        getFilePreviewURLByObjectURL: (url: string) => url,
+      }),
+    },
+  }
+  const fixture = TestBed.createComponent(AudioBlockComponent)
+  fixture.componentRef.setInput('model', snapshot)
+  fixture.componentRef.setInput('yBlock', yblock)
+  fixture.componentRef.setInput('doc', doc)
+  document.body.append(fixture.nativeElement)
+  fixture.detectChanges()
+  return {
+    fixture,
+    destroy: () => {
+      fixture.destroy()
+      fixture.nativeElement.remove()
+      ydoc.destroy()
+    },
+  }
+}
+
+describe('AudioBlockComponent selection interaction and selected styles', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({imports: [AudioBlockComponent]}).compileComponents()
+  })
+
+  it('declares a selectable frame in schema metadata', () => {
+    expect(AudioBlockSchema.metadata.selectionInteraction).toEqual({frame: 'selectable'})
+  })
+
+  it('exposes selectable frame semantics and selected styles across empty, peer-uploading, and loaded states', () => {
+    document.documentElement.style.setProperty('--bc-select-background-color', 'rgba(24, 144, 255, 0.3)')
+    document.documentElement.style.setProperty('--bc-active-color-light', '#1890ff')
+    const cases = [
+      {url: '', selector: '.upload-hint', isPeerUploading: false},
+      {url: 'local://peer-audio', selector: '.peer-uploading', isPeerUploading: true},
+      {url: 'https://example.invalid/clip.mp3', selector: '.audio-block__wrapper', isPeerUploading: false},
+    ] as const
+    try {
+      for (const item of cases) {
+        const mounted = mountAudioBlock({
+          url: item.url,
+          isPeerUploading: item.isPeerUploading,
+        })
+        try {
+          const host = mounted.fixture.nativeElement as HTMLElement
+          const frame = host.querySelector(item.selector) as HTMLElement | null
+          expect(frame).not.toBeNull()
+          expect(frame!.hasAttribute('data-bc-selection-interaction-frame')).toBeTrue()
+
+          host.classList.add('selected')
+          const style = getComputedStyle(frame!)
+          expect(style.backgroundColor).toBe('rgba(24, 144, 255, 0.3)')
+          expect(style.boxShadow).toContain('rgb(24, 144, 255)')
+        } finally {
+          mounted.destroy()
+        }
+      }
+    } finally {
+      document.documentElement.style.removeProperty('--bc-select-background-color')
+      document.documentElement.style.removeProperty('--bc-active-color-light')
+    }
+  })
+
+  it('marks interactive audio player controls with data-bc-selection-interaction-ignore', () => {
+    const mounted = mountAudioBlock({url: 'https://example.invalid/clip.mp3'})
+    try {
+      const host = mounted.fixture.nativeElement as HTMLElement
+      const controls = [
+        host.querySelector('.audio-player__button--primary'),
+        host.querySelector('.audio-player__seek'),
+        host.querySelector('.audio-player__button--volume'),
+      ]
+      for (const control of controls) {
+        expect(control).not.toBeNull()
+        expect(control!.hasAttribute('data-bc-selection-interaction-ignore')).toBeTrue()
+      }
+    } finally {
+      mounted.destroy()
+    }
+  })
+})
 
 describe('AudioBlockComponent local preview', () => {
   function createComponent(url: string) {

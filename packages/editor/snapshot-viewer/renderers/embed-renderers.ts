@@ -62,16 +62,30 @@ function renderBookmark(snapshot: any, ctx: SnapshotRenderContext) {
 
   const iconContainer = document.createElement("div")
   iconContainer.classList.add("bookmark-icon")
-  const icon = document.createElement("img")
-  icon.alt = ""
-  if (props["icon"]) {
-    setImageSource(icon, `${props["icon"]}`, ctx)
-    iconContainer.append(icon)
-  } else {
+  const createFallbackIcon = () => {
     const fallbackIcon = document.createElement("i")
     fallbackIcon.className = "bc_icon bc_wangluo"
-    iconContainer.append(fallbackIcon)
+    fallbackIcon.setAttribute("aria-hidden", "true")
+    return fallbackIcon
   }
+  const mountIcon = (url: string) => {
+    const trimmed = url.trim()
+    if (!trimmed) {
+      iconContainer.replaceChildren(createFallbackIcon())
+      return
+    }
+    const icon = document.createElement("img")
+    icon.alt = ""
+    icon.draggable = false
+    icon.addEventListener("error", () => {
+      if (iconContainer.contains(icon)) {
+        iconContainer.replaceChildren(createFallbackIcon())
+      }
+    }, {once: true})
+    setImageSource(icon, trimmed, ctx)
+    iconContainer.replaceChildren(icon)
+  }
+  mountIcon(`${props["icon"] || ""}`)
 
   const title = document.createElement("h3")
   title.classList.add("title")
@@ -96,13 +110,24 @@ function renderBookmark(snapshot: any, ctx: SnapshotRenderContext) {
 
   const banner = document.createElement("div")
   banner.classList.add("bookmark-banner")
-  if (props["image"]) {
+  const mountBanner = (url: string) => {
+    const trimmed = url.trim()
+    if (!trimmed) {
+      banner.replaceChildren(createBookmarkPlaceholder())
+      return
+    }
     const image = document.createElement("img")
-    setImageSource(image, `${props["image"]}`, ctx)
-    banner.append(image)
-  } else {
-    banner.append(createBookmarkPlaceholder())
+    image.alt = ""
+    image.draggable = false
+    image.addEventListener("error", () => {
+      if (banner.contains(image)) {
+        banner.replaceChildren(createBookmarkPlaceholder())
+      }
+    }, {once: true})
+    setImageSource(image, trimmed, ctx)
+    banner.replaceChildren(image)
   }
+  mountBanner(`${props["image"] || ""}`)
 
   element.append(content, banner)
 
@@ -119,15 +144,10 @@ function renderBookmark(snapshot: any, ctx: SnapshotRenderContext) {
         description.textContent = `${value["description"]}`
       }
       if (value["icon"]) {
-        iconContainer.replaceChildren(icon)
-        setImageSource(icon, `${value["icon"]}`, ctx)
+        mountIcon(`${value["icon"]}`)
       }
       if (value["image"]) {
-        const image = banner.querySelector("img") ?? document.createElement("img")
-        if (!banner.contains(image)) {
-          banner.replaceChildren(image)
-        }
-        setImageSource(image as HTMLImageElement, `${value["image"]}`, ctx)
+        mountBanner(`${value["image"]}`)
       }
     }
   )

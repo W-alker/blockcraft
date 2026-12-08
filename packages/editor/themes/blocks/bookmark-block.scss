@@ -43,14 +43,17 @@
       .bookmark-icon {
         width: var(--bc-fs-xl);
         height: var(--bc-fs-xl);
+        flex-shrink: 0;
         display: flex;
         justify-content: center;
         align-items: center;
-        font-size: var(var(--bc-fs-xl));
+        font-size: var(--bc-fs-xl);
+        line-height: 1;
         border-radius: 4px;
         overflow: hidden;
 
         img, svg, object {
+          display: block;
           width: 100%;
           height: 100%;
           object-fit: cover;
@@ -113,6 +116,7 @@
       flex: 1;
 
       img, svg, object {
+        display: block;
         width: 100%;
         max-width: 100%;
         height: 102px;

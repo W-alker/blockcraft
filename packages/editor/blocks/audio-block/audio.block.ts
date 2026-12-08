@@ -8,12 +8,12 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
   selector: 'div.audio-block',
   template: `
     @if (!props.url) {
-      <div class="upload-hint" contenteditable="false" (click)="!isReadonly && inputLocalFile()">
+      <div class="upload-hint" contenteditable="false" data-bc-selection-interaction-frame (click)="!isReadonly && inputLocalFile()">
         <i class="bc_icon bc_yinpin" aria-hidden="true"></i>
         <span>点击插入音频</span>
       </div>
     } @else if (isPeerUploading) {
-      <div class="peer-uploading" contenteditable="false">
+      <div class="peer-uploading" contenteditable="false" data-bc-selection-interaction-frame>
         <div class="peer-uploading__spinner"></div>
         <div class="peer-uploading__copy">
           <div class="audio-heading">
@@ -27,6 +27,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
       <div
         class="audio-block__wrapper"
         contenteditable="false"
+        data-bc-selection-interaction-frame
         [attr.aria-busy]="isUploading ? 'true' : null">
         <div class="audio-heading">
           <i class="audio-heading__icon bc_icon bc_yinpin" aria-hidden="true"></i>
@@ -40,6 +41,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
           <button
             class="audio-player__button audio-player__button--primary"
             type="button"
+            data-bc-selection-interaction-ignore
             cs-button
             csType="primary"
             csSize="sm"
@@ -55,6 +57,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
           <input
             class="audio-player__seek"
             type="range"
+            data-bc-selection-interaction-ignore
             min="0"
             step="0.01"
             [max]="duration || 0"
@@ -68,6 +71,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
           <button
             class="audio-player__button audio-player__button--volume"
             type="button"
+            data-bc-selection-interaction-ignore
             cs-button
             csType="text"
             csSize="sm"
@@ -233,7 +237,7 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
     }
   }
 
-  inputLocalFile = async () => {
+  async inputLocalFile() {
     if (this.isReadonly) return;
     try {
       const files = await this.fileService.inputFiles('audio/*');
@@ -258,7 +262,7 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
     } catch (e) {
       console.error('选择音频文件失败', e);
     }
-  };
+  }
 
   uploadFile(url: string) {
     if (!this.fileService.isLocalObjectURL(url)) return;
