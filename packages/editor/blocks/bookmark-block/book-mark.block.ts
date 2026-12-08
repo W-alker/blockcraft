@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, ElementRef, ViewChild} from "@angular/core";
+import {takeUntil} from "rxjs";
 import {BaseBlockComponent, DOC_LINK_PREVIEWER_SERVICE_TOKEN} from "../../framework";
 import {BookmarkBlockModel} from "./index";
 import {JsonPipe} from "@angular/common";
@@ -76,8 +77,34 @@ export class BookMarkBlockComponent extends BaseBlockComponent<BookmarkBlockMode
   @ViewChild('bannerEle', {read: ElementRef})
   bannerEle?: ElementRef<HTMLObjectElement>;
 
+  private _pendingPreviewProps: Partial<BookmarkBlockModel['props']> | null = null;
+
+  private _applyPreviewProps(props: Partial<BookmarkBlockModel['props']>, withVisualRefresh: boolean) {
+    if (this._isGone() || this.isReadonly) return
+    if (this.viewState === 'retained') {
+      this._pendingPreviewProps = props
+      return
+    }
+    this._pendingPreviewProps = null
+    this.setInitProps(props)
+    if (withVisualRefresh) {
+      this.setIconAndBanner()
+      this.changeDetectorRef.markForCheck()
+      requestAnimationFrame(() => this.setIconAndBanner())
+    }
+  }
+
   override ngAfterViewInit() {
     super.ngAfterViewInit();
+
+    this.onReattach$.pipe(takeUntil(this.onDestroy$)).subscribe(() => {
+      if (this._pendingPreviewProps && !this.props.title) {
+        const pending = this._pendingPreviewProps
+        this._applyPreviewProps(pending, true)
+      } else {
+        this.setIconAndBanner()
+      }
+    })
 
     // 没有初始化过数据
     if (!this.props.title) {
@@ -87,20 +114,19 @@ export class BookMarkBlockComponent extends BaseBlockComponent<BookmarkBlockMode
           if (this._isGone() || this.isReadonly) return
           console.log('%c[BookMarkBlockComponent] query', 'color: #00b0ff', res)
 
-          this.setInitProps({
+          this._applyPreviewProps({
             ...res,
             title: res.title ?? new HostUrlPipe().transform(this.props.url),
-          })
-          this.setIconAndBanner()
-          this.changeDetectorRef.markForCheck()
-          requestAnimationFrame(() => this.setIconAndBanner())
+          }, true)
         })
         .catch(() => {
-          this.doc.messageService.error('获取网页信息失败')
           if (this._isGone() || this.isReadonly) return
-          this.setInitProps({
+          if (this.viewState !== 'retained') {
+            this.doc.messageService.error('获取网页信息失败')
+          }
+          this._applyPreviewProps({
             title: this.props.url,
-          })
+          }, false)
         })
       return
     }

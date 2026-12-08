@@ -340,6 +340,14 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
         this.commitPendingIntrinsicSize()
         this.changeDetectorRef.markForCheck()
       })
+    this.onReattach$
+      .pipe(takeUntil(this.onDestroy$))
+      .subscribe(() => {
+        if (this.doc.placement?.isInObjectGroup?.(this.id)) return
+        if (this.commitPendingIntrinsicSize()) {
+          this.changeDetectorRef.markForCheck()
+        }
+      })
   }
 
   onImageIntrinsicSize(size: ResourceIntrinsicSize) {
@@ -528,6 +536,7 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
     if (
       !size ||
       this._isGone() ||
+      this.viewState === 'retained' ||
       this.isReadonly
     ) {
       return false

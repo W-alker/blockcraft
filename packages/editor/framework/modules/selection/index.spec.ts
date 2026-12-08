@@ -639,6 +639,122 @@ describe('SelectionManager DOM selection normalization', () => {
       .toHaveBeenCalledWith(block.id);
   });
 
+  it('preserves an absolute object selection when a spurious non-pointer selectionchange collapses into prose', () => {
+    const {manager, rootHost, doc, dispatchSelectionChange} = createManager({bindEvents: true});
+    const proseHost = document.createElement('p');
+    proseHost.setAttribute('data-block-id', 'p-1');
+    proseHost.setAttribute('data-node-type', BlockNodeType.editable);
+    const proseText = document.createTextNode('hello');
+    proseHost.appendChild(proseText);
+
+    const layoutHost = document.createElement('div');
+    layoutHost.setAttribute('data-block-id', 'layout-1');
+    layoutHost.setAttribute('data-node-type', BlockNodeType.block);
+    layoutHost.setAttribute('contenteditable', 'false');
+    const objHost = document.createElement('div');
+    objHost.setAttribute('data-block-id', 'obj-1');
+    objHost.setAttribute('data-node-type', BlockNodeType.void);
+    layoutHost.appendChild(objHost);
+    rootHost.replaceChildren(proseHost, layoutHost);
+
+    const proseBlock = Object.setPrototypeOf(
+      {
+        id: 'p-1',
+        flavour: 'paragraph',
+        nodeType: BlockNodeType.editable,
+        hostElement: proseHost,
+        containerElement: proseHost,
+        parentId: 'root',
+        parentBlock: doc.root,
+        textLength: 5,
+        runtime: {
+          mapper: {
+            modelPointToDomPoint: (_container: HTMLElement, offset: number) => ({
+              node: proseText,
+              offset,
+            }),
+            domPointToModelPoint: (
+              _container: HTMLElement,
+              _node: Node,
+              offset: number,
+            ) => offset,
+          },
+        },
+      },
+      EditableBlockComponent.prototype,
+    ) as any;
+    const layoutBlock = {
+      id: 'layout-1',
+      flavour: 'placement-layout',
+      nodeType: BlockNodeType.block,
+      hostElement: layoutHost,
+      parentId: 'root',
+      parentBlock: doc.root,
+      childrenIds: ['obj-1'],
+      childrenLength: 1,
+    } as any;
+    const objBlock = {
+      id: 'obj-1',
+      flavour: 'shape',
+      nodeType: BlockNodeType.void,
+      hostElement: objHost,
+      parentId: 'layout-1',
+      parentBlock: layoutBlock,
+    } as any;
+    doc.root.childrenIds = ['p-1', 'layout-1'];
+    doc.root.childrenLength = 2;
+    const blocks: Record<string, any> = {
+      root: doc.root,
+      'p-1': proseBlock,
+      'layout-1': layoutBlock,
+      'obj-1': objBlock,
+    };
+    doc.getBlockById = (id: string) => blocks[id];
+    (doc as any).isEditable = (b: any) => b?.nodeType === BlockNodeType.editable;
+    (doc as any).placement = {
+      isAbsoluteObjectSelection: (sel: any) =>
+        sel?.start?.type === 'selected' && sel?.start?.blockId === 'obj-1',
+      getAbsoluteObjectSelectionIds: (sel: any) =>
+        sel?.start?.type === 'selected' && sel?.start?.blockId === 'obj-1' ? ['obj-1'] : [],
+      isObjectGroup: () => false,
+    };
+
+    try {
+      manager.selectBlock(objBlock);
+      (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
+      rootHost.focus();
+
+      // Simulate Blink hover recalculation collapsing native selection to prose text offset 0.
+      const collapsed = document.createRange();
+      collapsed.setStart(proseText, 0);
+      collapsed.collapse(true);
+      const nativeSel = document.getSelection()!;
+      nativeSel.removeAllRanges();
+      nativeSel.addRange(collapsed);
+
+      dispatchSelectionChange();
+
+      expect(manager.value?.start.type).toBe('selected');
+      expect(manager.value?.start.blockId).toBe('obj-1');
+      expect(manager.recalculate().value?.start.blockId).toBe('obj-1');
+
+      // An explicit primary pointer gesture on prose must still release the guard and focus prose.
+      proseHost.dispatchEvent(new MouseEvent('mousedown', {button: 0, bubbles: true}));
+      const clicked = document.createRange();
+      clicked.setStart(proseText, 2);
+      clicked.collapse(true);
+      nativeSel.removeAllRanges();
+      nativeSel.addRange(clicked);
+      dispatchSelectionChange();
+
+      expect(manager.value?.start.type).toBe('text');
+      expect(manager.value?.start.blockId).toBe('p-1');
+    } finally {
+      doc.onDestroy$.next();
+      rootHost.remove();
+    }
+  });
+
   it('updates the canonical selection immediately when selecting a container block', () => {
     const {manager, block, blockHost} = createManager();
     const leading = createBlockGapSpace('before');

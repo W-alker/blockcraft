@@ -194,7 +194,12 @@ export class ContextMenuPlugin extends DocPlugin {
       if (!componentRef.instance.containsTarget(e.target)) this.close();
     };
     owner.addEventListener('mousedown', dismiss, true);
-    const scroll = (e: Event) => { if (!componentRef.instance.containsTarget(e.target)) this.close(); };
+    const rootElement = this.doc.root.hostElement;
+    const scroll = (e: Event) => {
+      if (!componentRef.instance.containsTarget(e.target) && this.shouldCloseOnScroll(e.target, owner, rootElement)) {
+        this.close();
+      }
+    };
     owner.addEventListener('scroll', scroll, true);
     const onBlur = () => this.close();
     owner.defaultView?.addEventListener('blur', onBlur);
@@ -216,6 +221,13 @@ export class ContextMenuPlugin extends DocPlugin {
     this.close$ = undefined;
     close$?.next();
     close$?.complete();
+  }
+
+  private shouldCloseOnScroll(target: EventTarget | null, owner: Document, rootElement: HTMLElement): boolean {
+    if (!target) return false;
+    if (target === owner || target === owner.defaultView) return true;
+    const node = target as Node;
+    return typeof node.nodeType === 'number' && (node.contains(rootElement) || rootElement.contains(node));
   }
 
   private resolvePointShape(selection: BlockCraft.Selection | null): ShapeBlockComponent | null {

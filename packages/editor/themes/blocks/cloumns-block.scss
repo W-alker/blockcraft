@@ -163,6 +163,11 @@
       }
     }
 
+    // 栏内子块被整体选中时让出栏间分割线命中，避免 z-index: 10 遮挡子块 shape-resizer 的 east/west 抓手。
+    &:has(.column-content .selected) .column-divider {
+      pointer-events: none;
+    }
+
     /* 列之间的可拖拽分割线 - Notion 风格 */
     .column-divider {
       position: absolute;
@@ -268,7 +273,9 @@
       &:active { cursor: grabbing; }
     }
 
-    &:hover > .column-drag-handle, > .column-drag-handle:focus-visible {
+    // 栏内子块被整体选中时让出底边中点，避免 z-index: 11 遮挡子块 shape-resizer 的 south 抓手。
+    &:not(:has(> .column-content .selected)):hover > .column-drag-handle,
+    > .column-drag-handle:focus-visible {
       opacity: 1;
       pointer-events: auto;
     }

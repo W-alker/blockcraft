@@ -42,3 +42,29 @@ describe('ContextMenuPlugin shape point mode', () => {
     expect(shape.setPointEditing).not.toHaveBeenCalled()
   })
 })
+
+describe('ContextMenuPlugin scroll dismissal boundary', () => {
+  it('closes on editor ancestor/descendant/document scroll but ignores unrelated sibling scroll containers', () => {
+    const plugin = new ContextMenuPlugin() as any
+    const hostWrapper = document.createElement('div')
+    const sidebar = document.createElement('aside')
+    const scrollContainer = document.createElement('div')
+    const rootElement = document.createElement('div')
+    const innerScroll = document.createElement('div')
+    rootElement.appendChild(innerScroll)
+    scrollContainer.appendChild(rootElement)
+    hostWrapper.append(sidebar, scrollContainer)
+    document.body.appendChild(hostWrapper)
+    try {
+      expect(plugin.shouldCloseOnScroll(sidebar, document, rootElement)).toBeFalse()
+      expect(plugin.shouldCloseOnScroll(scrollContainer, document, rootElement)).toBeTrue()
+      expect(plugin.shouldCloseOnScroll(rootElement, document, rootElement)).toBeTrue()
+      expect(plugin.shouldCloseOnScroll(innerScroll, document, rootElement)).toBeTrue()
+      expect(plugin.shouldCloseOnScroll(document, document, rootElement)).toBeTrue()
+      expect(plugin.shouldCloseOnScroll(window, document, rootElement)).toBeTrue()
+      expect(plugin.shouldCloseOnScroll(null, document, rootElement)).toBeFalse()
+    } finally {
+      hostWrapper.remove()
+    }
+  })
+})

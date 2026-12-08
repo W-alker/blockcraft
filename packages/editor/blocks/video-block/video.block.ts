@@ -420,7 +420,7 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
     this.isEmbedPlatformUrl = false;
   }
 
-  inputLocalFile = async () => {
+  async inputLocalFile() {
     if (this.isReadonly) return;
     try {
       const files = await this.fileService.inputFiles('video/*');
@@ -447,7 +447,7 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
     } catch (e) {
       console.error('选择视频文件失败', e);
     }
-  };
+  }
 
   async uploadFile(url: string) {
     if (this.isReadonly || this._isGone() || !this.fileService.isLocalObjectURL(url)) return;

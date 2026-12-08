@@ -191,6 +191,23 @@ describe('ImageBlockComponent local preview sizing', () => {
 
     expect(setInitProps).not.toHaveBeenCalled()
   })
+
+  it('defers intrinsic size Yjs commits while the block view is retained offscreen', () => {
+    const {component, setInitProps} = createComponent(() => 800, 480)
+    ;(component as any)._viewState = 'retained'
+
+    component.onImageIntrinsicSize({
+      width: 1200,
+      height: 600,
+      ar: 2,
+    })
+
+    expect(setInitProps).not.toHaveBeenCalled()
+
+    ;(component as any)._viewState = 'mounted'
+    expect((component as any).commitPendingIntrinsicSize()).toBeTrue()
+    expect(setInitProps).toHaveBeenCalledOnceWith({wr: 60, ar: 2})
+  })
 })
 
 describe('ImageBlockComponent rendered width', () => {

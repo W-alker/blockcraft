@@ -779,11 +779,20 @@ export class DocCRUD {
   ): void {
     if (!this.vm.usesSparseRoot) return
 
+    const activeComposingRootUnitId = this._activeComposingRootUnitId()
     const deferredEvictions: {id: string, parentId: string}[] = []
     insertedParentById.forEach((parentId, id) => {
       if (!parentId || !this.vm.get(id)) return
       if (parentId === this.doc.rootId) {
         if (this.vm.isDeferredSparseRootChild?.(id)) return
+        // When a cross-parent move (such as single-column unwrap) promotes the
+        // active IME block into sparse root, keep its live DOM mounted inside
+        // root synchronously so compositionend still bubbles to root and the
+        // browser does not lose the active composition host before the next frame.
+        if (id === activeComposingRootUnitId && typeof this.vm.mountRootChild === 'function') {
+          this.vm.mountRootChild(id)
+          return
+        }
         this.vm.retainRootChild(id)
         return
       }
@@ -931,22 +940,26 @@ export class DocCRUD {
 
   }
 
-  private _composingSparseRootMoveIds(
-    previousIds: readonly string[],
-    desiredIds: readonly string[],
-  ): ReadonlySet<string> {
-    if (!this.doc.event?.status?.isComposing) return new Set()
+  private _activeComposingRootUnitId(): string | null {
+    if (!this.doc.event?.status?.isComposing) return null
     const session = this.doc.inputManger?.compositionSession
     const activeBlockId = session?.isActive ? session.activeBlockId : null
-    if (!activeBlockId) return new Set()
+    if (!activeBlockId) return null
 
     let path: readonly string[] | null = null
     try {
       path = this.doc.model.getPath(activeBlockId)
     } catch {
-      return new Set()
+      return null
     }
-    const rootUnitId = path?.[0] === this.doc.rootId ? path[1] : null
+    return path?.[0] === this.doc.rootId ? path[1] ?? null : null
+  }
+
+  private _composingSparseRootMoveIds(
+    previousIds: readonly string[],
+    desiredIds: readonly string[],
+  ): ReadonlySet<string> {
+    const rootUnitId = this._activeComposingRootUnitId()
     if (!rootUnitId) return new Set()
     const previousIndex = previousIds.indexOf(rootUnitId)
     const desiredIndex = desiredIds.indexOf(rootUnitId)

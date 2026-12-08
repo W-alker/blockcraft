@@ -877,6 +877,32 @@ describe('DocCRUD', () => {
       .toEqual([])
   })
 
+  it('keeps an actively composing block mounted when a cross-parent move promotes it into sparse root', () => {
+    const {crud, doc, store} = createDocHarness()
+    doc.vm.usesSparseRoot = true
+    const mountRootChild = jasmine.createSpy('mountRootChild')
+    const retainRootChild = jasmine.createSpy('retainRootChild')
+    ;(doc.vm as any).mountRootChild = mountRootChild
+    ;(doc.vm as any).retainRootChild = retainRootChild
+    ;(doc.vm as any).isDeferredSparseRootChild = () => false
+    store.set('p-composing', {instance: {id: 'p-composing'}} as any)
+    store.set('p-other', {instance: {id: 'p-other'}} as any)
+    doc.inputManger.compositionSession.isActive = true
+    ;(doc.inputManger.compositionSession as any).activeBlockId = 'p-composing'
+    ;(doc.model as any).getPath = (id: string) => id === 'p-composing' ? ['root', 'p-composing'] : null
+    doc.event.status.isComposing = true
+
+    ;(crud as any)._settleInsertedComponentOwnership(
+      new Map([
+        ['p-composing', 'root'],
+        ['p-other', 'root'],
+      ]),
+    )
+
+    expect(mountRootChild).toHaveBeenCalledOnceWith('p-composing')
+    expect(retainRootChild).toHaveBeenCalledOnceWith('p-other')
+  })
+
   it('ensures local sparse-root inserts so the command still returns components', () => {
     const {crud, doc, rootRef} = createDocHarness()
     doc.vm.usesSparseRoot = true

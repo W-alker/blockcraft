@@ -1,4 +1,5 @@
 import { ChangeDetectorRef } from "@angular/core";
+import { Subject } from "rxjs";
 import { CsDropdownDirective } from "@cses/ui";
 import { BlockNodeType } from "../../../framework";
 import { BlockSelection } from "../../../framework/modules/selection/blockSelection";
@@ -1868,5 +1869,44 @@ describe("FixedTextToolbarComponent extension actions", () => {
     });
 
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("marks toolbar for check when undoManager is initialized via afterInit and stack changes", () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const afterInitCallbacks: Array<() => void> = [];
+    const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
+      "markForCheck",
+    ]);
+    const component = new FixedTextToolbarComponent(cdr);
+    const crud: any = {};
+    component.doc = {
+      selection: {
+        value: null,
+        changeObserve: () => new Subject<any>(),
+      },
+      event: {add: () => () => {}},
+      readonlySwitch$: new Subject<boolean>(),
+      afterInit: (cb: () => void) => { afterInitCallbacks.push(cb); },
+      crud,
+    } as any;
+
+    component.ngOnInit();
+    crud.undoManager = {
+      on: (event: string, fn: () => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)!.add(fn);
+      },
+      off: (event: string, fn: () => void) => {
+        listeners.get(event)?.delete(fn);
+      },
+    };
+    afterInitCallbacks.forEach((cb) => cb());
+    cdr.markForCheck.calls.reset();
+
+    listeners.get("stack-item-added")?.forEach((fn) => fn());
+    expect(cdr.markForCheck).toHaveBeenCalledTimes(1);
+
+    component.ngOnDestroy();
+    expect(listeners.get("stack-item-added")?.size).toBe(0);
   });
 });

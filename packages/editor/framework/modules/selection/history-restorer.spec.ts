@@ -394,4 +394,18 @@ describe('SelectionHistoryRestorer', () => {
     expect(host.scrollToBlock).not.toHaveBeenCalled()
     expect(host.scrollSelectionIntoView).not.toHaveBeenCalled()
   })
+
+  it('skips viewport reveal and block navigation when reveal is explicitly disabled', async () => {
+    const expected = selected('first')
+    host.isSelectionVisible.and.returnValue(false)
+    host.scrollToBlock.and.returnValue(true)
+
+    restorer.restore(bookmark(expected), {reveal: false})
+    await nextTick()
+
+    expect(host.replay).toHaveBeenCalledOnceWith(expected)
+    expect(host.isSelectionVisible).not.toHaveBeenCalled()
+    expect(host.scrollToBlock).not.toHaveBeenCalled()
+    expect(host.scrollSelectionIntoView).not.toHaveBeenCalled()
+  })
 })

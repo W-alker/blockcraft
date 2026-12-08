@@ -316,7 +316,19 @@ body.bc-table-fullscreen-lock
             flex: 1 1 auto;
 
             // Flex 子块保留自然高度，长列通过滚动访问，不能挤压文本/填写区。
-            > [data-block-id] { flex-shrink: 0; }
+            > [data-block-id] {
+              flex-shrink: 0;
+
+              // 无内边距的分栏列内，子块首尾 1px 间隙光标按 -2px/+2px 外伸会造成水平溢出。
+              // 与根级 .bc-page-height-locked 保持一致，收进列边界内 1px。
+              > [data-block-zero-space="true"][data-block-gap-side="before"] {
+                left: 1px;
+              }
+
+              > [data-block-zero-space="true"][data-block-gap-side="after"] {
+                right: 1px;
+              }
+            }
 
             // 单个填写区不撑出栏内空间；多个子块仍按自然尺寸累加，
             // 总高度超限时由分栏滚动，不挤压各块或修改手动尺寸数据。

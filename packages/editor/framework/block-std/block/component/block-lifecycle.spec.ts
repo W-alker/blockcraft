@@ -125,6 +125,27 @@ describe('BaseBlockComponent view lifecycle', () => {
     expect(requestFrame).not.toHaveBeenCalled()
     expect((block as any)._blockGapSub).toBeUndefined()
   })
+
+  it('treats a destroyed or replaced component instance as gone even when the block id was remounted', () => {
+    const original = createLifecycleBlock()
+    const replacement = createLifecycleBlock()
+    const vmMap = new Map<string, any>([
+      ['block', {instance: original, hostView: {destroyed: false}}],
+    ])
+    ;(original as any).doc.vm = {get: (id: string) => vmMap.get(id)}
+
+    expect((original as any)._isGone()).toBeFalse()
+
+    original.detach()
+    expect((original as any)._isGone()).toBeFalse()
+
+    vmMap.set('block', {instance: replacement, hostView: {destroyed: false}})
+    expect((original as any)._isGone()).toBeTrue()
+
+    vmMap.set('block', {instance: original, hostView: {destroyed: false}})
+    ;(original as any)._viewState = 'destroyed'
+    expect((original as any)._isGone()).toBeTrue()
+  })
 })
 
 class LifecycleBlock extends BaseBlockComponent {

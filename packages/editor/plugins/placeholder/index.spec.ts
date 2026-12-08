@@ -419,4 +419,27 @@ describe("PlaceholderPlugin", () => {
     expect(harness.containerElement.getAttribute("data-placeholder"))
       .toBe("Instance placeholder")
   })
+
+  it("ignores remotely deleted mounted containers during virtualization viewChange$", () => {
+    harness = createHarness({meta: {plh: "Keep", plhMode: "always"}})
+    const deletedContainer = {
+      id: "deleted-columns",
+      flavour: "columns",
+      nodeType: "block",
+      meta: {},
+      props: {},
+      get childrenIds(): string[] {
+        throw new TypeError("Cannot read properties of undefined (reading 'toArray')")
+      },
+    }
+    const doc = (harness.plugin as any).doc
+    const originalVmGet = doc.vm.get
+    doc.vm.get = (id: string) =>
+      id === deletedContainer.id ? {instance: deletedContainer} : originalVmGet(id)
+    doc.model.exists = (id: string) => id !== deletedContainer.id
+
+    expect(() =>
+      doc.virtualization.viewChange$.next({mountedRootIds: [deletedContainer.id]}),
+    ).not.toThrow()
+  })
 })

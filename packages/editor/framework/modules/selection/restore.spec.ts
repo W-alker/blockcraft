@@ -124,6 +124,57 @@ describe("selection restore helpers", () => {
     })
   })
 
+  it("mounts an unmounted fallback paragraph beside placement-layout even when deletedIndex points at placement-layout", () => {
+    const layout = {
+      id: "placement-layout-1",
+      flavour: "placement-layout",
+      nodeType: BlockNodeType.block,
+    }
+    const fallback = {
+      id: "fallback-p",
+      flavour: "paragraph",
+      nodeType: BlockNodeType.editable,
+      textLength: 0,
+    }
+    const parent = {
+      id: "root",
+      childrenLength: 2,
+      childrenIds: [fallback.id, layout.id],
+    }
+    const mounted: Record<string, any> = {[layout.id]: layout}
+    const ensureViewMounted = jasmine.createSpy("ensureViewMounted").and.callFake((ids: string[]) => {
+      if (ids.includes(fallback.id)) mounted[fallback.id] = fallback
+    })
+    const doc = {
+      ...makeDoc(),
+      getBlockById: jasmine.createSpy("getBlockById").and.callFake((id: string) => {
+        if (!mounted[id]) throw new Error(`Block not mounted: ${id}`)
+        return mounted[id]
+      }),
+      model: {
+        exists: (id: string) => id === fallback.id || id === layout.id,
+        getFlavour: (id: string) => id === layout.id ? "placement-layout" : "paragraph",
+      },
+      virtualization: {ensureViewMounted},
+    }
+
+    restoreSelectionAfterBlockDelete(
+      doc as any,
+      parent as any,
+      1,
+      layout as any,
+      null,
+    )
+
+    expect(ensureViewMounted).toHaveBeenCalledOnceWith([fallback.id])
+    expect(doc.selection.blur).not.toHaveBeenCalled()
+    expect(doc.selection.replay).toHaveBeenCalledWith({
+      anchor: {blockId: fallback.id, type: "text", offset: 0},
+      head: {blockId: fallback.id, type: "text", offset: 0},
+      commonParent: fallback.id,
+    })
+  })
+
   it("moves an outer gap caret to the adjacent block edge without deleting anything", () => {
     const gapBlock = {id: "table-1", nodeType: BlockNodeType.block}
     const prevBlock = {id: "prev-p", nodeType: BlockNodeType.editable, textLength: 4}

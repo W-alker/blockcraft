@@ -110,6 +110,8 @@ export class SelectionManager {
   private _navigationFenceExpiryTimer: ReturnType<typeof setTimeout> | null = null
   private _projectionVersion = 0
   private _objectGroupModelSelection: BlockSelection | null = null
+  private _absoluteObjectSelection: BlockSelection | null = null
+  private _absoluteObjectModelOnlyFallback = false
   private _projectionFrame: number | null = null
   private _virtualPaintRestore: (() => void) | null = null
   private _projectionMountAdapter: SelectionProjectionMountAdapter | null = null
@@ -227,8 +229,8 @@ export class SelectionManager {
     }
   }
 
-  restoreBookmark(bookmark: RelativeSelectionBookmark | null): void {
-    this._historyRestorer.restore(bookmark)
+  restoreBookmark(bookmark: RelativeSelectionBookmark | null, options?: {reveal?: boolean}): void {
+    this._historyRestorer.restore(bookmark, options)
   }
 
   private _readBlock(blockId: string): BlockCraft.BlockComponent | null {
@@ -396,6 +398,18 @@ export class SelectionManager {
       }
       const current = this.selectionChange$.value
       if (current && current === this._objectGroupModelSelection && this._surface.hasEditorFocus()) {
+        this._surface.clearNativeSelection()
+        return
+      }
+      if (
+        current &&
+        current === this._absoluteObjectSelection &&
+        this._surface.hasEditorFocus() &&
+        !this._primaryPointerDown &&
+        !this._navigationFence &&
+        this._isSpuriousAbsoluteObjectSelectionCollapse(current)
+      ) {
+        this._absoluteObjectModelOnlyFallback = true
         this._surface.clearNativeSelection()
         return
       }
@@ -837,6 +851,14 @@ export class SelectionManager {
       // new native content/blank-plane gesture releases its model ownership.
       if (!targetId || !ids?.includes(targetId)) this._objectGroupModelSelection = null
     }
+    if (this._absoluteObjectSelection) {
+      const targetId = element ? closetBlockId(element) : null
+      const ids = this.doc.placement?.getAbsoluteObjectSelectionIds?.(this._absoluteObjectSelection)
+      if (!targetId || !ids?.includes(targetId)) {
+        this._absoluteObjectSelection = null
+        this._absoluteObjectModelOnlyFallback = false
+      }
+    }
     this._clearNavigationFence()
     this._primaryPointerDown = true
     this._suppressProgrammaticSelectionChangeUntil = 0
@@ -870,8 +892,25 @@ export class SelectionManager {
   private _shouldKeepModelOnlySelection(): boolean {
     const current = this.value
     if (!current?.getTableCellSelection() &&
-      !(current && current === this._objectGroupModelSelection && !this._primaryPointerDown)) return false
+      !(current && current === this._objectGroupModelSelection && !this._primaryPointerDown) &&
+      !(current && current === this._absoluteObjectSelection && this._absoluteObjectModelOnlyFallback && !this._primaryPointerDown)) {
+      return false
+    }
     return this._surface.hasEditorFocus()
+  }
+
+  private _isSpuriousAbsoluteObjectSelectionCollapse(selection: BlockSelection): boolean {
+    const nativeSelection = this._surface.getNativeSelection()
+    if (!nativeSelection || nativeSelection.rangeCount === 0) return true
+    if (!nativeSelection.isCollapsed) return false
+    const anchorNode = nativeSelection.anchorNode
+    if (!anchorNode) return true
+    const ids = this.doc.placement?.getAbsoluteObjectSelectionIds?.(selection)
+    if (!ids?.length) return false
+    return !ids.some(id => {
+      const host = this._readBlock(id)?.hostElement
+      return !!host && (anchorNode === host || host.contains(anchorNode))
+    })
   }
 
   private _isObjectGroupSelection(selection: BlockSelection | null): boolean {
@@ -1185,6 +1224,8 @@ export class SelectionManager {
       previous?.direction === selection?.direction
     if (unchanged) selection = previous
     this._objectGroupModelSelection = null
+    this._absoluteObjectSelection = null
+    this._absoluteObjectModelOnlyFallback = false
     this._clearNavigationFence()
     this._cancelProjectionFrame()
     this._cancelProjectionMountRequest()
@@ -1575,6 +1616,9 @@ export class SelectionManager {
       this._surface.clearNativeSelection()
       if (options.scrollIntoView) this.scrollSelectionIntoView()
       return null
+    }
+    if (this.doc.placement?.isAbsoluteObjectSelection?.(selectionState) === true) {
+      this._absoluteObjectSelection = selectionState
     }
 
     try {

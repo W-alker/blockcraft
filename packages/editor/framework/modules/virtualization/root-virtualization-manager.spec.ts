@@ -587,6 +587,61 @@ describe('RootVirtualizationManager', () => {
     h.manager.dispose()
   })
 
+  it('hands off prefetched near roots that enter the viewport on scroll before releasing remaining near pins', () => {
+    const h = createHarness(12, 30, {idlePrefetch: true})
+    configureIdlePrefetchHarness(h)
+    h.manager.init(h.scrollContainer)
+    const manager = h.manager as any
+    const warmedIndex = 10
+    const warmedId = h.ids[warmedIndex]
+    manager.idlePrefetch.replaceIdlePrefetchNearPin([warmedId])
+    h.mountRootChild(warmedId)
+    const handoffs: (readonly string[])[] = []
+    const unsubscribe = subscribeRootIdlePrefetchHandoffs(
+      h.manager,
+      rootIds => handoffs.push(rootIds),
+    )
+
+    h.scrollContainer.scrollTop = manager.layoutProjection.contentOffsetAt(warmedIndex)
+    spyOn(manager, 'getViewportTop').and.returnValue(h.scrollContainer.scrollTop)
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+
+    expect(manager.idlePrefetch.idlePrefetchNearRootIds.size).toBe(0)
+    expect(manager.pins.snapshot().has(warmedIndex)).toBeFalse()
+    expect(h.manager.captureIdlePrefetchDiagnostics().hits).toBe(1)
+    expect(handoffs.at(-1)).toEqual([warmedId])
+    unsubscribe()
+    h.manager.dispose()
+  })
+
+  it('ignores self-inflicted measurement anchor scroll events without cancelling idle prefetch', () => {
+    const h = createHarness(12, 30, {idlePrefetch: true})
+    configureIdlePrefetchHarness(h)
+    h.scrollContainer.scrollTop = 200
+    h.manager.init(h.scrollContainer)
+    const manager = h.manager as any
+    const warmedId = h.ids[18]
+    manager.idlePrefetch.idlePrefetchEpisodeActive = true
+    manager.idlePrefetch.replaceIdlePrefetchNearPin([warmedId])
+
+    // Measure a block above the viewport so restoreContinuousMeasurementAnchor adjusts scrollTop.
+    spyOn(manager, 'getViewportTop').and.returnValue(200)
+    manager.applyObservedMeasurements([[h.ids[0], 60]])
+    expect(h.scrollContainer.scrollTop).toBeGreaterThan(200)
+
+    // The browser fires an async scroll event at the compensated scrollTop; idle prefetch must stay intact.
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+    expect(manager.idlePrefetch.idlePrefetchNearRootIds.has(warmedId)).toBeTrue()
+    expect(h.manager.captureIdlePrefetchDiagnostics().cancellations).toBe(0)
+
+    // A subsequent real scroll to a different position still cancels and releases remaining near pins.
+    h.scrollContainer.scrollTop += 120
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+    expect(manager.idlePrefetch.idlePrefetchNearRootIds.size).toBe(0)
+    expect(h.manager.captureIdlePrefetchDiagnostics().cancellations).toBe(1)
+    h.manager.dispose()
+  })
+
   it('orders the far sweep by projected pixel distance with direction as the tie-breaker', () => {
     const h = createHarness(12, 20, {idlePrefetch: true})
     configureIdlePrefetchHarness(h)

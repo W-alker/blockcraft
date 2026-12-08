@@ -213,6 +213,7 @@ export class PlaceholderPlugin extends DocPlugin {
   }
 
   private _discoverMountedSubtree(block: BlockCraft.BlockComponent): void {
+    if (this.doc.model.exists && !this.doc.model.exists(block.id)) return
     this._reconcilePersistentBlock(block)
     if (
       block.nodeType === BlockNodeType.editable ||
@@ -220,7 +221,7 @@ export class PlaceholderPlugin extends DocPlugin {
     ) {
       return
     }
-    block.childrenIds.forEach(id => {
+    this.doc.model.getChildrenIds(block.id).forEach(id => {
       const child = this._mountedBlock(id)
       if (child) this._discoverMountedSubtree(child)
     })
@@ -381,7 +382,9 @@ export class PlaceholderPlugin extends DocPlugin {
   }
 
   private _mountedBlock(id: string): BlockCraft.BlockComponent | null {
-    return this.doc.vm.get(id)?.instance ?? null
+    if (this.doc.model.exists && !this.doc.model.exists(id)) return null
+    const block = this.doc.vm.get(id)?.instance ?? null
+    return block && block.viewState !== 'destroyed' ? block : null
   }
 
   private _forgetBlock(id: string): void {

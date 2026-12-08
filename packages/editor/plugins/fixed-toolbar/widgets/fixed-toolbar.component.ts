@@ -500,6 +500,36 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
       }),
     );
 
+    let undoBound = false;
+    const bindUndoManager = () => {
+      if (this._destroyed || undoBound) return;
+      const undoManager = this.doc.crud?.undoManager;
+      if (!undoManager?.on || !undoManager?.off) return;
+      undoBound = true;
+      const onUndoStackChange = () => {
+        if (this._destroyed) return;
+        const mark = () => {
+          if (!this._destroyed) this.cdr.markForCheck();
+        };
+        if (this.doc.ngZone) this.doc.ngZone.run(mark);
+        else mark();
+      };
+      const undoEvents = [
+        "stack-item-added",
+        "stack-item-updated",
+        "stack-item-popped",
+        "stack-cleared",
+      ] as const;
+      undoEvents.forEach((eventName) => undoManager.on(eventName, onUndoStackChange));
+      this._sub.add(() => {
+        undoEvents.forEach((eventName) => undoManager.off(eventName, onUndoStackChange));
+      });
+    };
+    bindUndoManager();
+    if (!undoBound && typeof this.doc.afterInit === "function") {
+      this.doc.afterInit(() => bindUndoManager());
+    }
+
     this._sub.add(
       fromEvent<KeyboardEvent>(document, "keydown", { capture: true }).subscribe((evt) => {
         if (evt.key === "Escape" && this.colorPanelOpen) {

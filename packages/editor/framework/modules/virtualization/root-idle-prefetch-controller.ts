@@ -145,6 +145,7 @@ export class RootIdlePrefetchController {
   private idlePrefetchEpisodeMountTime = 0
   private idlePrefetchDirection: -1 | 1 = 1
   private idlePrefetchLastScrollTop = 0
+  private pendingInternalAnchorScrollTop: number | null = null
   private idlePrefetchPointerActive = false
   private idlePrefetchConsecutiveFailures = 0
   idlePrefetchActiveSweep: IdlePrefetchSweepTask | null = null
@@ -271,11 +272,44 @@ export class RootIdlePrefetchController {
     }
   }
 
+  noteInternalAnchorScroll(scrollTop: number): void {
+    if (!this.host.config.idlePrefetch || !Number.isFinite(scrollTop)) return
+    this.pendingInternalAnchorScrollTop = scrollTop
+  }
+
   handleScroll(): void {
-    const scrollTop = this.host.scrollContainer?.scrollTop ?? 0
+    const container = this.host.scrollContainer
+    const scrollTop = container?.scrollTop ?? 0
+    if (this.pendingInternalAnchorScrollTop !== null) {
+      const expectedScrollTop = this.pendingInternalAnchorScrollTop
+      this.pendingInternalAnchorScrollTop = null
+      if (Math.abs(scrollTop - expectedScrollTop) <= 0.5) {
+        this.idlePrefetchLastScrollTop = scrollTop
+        return
+      }
+    }
     if (Math.abs(scrollTop - this.idlePrefetchLastScrollTop) > 0.5) {
       this.idlePrefetchDirection = scrollTop >= this.idlePrefetchLastScrollTop ? 1 : -1
       this.idlePrefetchLastScrollTop = scrollTop
+    }
+    if (
+      this.idlePrefetchNearRootIds.size &&
+      container &&
+      !this.host.fullMountFallback &&
+      this.host.layoutProjection.length
+    ) {
+      const viewportHeight = this.host._visualToLayout(
+        container.clientHeight || container.getBoundingClientRect().height,
+      )
+      if (viewportHeight > 0) {
+        const viewport = calculateProjectedViewportRange(
+          this.host.layoutProjection,
+          this.host.getViewportTop(),
+          viewportHeight,
+          this.host.config.overscanViewports,
+        )
+        this.handoffIdlePrefetchToViewport(viewport)
+      }
     }
     this.pauseIdlePrefetch('scroll', true)
   }
@@ -1105,6 +1139,7 @@ export class RootIdlePrefetchController {
     invalidateMeasurements = false,
   ): void {
     if (!this.host.config.idlePrefetch) return
+    this.pendingInternalAnchorScrollTop = null
     this.cancelIdlePrefetchRevalidation()
     const hadWork = this.idlePrefetchEpisodeActive ||
       this.idlePrefetchActiveSweep !== null

@@ -29,8 +29,9 @@ export class SelectionHistoryRestorer {
     private readonly surface: SelectionSurfaceAdapter,
   ) {}
 
-  restore(bookmark: RelativeSelectionBookmark | null): void {
+  restore(bookmark: RelativeSelectionBookmark | null, options?: {reveal?: boolean}): void {
     if (this.destroyed) return
+    const reveal = options?.reveal ?? true
     const version = ++this.restoreVersion
     this.cancelFrames()
     this.surface.focusEditingHost(bookmark?.anchor.blockId)
@@ -44,14 +45,14 @@ export class SelectionHistoryRestorer {
     // Existing mounted targets can use the ordinary projection/retry boundary.
     const selection = resolveRelativeSelectionBookmark(bookmark, this.doc)
     if (selection) {
-      this.replayResolved(selection, 3, version)
+      this.replayResolved(selection, 3, version, reveal)
       return
     }
 
     const pendingSelection = this.host.readModelSelection()
     void nextTick().then(() => {
       if (!this.isPendingIntentCurrent(version, pendingSelection)) return
-      this.tryResolveAndReplay(bookmark, 3, version, pendingSelection)
+      this.tryResolveAndReplay(bookmark, 3, version, pendingSelection, reveal)
     })
   }
 
@@ -67,6 +68,7 @@ export class SelectionHistoryRestorer {
     attemptsLeft: number,
     version: number,
     pendingSelection: ISelectionJSON | null,
+    reveal = true,
   ): void {
     if (!this.isPendingIntentCurrent(version, pendingSelection)) return
 
@@ -80,13 +82,13 @@ export class SelectionHistoryRestorer {
     if (!this.isPendingIntentCurrent(version, pendingSelection)) return
     if (!selection) {
       if (attemptsLeft > 0) {
-        this.scheduleFrame(() => this.tryResolveAndReplay(bookmark, attemptsLeft - 1, version, pendingSelection))
+        this.scheduleFrame(() => this.tryResolveAndReplay(bookmark, attemptsLeft - 1, version, pendingSelection, reveal))
       } else {
         this.host.replay(null)
       }
       return
     }
-    this.replayResolved(selection, attemptsLeft, version)
+    this.replayResolved(selection, attemptsLeft, version, reveal)
   }
 
   private replayResolved(

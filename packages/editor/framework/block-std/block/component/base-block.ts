@@ -639,8 +639,10 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
    * 消失）——那种情况下 setInitProps 应正常写入、数据需要持久化。
    */
   protected _isGone(): boolean {
+    if (this._viewState === 'destroyed') return true
     const ref = this.doc.vm.get(this.id)
-    return !ref || ref.hostView.destroyed
+    if (!ref || ref.hostView.destroyed) return true
+    return 'instance' in ref && ref.instance !== this
   }
 
   bindEvent(name: EditorEventName, handler: BlockCraft.EventHandler, options?: {

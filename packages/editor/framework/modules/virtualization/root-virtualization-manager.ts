@@ -1936,7 +1936,12 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
         Math.abs(correction),
       )
     }
+    const beforeScrollTop = this.scrollContainer.scrollTop
     this.scrollContainer.scrollTop += this._layoutToVisual(correction)
+    const afterScrollTop = this.scrollContainer.scrollTop
+    if (Math.abs(afterScrollTop - beforeScrollTop) > 0) {
+      this.idlePrefetch.noteInternalAnchorScroll(afterScrollTop)
+    }
   }
 
   private getViewportTop(): number {

@@ -41,7 +41,9 @@ function openSourceEditor(doc: BlockCraft.Doc, block: FrameBlock, bookmark: Rela
   if (!schema) return
   const {ref, close, close$} = openFrameDialog(doc, block, EmbedFrameCreator, schema.metadata.label, {schema, initialUrl: block.props.url})
   ref.afterClose.pipe(take(1)).subscribe(() => {
-    if (bookmark && isWritable(doc, block) && doc.root.hostElement.isConnected) doc.selection.restoreBookmark(bookmark)
+    if (bookmark && isWritable(doc, block) && doc.root.hostElement.isConnected) {
+      doc.selection.restoreBookmark(bookmark, {reveal: false})
+    }
   })
   ref.componentInstance!.onSubmit.pipe(takeUntil(close$)).subscribe(value => {
     if (isWritable(doc, block)) {
