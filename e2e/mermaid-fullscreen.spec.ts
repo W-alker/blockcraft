@@ -389,7 +389,7 @@ test('two clients converge on graph edits and local undo preserves remote edits'
         })
       }, room)
       await page.route(/https?:\/\/(?!127\.0\.0\.1|localhost)/, route => route.abort())
-      await page.goto('http://127.0.0.1:8081')
+      await page.goto(process.env['PLAYWRIGHT_BASE_URL'] || 'http://127.0.0.1:8081')
     }
     await pages[0].getByRole('button', {name: '初始化', exact: true}).click()
     await waitForEditor(pages[0])

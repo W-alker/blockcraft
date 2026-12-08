@@ -2,6 +2,7 @@ import {expect, test, type Page} from '@playwright/test'
 
 async function setup(page: Page, lines = 24, regionMode?: 'natural' | 'fixed' | 'multiple') {
   await page.routeWebSocket('**', socket => socket.close())
+  await page.route(/https?:\/\/(?!127\.0\.0\.1|localhost)/, route => route.abort())
   await page.goto('/')
   await page.getByRole('button', {name: '初始化', exact: true}).click()
   return page.evaluate(({lines, regionMode}) => {
@@ -34,6 +35,7 @@ async function setup(page: Page, lines = 24, regionMode?: 'natural' | 'fixed' | 
     const pagination = new plugin.constructor({enabled: true, pageSize: {width: 640, height: 480}, margins: {top: 40, right: 40, bottom: 40, left: 40}, footer: {center: '页脚 {page}', height: 24, distance: 40}})
     const doc = new source.constructor({...source.config, yDoc: new source.yDoc.constructor(), docId: snapshot.id, plugins: [pagination], scrollContainer: viewport, readonly: false, virtualization: {enabled: false}})
     doc.initBySnapshot(snapshot, mount)
+    source.destroy()
     ;(window as any).__columnsPagination = {doc, pagination, viewport, id: columns.id, after: after.id}
     return {columns: columns.id, paragraph: (regionMode ? columns.children[0].children[0].children[0] : columns.children[0].children[0]).id}
   }, {lines, regionMode})
@@ -90,7 +92,8 @@ for (const scale of [.75, 1, 1.25]) {
     const content = column.locator('.column-content')
     await content.evaluate(el => {el.scrollTop = el.scrollHeight})
     expect(await content.evaluate(el => el.scrollTop)).toBeGreaterThan(100)
-    await page.locator(`[data-block-id="${ids.paragraph}"] c-text`).last().click()
+    const contentBox = (await content.boundingBox())!
+    await page.mouse.click(contentBox.x + 60, contentBox.y + contentBox.height - 16)
     await page.keyboard.press('End')
     await page.keyboard.insertText('底部仍可输入')
     await expect(column).toContainText('底部仍可输入')
@@ -172,7 +175,8 @@ for (const regionMode of ['natural', 'fixed'] as const) {
     await page.mouse.wheel(0, 500)
     await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(100)
     expect(await column.evaluate(el => el.scrollTop)).toBe(0)
-    await page.locator(`[data-block-id="${ids.paragraph}"] c-text`).last().click()
+    const contentBox = (await content.boundingBox())!
+    await page.mouse.click(contentBox.x + 60, contentBox.y + contentBox.height - 16)
     await page.keyboard.press('End')
     await page.keyboard.insertText('填写区底部输入')
     await expect(content).toContainText('填写区底部输入')

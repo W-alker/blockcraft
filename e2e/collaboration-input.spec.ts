@@ -5,7 +5,7 @@ import {
   type Page,
 } from '@playwright/test'
 
-const baseURL = 'http://127.0.0.1:8081'
+const baseURL = process.env['PLAYWRIGHT_BASE_URL'] || 'http://127.0.0.1:8081'
 const editorSelector = 'block-craft-editor'
 const websocketPort = 12345
 const fatalConsolePattern = /Block not found|Cannot read properties|virtualization(?:Reconcile|Fallback|FullMount)Error|syncYEvent: skip broken event|children repair failed|unhandled|\bERROR\b/i

@@ -35,6 +35,7 @@ export function parseArgs(argv) {
     browser: 'chromium',
     workers: 2,
     retries: 0,
+    zoneless: false,
     only: null,
     skipBuild: false,
     skipUnit: false,
@@ -100,6 +101,10 @@ export function parseArgs(argv) {
         arg.slice('--retries='.length),
         '--retries',
       )
+    } else if (arg === '--zoneless') {
+      options.zoneless = true
+    } else if (arg === '--no-zoneless') {
+      options.zoneless = false
     } else if (arg === '--only') {
       options.only = next()
     } else if (arg.startsWith('--only=')) {
@@ -127,6 +132,9 @@ export function parseArgs(argv) {
     throw new Error(
       `未知套件 "${options.suite}"，可选值：${Object.keys(EDITOR_VERIFICATION_SUITES).join(', ')}`,
     )
+  }
+  if (options.suite === 'zoneless' && !argv.includes('--no-zoneless')) {
+    options.zoneless = true
   }
   for (const domain of options.domains) {
     if (!EDITOR_E2E_DOMAINS[domain]) {
@@ -190,9 +198,12 @@ export function buildExecutionPlan(options, repoRoot = defaultRepoRoot) {
     browser: options.browser,
     workers: options.workers,
     retries: options.retries,
+    zoneless: Boolean(options.zoneless),
+    playgroundMode: options.zoneless ? 'zoneless' : 'zone',
     failFast: options.failFast,
     stages: {
       buildAndGates: runBuild,
+      buildPlaygroundZoneless: runBuild && Boolean(options.zoneless),
       unitEditor: runUnit,
       unitAgent: runUnit && !options.skipAgentUnit,
       unitScripts: runUnit && scriptTests.length > 0,
@@ -482,7 +493,7 @@ export function renderMarkdownReport(report) {
   lines.push('')
   lines.push(`- **Run ID**: \`${report.runId}\``)
   lines.push(`- **结论**: ${report.passed ? '✅ PASS' : '❌ FAILED'}`)
-  lines.push(`- **套件**: \`${report.plan.suite}\` | **浏览器**: \`${report.plan.browser}\` | **总耗时**: ${formatDuration(report.durationMs)}`)
+  lines.push(`- **套件**: \`${report.plan.suite}\` | **模式**: \`${report.plan.playgroundMode === 'zoneless' ? 'Zoneless (无 Zone.js)' : 'Zone.js'}\` | **浏览器**: \`${report.plan.browser}\` | **总耗时**: ${formatDuration(report.durationMs)}`)
   lines.push(`- **Git**: \`${report.environment.branch}@${report.environment.headSha}\`（未提交改动 ${report.environment.dirtyCount} 项） | \`@ccc/blockcraft@${report.environment.editorVersion}\``)
   lines.push(`- **运行环境**: Node \`${report.environment.nodeVersion}\` · pnpm \`${report.environment.pnpmVersion}\` · ${report.environment.platform}/${report.environment.arch}`)
   lines.push(`- **端口预检**: Playground(8081)=${report.environment.ports.playground8081 ? '已占用(复用)' : '空闲(自动拉起)'} · y-websocket(12345)=${report.environment.ports.yWebsocket12345 ? '已占用(复用)' : '空闲(自动拉起)'}`)
@@ -812,9 +823,45 @@ function runProcessCapture(command, args, {cwd, env, logPath, streamOutput = tru
   })
 }
 
-async function startManagedPlayground(repoRoot, env, logPath) {
+export function detectPlaygroundModeFromHtml(html) {
+  const source = String(html ?? '')
+  if (/<script\b[^>]*\bsrc=["'][^"']*polyfills(?:\.[^"']+)?\.js["']/i.test(source)) {
+    return 'zone'
+  }
+  if (/<script\b[^>]*\bsrc=["'][^"']*main(?:\.[^"']+)?\.js["']/i.test(source)) {
+    return 'zoneless'
+  }
+  return 'unknown'
+}
+
+async function probeRunningPlaygroundMode(url) {
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return 'unknown'
+    return detectPlaygroundModeFromHtml(await response.text())
+  } catch {
+    return 'unknown'
+  }
+}
+
+async function findAvailablePort(host, startPort, maxAttempts = 20) {
+  for (let offset = 0; offset < maxAttempts; offset++) {
+    const candidate = startPort + offset
+    const inUse = await checkTcpPort(host, candidate)
+    if (!inUse) return candidate
+  }
+  throw new Error(`在 ${startPort}-${startPort + maxAttempts - 1} 范围内未找到空闲端口`)
+}
+
+async function startManagedPlayground(repoRoot, env, logPath, zoneless = false, port = 8081) {
   const chunks = []
-  const child = spawn('pnpm', ['playground'], {
+  const configuration = zoneless ? 'zoneless' : 'development'
+  const url = `http://127.0.0.1:${port}`
+  const commandArgs =
+    port === 8081
+      ? [zoneless ? 'playground:zoneless' : 'playground']
+      : ['exec', 'ng', 'serve', 'playground', '--configuration', configuration, '--port', String(port), '--host', '127.0.0.1']
+  const child = spawn('pnpm', commandArgs, {
     cwd: repoRoot,
     env,
     detached: process.platform !== 'win32',
@@ -823,17 +870,26 @@ async function startManagedPlayground(repoRoot, env, logPath) {
   child.stdout.on('data', chunk => chunks.push(chunk))
   child.stderr.on('data', chunk => chunks.push(chunk))
 
-  const ready = await waitForHttpReady('http://127.0.0.1:8081', 120_000)
+  const ready = await waitForHttpReady(url, 120_000)
   if (!ready) {
     stopChildTree(child)
     if (logPath) {
       mkdirSync(dirname(logPath), {recursive: true})
       writeFileSync(logPath, Buffer.concat(chunks).toString('utf8'), 'utf8')
     }
-    throw new Error('托管启动 Playground (http://127.0.0.1:8081) 超时')
+    throw new Error(`托管启动 Playground (${configuration} · ${url}) 超时`)
+  }
+
+  const detectedMode = await probeRunningPlaygroundMode(url)
+  const expectedMode = zoneless ? 'zoneless' : 'zone'
+  if (detectedMode !== 'unknown' && detectedMode !== expectedMode) {
+    stopChildTree(child)
+    throw new Error(`托管启动 Playground 模式校验失败：期望 ${expectedMode}，实际检测到 ${detectedMode}`)
   }
 
   return {
+    port,
+    url,
     stop: () => {
       stopChildTree(child)
       if (logPath) {
@@ -865,8 +921,10 @@ BlockCraft 编辑器分层全链路验证工具
   node ./scripts/verify-editor-fullchain.mjs [选项]
 
 选项:
-  --suite <smoke|core|collab|stress|full>  指定 E2E 套件（默认：core）
+  --suite <smoke|zoneless|core|collab|stress|full>  指定 E2E 套件（默认：core）
   --domain <d1,d2,...>                     按领域筛选 E2E（覆盖 --suite 的 E2E 列表）
+  --zoneless                               使用纯 Zoneless Playground 配置构建与运行 E2E（--suite zoneless 默认开启）
+  --no-zoneless                            强制使用 Zone.js Playground 模式
   --browser <chromium|firefox|webkit|all>  浏览器矩阵（默认：chromium）
   --workers <n>                            普通 E2E 并发数（默认：2；协同用例固定串行隔离）
   --retries <n>                            Playwright 重试次数（默认：0）
@@ -912,7 +970,10 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
     throw new Error(`套件清单中存在缺失文件：\n${plan.e2e.missingSpecs.join('\n')}`)
   }
 
-  const runtimeEnv = {...process.env}
+  const runtimeEnv = {
+    ...process.env,
+    PLAYWRIGHT_PLAYGROUND_MODE: options.zoneless ? 'zoneless' : 'development',
+  }
   const chromeBin = resolveChromeBin(runtimeEnv)
   if (chromeBin && !runtimeEnv.CHROME_BIN) {
     runtimeEnv.CHROME_BIN = chromeBin
@@ -952,7 +1013,7 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
 
   console.log(`\n=== BlockCraft 编辑器全链路验证 [${runId}] ===`)
   console.log(
-    `套件: ${plan.suite} | 浏览器: ${plan.browser} | Git: ${environment.branch}@${environment.headSha} | @ccc/blockcraft@${environment.editorVersion}`,
+    `套件: ${plan.suite} | 模式: ${plan.playgroundMode === 'zoneless' ? 'Zoneless (无 Zone.js)' : 'Zone.js'} | 浏览器: ${plan.browser} | Git: ${environment.branch}@${environment.headSha} | @ccc/blockcraft@${environment.editorVersion}`,
   )
   console.log(
     `端口预检: 8081=${environment.ports.playground8081 ? '复用' : '自动拉起'}, 12345=${environment.ports.yWebsocket12345 ? '复用' : '自动拉起'} | Chromium=${pwChromium.source}`,
@@ -965,9 +1026,9 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
 
   const shouldContinue = () => !abortedByFailFast
 
-  // Stage 1: build:editor + 8 boundary gates
+  // Stage 1: build:editor + boundary & zoneless/DTS gates
   if (plan.stages.buildAndGates && shouldContinue()) {
-    console.log('\n[Stage 1] 构建 @ccc/blockcraft 与 8 项边界门禁...')
+    console.log('\n[Stage 1] 构建 @ccc/blockcraft 与全部边界/Zoneless/DTS 门禁...')
     const logFile = 'logs/01-build-and-gates.log'
     const res = await runProcessCapture('pnpm', ['build:editor'], {
       cwd: repoRoot,
@@ -991,6 +1052,32 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
       failures: passed
         ? []
         : [{title: 'pnpm build:editor', error: firstMeaningfulLines(clean.split('\n').slice(-20).join('\n'), 3)}],
+    })
+    if (!passed && options.failFast) abortedByFailFast = true
+  }
+
+  // Stage 1b: build:playground:zoneless (only when --zoneless is active)
+  if (plan.stages.buildPlaygroundZoneless && shouldContinue()) {
+    console.log('\n[Stage 1b] 校验纯 Zoneless Playground 构建 (build:playground:zoneless)...')
+    const logFile = 'logs/01b-build-playground-zoneless.log'
+    const res = await runProcessCapture('pnpm', ['build:playground:zoneless'], {
+      cwd: repoRoot,
+      env: runtimeEnv,
+      logPath: join(outputDir, logFile),
+    })
+    const clean = stripAnsi(res.output)
+    const passed = res.exitCode === 0
+    stages.push({
+      id: 'build-playground-zoneless',
+      label: '纯 Zoneless Playground 构建校验',
+      status: passed ? 'passed' : 'failed',
+      exitCode: res.exitCode,
+      durationMs: res.durationMs,
+      summary: passed ? '无 Zone.js 配置构建通过' : `exit=${res.exitCode}`,
+      logFile,
+      failures: passed
+        ? []
+        : [{title: 'pnpm build:playground:zoneless', error: firstMeaningfulLines(clean.split('\n').slice(-20).join('\n'), 3)}],
     })
     if (!passed && options.failFast) abortedByFailFast = true
   }
@@ -1131,13 +1218,33 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
     process.once('SIGTERM', onSignal)
     const needBothBatches =
       plan.e2e.parallelSpecs.length > 0 && plan.e2e.isolatedSpecs.length > 0
+    let playgroundPort = 8081
+    let needManagedPlayground =
+      !environment.ports.playground8081 && (needBothBatches || options.zoneless)
     try {
-      if (needBothBatches && !environment.ports.playground8081) {
-        console.log('\n[Stage 5] 预启动共享 Playground (http://127.0.0.1:8081) 供多批 E2E 复用...')
+      if (environment.ports.playground8081) {
+        const runningMode = await probeRunningPlaygroundMode('http://127.0.0.1:8081')
+        const expectedMode = options.zoneless ? 'zoneless' : 'zone'
+        if (runningMode !== 'unknown' && runningMode !== expectedMode) {
+          playgroundPort = await findAvailablePort('127.0.0.1', 8082)
+          needManagedPlayground = true
+          console.log(
+            `\n[Stage 5] 检测到 8081 正在运行 ${runningMode} 模式 Playground，自动避让并在空闲端口 ${playgroundPort} 拉起独立 ${expectedMode} 模式实例（不干扰 8081）...`,
+          )
+        }
+      }
+      runtimeEnv.PLAYWRIGHT_PLAYGROUND_PORT = String(playgroundPort)
+      runtimeEnv.PLAYWRIGHT_BASE_URL = `http://127.0.0.1:${playgroundPort}`
+      if (needManagedPlayground) {
+        console.log(
+          `\n[Stage 5] 预启动共享 Playground (${options.zoneless ? 'Zoneless 模式' : 'Zone.js 模式'} · http://127.0.0.1:${playgroundPort}) 供 E2E 使用...`,
+        )
         managedPlayground = await startManagedPlayground(
           repoRoot,
           runtimeEnv,
           join(logsDir, '05-playground-server.log'),
+          options.zoneless,
+          playgroundPort,
         )
       }
 

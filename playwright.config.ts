@@ -1,23 +1,34 @@
 import {defineConfig, devices} from '@playwright/test';
 
-const chromiumExecutablePath = (
+const procEnv = (
   globalThis as typeof globalThis & {
     process?: {env?: Record<string, string | undefined>};
   }
-).process?.env?.['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'];
+).process?.env;
+const chromiumExecutablePath = procEnv?.['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'];
+const playgroundMode =
+  procEnv?.['PLAYWRIGHT_PLAYGROUND_MODE'] === 'zoneless' ? 'zoneless' : 'development';
+const playgroundPort = procEnv?.['PLAYWRIGHT_PLAYGROUND_PORT'] || '8081';
+const playgroundBaseURL =
+  procEnv?.['PLAYWRIGHT_BASE_URL'] || `http://127.0.0.1:${playgroundPort}`;
 
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   reporter: 'line',
   use: {
-    baseURL: 'http://127.0.0.1:8081',
+    baseURL: playgroundBaseURL,
     trace: 'retain-on-failure',
   },
   webServer: [
     {
-      command: 'pnpm playground',
-      url: 'http://127.0.0.1:8081',
+      command:
+        playgroundPort === '8081'
+          ? playgroundMode === 'zoneless'
+            ? 'pnpm playground:zoneless'
+            : 'pnpm playground'
+          : `pnpm exec ng serve playground --configuration ${playgroundMode} --port ${playgroundPort} --host 127.0.0.1`,
+      url: playgroundBaseURL,
       reuseExistingServer: true,
       timeout: 120_000,
     },

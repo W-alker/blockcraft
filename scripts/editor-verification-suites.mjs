@@ -27,8 +27,12 @@ export const EDITOR_E2E_DOMAINS = {
       'e2e/context-menu.spec.ts',
       'e2e/text-toolbar-experience.spec.ts',
       'e2e/fixed-toolbar-focus.spec.ts',
+      'e2e/fixed-toolbar-responsive.spec.ts',
+      'e2e/divider-toolbar-experience.spec.ts',
+      'e2e/bookmark-toolbar-experience.spec.ts',
       'e2e/find-replace-mention.spec.ts',
       'e2e/block-controller-click-selection.spec.ts',
+      'e2e/zoneless-compat.spec.ts',
     ],
   },
   clipboard: {
@@ -68,6 +72,10 @@ export const EDITOR_E2E_DOMAINS = {
       'e2e/object-selection-plugin.spec.ts',
       'e2e/object-drag.spec.ts',
       'e2e/object-group-selection.spec.ts',
+      'e2e/group-member-drag.spec.ts',
+      'e2e/object-toolbar-position.spec.ts',
+      'e2e/material-toolbar-selection.spec.ts',
+      'e2e/inline-weather.spec.ts',
       'e2e/text-box-focus.spec.ts',
       'e2e/text-content-auto-fit.spec.ts',
       'e2e/shape-bounds.spec.ts',
@@ -150,6 +158,20 @@ const SMOKE_SPECS = [
   'e2e/awareness-cursor-performance.spec.ts',
 ]
 
+const ZONELESS_FOCUS_SPECS = [
+  'e2e/zoneless-compat.spec.ts',
+  'e2e/fixed-toolbar-responsive.spec.ts',
+  'e2e/divider-toolbar-experience.spec.ts',
+  'e2e/bookmark-toolbar-experience.spec.ts',
+  'e2e/object-group-selection.spec.ts',
+  'e2e/group-member-drag.spec.ts',
+  'e2e/object-toolbar-position.spec.ts',
+  'e2e/material-toolbar-selection.spec.ts',
+  'e2e/inline-weather.spec.ts',
+  'e2e/columns-pagination.spec.ts',
+  'e2e/snapshot-mermaid.spec.ts',
+]
+
 const CORE_EXCLUDED_STRESS_SPECS = new Set([
   'e2e/collaboration-stress.spec.ts',
   'e2e/code-block-collaboration-stress.spec.ts',
@@ -176,6 +198,10 @@ export const EDITOR_VERIFICATION_SUITES = {
   smoke: {
     label: '快速冒烟全链路（每核心域 1–2 个代表）',
     resolveSpecs: () => [...SMOKE_SPECS],
+  },
+  zoneless: {
+    label: '纯 Zoneless 专项回归（全冒烟域 + 无 Zone 改造重点组件/工具栏/物料/SVG 图标）',
+    resolveSpecs: () => uniqueSpecs([...ZONELESS_FOCUS_SPECS, ...SMOKE_SPECS]),
   },
   core: {
     label: '精选核心全链路（10 大核心域完整覆盖，不含超重长时压测）',

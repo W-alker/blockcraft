@@ -11,6 +11,7 @@ import {
 } from './editor-verification-suites.mjs'
 import {
   buildExecutionPlan,
+  detectPlaygroundModeFromHtml,
   parseArgs,
   parseKarmaOutput,
   parseNodeTestOutput,
@@ -61,6 +62,32 @@ test('parseArgs 与 buildExecutionPlan 正确拆分并行与隔离协同批次',
   assert.equal(byDomain.stages.e2e, true)
   assert.equal(byDomain.suite, 'domains:ime,collab')
   assert.equal(partitionSpecsForExecution(byDomain.e2e.isolatedSpecs).parallel.length, 0)
+
+  const zonelessPlan = buildExecutionPlan(parseArgs(['--suite', 'zoneless']), repoRoot)
+  assert.equal(zonelessPlan.zoneless, true)
+  assert.equal(zonelessPlan.playgroundMode, 'zoneless')
+  assert.equal(zonelessPlan.stages.buildPlaygroundZoneless, true)
+  assert.ok(zonelessPlan.e2e.parallelSpecs.includes('e2e/zoneless-compat.spec.ts'))
+
+  const smokeZoneless = buildExecutionPlan(parseArgs(['--suite', 'smoke', '--zoneless']), repoRoot)
+  assert.equal(smokeZoneless.zoneless, true)
+  assert.equal(smokeZoneless.stages.buildPlaygroundZoneless, true)
+
+  const zonelessOverride = buildExecutionPlan(parseArgs(['--suite', 'zoneless', '--no-zoneless']), repoRoot)
+  assert.equal(zonelessOverride.zoneless, false)
+  assert.equal(zonelessOverride.playgroundMode, 'zone')
+})
+
+test('detectPlaygroundModeFromHtml 准确区分 Zone.js 与纯 Zoneless 页面', () => {
+  assert.equal(
+    detectPlaygroundModeFromHtml('<html><body><script src="polyfills.js" type="module"></script><script src="main.js" type="module"></script></body></html>'),
+    'zone',
+  )
+  assert.equal(
+    detectPlaygroundModeFromHtml('<html><body><script src="runtime.js" type="module"></script><script src="main.js" type="module"></script></body></html>'),
+    'zoneless',
+  )
+  assert.equal(detectPlaygroundModeFromHtml('<html><body>empty</body></html>'), 'unknown')
 })
 
 test('parseKarmaOutput 准确提取通过数、失败数、失败用例及加载错误', () => {

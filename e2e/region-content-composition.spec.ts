@@ -10,7 +10,7 @@ type Evidence = {
   selectionSettled: boolean; nativeBlockId: string | null; focused: boolean; saved: string | null; initialized: boolean;
 };
 const fixture = 'bc-region-content-composition-test';
-const origin = 'http://127.0.0.1:8081';
+const origin = process.env['PLAYWRIGHT_BASE_URL'] || 'http://127.0.0.1:8081';
 
 async function inspect(page: Page): Promise<Evidence> {
   return page.locator(fixture).evaluate(element => (window as any).ng.getComponent(element).inspect());
