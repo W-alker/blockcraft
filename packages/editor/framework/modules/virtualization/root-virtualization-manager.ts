@@ -69,6 +69,7 @@ export interface IdlePrefetchDiagnostics {
 
 export interface VirtualizationViewChange {
   mountedRootIds: readonly string[]
+  changedRootIds?: readonly string[]
 }
 
 /** @internal Lifecycle hooks for one exclusive custom layout projection. */
@@ -531,7 +532,10 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
    */
   ensureViewMounted(blockIds: readonly string[]): void {
     if (!this.enabled || this.disposed) return
-    this.mountRootIndices(this.resolveRootIndices(blockIds))
+    const indices = this.expandVisibleSelectionSpanIndices(
+      this.resolveRootIndices(blockIds),
+    )
+    this.mountRootIndices(indices)
     this.mountRequestedPlacementObjects(blockIds)
   }
 
@@ -1286,11 +1290,60 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     this.publishViewChange()
   }
 
+  private expandVisibleSelectionSpanIndices(indices: number[]): number[] {
+    if (
+      indices.length < 2 ||
+      this.fullMountFallback ||
+      !this.scrollContainer ||
+      !this.isLayoutProjectionGeometryReady()
+    ) {
+      return indices
+    }
+    const viewportHeight = this._visualToLayout(
+      this.scrollContainer.clientHeight ||
+        this.scrollContainer.getBoundingClientRect().height,
+    )
+    if (viewportHeight <= 0) return indices
+    const viewport = calculateProjectedViewportRange(
+      this.layoutProjection,
+      this.getViewportTop(),
+      viewportHeight,
+      this.config.overscanViewports,
+    )
+    const visibleStart = Math.max(indices[0], viewport[0])
+    const visibleEnd = Math.min(indices[indices.length - 1], viewport[1])
+    if (visibleStart > visibleEnd) return indices
+    const expanded = new Set(indices)
+    for (let index = visibleStart; index <= visibleEnd; index++) {
+      expanded.add(index)
+    }
+    return [...expanded].sort((left, right) => left - right)
+  }
+
   private publishViewChange(force = false): void {
     const mountedRootIds = this.doc.vm.getMountedRootChildIds()
     if (!force && arraysEqual(this.lastPublishedMountedIds, mountedRootIds)) return
+    const previousIds = this.lastPublishedMountedIds
     this.lastPublishedMountedIds = mountedRootIds
-    this.viewChange$.next({mountedRootIds: [...mountedRootIds]})
+    if (force) {
+      this.viewChange$.next({mountedRootIds: [...mountedRootIds]})
+      return
+    }
+    const previousSet = new Set(previousIds)
+    const nextSet = new Set(mountedRootIds)
+    const changedRootIds: string[] = []
+    for (const id of previousIds) {
+      if (!nextSet.has(id)) changedRootIds.push(id)
+    }
+    for (const id of mountedRootIds) {
+      if (!previousSet.has(id)) changedRootIds.push(id)
+    }
+    // Same IDs in a different order still require conservative reprojection.
+    this.viewChange$.next(
+      changedRootIds.length
+        ? {mountedRootIds: [...mountedRootIds], changedRootIds}
+        : {mountedRootIds: [...mountedRootIds]},
+    )
   }
 
   private resolveSelectionIndices(selection: SelectionPinSnapshot): number[] {

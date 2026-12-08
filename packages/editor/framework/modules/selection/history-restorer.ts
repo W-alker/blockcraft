@@ -20,8 +20,13 @@ export interface SelectionHistoryRestoreHost {
 
 export class SelectionHistoryRestorer {
   private restoreVersion = 0
+  private pendingAsyncRestoreVersion: number | null = null
   private readonly frames = new Set<number>()
   private destroyed = false
+
+  get isRestorePending(): boolean {
+    return !this.destroyed && this.pendingAsyncRestoreVersion === this.restoreVersion
+  }
 
   constructor(
     private readonly doc: BlockCraft.Doc,
@@ -33,6 +38,7 @@ export class SelectionHistoryRestorer {
     if (this.destroyed) return
     const reveal = options?.reveal ?? true
     const version = ++this.restoreVersion
+    this.pendingAsyncRestoreVersion = null
     this.cancelFrames()
     this.surface.focusEditingHost(bookmark?.anchor.blockId)
     if (!bookmark) {
@@ -50,16 +56,28 @@ export class SelectionHistoryRestorer {
     }
 
     const pendingSelection = this.host.readModelSelection()
+    this.pendingAsyncRestoreVersion = version
     void nextTick().then(() => {
-      if (!this.isPendingIntentCurrent(version, pendingSelection)) return
+      if (!this.isPendingIntentCurrent(version, pendingSelection)) {
+        this.clearPendingAsyncRestore(version)
+        return
+      }
       this.tryResolveAndReplay(bookmark, 3, version, pendingSelection, reveal)
     })
+  }
+
+  cancel(): void {
+    if (this.destroyed) return
+    this.restoreVersion += 1
+    this.pendingAsyncRestoreVersion = null
+    this.cancelFrames()
   }
 
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
     this.restoreVersion += 1
+    this.pendingAsyncRestoreVersion = null
     this.cancelFrames()
   }
 
@@ -70,7 +88,10 @@ export class SelectionHistoryRestorer {
     pendingSelection: ISelectionJSON | null,
     reveal = true,
   ): void {
-    if (!this.isPendingIntentCurrent(version, pendingSelection)) return
+    if (!this.isPendingIntentCurrent(version, pendingSelection)) {
+      this.clearPendingAsyncRestore(version)
+      return
+    }
 
     let selection: ISelectionJSON | null = null
     try {
@@ -79,15 +100,20 @@ export class SelectionHistoryRestorer {
     } catch {
       // A restored block may not be mounted in the component tree yet.
     }
-    if (!this.isPendingIntentCurrent(version, pendingSelection)) return
+    if (!this.isPendingIntentCurrent(version, pendingSelection)) {
+      this.clearPendingAsyncRestore(version)
+      return
+    }
     if (!selection) {
       if (attemptsLeft > 0) {
         this.scheduleFrame(() => this.tryResolveAndReplay(bookmark, attemptsLeft - 1, version, pendingSelection, reveal))
       } else {
+        this.clearPendingAsyncRestore(version)
         this.host.replay(null)
       }
       return
     }
+    this.clearPendingAsyncRestore(version)
     this.replayResolved(selection, attemptsLeft, version, reveal)
   }
 
@@ -173,6 +199,12 @@ export class SelectionHistoryRestorer {
 
   private isPendingIntentCurrent(version: number, expected: ISelectionJSON | null): boolean {
     return this.isCurrent(version) && sameSelectionJSON(this.host.readModelSelection(), expected)
+  }
+
+  private clearPendingAsyncRestore(version: number): void {
+    if (this.pendingAsyncRestoreVersion === version) {
+      this.pendingAsyncRestoreVersion = null
+    }
   }
 
   private cancelFrames(): void {

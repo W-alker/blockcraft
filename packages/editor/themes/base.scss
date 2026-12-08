@@ -321,6 +321,16 @@
     }
   }
 
+  // A primary pointer drag originating inside the document must never enter an
+  // embedded iframe (including already-selected embeds, mid-drag covered embeds,
+  // and readonly embeds); otherwise a cross-origin iframe swallows pointerup /
+  // mouseup and leaves both native and model selection stuck open.
+  &[data-bc-pointer-selecting] {
+    iframe {
+      pointer-events: none !important;
+    }
+  }
+
   // The root placement layout is an infrastructure surface, not an editable
   // document block. It must not intercept the pointer, while each positioned
   // object remains independently interactive.

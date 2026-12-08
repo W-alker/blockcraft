@@ -84,7 +84,12 @@ export class KeyboardControl {
   private _reconcilePendingNativeSelection(): BlockCraft.Selection | null {
     const selectionManager = this._dispatcher.doc.selection
     const rootHost = this._dispatcher.doc.root?.hostElement
-    if (!selectionManager || typeof selectionManager.recalculate !== 'function' || !rootHost) {
+    if (
+      !selectionManager ||
+      typeof selectionManager.recalculate !== 'function' ||
+      !rootHost ||
+      selectionManager.isHistoryRestorePending?.()
+    ) {
       return null
     }
     const nativeSelection = rootHost.ownerDocument?.defaultView?.getSelection?.()
@@ -135,6 +140,9 @@ export class KeyboardControl {
   private _handleMissingSelection(event: KeyboardEvent, preventMutation: boolean) {
     if (preventMutation && this._shouldPreventDefaultForStaleSelection(event)) {
       event.preventDefault()
+    }
+    if (!preventMutation && this._dispatcher.doc.selection?.isHistoryRestorePending?.()) {
+      return
     }
     this._dispatcher.doc.selection?.blur?.()
   }

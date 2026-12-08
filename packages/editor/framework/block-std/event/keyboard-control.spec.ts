@@ -204,4 +204,28 @@ describe('KeyboardControl stale selection guard', () => {
     expect(event.defaultPrevented).toBeFalse();
     nativeSelection.removeAllRanges();
   });
+
+  it('does not reconcile a stray native caret or blur on keyup while history restore is pending', () => {
+    const textNode = document.createTextNode('hello');
+    host.appendChild(textNode);
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.collapse(true);
+    const nativeSelection = window.getSelection()!;
+    nativeSelection.removeAllRanges();
+    nativeSelection.addRange(range);
+
+    dispatcher.currentSelection = null;
+    dispatcher.doc.root.hostElement = host;
+    dispatcher.doc.selection.isHistoryRestorePending = () => true;
+    dispatcher.doc.selection.recalculate = jasmine.createSpy('recalculate');
+
+    const event = new KeyboardEvent('keyup', {key: 'z', bubbles: true, cancelable: true});
+    host.dispatchEvent(event);
+
+    expect(dispatcher.doc.selection.recalculate).not.toHaveBeenCalled();
+    expect(dispatcher.doc.selection.blur).not.toHaveBeenCalled();
+    expect(dispatcher.run).not.toHaveBeenCalled();
+    nativeSelection.removeAllRanges();
+  });
 });

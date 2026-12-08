@@ -34,6 +34,7 @@ export class SelectionControl {
   }
 
   private _finishSelection = (e: Event) => {
+    this._mouseDown = false;
     if (!this._isSelecting) return;
     this._isSelecting = false;
     this._dispatcher.run('selectEnd', this._buildContext(e))
@@ -52,8 +53,8 @@ export class SelectionControl {
       // Shift键盘选择通过 keyup 或 selectionchange 结束
       this._setupKeyboardSelectionEnd();
     }
-    // 鼠标/触摸选择
-    else if (this._mouseDown) {
+    // 鼠标/触摸或外部拖入选择（非 Shift 键盘选择时也必须挂载结束监听，防止 _isSelecting 泄漏）
+    else {
       this._clearFinishSelectionListeners()
 
       // 监听拖拽开始（可能转为拖放操作）
@@ -66,19 +67,42 @@ export class SelectionControl {
       this._listenOnceForFinish(this._ownerWindow, 'mouseup')
       this._listenOnceForFinish(this._ownerWindow, 'touchend')
       this._listenOnceForFinish(this._ownerWindow, 'touchcancel')
-      this._listenOnceForFinish(this._ownerWindow, 'blur')
+      this._listenOnceForFinish(this._ownerWindow, 'blur', false)
       this._listenOnceForFinish(this._ownerDocument, 'visibilitychange')
+      this._listenForReleasedPointerMove()
     }
   }
 
-  private _listenOnceForFinish(target: EventTarget, eventName: string) {
-    const listener = (e: Event) => {
+  private _listenForReleasedPointerMove() {
+    const ownerWindow = this._ownerWindow
+    const finishIfButtonsReleased = (e: Event, requireMousePointerType: boolean) => {
+      if (requireMousePointerType && (e as PointerEvent).pointerType !== 'mouse') return
+      const buttons = (e as MouseEvent).buttons
+      if (typeof buttons !== 'number' || buttons !== 0) return
       this._clearFinishSelectionListeners()
       this._finishSelection(e)
     }
-    target.addEventListener(eventName, listener, {once: true, capture: true})
+    const onPointerMove: EventListener = e => finishIfButtonsReleased(e, true)
+    const onMouseMove: EventListener = e => finishIfButtonsReleased(e, false)
+    ownerWindow.addEventListener('pointermove', onPointerMove, {capture: true, passive: true})
+    ownerWindow.addEventListener('mousemove', onMouseMove, {capture: true, passive: true})
     this._finishSelectionListenerCleanups.push(() => {
-      target.removeEventListener(eventName, listener, true)
+      ownerWindow.removeEventListener('pointermove', onPointerMove, true)
+      ownerWindow.removeEventListener('mousemove', onMouseMove, true)
+    })
+  }
+
+  private _listenOnceForFinish(target: EventTarget, eventName: string, capture = true) {
+    const listener = (e: Event) => {
+      if (eventName === 'visibilitychange' && this._ownerDocument.visibilityState !== 'hidden') {
+        return
+      }
+      this._clearFinishSelectionListeners()
+      this._finishSelection(e)
+    }
+    target.addEventListener(eventName, listener, {once: eventName !== 'visibilitychange', capture})
+    this._finishSelectionListenerCleanups.push(() => {
+      target.removeEventListener(eventName, listener, capture)
     })
   }
 
@@ -251,14 +275,22 @@ export class SelectionControl {
     })
 
     // 5. 监听鼠标释放（重置状态）
-    fromEvent<PointerEvent>(ownerWindow, 'pointerup', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(evt => {
+    const resetMouseDown = () => {
       this._mouseDown = false;
-    })
-    fromEvent<MouseEvent>(ownerWindow, 'mouseup', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(() => {
-      this._mouseDown = false;
-    })
-    fromEvent<TouchEvent>(ownerWindow, 'touchend', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(() => {
-      this._mouseDown = false;
+    }
+    fromEvent<PointerEvent>(ownerWindow, 'pointerup', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(resetMouseDown)
+    fromEvent<PointerEvent>(ownerWindow, 'pointercancel', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(resetMouseDown)
+    fromEvent<MouseEvent>(ownerWindow, 'mouseup', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(resetMouseDown)
+    fromEvent<TouchEvent>(ownerWindow, 'touchend', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(resetMouseDown)
+    fromEvent<TouchEvent>(ownerWindow, 'touchcancel', { capture: true }).pipe(takeUntil(root.onDestroy$)).subscribe(resetMouseDown)
+    // Do NOT use capture: true on window blur — non-bubbling child element blur
+    // events (e.g. a toolbar button losing focus on mousedown inside the editor)
+    // are dispatched to window during capture and would clear _mouseDown mid-press.
+    fromEvent(ownerWindow, 'blur').pipe(takeUntil(root.onDestroy$)).subscribe(resetMouseDown)
+    fromEvent(root.hostElement.ownerDocument, 'visibilitychange').pipe(takeUntil(root.onDestroy$)).subscribe(() => {
+      if (root.hostElement.ownerDocument.visibilityState === 'hidden') {
+        this._mouseDown = false;
+      }
     })
 
     // 6. 监听双击事件（双击选中单词）
@@ -272,6 +304,8 @@ export class SelectionControl {
    * 清理资源
    */
   dispose() {
+    this._isSelecting = false;
+    this._mouseDown = false;
     clearTimeout(this._selectionChangeDebounceTimer);
     this._selectionChangeDebounceTimer = null;
     clearTimeout(this._multiClickEndTimer);

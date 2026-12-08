@@ -87,4 +87,67 @@ describe("SelectionControl exceptional termination", () => {
       iframe.remove();
     }
   });
+
+  it("finishes an active mouse selection when pointermove reports buttons === 0 after a missed mouseup", () => {
+    const {control, dispatcher, startSelection, destroy} = makeHarness();
+    try {
+      startSelection();
+
+      window.dispatchEvent(new PointerEvent("pointermove", {pointerType: "mouse", buttons: 1}));
+      window.dispatchEvent(new PointerEvent("pointermove", {pointerType: "touch", buttons: 0}));
+      expect(control.isSelecting).toBe(true);
+      expect(dispatcher.run.calls.allArgs().filter(([name]) => name === "selectEnd").length).toBe(0);
+
+      window.dispatchEvent(new PointerEvent("pointermove", {pointerType: "mouse", buttons: 0}));
+      expect(control.isSelecting).toBe(false);
+      expect((control as any)._mouseDown).toBe(false);
+      expect(dispatcher.run.calls.allArgs().filter(([name]) => name === "selectEnd").length).toBe(1);
+    } finally {
+      destroy();
+    }
+  });
+
+  it("resets mouseDown state on blur and pointercancel even without pointerup", () => {
+    const {control, dispatcher, destroy} = makeHarness();
+    try {
+      dispatcher.rootElement.firstElementChild!.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+      expect((control as any)._mouseDown).toBe(true);
+
+      window.dispatchEvent(new Event("blur"));
+      expect((control as any)._mouseDown).toBe(false);
+
+      dispatcher.rootElement.firstElementChild!.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+      expect((control as any)._mouseDown).toBe(true);
+
+      window.dispatchEvent(new PointerEvent("pointercancel"));
+      expect((control as any)._mouseDown).toBe(false);
+    } finally {
+      destroy();
+    }
+  });
+
+  it("ignores child element blur when focusing from an external button into a drag selection", () => {
+    const {control, dispatcher, destroy} = makeHarness();
+    const externalButton = document.createElement("button");
+    document.body.appendChild(externalButton);
+    try {
+      dispatcher.rootElement.firstElementChild!.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+      // Non-bubbling element blur reaches window only in capture phase.
+      externalButton.dispatchEvent(new FocusEvent("blur", {bubbles: false}));
+      expect((control as any)._mouseDown).toBe(true);
+
+      dispatcher.rootElement.firstElementChild!.dispatchEvent(new Event("selectstart", {bubbles: true}));
+      expect(control.isSelecting).toBe(true);
+
+      externalButton.dispatchEvent(new FocusEvent("blur", {bubbles: false}));
+      expect(control.isSelecting).toBe(true);
+
+      window.dispatchEvent(new PointerEvent("pointerup"));
+      expect(control.isSelecting).toBe(false);
+      expect(dispatcher.run.calls.allArgs().filter(([name]) => name === "selectEnd").length).toBe(1);
+    } finally {
+      externalButton.remove();
+      destroy();
+    }
+  });
 });

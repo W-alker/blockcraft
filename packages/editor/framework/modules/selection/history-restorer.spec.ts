@@ -408,4 +408,29 @@ describe('SelectionHistoryRestorer', () => {
     expect(host.scrollToBlock).not.toHaveBeenCalled()
     expect(host.scrollSelectionIntoView).not.toHaveBeenCalled()
   })
+
+  it('tracks isRestorePending across async mount resolution and clears it on cancel', async () => {
+    delete blocks['late']
+    const expected = selected('late')
+    host.ensureViewMounted.and.callFake(() => {
+      blocks['late'] = {id: 'late'}
+    })
+
+    restorer.restore(bookmark(expected))
+    expect(restorer.isRestorePending).toBeTrue()
+
+    await nextTick()
+    expect(restorer.isRestorePending).toBeFalse()
+    expect(host.replay).toHaveBeenCalledOnceWith(expected)
+
+    delete blocks['late']
+    host.replay.calls.reset()
+    restorer.restore(bookmark(expected))
+    expect(restorer.isRestorePending).toBeTrue()
+    restorer.cancel()
+    expect(restorer.isRestorePending).toBeFalse()
+
+    await nextTick()
+    expect(host.replay).not.toHaveBeenCalled()
+  })
 })

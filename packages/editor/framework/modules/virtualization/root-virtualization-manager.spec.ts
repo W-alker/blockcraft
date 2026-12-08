@@ -4483,6 +4483,37 @@ describe('RootVirtualizationManager', () => {
       })
     })
   })
+
+  it('publishes changedRootIds diffs and expands visible multi-endpoint ensureViewMounted spans without mounting offscreen blocks', async () => {
+    const h = createHarness(12, 30)
+    const changes: Array<{mountedRootIds: readonly string[]; changedRootIds?: readonly string[]}> = []
+    h.manager.viewChange$.subscribe(change => changes.push(change))
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    changes.length = 0
+
+    // Evict visible blocks b1..b2 through virtualization, then mount endpoints b0..b2 in one call.
+    ;(h.manager as any).retainRootView('b1')
+    ;(h.manager as any).retainRootView('b2')
+    ;(h.manager as any).publishViewChange()
+    expect(changes.at(-1)?.changedRootIds).toEqual(['b1', 'b2'])
+
+    changes.length = 0
+    h.manager.ensureViewMounted(['b0', 'b2'])
+    expect(h.mounted.has('b0')).toBeTrue()
+    expect(h.mounted.has('b1')).toBeTrue()
+    expect(h.mounted.has('b2')).toBeTrue()
+    expect(changes.at(-1)?.changedRootIds).toEqual(['b1', 'b2'])
+
+    // Spanning into an offscreen endpoint must not mount intermediate offscreen blocks.
+    changes.length = 0
+    h.manager.ensureViewMounted(['b0', 'b29'])
+    expect(h.mounted.has('b29')).toBeTrue()
+    expect(h.mounted.has('b20')).toBeFalse()
+    expect(changes.at(-1)?.changedRootIds).toEqual(['b29'])
+
+    h.manager.dispose()
+  })
 })
 
 function customProjection(

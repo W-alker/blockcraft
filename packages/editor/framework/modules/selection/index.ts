@@ -89,6 +89,7 @@ const NAVIGATION_ARROW_KEYS = new Set<NavigationArrowKey>([
 // one-shot fence alive beyond that task, while every new user/model intent
 // clears it synchronously.
 const NAVIGATION_FENCE_EXPIRY_MS = 120
+const POINTER_SELECTING_ATTR = 'data-bc-pointer-selecting'
 
 @DocEventRegister
 export class SelectionManager {
@@ -105,6 +106,8 @@ export class SelectionManager {
   private _compositionSelectionRecheckTimer: ReturnType<typeof setTimeout> | null = null
   private _compositionSelectionRecheckVersion = 0
   private _primaryPointerDown = false
+  private _primaryPointerHost: HTMLElement | null = null
+  private _primaryPointerMoveCleanup: (() => void) | null = null
   private _releasePrimaryPointerLayoutFreeze: (() => void) | null = null
   private _navigationFence: NavigationFence | null = null
   private _navigationFenceExpiryTimer: ReturnType<typeof setTimeout> | null = null
@@ -186,8 +189,8 @@ export class SelectionManager {
       this._cancelProjectionMountRequest()
       this._projectionMountRegistrationVersion += 1
       this._projectionMountAdapter = null
-      this._primaryPointerDown = false
-      this._releasePrimaryPointerFreeze()
+      this._releasePrimaryPointer()
+      this._primaryPointerHost = null
       this._remoteSelectionReconciler?.destroy()
       this._historyRestorer.destroy()
     })
@@ -231,6 +234,11 @@ export class SelectionManager {
 
   restoreBookmark(bookmark: RelativeSelectionBookmark | null, options?: {reveal?: boolean}): void {
     this._historyRestorer.restore(bookmark, options)
+  }
+
+  /** @internal True while an async history bookmark restore is waiting for its target views. */
+  isHistoryRestorePending(): boolean {
+    return this._historyRestorer.isRestorePending
   }
 
   private _readBlock(blockId: string): BlockCraft.BlockComponent | null {
@@ -363,13 +371,13 @@ export class SelectionManager {
   private _bindEvents = (root: BlockCraft.IBlockComponents['root']) => {
     const virtualizationViewChange$ = this.doc.virtualization?.viewChange$
     virtualizationViewChange$?.pipe(takeUntil(this.doc.onDestroy$))
-      .subscribe(({mountedRootIds}) => {
+      .subscribe(({mountedRootIds, changedRootIds}) => {
         const selection = this.selectionChange$.value
         this.selectedManager.setSelected(
           selection,
           mountedRootIds,
         )
-        this._reprojectAfterVirtualViewChange(selection)
+        this._reprojectAfterVirtualViewChange(selection, changedRootIds)
       })
     this.doc.event.customListen(this._surface.ownerDocument, 'selectionchange').subscribe(e => {
       // Explicit gates protect an active drag/transform and must stay hard.
@@ -414,6 +422,7 @@ export class SelectionManager {
         return
       }
       if (current && this._isDomProjectionPending(current.toJSON())) return
+      if (this._historyRestorer.isRestorePending) return
       if (this._suppressProgrammaticSelectionChangeUntil > performance.now()) return
       this.recalculate()
     })
@@ -468,10 +477,21 @@ export class SelectionManager {
         }
       })
 
+    this._primaryPointerHost = root.hostElement
     const ownerWindow = this._surface.ownerDocument.defaultView ?? this._surface.ownerDocument
     fromEvent(ownerWindow, 'blur')
       .pipe(takeUntil(this.doc.onDestroy$))
-      .subscribe(() => this._clearNavigationFence())
+      .subscribe(() => {
+        this._clearNavigationFence()
+        this._releasePrimaryPointer()
+      })
+    fromEvent(this._surface.ownerDocument, 'visibilitychange')
+      .pipe(takeUntil(this.doc.onDestroy$))
+      .subscribe(() => {
+        if (this._surface.ownerDocument.visibilityState === 'hidden') {
+          this._releasePrimaryPointer()
+        }
+      })
     fromEvent<PointerEvent>(root.hostElement, 'pointerdown', {capture: true})
       .pipe(takeUntil(this.doc.onDestroy$))
       .subscribe(event => {
@@ -484,8 +504,7 @@ export class SelectionManager {
       .pipe(takeUntil(this.doc.onDestroy$))
       .subscribe(event => this._handleClosedContainerDoubleClick(event))
     const releasePrimaryPointer = () => {
-      this._primaryPointerDown = false
-      this._releasePrimaryPointerFreeze()
+      this._releasePrimaryPointer()
     }
     fromEvent<PointerEvent>(ownerWindow, 'pointerup', {capture: true})
       .pipe(takeUntil(this.doc.onDestroy$))
@@ -860,7 +879,8 @@ export class SelectionManager {
       }
     }
     this._clearNavigationFence()
-    this._primaryPointerDown = true
+    this._historyRestorer.cancel()
+    this._setPrimaryPointerDown(true)
     this._suppressProgrammaticSelectionChangeUntil = 0
     this._cancelCompositionSelectionRecheck()
     this._cancelProjectionFrame()
@@ -879,6 +899,44 @@ export class SelectionManager {
     } catch {
       // A virtualized/deleted pointer target has no layout lease to hold.
     }
+  }
+
+  private _setPrimaryPointerDown(active: boolean): void {
+    this._primaryPointerDown = active
+    const host = this._primaryPointerHost ?? this.doc.root?.hostElement ?? null
+    if (active) {
+      host?.setAttribute?.(POINTER_SELECTING_ATTR, '')
+      if (!this._primaryPointerMoveCleanup) {
+        const ownerWindow = this._surface.ownerDocument.defaultView ?? this._surface.ownerDocument
+        const onPointerMove = (event: Event) => {
+          const pointerEvent = event as PointerEvent
+          if (pointerEvent.pointerType === 'mouse' && pointerEvent.buttons === 0) {
+            this._releasePrimaryPointer()
+          }
+        }
+        const onMouseMove = (event: Event) => {
+          const mouseEvent = event as MouseEvent
+          if (typeof mouseEvent.buttons === 'number' && mouseEvent.buttons === 0) {
+            this._releasePrimaryPointer()
+          }
+        }
+        ownerWindow.addEventListener('pointermove', onPointerMove, {capture: true, passive: true})
+        ownerWindow.addEventListener('mousemove', onMouseMove, {capture: true, passive: true})
+        this._primaryPointerMoveCleanup = () => {
+          ownerWindow.removeEventListener('pointermove', onPointerMove, true)
+          ownerWindow.removeEventListener('mousemove', onMouseMove, true)
+        }
+      }
+      return
+    }
+    host?.removeAttribute?.(POINTER_SELECTING_ATTR)
+    this._primaryPointerMoveCleanup?.()
+    this._primaryPointerMoveCleanup = null
+  }
+
+  private _releasePrimaryPointer(): void {
+    this._setPrimaryPointerDown(false)
+    this._releasePrimaryPointerFreeze()
   }
 
   private _releasePrimaryPointerFreeze(): void {
@@ -1456,7 +1514,10 @@ export class SelectionManager {
    * intermediate DOM. The model range stays canonical; this repair runs only
    * on deduplicated mounted-window epochs, never on every scroll event.
    */
-  private _reprojectAfterVirtualViewChange(selection: BlockSelection | null): void {
+  private _reprojectAfterVirtualViewChange(
+    selection: BlockSelection | null,
+    changedRootIds?: readonly string[],
+  ): void {
     if (!selection || selection.collapsed || !this.doc.virtualization?.enabled) return
     if (
       this._suppressRecalculate ||
@@ -1474,6 +1535,14 @@ export class SelectionManager {
     ) {
       return
     }
+    if (
+      !focusDroppedWithDom &&
+      changedRootIds &&
+      !this._virtualViewChangeAffectsSelectionSpan(selection, changedRootIds) &&
+      this._isNativeSelectionSyncedForVirtualViewChange(selection)
+    ) {
+      return
+    }
     if (focusDroppedWithDom) {
       this._surface.focusRoot()
     }
@@ -1488,6 +1557,52 @@ export class SelectionManager {
     } catch {
       this._surface.clearNativeSelection()
       this._recoverDomProjection(expected, projectionVersion)
+    }
+  }
+
+  private _virtualViewChangeAffectsSelectionSpan(
+    selection: BlockSelection,
+    changedRootIds: readonly string[],
+  ): boolean {
+    const model = this.doc.model
+    const rootId = this.doc.root.id
+    if (!model) return true
+    const startUnit = this._rootRenderUnitForPoint(selection.start, 'start')
+    const endUnit = this._rootRenderUnitForPoint(selection.end, 'end')
+    if (!startUnit || !endUnit) return true
+    const rootChildren = model.getChildrenIds(rootId)
+    const startIndex = rootChildren.indexOf(startUnit)
+    const endIndex = rootChildren.indexOf(endUnit)
+    if (startIndex < 0 || endIndex < 0) return true
+    const minIndex = Math.min(startIndex, endIndex)
+    const maxIndex = Math.max(startIndex, endIndex)
+    for (const id of changedRootIds) {
+      const index = rootChildren.indexOf(id)
+      if (index < 0 || (index >= minIndex && index <= maxIndex)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private _isNativeSelectionSyncedForVirtualViewChange(selection: BlockSelection): boolean {
+    const nativeSelection = this._surface.getNativeSelection()
+    if (!nativeSelection || nativeSelection.rangeCount !== 1) return false
+    if (this.isNativeSelectionSynchronized(nativeSelection)) return true
+    const range = nativeSelection.getRangeAt(0)
+    if (
+      range.collapsed ||
+      !this.doc.root.hostElement.contains(range.commonAncestorContainer)
+    ) {
+      return false
+    }
+    try {
+      const domSelection = this.recalculate(false).value
+      return !!domSelection &&
+        domSelection.direction === selection.direction &&
+        sameSelectionJSON(domSelection.toJSON(), selection.toJSON())
+    } catch {
+      return false
     }
   }
 
@@ -1641,12 +1756,44 @@ export class SelectionManager {
 
   private _shouldDeferGapDomRange(selection: BlockSelection): boolean {
     const gap = this._collapsedGapPoint(selection)
-    if (!gap) return false
-    try {
-      return !this._getGapCaretDomPoint(gap.block.hostElement, gap.side)
-    } catch {
+    if (gap) {
+      try {
+        return !this._getGapCaretDomPoint(gap.block.hostElement, gap.side)
+      } catch {
+        return false
+      }
+    }
+    return this._isPendingWholeBlockGapEndpoint(selection.start, 'leading') ||
+      this._isPendingWholeBlockGapEndpoint(selection.end, 'trailing')
+  }
+
+  private _isPendingWholeBlockGapEndpoint(
+    point: ISelectionPoint,
+    side: 'leading' | 'trailing',
+  ): boolean {
+    if (point.type !== 'selected') return false
+    const block = this._readBlock(point.blockId)
+    if (!block) return false
+    // Only defer when BaseBlockComponent actually has a pending gap-sync rAF.
+    // Projecting a host-offset Range before prepend/append runs shifts the live
+    // Range underneath WebKit and causes grid block selection bleed onto the
+    // following sibling; plain mocks and non-gap blocks keep immediate fallback.
+    if ((block as unknown as {_blockGapFrame?: number | null})._blockGapFrame == null) {
       return false
     }
+    if (
+      block.nodeType !== BlockNodeType.void &&
+      block.nodeType !== BlockNodeType.block
+    ) {
+      return false
+    }
+    if (this.doc.schemas?.get?.(block.flavour, false)?.metadata.isLeaf) {
+      return false
+    }
+    if (this.doc.placement?.allowsGapCursor?.(block) === false) {
+      return false
+    }
+    return !getBlockGapAnchor(block.hostElement, side)
   }
 
   private _matchesCurrentBoundaryProjection(range: Range): boolean {

@@ -801,6 +801,73 @@ describe('SelectionManager DOM selection normalization', () => {
     expect(selection.toString()).toContain('尾部文本');
   });
 
+  it('defers whole-block DOM range projection while block-gap mount is pending and projects gap anchors once ready', () => {
+    const {manager, block, blockHost, doc} = createManager();
+    const content = document.createElement('div');
+    content.textContent = 'image';
+    blockHost.appendChild(content);
+    (block as any)._blockGapFrame = 1;
+    const surface = (manager as any)._surface;
+    const frames: FrameRequestCallback[] = [];
+    spyOn(surface, 'requestFrame').and.callFake((callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+
+    try {
+      manager.selectBlock(block as any);
+
+      expect(manager.value?.isAllSelected).toBeTrue();
+      expect(blockHost.classList.contains('selected')).toBeTrue();
+      expect(document.getSelection()!.rangeCount).toBe(0);
+      expect(frames.length).toBe(1);
+
+      // Simulate BaseBlockComponent._syncBlockGapSpaces() finishing on the next animation frame.
+      const leading = createBlockGapSpace('before');
+      const trailing = createBlockGapSpace('after');
+      blockHost.prepend(leading);
+      blockHost.appendChild(trailing);
+      (block as any)._blockGapFrame = null;
+
+      frames.shift()!(performance.now());
+
+      const nativeSelection = document.getSelection()!;
+      expect(nativeSelection.rangeCount).toBe(1);
+      const range = nativeSelection.getRangeAt(0);
+      expect(range.startContainer).toBe(leading.firstChild!);
+      expect(range.startOffset).toBe(0);
+      expect(range.endContainer).toBe(trailing.firstChild!);
+      expect(range.endOffset).toBe(1);
+    } finally {
+      doc.onDestroy$.next();
+      blockHost.parentElement?.remove();
+    }
+  });
+
+  it('does not defer whole-block DOM range projection when placement disallows gap cursors', () => {
+    const {manager, block, blockHost, doc} = createManager();
+    blockHost.appendChild(document.createElement('div'));
+    (block as any)._blockGapFrame = 1;
+    (doc as any).placement = {
+      allowsGapCursor: jasmine.createSpy('allowsGapCursor').and.returnValue(false),
+    };
+
+    try {
+      manager.selectBlock(block as any);
+
+      const nativeSelection = document.getSelection()!;
+      expect(nativeSelection.rangeCount).toBe(1);
+      const range = nativeSelection.getRangeAt(0);
+      expect(range.startContainer).toBe(blockHost);
+      expect(range.startOffset).toBe(0);
+      expect(range.endContainer).toBe(blockHost);
+      expect(range.endOffset).toBe(1);
+    } finally {
+      doc.onDestroy$.next();
+      blockHost.parentElement?.remove();
+    }
+  });
+
   it('materializes a virtual string target before selecting its block view', () => {
     const {manager, block, blockHost, doc} = createManager();
     const leading = createBlockGapSpace('before');
@@ -1010,6 +1077,47 @@ describe('SelectionManager DOM selection normalization', () => {
       doc.onDestroy$.next();
     });
   }
+
+  it('toggles data-bc-pointer-selecting on rootHost during primary pointer gestures and self-heals on blur or buttons === 0', () => {
+    const {manager, rootHost, doc} = createManager({bindEvents: true});
+    const ignored = document.createElement('button');
+    ignored.setAttribute('data-bc-selection-interaction-ignore', '');
+    rootHost.append(ignored);
+
+    ignored.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, isPrimary: true}));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeFalse();
+    expect((manager as any)._primaryPointerDown).toBeFalse();
+
+    rootHost.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, isPrimary: true}));
+    // Non-bubbling child element blur must NOT prematurely clear primary pointer state.
+    ignored.dispatchEvent(new FocusEvent('blur', {bubbles: false}));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeTrue();
+    expect((manager as any)._primaryPointerDown).toBeTrue();
+
+    window.dispatchEvent(new PointerEvent('pointerup'));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeFalse();
+    expect((manager as any)._primaryPointerDown).toBeFalse();
+
+    rootHost.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, isPrimary: true}));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeTrue();
+    window.dispatchEvent(new Event('blur'));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeFalse();
+    expect((manager as any)._primaryPointerDown).toBeFalse();
+
+    rootHost.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, isPrimary: true}));
+    window.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'mouse', buttons: 1}));
+    window.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', buttons: 0}));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeTrue();
+    window.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'mouse', buttons: 0}));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeFalse();
+    expect((manager as any)._primaryPointerDown).toBeFalse();
+
+    rootHost.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, isPrimary: true}));
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeTrue();
+    doc.onDestroy$.next();
+    expect(rootHost.hasAttribute('data-bc-pointer-selecting')).toBeFalse();
+    expect((manager as any)._primaryPointerDown).toBeFalse();
+  });
 
   it('keeps a pending DOM projection authoritative until a new pointer intent cancels it', () => {
     const {manager, rootHost, block, blockHost, dispatchSelectionChange} = createManager({bindEvents: true});
@@ -4323,5 +4431,127 @@ describe('SelectionManager projection mount coordination', () => {
 
     expect(frames.size).toBe(1);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('skips virtual reprojection when changedRootIds lie outside the synchronized selection span', () => {
+    const {manager, mountEditable, doc, frames} = createProjectionMountManager(true);
+    const viewChange$ = new Subject<{mountedRootIds: readonly string[]; changedRootIds?: readonly string[]}>();
+    mountEditable('virtual-p0');
+    mountEditable('virtual-p1');
+    (doc as any).virtualization = {
+      enabled: true,
+      ensureViewMounted() {},
+      viewChange$,
+    };
+    (manager as any)._bindEvents(doc.root);
+
+    manager.replay({
+      anchor: {blockId: 'virtual-p0', type: 'text', offset: 1},
+      head: {blockId: 'virtual-p1', type: 'text', offset: 4},
+      commonParent: 'virtual-root',
+    });
+
+    const applyDomRange = spyOn<any>(manager, '_applyDomRange').and.callThrough();
+
+    // Offscreen block outside [virtual-p0 .. virtual-p1] mounts/evicts while native Range is intact.
+    viewChange$.next({
+      mountedRootIds: ['virtual-p0', 'virtual-p1', 'virtual-p2'],
+      changedRootIds: ['virtual-p2'],
+    });
+    expect(applyDomRange).not.toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+
+    // Intermediate block inside [virtual-p0 .. virtual-p1] changes -> must reproject.
+    viewChange$.next({
+      mountedRootIds: ['virtual-p0', 'virtual-callout', 'virtual-p1'],
+      changedRootIds: ['virtual-callout'],
+    });
+    expect(applyDomRange).toHaveBeenCalledTimes(1);
+    expect(frames.size).toBe(1);
+
+    // Offscreen block changes after native Range was dropped -> must still repair.
+    frames.clear();
+    applyDomRange.calls.reset();
+    document.getSelection()!.removeAllRanges();
+    viewChange$.next({
+      mountedRootIds: ['virtual-p0', 'virtual-callout', 'virtual-p1', 'virtual-p2'],
+      changedRootIds: ['virtual-p2'],
+    });
+    expect(applyDomRange).toHaveBeenCalledTimes(1);
+    doc.onDestroy$.next();
+  });
+
+  it('ignores stray selectionchange while an async history restore is pending and lets pointerdown cancel it', async () => {
+    const {manager, mountEditable, doc, rootHost, dispatchSelectionChange} = createProjectionMountManager();
+    const p0 = mountEditable('virtual-p0');
+    const yDoc = new Y.Doc();
+    const yText0 = yDoc.getText('virtual-p0');
+    yText0.insert(0, 'mounted text');
+    const yText1 = yDoc.getText('virtual-p1');
+    yText1.insert(0, 'mounted text');
+    Object.assign(doc, {yDoc, isEditable: (b: any) => b?.nodeType === BlockNodeType.editable});
+    Object.defineProperty(p0, 'yText', {value: yText0});
+    Object.setPrototypeOf(p0, EditableBlockComponent.prototype);
+
+    const p1 = mountEditable('virtual-p1');
+    Object.defineProperty(p1, 'yText', {value: yText1});
+    Object.setPrototypeOf(p1, EditableBlockComponent.prototype);
+    const bookmark = captureRelativeSelectionBookmark(
+      manager.createSelection({
+        anchor: {blockId: 'virtual-p0', type: 'text', offset: 2},
+        head: {blockId: 'virtual-p1', type: 'text', offset: 5},
+        commonParent: 'virtual-root',
+      }),
+      doc as any,
+    )!;
+    // Simulate p1 unmounted during sparse undo before ensureViewMounted runs.
+    const originalGetBlockById = doc.getBlockById;
+    let p1Mounted = false;
+    doc.getBlockById = (id: string) => {
+      if (id === 'virtual-p1' && !p1Mounted) throw new Error('unmounted');
+      return originalGetBlockById(id);
+    };
+    (doc as any).virtualization = {
+      enabled: true,
+      ensureViewMounted: (ids: readonly string[]) => {
+        if (ids.includes('virtual-p1')) p1Mounted = true;
+      },
+    };
+    (manager as any)._bindEvents(doc.root);
+    manager.blur();
+
+    try {
+      manager.restoreBookmark(bookmark);
+      expect(manager.isHistoryRestorePending()).toBeTrue();
+
+      const strayRange = document.createRange();
+      strayRange.setStart(p0.hostElement.firstChild!, 0);
+      strayRange.collapse(true);
+      const native = document.getSelection()!;
+      native.removeAllRanges();
+      native.addRange(strayRange);
+      (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
+      dispatchSelectionChange();
+      expect(manager.value).toBeNull();
+
+      await nextTick();
+      expect(manager.isHistoryRestorePending()).toBeFalse();
+      expect(manager.value?.toJSON()).toEqual({
+        anchor: {blockId: 'virtual-p0', type: 'text', offset: 2},
+        head: {blockId: 'virtual-p1', type: 'text', offset: 5},
+        commonParent: 'virtual-root',
+      });
+
+      // Pointerdown must cancel an in-flight async restore so user clicks always win.
+      p1Mounted = false;
+      manager.blur();
+      manager.restoreBookmark(bookmark);
+      expect(manager.isHistoryRestorePending()).toBeTrue();
+      rootHost.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
+      expect(manager.isHistoryRestorePending()).toBeFalse();
+    } finally {
+      doc.onDestroy$.next();
+      yDoc.destroy();
+    }
   });
 });
