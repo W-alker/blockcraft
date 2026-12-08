@@ -20,8 +20,10 @@ async function docAction(page: Page, action: 'undo' | 'redo' | 'stop') {
 
 async function dragHandle(page: Page, card: Locator, handle: string, dx: number, dy: number, cancel = false) {
   await card.scrollIntoViewIfNeeded()
-  // Select through the frame border; its entire inner area belongs to the iframe.
-  await card.click({position: {x: 20, y: .5}})
+  // Select through the centered top frame border; its inner area belongs to the iframe,
+  // and the left edge inside a column overlaps `.column-add-point--start`.
+  const cardBox = (await card.boundingBox())!
+  await card.click({position: {x: Math.max(28, Math.round(cardBox.width / 2)), y: .5}})
   const grip = card.locator(`shape-resizer [data-handle="${handle}"]`)
   await expect(grip).toBeVisible()
   // Keep both pointer endpoints inside the browser window (Firefox's native
@@ -234,10 +236,10 @@ test('link popup insertion, HTML file embedding, editing, dimensions, undo and r
   expect(await frame.locator('body').evaluate(el => getComputedStyle(el).color)).toBe('rgb(12, 34, 56)')
   await expect(block.locator('.iframe-brand, .iframe-link, a')).toHaveCount(0)
 
-  await block.locator('embed-frame-card').click({position: {x: 20, y: .5}})
+  await block.locator('embed-frame-card').click({position: {x: 20, y: .1}})
   const toolbar = page.locator('.iframe-toolbar').filter({has: page.locator('[name="edit"]')})
   await expect(toolbar).toBeVisible()
-  const open = toolbar.locator('[name="open"]')
+  const open = toolbar.locator('a[aria-label="外部打开"]')
   await expect(open).toHaveAttribute('aria-label', '外部打开')
   await expect(open).toHaveText('')
   await open.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
@@ -271,12 +273,12 @@ test('link popup insertion, HTML file embedding, editing, dimensions, undo and r
   await expect.poll(async () => (await frameBox(card)).height).toBeCloseTo(resized.height, 1)
   if (test.info().project.name === 'chromium') await page.screenshot({path: '/tmp/blockcraft-embed-resize.png'})
 
-  await block.locator('embed-frame-card').click({position: {x: 20, y: .5}})
+  await block.locator('embed-frame-card').click({position: {x: 20, y: .1}})
   await toolbar.locator('[name="reload"]').click()
   await expect(frame.getByRole('button', {name: '运行脚本'})).toBeVisible()
 
   await docAction(page, 'stop')
-  await block.locator('embed-frame-card').click({position: {x: 20, y: .5}})
+  await block.locator('embed-frame-card').click({position: {x: 20, y: .1}})
   await toolbar.locator('[name="edit"]').click()
   await expect(creator.getByLabel('网页链接')).toHaveValue(originalUrl)
   const updatedUrl = 'http://127.0.0.1:8081/embed-updated.html'
@@ -303,12 +305,12 @@ test('link popup insertion, HTML file embedding, editing, dimensions, undo and r
   await page.evaluate(() => {
     (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.toggleReadonly(true)
   })
-  await block.locator('embed-frame-card').click({position: {x: 20, y: .5}})
+  await block.locator('embed-frame-card').click({position: {x: 20, y: .1}})
   await expect(page.locator('.iframe-toolbar [name="edit"]')).toHaveCount(0)
   await expect(block.locator('shape-resizer')).toHaveCount(0)
-  await expect(page.locator('.iframe-toolbar [name="open"]')).toBeVisible()
+  await expect(page.locator('.iframe-toolbar a[aria-label="外部打开"]')).toBeVisible()
   const [readonlyOpened] = await Promise.all([
-    page.context().waitForEvent('page'), page.locator('.iframe-toolbar [name="open"]').click(),
+    page.context().waitForEvent('page'), page.locator('.iframe-toolbar a[aria-label="外部打开"]').click(),
   ])
   await readonlyOpened.waitForURL(updatedUrl)
   expect(await readonlyOpened.evaluate(() => window.opener === null)).toBe(true)
@@ -413,7 +415,7 @@ test('cses-ui modal focus, dismissal and block lifetime', async ({page}) => {
   const block = page.locator(`[data-block-id="${id}"]`)
   const dialog = page.getByRole('dialog', {name: '嵌入', exact: true})
   const open = async () => {
-    await block.locator('embed-frame-card').click({position: {x: 20, y: .5}})
+    await block.locator('embed-frame-card').click({position: {x: 20, y: .1}})
     await page.locator('.iframe-toolbar [name="edit"]').click()
     await expect(dialog).toBeVisible()
   }
@@ -582,8 +584,8 @@ test('provider conversion, direct embed URLs and legacy snapshots', async ({page
     await block.scrollIntoViewIfNeeded()
     await expect(block.locator('iframe')).toHaveAttribute('src', /https:/)
     await expect(block.locator('.iframe-brand, .iframe-link, a')).toHaveCount(0)
-    await block.locator('embed-frame-card').click({position: {x: 20, y: .5}})
-    await expect(page.locator('.iframe-toolbar [name="open"]')).toBeVisible()
+    await block.locator('embed-frame-card').click({position: {x: 20, y: .1}})
+    await expect(page.locator('.iframe-toolbar a[aria-label="外部打开"]')).toBeVisible()
   }
   await page.evaluate(async id => {
     const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
@@ -592,7 +594,7 @@ test('provider conversion, direct embed URLs and legacy snapshots', async ({page
   }, ids[0])
   const block = page.locator(`[data-block-id="${ids[0]}"]`)
   await block.scrollIntoViewIfNeeded()
-  await block.locator('embed-frame-card').click({position: {x: 20, y: .5}})
+  await block.locator('embed-frame-card').click({position: {x: 20, y: .1}})
   await page.locator('.iframe-toolbar [name="edit"]').click()
   const creator = page.locator('embed-frame-creator')
   await creator.getByLabel('网页链接').fill('https://player.bilibili.com/player.html?bvid=BV1B7411m7LV')
@@ -615,7 +617,8 @@ test('eight handles, integer pixel commits, scaling, responsive dimensions and c
   const block = page.locator(`[data-block-id="${id}"]`), card = block.locator('embed-frame-card')
   await expect(card).toBeVisible()
   const original = await frameProps(page, id)
-  // Mixed-mode hover stays quiet; selection reveals only the shared resize frame.
+  // Mixed-mode hover shows only the neutral fallback border (no resize frame or shadow);
+  // selection reveals the shared resize frame.
   await page.evaluate(id => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.navigateToBlock(id), id)
   await page.evaluate(() => (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc.selection.blur())
   await page.mouse.move(0, 0)
@@ -625,7 +628,7 @@ test('eight handles, integer pixel commits, scaling, responsive dimensions and c
   await expect(block).not.toHaveClass(/selected/)
   await expect(card.locator('shape-resizer')).toBeHidden()
   await expect.poll(() => card.evaluate(el => getComputedStyle(el).boxShadow)).toBe('none')
-  await expect.poll(() => card.evaluate(el => getComputedStyle(el).borderColor)).toBe('rgba(0, 0, 0, 0)')
+  await expect.poll(() => card.evaluate(el => getComputedStyle(el).borderColor)).not.toBe('rgba(0, 0, 0, 0)')
   expect(await frameBox(card)).toEqual(unhoveredBox)
   expect(await frameProps(page, id)).toEqual(original)
   if (test.info().project.name === 'chromium') await card.screenshot({path: '/tmp/blockcraft-embed-hover-border.png'})

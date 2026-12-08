@@ -457,8 +457,9 @@ describe("TextBoxBlockSchema", () => {
       imports: [TextBoxPlaceholderHarness],
     }).compileComponents();
     const fixture = TestBed.createComponent(TextBoxPlaceholderHarness);
-    fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+    host.style.cssText = "position:fixed;top:0;left:0;z-index:99999;background:#fff";
+    fixture.detectChanges();
 
     try {
       const horizontal = host.querySelector<HTMLElement>(

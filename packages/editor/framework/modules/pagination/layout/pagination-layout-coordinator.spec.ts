@@ -399,7 +399,8 @@ describe("PaginationLayoutCoordinator", () => {
     coordinator.applyContentChange(
       contentChange(["paragraph", "paragraph"], ["props"]),
     );
-    expect(model.reads.props).toBe(0);
+    // 非可编辑根块估算会读一次根块自身段间距 props，但不会回读嵌套段落 props。
+    expect(model.reads.props).toBe(1);
     expect(model.reads.nodeType).toBe(1);
     expect(coordinator.applyMeasured(
       [measurement("callout", 80, {

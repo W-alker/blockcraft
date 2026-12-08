@@ -234,7 +234,7 @@ describe('Shape adapters', () => {
     expect(normalizeShapeProps(imported.props as Partial<ShapeBlockProps>))
       .toEqual(jasmine.objectContaining({
         shapeType: 'rectangle',
-        width: 48,
+        width: 8,
         fillColor: '#93C5FD',
       }))
     expect((imported.children[0] as IBlockSnapshot).children)

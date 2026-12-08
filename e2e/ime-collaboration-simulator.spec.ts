@@ -144,7 +144,7 @@ async function dispatchComposition(
 
 async function simulatorState(page: Page): Promise<SimulatorState> {
   return page.evaluate(() => {
-    const root = document.querySelector('bc-root')!;
+    const root = document.querySelector('playground-home')!;
     const debug = (window as unknown as {
       ng: { getComponent: (target: Element) => { imeRunnerState: SimulatorState } };
     }).ng;

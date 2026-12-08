@@ -81,7 +81,8 @@ for (const regionMode of ['none', 'natural', 'fixed'] as const) {
             expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.clientWidth + 1)
             const region = scroll.querySelector<HTMLElement>('.render-unit-block')!
             const body = region.querySelector<HTMLElement>('.render-unit-content')!
-            expect(region.offsetHeight).toBeLessThanOrEqual(scroll.clientHeight - 8)
+            // 73576b2c 移除 .column-content 纵向内边距后，填写区上限与栏内可视高一致。
+            expect(region.offsetHeight).toBeLessThanOrEqual(scroll.clientHeight)
             expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
             expect(getComputedStyle(body).overflowY).toBe('auto')
           }

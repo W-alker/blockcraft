@@ -4,6 +4,12 @@ test.use({viewport: {width: 2200, height: 1000}})
 
 async function setup(page: Page) {
   await page.routeWebSocket('**', socket => socket.close())
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url())
+    return ['http:', 'https:'].includes(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)
+      ? route.abort()
+      : route.continue()
+  })
   await page.goto('/')
   await page.getByRole('button', {name: '初始化', exact: true}).click()
   await page.waitForFunction(() => (window as any).ng?.getComponent(document.querySelector('block-craft-editor'))?.doc?.isInitialized)

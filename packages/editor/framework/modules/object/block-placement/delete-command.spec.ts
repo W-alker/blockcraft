@@ -187,15 +187,22 @@ describe('BlockPlacementManager absolute object deletion hotkeys', () => {
 
     const manager = new BlockPlacementManager(h.doc)
 
-    expect(registrations.length).toBe(3)
+    expect(registrations.length).toBe(5)
     expect(registrations.map(item => item.binding['key']))
-      .toEqual(['Backspace', 'Delete', 'd'])
-    expect(registrations.every(item =>
-      item.options.flavour === 'placement-layout',
-    )).toBeTrue()
+      .toEqual([
+        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'],
+        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'],
+        'Backspace',
+        'Delete',
+        'd',
+      ])
+    const deleteRegistration = registrations.find(item => item.binding['key'] === 'Delete')!
+    const backspaceRegistration = registrations.find(item => item.binding['key'] === 'Backspace')!
+    expect(backspaceRegistration.options.flavour).toBe('placement-layout')
+    expect(deleteRegistration.options.flavour).toBe('placement-layout')
 
     const preventDefault = jasmine.createSpy('preventDefault')
-    const result = registrations[1].handler({
+    const result = deleteRegistration.handler({
       get: () => ({selection: h.selection}),
       preventDefault,
     } as any)
@@ -272,13 +279,16 @@ describe('BlockPlacementManager absolute object deletion hotkeys', () => {
     const h = makeDeleteHarness({readonly: true})
     const readonlySwitch$ = new BehaviorSubject(false)
     const onDestroy$ = new Subject<void>()
-    const handlers: BlockCraft.EventHandler[] = []
+    const registrations: Array<{
+      binding: Record<string, unknown>
+      handler: BlockCraft.EventHandler
+    }> = []
     h.doc.event = {
       bindHotkey: (
-        _binding: Record<string, unknown>,
+        binding: Record<string, unknown>,
         handler: BlockCraft.EventHandler,
       ) => {
-        handlers.push(handler)
+        registrations.push({binding, handler})
         return () => {}
       },
     }
@@ -289,8 +299,9 @@ describe('BlockPlacementManager absolute object deletion hotkeys', () => {
 
     const manager = new BlockPlacementManager(h.doc)
     const preventDefault = jasmine.createSpy('preventDefault')
+    const deleteHandler = registrations.find(item => item.binding['key'] === 'Delete')!.handler
 
-    expect(handlers[1]({
+    expect(deleteHandler({
       get: () => ({selection: h.selection}),
       preventDefault,
     } as any)).toBeTrue()

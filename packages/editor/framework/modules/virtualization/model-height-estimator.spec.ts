@@ -368,8 +368,9 @@ describe('estimateModelBlockHeight', () => {
     wordArtDoc.objectSizing.resolve.and.returnValue(null)
     wordArtDoc.objectSizing.rootContentWidth = 600
 
+    // 0300af78 收口行内浮动为仅水平避让间距（上下 0px），不再把 gap 累加进垂直高度。
     expect(estimateModelBlockHeight(shapeDoc as any, 'paragraph'))
-      .toBeGreaterThanOrEqual(132)
+      .toBeGreaterThanOrEqual(120)
     expect(estimateModelBlockHeight(wordArtDoc as any, 'paragraph'))
       .toBeGreaterThanOrEqual(84)
   })
@@ -412,7 +413,7 @@ describe('estimateModelBlockHeight', () => {
     doc.objectSizing.resolve.and.returnValue(null)
     doc.objectSizing.rootContentWidth = 400
 
-    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(132)
+    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(120)
   })
 
   it('accounts for extra text lines in the constrained wrapped side', () => {
@@ -470,7 +471,7 @@ describe('estimateModelBlockHeight', () => {
     doc.objectSizing.resolve.and.returnValue(null)
     doc.objectSizing.rootContentWidth = 400
 
-    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(120)
+    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(96)
   })
 
   it('uses both readable intervals for centered auto-wrap estimation', () => {
@@ -499,7 +500,7 @@ describe('estimateModelBlockHeight', () => {
     doc.objectSizing.resolve.and.returnValue(null)
     doc.objectSizing.rootContentWidth = 400
 
-    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(108)
+    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(96)
   })
 
   it('ignores stale side metadata when estimating a wrapped shape', () => {
@@ -528,7 +529,7 @@ describe('estimateModelBlockHeight', () => {
     doc.objectSizing.resolve.and.returnValue(null)
     doc.objectSizing.rootContentWidth = 400
 
-    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(108)
+    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(96)
   })
 
   it('clamps oversized wrapped images to the root content width', () => {
@@ -554,7 +555,7 @@ describe('estimateModelBlockHeight', () => {
     doc.objectSizing.resolve.and.returnValue(null)
     doc.objectSizing.rootContentWidth = 600
 
-    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(312)
+    expect(estimateModelBlockHeight(doc as any, 'paragraph')).toBe(300)
   })
 
   it('keeps invalid wrap flags on the ordinary inline estimate path', () => {

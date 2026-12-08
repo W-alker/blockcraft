@@ -212,6 +212,7 @@ describe("BlockCraftDoc model graph lifecycle", () => {
     const rootRef = {instance: {id: "root"}, location: {nativeElement}};
     const doc = asDoc({
       _root: null,
+      config: {},
       virtualization: {enabled: false},
       yBlockMap,
       vm: {
@@ -281,6 +282,7 @@ describe("BlockCraftDoc model graph lifecycle", () => {
     const calls: string[] = [];
     const doc = asDoc({
       _root: null,
+      config: {},
       virtualization: {enabled: true},
       yBlockMap,
       vm: {
@@ -328,6 +330,7 @@ describe("BlockCraftDoc model graph lifecycle", () => {
     const rootRef = {instance: {id: "root"}, location: {nativeElement}};
     const doc = asDoc({
       _root: null,
+      config: {},
       virtualization: {enabled: false},
       vm: {
         createRootOnlyByYBlock: () => rootRef,
@@ -369,6 +372,7 @@ describe("BlockCraftDoc model graph lifecycle", () => {
     const rootRef = {instance: {id: "root"}, location: {nativeElement}};
     const doc = asDoc({
       _root: null,
+      config: {},
       virtualization: {enabled: true},
       vm: {
         createRootOnlyByYBlock: jasmine.createSpy("createRootOnlyByYBlock").and.returnValue(rootRef),

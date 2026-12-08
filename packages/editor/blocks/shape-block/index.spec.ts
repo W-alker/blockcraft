@@ -107,12 +107,18 @@ describe('Shape block domain', () => {
     fixture.detectChanges()
 
     const host = fixture.nativeElement as HTMLElement
-    expect(host.querySelector('.shape-resizer__move-edge')).toBeNull()
+    // e57b2868 后四条边默认仅挂 select-handle（常规模式隐藏），开启 borderDraggable 后才切为 drag-handle。
+    expect(host.querySelector('.shape-resizer__move-edge[data-bc-object-drag-handle]')).toBeNull()
+    const selectEdges = Array.from(
+      host.querySelectorAll<HTMLElement>('.shape-resizer__move-edge[data-bc-object-select-handle]'),
+    )
+    expect(selectEdges.length).toBe(4)
+    expect(selectEdges.every(edge => getComputedStyle(edge).display === 'none')).toBeTrue()
 
     fixture.componentRef.setInput('borderDraggable', true)
     fixture.detectChanges()
     const edges = Array.from(
-      host.querySelectorAll<HTMLElement>('.shape-resizer__move-edge'),
+      host.querySelectorAll<HTMLElement>('.shape-resizer__move-edge[data-bc-object-drag-handle]'),
     )
     expect(edges.map((edge) => edge.dataset['moveEdge'])).toEqual([
       'north',

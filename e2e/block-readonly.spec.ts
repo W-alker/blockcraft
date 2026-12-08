@@ -148,7 +148,7 @@ test('block readonly protects writes while retaining read interactions and inher
   const paragraphSelector = `${firstParagraphSelector}:first-of-type`;
   const paragraphId = await setBlockReadonly(page, paragraphSelector, true);
   await expect(paragraph).toHaveAttribute('data-bc-readonly', 'self');
-  await expect(paragraph).toHaveAttribute('contenteditable', 'false');
+  await expect(paragraph.locator('.edit-container')).toHaveAttribute('contenteditable', 'false');
 
   const lockedSnapshot = await exportBlockSnapshot(page, paragraphId) as {
     meta: {lock?: string; readonly?: boolean};

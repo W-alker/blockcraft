@@ -248,6 +248,10 @@ describe('PaginationPlugin', () => {
     scrollContainer.append(editorWrapper)
     document.body.append(scrollContainer)
     let documentHeaderHeight = 120
+    Object.defineProperty(documentHeader, 'offsetHeight', {
+      configurable: true,
+      get: () => documentHeaderHeight,
+    })
     spyOn(documentHeader, 'getBoundingClientRect').and.callFake(() => ({
       x: 0, y: 0, top: 0, right: 649, bottom: documentHeaderHeight,
       left: 0, width: 649, height: documentHeaderHeight, toJSON: () => ({}),

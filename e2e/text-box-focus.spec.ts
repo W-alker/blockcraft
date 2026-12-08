@@ -897,7 +897,7 @@ test('clicking an absolute text box replaces a document-wide native range', asyn
   })
 })
 
-test('virtual scrolling does not add generic block pseudo-selection to select-all', async ({
+test('virtual scrolling projects select-all presentation only onto currently mounted blocks', async ({
   page,
 }) => {
   await initialize(page)
@@ -992,14 +992,15 @@ test('virtual scrolling does not add generic block pseudo-selection to select-al
     selection: expected.selection,
     nativeRangeCount: 1,
     nativeCollapsed: false,
-    selectedIds: [],
-    focusedIds: [],
   })
   const initial = await readState()
+  const targetCalloutId = expected.calloutIds[70]!
   expect(initial.mountedCalloutCount).toBeGreaterThan(0)
+  expect(initial.mountedCalloutCount).toBeLessThan(expected.calloutIds.length)
+  expect(initial.selectedIds).toContain(expected.calloutIds[0])
+  expect(initial.selectedIds).not.toContain(targetCalloutId)
   expect(initial.nativeText).toContain(expected.topSentinelText)
 
-  const targetCalloutId = expected.calloutIds[70]!
   await page.evaluate(async ({selector, targetCalloutId}) => {
     const editor = document.querySelector(selector)!
     const debug = (window as unknown as {
@@ -1019,12 +1020,12 @@ test('virtual scrolling does not add generic block pseudo-selection to select-al
     selection: expected.selection,
     nativeRangeCount: 1,
     nativeCollapsed: false,
-    selectedIds: [],
-    focusedIds: [],
   })
   const afterScroll = await readState()
   expect(afterScroll.mountedCalloutCount).toBeGreaterThan(0)
   expect(afterScroll.mountedKey.split(',')).toContain(targetCalloutId)
+  expect(afterScroll.selectedIds).toContain(targetCalloutId)
+  expect(afterScroll.selectedIds).not.toContain(expected.calloutIds[0])
   expect(afterScroll.nativeText).toContain('滚动选区结构块 70')
 })
 

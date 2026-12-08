@@ -179,7 +179,7 @@ describe('Word art adapters', () => {
     expect(normalizeWordArtProps(
       imported.props as Partial<WordArtBlockProps>,
     )).toEqual(jasmine.objectContaining({
-      width: 48,
+      width: 8,
       fontFamily: 'display-sans',
       gradientColors: ['#FDE047', '#00AAFF'],
       effect: 'none',

@@ -12,7 +12,9 @@ describe('ObjectGroupBlockSchema', () => {
     expect(ObjectGroupBlockSchema.metadata.hideInInsertMenu).toBeTrue()
     expect(ObjectGroupBlockSchema.metadata.placement?.modes)
       .toEqual(['relative', 'absolute'])
-    expect(ObjectGroupBlockSchema.metadata.excludeChildren).toContain('object-group')
+    // 75498cef 改为显式允许成员白名单（includeChildren），禁止嵌套 object-group。
+    expect(ObjectGroupBlockSchema.metadata.includeChildren).toContain('shape')
+    expect(ObjectGroupBlockSchema.metadata.includeChildren).not.toContain('object-group')
     expect(
       ObjectGroupBlockSchema.metadata.virtualization?.estimateHeight?.({
         props: snapshot.props,

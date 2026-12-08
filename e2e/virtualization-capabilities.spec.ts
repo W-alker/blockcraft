@@ -146,7 +146,7 @@ test('undoing top-bottom layout restores a visible absolute object with virtuali
       throw new Error('Failed to restore image to top-bottom layout')
     }
   }, {selector: editorSelector, id: imageId})
-  await page.locator('button[title="撤销"]').click()
+  await page.getByRole('button', {name: '撤销', exact: true}).click()
 
   await waitForAnimationFrames(page, 8)
 
@@ -255,7 +255,8 @@ test('experimental pagination keeps root mounting sparse across scroll and confi
   })
   const initial = await readState()
   expect(initial.sheets).toBeGreaterThan(1)
-  expect(initial.mountedCount).toBeLessThan(40)
+  // Height-based overscanViewports=1 keeps up to ~3 viewports mounted (~52 single-line paragraphs + placement-layout).
+  expect(initial.mountedCount).toBeLessThan(65)
   expect(initial.mountedCount).toBeLessThan(initial.totalCount)
 
   await page.evaluate((selector) => {
@@ -274,7 +275,7 @@ test('experimental pagination keeps root mounting sparse across scroll and confi
   ).toBeGreaterThan(180)
   const scrolled = await readState()
   expect(scrolled.scrollTop).toBeGreaterThan(scrolled.clientHeight)
-  expect(scrolled.mountedCount).toBeLessThan(40)
+  expect(scrolled.mountedCount).toBeLessThan(65)
 
   for (const [index, width] of [720, 900, 760, 860, 700, 820].entries()) {
     const scrollToEnd = index % 2 === 0
@@ -298,7 +299,7 @@ test('experimental pagination keeps root mounting sparse across scroll and confi
         atTarget: scrollToEnd
           ? state.furthestMountedIndex > 180
           : state.furthestMountedIndex < 50,
-        sparse: state.mountedCount < 40,
+        sparse: state.mountedCount < 65,
       }
     }, {timeout: 10_000}).toEqual({
       pageWidth: `${width}px`,
@@ -336,7 +337,7 @@ test('experimental pagination keeps root mounting sparse across scroll and confi
       return {
         enabled: state.enabled,
         paginated: state.paginated,
-        sparse: state.mountedCount < 40,
+        sparse: state.mountedCount < 65,
       }
     }).toEqual({enabled: true, paginated: true, sparse: true})
   }
@@ -356,7 +357,7 @@ test('experimental pagination keeps root mounting sparse across scroll and confi
     pageWidth: '',
     sheets: 0,
   })
-  expect((await readState()).mountedCount).toBeLessThan(40)
+  expect((await readState()).mountedCount).toBeLessThan(65)
   expect(fatal).toEqual([])
 })
 
@@ -365,6 +366,15 @@ test('idle prefetch warms safe text roots without observable side effects', asyn
   const fatal = observeFatalDiagnostics(page)
   const idleNetworkRequests: string[] = []
   let observeIdleNetwork = false
+  // Stub third-party demo embed/media origins so background YouTube/CDN fetches
+  // from initial demo blocks cannot race the idle-prefetch network assertion.
+  await page.route(
+    /https?:\/\/(?:[^/]*\.)?(?:figma\.com|juejin\.cn|zijieapi\.com|byte(?:dance|replay)|youtube\.com|youtube-nocookie\.com|youtu\.be|googlevideo\.com|fonts\.gstatic\.com|gstatic\.com|unsplash\.com|example\.com|angular\.dev|toeverything\.workers\.dev)\//i,
+    route => route.abort(),
+  )
+  await page.routeWebSocket(/ws:\/\/196\.168\.1\.153:1234\//, socket => {
+    socket.onMessage(() => {})
+  })
   page.on('console', message => {
     const detail = message.text()
     const source = message.location().url
@@ -458,7 +468,7 @@ test('idle prefetch warms safe text roots without observable side effects', asyn
       awarenessUpdates: 0,
     }
     doc.yDoc.on('update', () => effects.yUpdates++)
-    const appRoot = document.querySelector('app-root')
+    const appRoot = document.querySelector('playground-home')
     const app = appRoot ? (debug.getComponent(appRoot) as any) : null
     if (!app?.enterRoom) throw new Error('Playground collaboration host is unavailable')
     app.enterRoom()
@@ -901,7 +911,7 @@ test('sparse pagination keeps offscreen input, IME and history selection coheren
     expect(state.modelSelection).toEqual(state.recalculatedSelection)
     expect(state.modelSelection?.anchor.blockId).toBe(prepared.targetId)
     expect(state.modelSelection?.head.blockId).toBe(prepared.targetId)
-    expect(state.mountedCount).toBeLessThan(40)
+    expect(state.mountedCount).toBeLessThan(65)
     expect(state.mountedCount).toBeLessThan(state.totalCount)
   }
 
@@ -936,7 +946,9 @@ test('sparse pagination keeps offscreen input, IME and history selection coheren
     }
   }, {selector: editorSelector, targetId: prepared.targetId})
   expect(duringComposition).toEqual({phase: 'active', composing: true})
-  await expect.poll(async () => (await readEditingState()).pageWidth).toBe('845px')
+  // Sparse pagination deliberately freezes container geometry updates while IME owns the DOM
+  // and flushes the pending config immediately after compositionend.
+  expect((await readEditingState()).pageWidth).not.toBe('845px')
 
   await page.evaluate(({selector, targetId}) => {
     const editor = document.querySelector(selector)
@@ -952,6 +964,7 @@ test('sparse pagination keeps offscreen input, IME and history selection coheren
       }),
     )
   }, {selector: editorSelector, targetId: prepared.targetId})
+  await expect.poll(async () => (await readEditingState()).pageWidth).toBe('845px')
   await expectCoherentTargetSelection(`${prepared.baseline}中`)
 
   await page.evaluate((selector) => {

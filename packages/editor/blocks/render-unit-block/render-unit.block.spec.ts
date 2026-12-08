@@ -111,7 +111,9 @@ describe('RenderUnitBlockComponent corner entry', () => {
       expect(content.isContentEditable).toBeTrue()
       expect(corners.getAttribute('contenteditable')).toBe('false')
       expect(corners.querySelectorAll('[data-bc-object-corner]').length).toBe(0)
-      expect(corners.querySelectorAll('[data-bc-object-entry-edge]').length).toBe(0)
+      // e57b2868 保留四条非拖拽选择边（默认隐藏），不授予拖拽移动能力。
+      expect(corners.querySelectorAll('[data-bc-object-entry-edge][data-bc-object-drag-handle]').length).toBe(0)
+      expect(corners.querySelectorAll('[data-bc-object-entry-edge][data-bc-object-select-handle]').length).toBe(4)
       ;(corners.querySelector('[data-bc-object-floating-handle]') as HTMLButtonElement).click()
       expect(selectBlock).toHaveBeenCalledOnceWith(fixture.componentInstance)
       readonly = true

@@ -118,5 +118,9 @@ test('Playground exposes the optional revision popover and virtual review panel'
     .toBeVisible()
 
   await keepButton.click()
-  await expect(panel).toContainText('已接收')
+  await expect(popover).toHaveCount(0)
+  await expect(marker).toHaveCount(0)
+  await expect(panel).toContainText('1 组记录')
+  await expect(panel).toContainText('1 待审')
+  await expect(page.locator('block-craft-editor')).toContainText('REVIEW_UI')
 })
