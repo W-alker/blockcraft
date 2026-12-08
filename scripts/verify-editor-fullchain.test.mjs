@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict'
+import {existsSync} from 'node:fs'
+import {dirname, join} from 'node:path'
+import test from 'node:test'
+import {fileURLToPath} from 'node:url'
+import {
+  EDITOR_E2E_DOMAINS,
+  EDITOR_VERIFICATION_SUITES,
+  partitionSpecsForExecution,
+  resolveSpecDomain,
+} from './editor-verification-suites.mjs'
+import {
+  buildExecutionPlan,
+  parseArgs,
+  parseKarmaOutput,
+  parseNodeTestOutput,
+  renderMarkdownReport,
+  resolvePlaywrightChromium,
+  shouldInjectPlaywrightChromiumPath,
+  summarizePlaywrightReports,
+} from './verify-editor-fullchain.mjs'
+
+const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+
+test('所有注册的领域和套件 E2E 文件在仓库中均真实存在且无重复', () => {
+  const seenInDomains = new Set()
+  for (const [domainId, domain] of Object.entries(EDITOR_E2E_DOMAINS)) {
+    assert.ok(domain.specs.length > 0, `领域 ${domainId} 不能为空`)
+    for (const spec of domain.specs) {
+      assert.ok(existsSync(join(repoRoot, spec)), `领域 ${domainId} 引用了不存在的文件：${spec}`)
+      assert.ok(!seenInDomains.has(spec), `文件 ${spec} 在领域注册表中重复声明`)
+      seenInDomains.add(spec)
+    }
+  }
+
+  for (const [suiteId, suite] of Object.entries(EDITOR_VERIFICATION_SUITES)) {
+    const specs = suite.resolveSpecs(repoRoot)
+    assert.ok(specs.length > 0, `套件 ${suiteId} 不能为空`)
+    for (const spec of specs) {
+      assert.ok(existsSync(join(repoRoot, spec)), `套件 ${suiteId} 引用了不存在的文件：${spec}`)
+    }
+  }
+})
+
+test('parseArgs 与 buildExecutionPlan 正确拆分并行与隔离协同批次', () => {
+  const options = parseArgs(['--suite', 'core', '--browser', 'chromium', '--workers=3', '--skip-build'])
+  const plan = buildExecutionPlan(options, repoRoot)
+
+  assert.equal(plan.stages.buildAndGates, false)
+  assert.equal(plan.stages.unitEditor, true)
+  assert.equal(plan.stages.e2e, true)
+  assert.equal(plan.workers, 3)
+  assert.equal(plan.e2e.missingSpecs.length, 0)
+  assert.ok(plan.e2e.parallelSpecs.length > 30)
+  assert.ok(plan.e2e.isolatedSpecs.includes('e2e/collaboration-input.spec.ts'))
+  assert.ok(plan.e2e.isolatedSpecs.includes('e2e/awareness-cursor-performance.spec.ts'))
+
+  const byDomain = buildExecutionPlan(parseArgs(['--domain', 'ime,collab', '--only', 'e2e']), repoRoot)
+  assert.equal(byDomain.stages.buildAndGates, false)
+  assert.equal(byDomain.stages.unitEditor, false)
+  assert.equal(byDomain.stages.e2e, true)
+  assert.equal(byDomain.suite, 'domains:ime,collab')
+  assert.equal(partitionSpecsForExecution(byDomain.e2e.isolatedSpecs).parallel.length, 0)
+})
+
+test('parseKarmaOutput 准确提取通过数、失败数、失败用例及加载错误', () => {
+  const sample = [
+    'Chrome Headless 158.0.0.0 (Mac OS 10.15.7) BlockCraftDoc lifecycle fails cleanly FAILED\r',
+    '\tExpected true to be false.\r',
+    '\t    at UserContext.<anonymous> (spec.ts:12)\r',
+    'Chrome Headless 158.0.0.0 (Mac OS 10.15.7): Executed 5208 of 5208 (1 FAILED) (53.7 secs / 45.9 secs)\r',
+    'TOTAL: 1 FAILED, 5207 SUCCESS\r',
+  ].join('\n')
+
+  const parsed = parseKarmaOutput(sample)
+  assert.equal(parsed.total, 5208)
+  assert.equal(parsed.passed, 5207)
+  assert.equal(parsed.failed, 1)
+  assert.equal(parsed.loadError, null)
+  assert.equal(parsed.failures.length, 1)
+  assert.equal(parsed.failures[0].title, 'BlockCraftDoc lifecycle fails cleanly')
+  assert.match(parsed.failures[0].error, /Expected true to be false/)
+
+  const loadErr = parseKarmaOutput(
+    './dist/editor/fesm2022/ccc-blockcraft.mjs: Error: Module not found: Can\'t resolve \'remark-directive\'\nERROR [karma-server]: Error: Found 1 load error',
+  )
+  assert.match(loadErr.loadError ?? '', /Module not found/)
+
+  const disconnected = parseKarmaOutput(
+    'Chrome Headless 158.0.0.0 (Mac OS 10.15.7): Executed 2944 of 5208 (19 FAILED) DISCONNECTED (25.4 secs / 11.7 secs)',
+  )
+  assert.equal(disconnected.disconnected, true)
+  assert.equal(disconnected.executed, 2944)
+  assert.equal(disconnected.unexecuted, 2264)
+  assert.equal(disconnected.skipped, 0)
+
+  const tapStats = parseNodeTestOutput('1..23\n# tests 23\n# pass 23\n# fail 0\n# skipped 0\n')
+  assert.deepEqual(tapStats, {total: 23, passed: 23, failed: 0, skipped: 0})
+})
+
+test('summarizePlaywrightReports 与 renderMarkdownReport 正确按域汇总并输出失败明细', () => {
+  const summary = summarizePlaywrightReports([
+    {
+      suites: [
+        {
+          title: 'typing-format.spec.ts',
+          file: 'typing-format.spec.ts',
+          specs: [
+            {
+              title: 'keeps bold mark',
+              file: 'typing-format.spec.ts',
+              tests: [{projectName: 'chromium', status: 'expected', results: [{status: 'passed', duration: 1200}]}],
+            },
+          ],
+        },
+        {
+          title: 'collaboration-input.spec.ts',
+          file: 'collaboration-input.spec.ts',
+          specs: [
+            {
+              title: 'syncs concurrent edits',
+              file: 'collaboration-input.spec.ts',
+              tests: [
+                {
+                  projectName: 'chromium',
+                  status: 'unexpected',
+                  results: [{status: 'failed', duration: 4500, error: {message: 'Timeout waiting for sync'}}],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ])
+
+  assert.equal(resolveSpecDomain('typing-format.spec.ts'), 'editing')
+  assert.equal(summary.totals.total, 2)
+  assert.equal(summary.totals.passed, 1)
+  assert.equal(summary.totals.failed, 1)
+  assert.equal(summary.failures.length, 1)
+  assert.equal(summary.failures[0].domain, 'collab')
+
+  const md = renderMarkdownReport({
+    runId: 'run-test',
+    passed: false,
+    durationMs: 5700,
+    environment: {
+      branch: 'refactor',
+      headSha: 'abc1234',
+      dirtyCount: 0,
+      editorVersion: '0.12.38',
+      nodeVersion: 'v22.19.0',
+      pnpmVersion: '9.12.3',
+      platform: 'darwin',
+      arch: 'arm64',
+      ports: {playground8081: false, yWebsocket12345: true},
+    },
+    plan: {suite: 'core', browser: 'chromium'},
+    stages: [
+      {
+        id: 'e2e',
+        label: 'Playwright E2E',
+        status: 'failed',
+        durationMs: 5700,
+        summary: '1/2 通过 · 1 失败',
+        logFile: 'logs/05a-e2e-parallel.log',
+        failures: summary.failures,
+      },
+    ],
+    e2eSummary: summary,
+  })
+
+  assert.match(md, /BlockCraft 编辑器全链路验证报告/)
+  assert.match(md, /syncs concurrent edits/)
+  assert.match(md, /Timeout waiting for sync/)
+})
+
+test('resolvePlaywrightChromium 正确回退到可用浏览器并拒绝无效环境变量路径', () => {
+  const detected = resolvePlaywrightChromium(repoRoot, {})
+  assert.ok(
+    [
+      'playwright-bundled',
+      'playwright-cached-headless-shell',
+      'playwright-cached-fallback',
+      'system-chrome-fallback',
+      'missing',
+    ].includes(
+      detected.source,
+    ),
+  )
+  assert.equal(shouldInjectPlaywrightChromiumPath('playwright-cached-headless-shell'), true)
+  assert.equal(shouldInjectPlaywrightChromiumPath('playwright-cached-fallback'), true)
+  assert.equal(shouldInjectPlaywrightChromiumPath('system-chrome-fallback'), true)
+  assert.equal(shouldInjectPlaywrightChromiumPath('playwright-bundled'), false)
+  assert.equal(shouldInjectPlaywrightChromiumPath('env'), false)
+  assert.throws(
+    () =>
+      resolvePlaywrightChromium(repoRoot, {
+        PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: '/nonexistent/chrome/binary',
+      }),
+    /指向的路径不存在/,
+  )
+})

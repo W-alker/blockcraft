@@ -26,7 +26,13 @@
     "test:e2e": "playwright test",
     "test:e2e:idle-prefetch:visual": "node scripts/run-idle-prefetch-visual.mjs",
     "test:editor:package-styles": "node ./scripts/check-editor-package-styles.mjs",
-    "test:editor:package-dependencies": "node ./scripts/check-editor-package-dependencies.mjs"
+    "test:editor:package-dependencies": "node ./scripts/check-editor-package-dependencies.mjs",
+    "test:verify-editor": "node --test ./scripts/verify-editor-fullchain.test.mjs",
+    "verify:editor": "node ./scripts/verify-editor-fullchain.mjs --suite core",
+    "verify:editor:smoke": "node ./scripts/verify-editor-fullchain.mjs --suite smoke",
+    "verify:editor:collab": "node ./scripts/verify-editor-fullchain.mjs --suite collab --skip-build --skip-unit",
+    "verify:editor:full": "node ./scripts/verify-editor-fullchain.mjs --suite full",
+    "verify:editor:list": "node ./scripts/verify-editor-fullchain.mjs --list"
   },
   "dependencies": {
     "@angular/animations": "^20.3.16",
@@ -61,6 +67,7 @@
     "reflect-metadata": "^0.2.2",
     "rehype-parse": "^9.0.1",
     "rehype-stringify": "^10.0.1",
+    "remark-directive": "^4.0.0",
     "remark-math": "^6.0.0",
     "remark-parse": "^11.0.0",
     "remark-stringify": "^11.0.0",
