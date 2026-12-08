@@ -2450,4 +2450,71 @@ describe('DocCRUD deferred canonical ownership', () => {
       expect(doc.model.structureChange$.observed).toBeFalse()
     })
   }
+
+  it('deletes an empty root placement-layout in the same tracked transaction so Undo/Redo restores the last absolute block', () => {
+    const {crud, doc, rootRef} = createDocHarness()
+    const history = new Y.UndoManager(doc.yBlockMap, {trackedOrigins: new Set([null])})
+    const layoutId = 'placement-layout-undo'
+    const groupId = 'object-group-undo'
+    const childId = 'shape-undo'
+    const layout: IBlockSnapshot = {
+      id: layoutId,
+      flavour: 'placement-layout',
+      nodeType: BlockNodeType.block,
+      props: {},
+      meta: {},
+      children: [
+        {
+          id: groupId,
+          flavour: 'object-group',
+          nodeType: BlockNodeType.block,
+          props: {position: '80 120', width: 200, height: 100},
+          meta: {},
+          children: [
+            {
+              id: childId,
+              flavour: 'shape',
+              nodeType: BlockNodeType.void,
+              props: {position: '0 0', width: 100, height: 80},
+              meta: {},
+              children: [],
+            },
+          ],
+        },
+      ],
+    }
+    ;(doc.schemas.get as jasmine.Spy).and.callFake((flavour: string) => ({
+      flavour,
+      metadata: {
+        label: flavour,
+        renderUnit: flavour === 'root' || flavour === 'placement-layout',
+        allowEmptyChildren: flavour === 'object-group',
+      },
+    }))
+    crud.insertBlocks(rootRef.instance.id, 0, [
+      createEditableSnapshot('flow-p'),
+      layout,
+    ])
+    history.clear()
+
+    crud.deleteBlockById(groupId)
+    expect(doc.yBlockMap.has(groupId)).toBeFalse()
+    expect(doc.yBlockMap.has(childId)).toBeFalse()
+    expect(doc.yBlockMap.has(layoutId)).toBeFalse()
+    expect(rootRef.instance.childrenIds).toEqual(['flow-p'])
+    expect(history.undoStack.length).toBe(1)
+
+    history.undo()
+    expect(doc.yBlockMap.has(layoutId)).toBeTrue()
+    expect(doc.yBlockMap.has(groupId)).toBeTrue()
+    expect(doc.yBlockMap.has(childId)).toBeTrue()
+    expect(rootRef.instance.childrenIds).toEqual(['flow-p', layoutId])
+    expect(history.redoStack.length).toBe(1)
+
+    history.redo()
+    expect(doc.yBlockMap.has(layoutId)).toBeFalse()
+    expect(doc.yBlockMap.has(groupId)).toBeFalse()
+    expect(rootRef.instance.childrenIds).toEqual(['flow-p'])
+    history.destroy()
+  })
 })

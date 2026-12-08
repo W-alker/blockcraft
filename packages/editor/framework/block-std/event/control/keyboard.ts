@@ -65,7 +65,10 @@ export class KeyboardControl {
   };
 
   private _createKeyboardEventState(event: KeyboardEvent): KeyboardEventState | null {
-    const selection = this._dispatcher.currentSelection
+    let selection = this._dispatcher.currentSelection
+    if (!selection) {
+      selection = this._reconcilePendingNativeSelection()
+    }
     if (!selection) return null
 
     try {
@@ -76,6 +79,20 @@ export class KeyboardControl {
     } catch {
       return null
     }
+  }
+
+  private _reconcilePendingNativeSelection(): BlockCraft.Selection | null {
+    const selectionManager = this._dispatcher.doc.selection
+    const rootHost = this._dispatcher.doc.root?.hostElement
+    if (!selectionManager || typeof selectionManager.recalculate !== 'function' || !rootHost) {
+      return null
+    }
+    const nativeSelection = rootHost.ownerDocument?.defaultView?.getSelection?.()
+    if (!nativeSelection || nativeSelection.rangeCount === 0) return null
+    const range = nativeSelection.getRangeAt(0)
+    if (!rootHost.contains(range.commonAncestorContainer)) return null
+    const result = selectionManager.recalculate(true)
+    return result?.value ?? this._dispatcher.currentSelection ?? null
   }
 
   private _runRootHotKeyWithoutSelection(event: KeyboardEvent): boolean {

@@ -372,11 +372,22 @@ export class BlockPlacementInteractionController {
             // Keep the transform preview in place until the committed left/top
             // bindings have reached the DOM. Otherwise pointerup briefly paints
             // the object's old position and looks like a rejected drop.
+            // Detect changes on ComponentRef.changeDetectorRef (host view) so
+            // @HostBinding('style.left.px'/'style.top.px') flushes synchronously
+            // even under pure Zoneless mode.
             try {
-              if (this.runtime.isInObjectGroup(block)) {
-                this.runtime.resolveBlock(block.parentId!)?.changeDetectorRef.detectChanges()
+              const flushHostView = (id: string, fallback?: BlockCraft.BlockComponent | null) => {
+                const ref = this.doc.vm?.get?.(id)
+                if (ref?.changeDetectorRef) {
+                  ref.changeDetectorRef.detectChanges()
+                } else {
+                  fallback?.changeDetectorRef.detectChanges()
+                }
               }
-              targets.forEach(candidate => candidate.block.changeDetectorRef.detectChanges())
+              if (this.runtime.isInObjectGroup(block) && block.parentId) {
+                flushHostView(block.parentId, this.runtime.resolveBlock(block.parentId))
+              }
+              targets.forEach(candidate => flushHostView(candidate.block.id, candidate.block))
             } catch {}
           }
         } finally {

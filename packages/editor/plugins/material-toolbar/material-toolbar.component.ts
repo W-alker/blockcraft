@@ -75,6 +75,7 @@ import {OBJECT_FORMAT_POPUP_STYLES, ObjectFormatPopupState} from '../object-form
       <div class="object-format__panel material-toolbar__settings" (keydown.escape)="closeSettings($event)">
         @if (dateBlock; as date) {
           <bc-date-card-settings [props]="dateProps" [scale]="date.contentScale"
+            [returnFocusTo]="settingsTrigger?.nativeElement ?? null"
             (apply)="applyDateSettings($event)" (cancel)="closeSettings()" />
         }
         @if (weatherBlock; as weather) {
@@ -96,7 +97,7 @@ import {OBJECT_FORMAT_POPUP_STYLES, ObjectFormatPopupState} from '../object-form
 export class MaterialToolbarComponent implements OnInit {
   @Input({required: true}) block!: BlockCraft.BlockComponent;
   @Output() readonly layoutChange = new EventEmitter<void>();
-  @ViewChild('settingsTrigger', {read: ElementRef}) private settingsTrigger?: ElementRef<HTMLButtonElement>;
+  @ViewChild('settingsTrigger', {read: ElementRef}) protected settingsTrigger?: ElementRef<HTMLButtonElement>;
   @Input() toolbarState = new FloatingToolbarState();
   @ViewChild('layoutTrigger', {read: ElementRef}) private layoutTrigger?: ElementRef<HTMLButtonElement>;
   protected readonly popup = new ObjectFormatPopupState<'layout' | 'settings'>();

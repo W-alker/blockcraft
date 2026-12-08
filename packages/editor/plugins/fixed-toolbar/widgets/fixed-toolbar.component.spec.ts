@@ -1,4 +1,5 @@
-import { ChangeDetectorRef } from "@angular/core";
+import { ChangeDetectorRef, provideZonelessChangeDetection } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import { CsDropdownDirective } from "@cses/ui";
 import { BlockNodeType } from "../../../framework";
@@ -1907,6 +1908,68 @@ describe("FixedTextToolbarComponent extension actions", () => {
     expect(cdr.markForCheck).toHaveBeenCalledTimes(1);
 
     component.ngOnDestroy();
+    expect(listeners.get("stack-item-added")?.size).toBe(0);
+  });
+
+  it("updates undo/redo buttons reactively under OnPush + Zoneless without ngZone.run", async () => {
+    await TestBed.configureTestingModule({
+      imports: [FixedTextToolbarComponent],
+      providers: [provideZonelessChangeDetection()],
+    }).compileComponents();
+
+    const listeners = new Map<string, Set<() => void>>();
+    let canUndoState = false;
+    let canRedoState = false;
+    const undoManager = {
+      isCanUndo: () => canUndoState,
+      isCanRedo: () => canRedoState,
+      undo: jasmine.createSpy("undo"),
+      redo: jasmine.createSpy("redo"),
+      on: (event: string, fn: () => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)!.add(fn);
+      },
+      off: (event: string, fn: () => void) => {
+        listeners.get(event)?.delete(fn);
+      },
+    };
+    const doc: any = {
+      schemas: { has: () => false },
+      selection: {
+        value: null,
+        changeObserve: () => new Subject<any>(),
+      },
+      event: { add: () => () => {} },
+      readonlySwitch$: new Subject<boolean>(),
+      crud: { undoManager },
+    };
+
+    const fixture = TestBed.createComponent(FixedTextToolbarComponent);
+    fixture.componentRef.setInput("doc", doc);
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const undoBtn = host.querySelector<HTMLButtonElement>('button[aria-label="撤销"]')!;
+    const redoBtn = host.querySelector<HTMLButtonElement>('button[aria-label="重做"]')!;
+    expect(undoBtn).not.toBeNull();
+    expect(redoBtn).not.toBeNull();
+    expect(undoBtn.disabled).toBeTrue();
+    expect(redoBtn.disabled).toBeTrue();
+
+    canUndoState = true;
+    listeners.get("stack-item-added")?.forEach((fn) => fn());
+    await fixture.whenStable();
+    expect(undoBtn.disabled).toBeFalse();
+    expect(redoBtn.disabled).toBeTrue();
+
+    canUndoState = false;
+    canRedoState = true;
+    listeners.get("stack-item-popped")?.forEach((fn) => fn());
+    await fixture.whenStable();
+    expect(undoBtn.disabled).toBeTrue();
+    expect(redoBtn.disabled).toBeFalse();
+
+    fixture.destroy();
     expect(listeners.get("stack-item-added")?.size).toBe(0);
   });
 });

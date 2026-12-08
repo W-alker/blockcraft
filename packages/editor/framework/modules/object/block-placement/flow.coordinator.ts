@@ -155,8 +155,17 @@ export class BlockPlacementFlowCoordinator {
       this.runtime.rootId,
       targetIndex,
     )
-    if (this.runtime.isPlacementLayout(sourceParentId)) {
-      this.rootLayout.queueNormalization()
+    if (
+      this.runtime.isPlacementLayout(sourceParentId) &&
+      (this.doc.crud.getYBlock?.(sourceParentId)?.get('children')?.length ?? 0) === 0
+    ) {
+      if (typeof this.doc.crud.deleteBlockById === 'function') {
+        const removeLayout = () => this.doc.crud.deleteBlockById(sourceParentId)
+        if (this.doc.revisions) this.doc.revisions.runWithoutTracking(removeLayout)
+        else removeLayout()
+      } else {
+        this.rootLayout.queueNormalization()
+      }
     }
     return true
   }

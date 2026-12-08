@@ -1192,6 +1192,21 @@ export class DocCRUD {
     children.delete(index, count)
   }
 
+  private _removeEmptyRootPlacementLayout(layoutId: string): void {
+    const layoutYBlock = this.getYBlock(layoutId)
+    if (!layoutYBlock || layoutYBlock.get('flavour') !== 'placement-layout') return
+    const layoutChildren = layoutYBlock.get('children')
+    if (!isYArray(layoutChildren) || layoutChildren.length > 0) return
+    const rootId = this.doc.rootId
+    if (!rootId || this.resolveLiveParentId(layoutId) !== rootId) return
+    const rootYBlock = this.getYBlock(rootId)
+    const rootChildren = rootYBlock?.get('children')
+    if (!rootYBlock || !rootChildren || !isYArray(rootChildren)) return
+    const layoutIndex = rootChildren.toArray().indexOf(layoutId)
+    if (layoutIndex < 0) return
+    this._delete(rootYBlock, layoutIndex, 1)
+  }
+
   deleteBlocks(parent: string, index: number, count = 1, force = false): BlockDeleteRange[] {
     if (index < 0) {
       this.doc.logger.warn(`deleteBlocks: index ${index} out of range`)
@@ -1260,12 +1275,21 @@ export class DocCRUD {
     }
 
     if (index === 0 && count >= children.length && !force) {
-      const parentSchema = this.doc.schemas.get(parentYBlock.get('flavour'))!
+      const parentFlavour = parentYBlock.get('flavour')
+      if (parentFlavour === 'placement-layout') {
+        const deletedLength = children.length
+        this.transact(() => {
+          this._delete(parentYBlock, index, deletedLength)
+          this._removeEmptyRootPlacementLayout(parent)
+        })
+        return [{index, length: deletedLength}]
+      }
+      const parentSchema = this.doc.schemas.get(parentFlavour)!
       if (parentSchema.metadata.allowEmptyChildren) {
         const deletedLength = children.length
         this.transact(() => {
           this._delete(parentYBlock, index, deletedLength)
-          if (parentYBlock.get('flavour') === 'object-group') {
+          if (parentFlavour === 'object-group') {
             this.doc.placement?.reflowAfterMemberDeletion(parent)
           }
         })
@@ -1292,6 +1316,8 @@ export class DocCRUD {
       // the old local coordinates or responsive-size reference on Undo.
       if (parentYBlock.get('flavour') === 'object-group') {
         this.doc.placement?.reflowAfterMemberDeletion(parent)
+      } else if (parentYBlock.get('flavour') === 'placement-layout') {
+        this._removeEmptyRootPlacementLayout(parent)
       }
     })
     return [{index, length: count}]

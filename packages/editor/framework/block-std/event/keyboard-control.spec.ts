@@ -174,4 +174,34 @@ describe('KeyboardControl stale selection guard', () => {
     expect(dispatcher.doc.selection.blur).not.toHaveBeenCalled();
     expect(dispatcher.run).not.toHaveBeenCalled();
   });
+
+  it('reconciles a pending native selection inside root before blurring on fast click-then-key', () => {
+    const textNode = document.createTextNode('hello');
+    host.appendChild(textNode);
+    const range = document.createRange();
+    range.setStart(textNode, 3);
+    range.collapse(true);
+    const nativeSelection = window.getSelection()!;
+    nativeSelection.removeAllRanges();
+    nativeSelection.addRange(range);
+
+    const reconciled = liveSelection();
+    dispatcher.currentSelection = null;
+    dispatcher.doc.root.hostElement = host;
+    dispatcher.doc.selection.recalculate = jasmine.createSpy('recalculate').and.callFake(() => {
+      dispatcher.currentSelection = reconciled;
+      return {value: reconciled};
+    });
+
+    const event = dispatchKeyDown('End');
+
+    expect(dispatcher.doc.selection.recalculate).toHaveBeenCalledOnceWith(true);
+    expect(dispatcher.doc.selection.blur).not.toHaveBeenCalled();
+    expect(dispatcher.run).toHaveBeenCalledTimes(1);
+    const [name, context] = dispatcher.run.calls.mostRecent().args;
+    expect(name).toBe('keyDown');
+    expect(context.get('keyboardState').selection).toBe(reconciled);
+    expect(event.defaultPrevented).toBeFalse();
+    nativeSelection.removeAllRanges();
+  });
 });

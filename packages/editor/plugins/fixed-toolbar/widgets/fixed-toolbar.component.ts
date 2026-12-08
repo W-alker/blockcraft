@@ -11,6 +11,7 @@ import {
   OnInit,
   Optional,
   Output,
+  signal,
   Type,
   ViewChild,
 } from "@angular/core";
@@ -508,11 +509,8 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
       undoBound = true;
       const onUndoStackChange = () => {
         if (this._destroyed) return;
-        const mark = () => {
-          if (!this._destroyed) this.cdr.markForCheck();
-        };
-        if (this.doc.ngZone) this.doc.ngZone.run(mark);
-        else mark();
+        this._undoStackRevision.update((v) => v + 1);
+        this.cdr.markForCheck();
       };
       const undoEvents = [
         "stack-item-added",
@@ -595,6 +593,18 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   protected onActionMouseDown(evt: MouseEvent) {
     evt.preventDefault();
     evt.stopPropagation();
+  }
+
+  private readonly _undoStackRevision = signal(0);
+
+  protected get canUndo(): boolean {
+    this._undoStackRevision();
+    return Boolean(this.doc?.crud?.undoManager?.isCanUndo());
+  }
+
+  protected get canRedo(): boolean {
+    this._undoStackRevision();
+    return Boolean(this.doc?.crud?.undoManager?.isCanRedo());
   }
 
   protected undo() {

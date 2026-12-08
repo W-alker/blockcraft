@@ -26,6 +26,8 @@ export class DateCardSettingsComponent implements AfterViewInit, OnDestroy {
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly focusTrap = viewChild.required(CdkTrapFocus);
     private previouslyFocusedElement: HTMLElement | null = null;
+    private focusFrame: number | null = null;
+    private destroyed = false;
     private initialStyle = '';
     private readonly dirty = new Set<string>();
     protected readonly value = signal<Props>({});
@@ -35,19 +37,45 @@ export class DateCardSettingsComponent implements AfterViewInit, OnDestroy {
         this.dirty.clear();
     }
     @Input() scale = 1;
+    @Input() returnFocusTo: HTMLElement | null = null;
     @Output() readonly apply = new EventEmitter<Partial<Props>>();
     @Output() readonly cancel = new EventEmitter<void>();
     ngAfterViewInit(): void {
-        this.previouslyFocusedElement = this.element.nativeElement.ownerDocument.activeElement as HTMLElement | null;
-        void this.focusTrap().focusTrap.focusInitialElementWhenReady();
+        this.destroyed = false;
+        this.previouslyFocusedElement = this.returnFocusTo ?? (this.element.nativeElement.ownerDocument.activeElement as HTMLElement | null);
+        this.focusInitialWhenVisible();
     }
     ngOnDestroy(): void {
+        this.destroyed = true;
+        if (this.focusFrame !== null) {
+            this.element.nativeElement.ownerDocument.defaultView?.cancelAnimationFrame(this.focusFrame);
+            this.focusFrame = null;
+        }
         // CDK 自动恢复使用普通 focus()，会把编辑宿主滚到顶部。
         // 保留原来的焦点归属，关闭设置时不触发浏览器滚动。
-        if (this.previouslyFocusedElement?.isConnected) {
-            this.previouslyFocusedElement.focus({preventScroll: true});
+        const restoreTarget = this.returnFocusTo?.isConnected ? this.returnFocusTo : this.previouslyFocusedElement;
+        if (restoreTarget?.isConnected) {
+            restoreTarget.focus({preventScroll: true});
         }
         this.previouslyFocusedElement = null;
+    }
+    private focusInitialWhenVisible(): void {
+        const host = this.element.nativeElement;
+        const view = host.ownerDocument.defaultView;
+        const target = host.querySelector<HTMLElement>('[cdkFocusInitial], button') ?? host;
+        const isVisible = () => host.isConnected && getComputedStyle(target).visibility === 'visible';
+        const attempt = (remainingFrames: number) => {
+            if (this.destroyed) return;
+            if (isVisible() && this.focusTrap().focusTrap.focusInitialElement({preventScroll: true})) {
+                return;
+            }
+            if (!view || remainingFrames <= 0) return;
+            this.focusFrame = view.requestAnimationFrame(() => {
+                this.focusFrame = null;
+                attempt(remainingFrames - 1);
+            });
+        };
+        attempt(16);
     }
     protected readonly styles = DATE_CARD_STYLES.all;
     protected readonly families = TYPOGRAPHY_FONT_FAMILIES;

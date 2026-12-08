@@ -52,7 +52,7 @@
                 aria-label="撤销"
                 (mousedown)="onActionMouseDown($event)"
                 (click)="undo()"
-                [disabled]="!doc?.crud?.undoManager?.isCanUndo()"
+                [disabled]="!canUndo"
               >
                 <i class="bc_icon bc_chehui"></i>
               </button>
@@ -63,7 +63,7 @@
                 aria-label="重做"
                 (mousedown)="onActionMouseDown($event)"
                 (click)="redo()"
-                [disabled]="!doc?.crud?.undoManager?.isCanRedo()"
+                [disabled]="!canRedo"
               >
                 <i class="bc_icon bc_huitui"></i>
               </button>
@@ -984,14 +984,14 @@
         </div>
         <div
           csMenuItem
-          [csDisabled]="!doc?.crud?.undoManager?.isCanUndo()"
+          [csDisabled]="!canUndo"
           data-toolbar-command="undo"
         >
           撤销
         </div>
         <div
           csMenuItem
-          [csDisabled]="!doc?.crud?.undoManager?.isCanRedo()"
+          [csDisabled]="!canRedo"
           data-toolbar-command="redo"
         >
           重做

@@ -230,4 +230,34 @@ describe('Placement multi-object drag', () => {
       } finally {h.controller.destroy(); h.plane.remove()}
     }))
   }
+
+  it('flushes ComponentRef host view bindings before clearing transform preview on pointerup', fakeAsync(() => {
+    const h = setup()
+    const events: string[] = []
+    const hostCdrs = new Map(
+      h.blocks.map(block => [
+        block.id,
+        {
+          changeDetectorRef: {
+            detectChanges: jasmine.createSpy(`hostDetectChanges:${block.id}`).and.callFake(() => {
+              events.push(`host:${block.id}:transform=${Boolean(block.hostElement.style.transform)}`)
+            }),
+          },
+        },
+      ]),
+    )
+    h.doc.vm = {get: (id: string) => hostCdrs.get(id)}
+    try {
+      expect(h.controller.startDrag(pointer('pointerdown'), h.blocks[0] as any)).toBeTrue()
+      window.dispatchEvent(pointer('pointermove', 120, 80))
+      tick(17)
+      window.dispatchEvent(pointer('pointerup', 120, 80))
+
+      expect(events).toEqual(['host:a:transform=true', 'host:b:transform=true'])
+      h.blocks.forEach(block => {
+        expect(block.changeDetectorRef.detectChanges).not.toHaveBeenCalled()
+        expect(block.hostElement.style.transform).toBe('')
+      })
+    } finally {h.controller.destroy(); h.plane.remove()}
+  }))
 })
