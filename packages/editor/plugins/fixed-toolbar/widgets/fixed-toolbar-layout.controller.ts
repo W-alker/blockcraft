@@ -79,13 +79,10 @@ export class FixedToolbarLayoutController {
   }
 
   private resetToolbarLayout(): void {
-    const reset = () => {
-      this.toolbarLayout = "wide";
-      this.overflowedGroups = new Set();
-      this._overflowStep = 0;
-      this.cdr.markForCheck();
-    };
-    this.zone ? this.zone.run(reset) : reset();
+    this.toolbarLayout = "wide";
+    this.overflowedGroups = new Set();
+    this._overflowStep = 0;
+    this.cdr.markForCheck();
   }
 
   private collapseNextPriorityGroup(): boolean {
@@ -95,12 +92,9 @@ export class FixedToolbarLayoutController {
         : this.simpleOverflowGroups;
     const next = groups[this._overflowStep];
     if (!next || this.toolbarLayout !== "wide") return false;
-    const collapse = () => {
-      this._overflowStep++;
-      this.overflowedGroups = new Set([...this.overflowedGroups, ...next]);
-      this.cdr.markForCheck();
-    };
-    this.zone ? this.zone.run(collapse) : collapse();
+    this._overflowStep++;
+    this.overflowedGroups = new Set([...this.overflowedGroups, ...next]);
+    this.cdr.markForCheck();
     return true;
   }
 
@@ -108,12 +102,9 @@ export class FixedToolbarLayoutController {
     layout: "wide" | "balanced" | "compact" | "narrow",
   ): void {
     if (layout === this.toolbarLayout) return;
-    const update = () => {
-      this.toolbarLayout = layout;
-      this.overflowedGroups = new Set();
-      this.cdr.markForCheck();
-    };
-    this.zone ? this.zone.run(update) : update();
+    this.toolbarLayout = layout;
+    this.overflowedGroups = new Set();
+    this.cdr.markForCheck();
   }
 
   private scheduleToolbarFit(): void {

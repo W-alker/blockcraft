@@ -2,7 +2,7 @@ import * as Y from 'yjs';
 import {BlockNodeType, type DeltaInsert} from '../../model';
 import type {IBlockSnapshot} from '../../block-std/types/block.type';
 import {BlockSelection} from '../selection';
-import {ClipboardManager} from './clipboard-manager';
+import {CoreClipboardManager} from './clipboard-manager';
 import {ClipboardDataType, type ClipboardPasteCompletedEvent, type ClipboardPasteOption} from './types';
 import {serializeClipboardSnapshot} from './internal-clipboard';
 import {MAX_PASTE_INDENT_DEPTH, rebasePasteSnapshotsDepth} from './paste-utils';
@@ -173,7 +173,7 @@ function createHarness(anchorDepth: number, anchorText = 'headtail', cursorOffse
     },
   };
 
-  const manager = new ClipboardManager(doc as any);
+  const manager = new CoreClipboardManager(doc as any);
   const events: ClipboardPasteCompletedEvent[] = [];
   manager.pasteFormatData$.subscribe(event => { if (event) events.push(event); });
 

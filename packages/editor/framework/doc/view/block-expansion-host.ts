@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core'
 import type { Observable } from 'rxjs'
-import type { BlockCraftDoc } from '../document'
+import type { CoreBlockCraftDoc } from '../document'
 
 /** 视图投影由宿主提供；文档数据、编辑器和历史仍由各块持有。 */
 export interface BlockExpansionController {
@@ -12,7 +12,7 @@ export interface BlockExpansionController {
 }
 
 export interface BlockExpansionHost {
-  createController(host: HTMLElement, doc: BlockCraftDoc): BlockExpansionController
+  createController(host: HTMLElement, doc: CoreBlockCraftDoc): BlockExpansionController
   readonly expandLabel: string
   readonly collapseLabel: string
 }

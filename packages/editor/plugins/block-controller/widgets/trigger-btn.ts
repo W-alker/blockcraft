@@ -36,7 +36,7 @@ import {
 } from "../types";
 import { parseInt } from "lib0/number";
 import { CsTooltipDirective } from "@cses/ui";
-import { MatIcon } from "@angular/material/icon";
+import { BcSvgIconComponent } from "../../../components/svg-icon/svg-icon.component";
 import { BlockMenuComponent } from "./block-menu";
 
 const ALIGN_LIST: IContextMenuItem[] = PARAGRAPH_ALIGNMENT_OPTIONS.map(item => ({
@@ -143,7 +143,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
 
     <ng-template #icon let-item>
       @if (item?.svgIcon) {
-        <mat-icon class="bc-block-svg-icon" [svgIcon]="item.svgIcon"></mat-icon>
+        <bc-svg-icon class="bc-block-svg-icon" [svgIcon]="item.svgIcon"></bc-svg-icon>
       } @else {
         <i [class]="item?.icon" style="color: var(--bc-active-color);"></i>
       }
@@ -261,7 +261,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
     </ng-template>
   `,
   styleUrls: ['./trigger-btn.scss'],
-  imports: [NgTemplateOutlet, BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective, CsTooltipDirective, MatIcon, BlockMenuComponent],
+  imports: [NgTemplateOutlet, BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective, CsTooltipDirective, BcSvgIconComponent, BlockMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     // The handle is editor chrome rather than native flow-selection content.

@@ -1,7 +1,7 @@
 import {assertCompositionRevisionSupport} from '../doc/composition-guards'
 import * as Y from 'yjs'
 import {BehaviorSubject, Subject} from 'rxjs'
-import type {BlockCraftDoc} from '../doc/document';
+import type {CoreBlockCraftDoc} from '../doc/document';
 import {ORIGIN_NO_RECORD} from '../doc/origins'
 import {BlockNodeType, DeltaInsert, DeltaOperation, IBlockSnapshot} from '../block-std'
 import {generateId, snapshots2Text} from '../utils'
@@ -127,7 +127,7 @@ export class DocumentRevisionManager {
   private destroyed = false
 
   constructor(
-    private readonly doc: BlockCraftDoc,
+    private readonly doc: CoreBlockCraftDoc,
     config?: RevisionConfig,
   ) {
     this.yRevisionMap = this.doc.yDoc.getMap<RevisionRecord>(Y_REVISION_MAP_NAME)
@@ -2075,7 +2075,7 @@ function isStructural(record: RevisionRecord): boolean {
   return record.target.kind !== 'text'
 }
 
-function affectedBlockIds(record: RevisionRecord, doc: BlockCraftDoc): Set<string> {
+function affectedBlockIds(record: RevisionRecord, doc: CoreBlockCraftDoc): Set<string> {
   const ids = new Set(revisionBlockIds(record))
   if (record.target.kind === 'block') ids.add(record.target.parentId)
   if (record.target.kind === 'block' && record.kind === 'block-delete') {
@@ -2084,7 +2084,7 @@ function affectedBlockIds(record: RevisionRecord, doc: BlockCraftDoc): Set<strin
   return ids
 }
 
-function collectDescendants(blockId: string, doc: BlockCraftDoc, out: Set<string>): void {
+function collectDescendants(blockId: string, doc: CoreBlockCraftDoc, out: Set<string>): void {
   doc.model.getChildrenIds(blockId).forEach(childId => {
     if (out.has(childId)) return
     out.add(childId)

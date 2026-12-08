@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
 import { NgComponentOutlet, NgTemplateOutlet } from "@angular/common";
-import { MatIcon } from "@angular/material/icon";
 import {CsSwitchComponent} from '@cses/ui';
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
+import { BcSvgIconComponent } from "../../../components/svg-icon/svg-icon.component";
 import {
   BlockMenuActionEvent,
   BlockMenuDropdownItem,
@@ -80,7 +80,7 @@ import {
                         [attr.title]="action.label"
                         (mousedown)="onSortActionClick(item, action, path, $event)">
                   @if (action.svgIcon) {
-                    <mat-icon class="sort-action-svg" [svgIcon]="action.svgIcon"></mat-icon>
+                    <bc-svg-icon class="sort-action-svg" [svgIcon]="action.svgIcon"></bc-svg-icon>
                   } @else if (action.icon) {
                     <i [class]="['bc_icon', action.icon]"></i>
                   } @else {
@@ -211,7 +211,7 @@ import {
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
     BcOverlayTriggerDirective,
-    MatIcon,
+    BcSvgIconComponent,
     NgTemplateOutlet,
     NgComponentOutlet
   ],

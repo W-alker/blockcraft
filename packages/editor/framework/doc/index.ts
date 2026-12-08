@@ -1,6 +1,6 @@
 // 兼容公共入口；领域实现与默认装配分离。
 export {BlockCraftDoc} from '../../editor/document'
-export {Y_BLOCK_MAP_NAME, type DocConfig} from './document'
+export {CoreBlockCraftDoc, Y_BLOCK_MAP_NAME, type DocConfig} from './document'
 export * from './crud'
 export * from './vm'
 export * from './block-position'

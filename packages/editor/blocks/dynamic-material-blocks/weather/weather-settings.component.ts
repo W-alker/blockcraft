@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, Output, NgZone, OnChanges, OnDestroy, inject} from '@angular/core'
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, Output, OnChanges, OnDestroy, inject} from '@angular/core'
 import {Subscription} from 'rxjs'
 import {CsButtonComponent, CsColorPickerComponent, CsOptionComponent, CsSelectComponent, CsSwitchComponent} from '@cses/ui'
 import {WeatherCardComponent} from './weather-card.component'
@@ -32,13 +32,12 @@ export class WeatherSettingsComponent implements OnChanges, OnDestroy {
   look = readWeatherLook()
   private subscriptions = new Subscription()
   private readonly cdr = inject(ChangeDetectorRef)
-  private readonly zone = inject(NgZone)
   ngOnChanges(): void {
     this.subscriptions.unsubscribe(); this.subscriptions = new Subscription(); this.pending = {}
-    const refresh = () => this.zone.run(() => {
+    const refresh = () => {
       this.props = {...projectDraftProps(this.block.props, this.block.meta, WEATHER_WATCHED_PROPS), ...this.pending}
       this.look = readWeatherLook(this.props); this.cdr.markForCheck()
-    })
+    }
     this.subscriptions.add(this.block.onPropsChange.subscribe(refresh))
     this.subscriptions.add(this.block.doc.onMetaUpdate$.subscribe(event => {
       if (event.transactions.some(t => t.blockId === this.block.id)) refresh()
@@ -51,6 +50,7 @@ export class WeatherSettingsComponent implements OnChanges, OnDestroy {
     this.pending = {...this.pending, ...patch}
     this.props = {...this.props, ...patch}
     this.look = readWeatherLook(this.props)
+    this.cdr.markForCheck()
   }
   confirm(): void {
     const patch = this.pending

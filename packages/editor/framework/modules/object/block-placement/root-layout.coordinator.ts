@@ -229,7 +229,10 @@ export class RootPlacementLayoutCoordinator {
         continue
       }
       try {
-        const remove = () => this.doc.crud.deleteBlockById(layoutId)
+        const remove = () => this.doc.crud.transact(
+          () => this.doc.crud.deleteBlockById(layoutId),
+          ORIGIN_NO_RECORD,
+        )
         if (this.doc.revisions) {
           this.doc.revisions.runWithoutTracking(remove)
         } else {

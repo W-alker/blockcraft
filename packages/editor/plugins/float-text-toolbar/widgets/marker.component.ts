@@ -15,7 +15,6 @@ import {
   ColorPickerComponent
 } from "../../../components";
 import {SimpleValue} from "../../../global";
-import {NgForOf, NgIf} from "@angular/common";
 import {IInlineNodeAttrs} from "../../../framework";
 import {isSelectionAlive} from "../../../framework/modules/selection/liveness";
 import {TextToolbarUtils} from "../utils";
@@ -95,9 +94,7 @@ const DEFAULT_MENU_LIST: IToolbarMenuItem[] = [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
     BcOverlayTriggerDirective,
-    NgForOf,
-    ColorPickerComponent,
-    NgIf
+    ColorPickerComponent
   ],
   standalone: true,
   host: {

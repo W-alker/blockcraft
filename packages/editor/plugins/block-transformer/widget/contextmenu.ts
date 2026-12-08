@@ -8,9 +8,8 @@ import {
   Input,
   Output,
 } from "@angular/core";
-import { NgForOf } from "@angular/common";
-import { MatIcon } from "@angular/material/icon";
 import { CsIconComponent } from "@cses/ui";
+import { BcSvgIconComponent } from "../../../components/svg-icon/svg-icon.component";
 import {asapScheduler, auditTime, Subject} from "rxjs";
 import { EditableBlockComponent, OneShotRangeAnchor } from "../../../framework";
 import { sliceDelta } from "../../../global";
@@ -58,10 +57,10 @@ const NAV_PIN_WINDOW_MS = 300;
           [attr.data-index]="idx"
         >
           @if (item.svgIcon) {
-            <mat-icon
+            <bc-svg-icon
               [svgIcon]="item.svgIcon"
               style="width: 1em; height: 1em"
-            ></mat-icon>
+            ></bc-svg-icon>
           } @else if (item.csIcon) {
             <cs-icon [csType]="item.csIcon"></cs-icon>
           } @else {
@@ -110,7 +109,7 @@ const NAV_PIN_WINDOW_MS = 300;
   `,
   styleUrls: ["contextmenu.scss"],
   standalone: true,
-  imports: [NgForOf, MatIcon, CsIconComponent],
+  imports: [BcSvgIconComponent, CsIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     "[class]": `'bc-scrollable-container'`,

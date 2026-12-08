@@ -2,7 +2,7 @@ import * as Y from 'yjs';
 import {BlockNodeType, type DeltaInsert} from '../../model';
 import type {IBlockSnapshot} from '../../block-std/types/block.type';
 import {BlockSelection} from '../selection';
-import {ClipboardManager} from './clipboard-manager';
+import {CoreClipboardManager} from './clipboard-manager';
 import {ClipboardDataType, type ClipboardPasteCompletedEvent} from './types';
 import {buildClipboardSnapshotMarkerHtml, serializeClipboardSnapshot} from './internal-clipboard';
 import {BlockReadonlyError, BlockReadonlyOperation} from '../../doc/block-readonly.types';
@@ -65,7 +65,7 @@ function harness(plainTextOnly = false) {
       ? {...root(args[1]), id: 'root-' + ++seq}
       : {...paragraph(args[0]), id: 'p-' + ++seq, props: args[1] || {}}}
   };
-  const manager = new ClipboardManager(doc as any);
+  const manager = new CoreClipboardManager(doc as any);
   const events: ClipboardPasteCompletedEvent[] = [];
   manager.pasteFormatData$.subscribe(event => { if (event) events.push(event); });
   const paste = (formats: Record<string, string>, gap = false, textSelection = selection) => {

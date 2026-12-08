@@ -6,7 +6,7 @@ import {
   ReplaySubject,
   take,
 } from 'rxjs'
-import type {BlockCraftDoc} from './document';
+import type {CoreBlockCraftDoc} from './document';
 
 interface BlockNavigationRequest {
   readonly blockId: string
@@ -21,7 +21,7 @@ export class BlockNavigationManager {
   private initializationPromise: Promise<boolean> | null = null
   private destroyed = false
 
-  constructor(private readonly doc: BlockCraftDoc) {}
+  constructor(private readonly doc: CoreBlockCraftDoc) {}
 
   navigateToBlock(blockId: string): Promise<boolean> {
     this.finish(this.activeRequest, false)

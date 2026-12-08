@@ -16,7 +16,6 @@ import {
   ColorPickerComponent
 } from "../../../components";
 import {BlockCraftError, ErrorCode, IS_MAC, nextTick, SimpleValue} from "../../../global";
-import {NgForOf, NgIf} from "@angular/common";
 import {IInlineNodeAttrs, IEditableBlockProps, ISelectionJSON} from "../../../framework";
 import {Overlay} from "@angular/cdk/overlay";
 import {ComponentPortal} from "@angular/cdk/portal";
@@ -186,10 +185,12 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
       }
 
 
-      <bc-float-toolbar-item name="link" [value]="activeAttrs.has('link') ? null : true"
-                             [active]="activeAttrs.has('link')"
-                             icon="bc_lianjie" title="链接" *ngIf="isLinkAble">
-      </bc-float-toolbar-item>
+      @if (isLinkAble) {
+        <bc-float-toolbar-item name="link" [value]="activeAttrs.has('link') ? null : true"
+                               [active]="activeAttrs.has('link')"
+                               icon="bc_lianjie" title="链接">
+        </bc-float-toolbar-item>
+      }
 
       <span class="bc-float-toolbar__divider"></span>
       <bc-float-toolbar-item icon="bc_bianji" [bcOverlayTrigger]="colorPicker"
@@ -216,15 +217,19 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
 
     <ng-template #formatFloatBar>
       <bc-float-toolbar [direction]="'column'" (onItemClick)="onItemClicked($event)" [gapAround]="8">
-        <bc-float-toolbar-item *ngFor="let item of headingList" [name]="item.name"
-                               [active]="activeHeading.value == item.value"
-                               [value]="item.value" [icon]="item.icon">{{ item.intro }}
-        </bc-float-toolbar-item>
+        @for (item of headingList; track item.value) {
+          <bc-float-toolbar-item [name]="item.name"
+                                 [active]="activeHeading.value == item.value"
+                                 [value]="item.value" [icon]="item.icon">{{ item.intro }}
+          </bc-float-toolbar-item>
+        }
         <span class="bc-float-toolbar__divider"></span>
-        <bc-float-toolbar-item *ngFor="let item of listList" [name]="item.name"
-                               [active]="activeFlavour == item.value"
-                               [value]="item.value" [icon]="item.icon">{{ item.intro }}
-        </bc-float-toolbar-item>
+        @for (item of listList; track item.value) {
+          <bc-float-toolbar-item [name]="item.name"
+                                 [active]="activeFlavour == item.value"
+                                 [value]="item.value" [icon]="item.icon">{{ item.intro }}
+          </bc-float-toolbar-item>
+        }
       </bc-float-toolbar>
     </ng-template>
 
@@ -250,10 +255,12 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
 
     <ng-template #alignFloatBar>
       <bc-float-toolbar [direction]="'column'" (onItemClick)="onItemClicked($event)" [gapAround]="8">
-        <bc-float-toolbar-item *ngFor="let item of alignList" [name]="item.name"
-                               [active]="activeProps.textAlign == item.value"
-                               [value]="item.value" [icon]="item.icon">{{ item.intro }}
-        </bc-float-toolbar-item>
+        @for (item of alignList; track item.value) {
+          <bc-float-toolbar-item [name]="item.name"
+                                 [active]="activeProps.textAlign == item.value"
+                                 [value]="item.value" [icon]="item.icon">{{ item.intro }}
+          </bc-float-toolbar-item>
+        }
       </bc-float-toolbar>
     </ng-template>
   `,
@@ -346,9 +353,7 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
     BcOverlayTriggerDirective,
-    NgForOf,
     ColorPickerComponent,
-    NgIf,
     CsTooltipDirective
   ],
   standalone: true,

@@ -412,10 +412,8 @@ export class RevisionReviewPanelComponent
       if (this.destroyed) return
       const next = this.measureMountedCards()
       if (samePositionedCards(this.cards, next)) return
-      this.runInsideAngular(() => {
-        this.cards = next
-        this.cdr.markForCheck()
-      })
+      this.cards = next
+      this.cdr.markForCheck()
       // The first projection uses an estimate. A second frame reads the
       // content-sized cards and feeds their real heights into collision layout.
       this.scheduleProjection()
@@ -533,15 +531,6 @@ export class RevisionReviewPanelComponent
     const zone = this.doc.ngZone
     if (zone) {
       zone.runOutsideAngular(callback)
-      return
-    }
-    callback()
-  }
-
-  private runInsideAngular(callback: () => void): void {
-    const zone = this.doc.ngZone
-    if (zone) {
-      zone.run(callback)
       return
     }
     callback()

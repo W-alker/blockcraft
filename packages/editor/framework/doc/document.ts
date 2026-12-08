@@ -15,7 +15,6 @@ import {
   YBlock
 } from "../block-std";
 import type {DocumentRuntime} from './runtime'
-import {ClipboardManager} from '../modules/clipboard/clipboard-manager';
 import {InputTransformer} from '../modules/input';
 import {SelectionManager} from '../modules/selection';
 import {ClipboardCopyFilter} from '../modules/clipboard/types';
@@ -126,7 +125,7 @@ const DOC_INIT_PERFORMANCE_ALARM_MS = 300
 
 type DocInitMethod = 'initBySnapshot' | 'initByYBlock'
 
-export class BlockCraftDoc {
+export class CoreBlockCraftDoc {
 
   readonly ngZone = this.injector.get(NgZone)
 
@@ -804,6 +803,6 @@ export class BlockCraftDoc {
 
 declare global {
   namespace BlockCraft {
-    type Doc = InstanceType<typeof BlockCraftDoc>
+    type Doc = InstanceType<typeof CoreBlockCraftDoc>
   }
 }

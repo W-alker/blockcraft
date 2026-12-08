@@ -676,11 +676,11 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
       // size from the rendered frame so a capped width cannot grow every RAF.
       const size = (vertical ? surface.clientWidth : surface.clientHeight) + growth
       if (size <= (vertical ? current.width : current.height)) return
-      this._ngZone.run(() => this.doc.crud.transact(() => {
+      this.doc.crud.transact(() => {
         this.doc.placement.updateObjectGeometry(this, vertical
           ? {width: size}
           : {height: size})
-      }, ORIGIN_NO_RECORD))
+      }, ORIGIN_NO_RECORD)
     }))
   }
 

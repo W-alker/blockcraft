@@ -197,7 +197,7 @@ export class AttachmentExtensionPlugin extends DocPlugin {
         this._timer = setTimeout(() => {
           this._timer = null
           if (!this.hoverToolbarEnabled || this._hoveredBlock !== block || !this._isBlockAlive(block)) return
-          this.doc.ngZone.run(() => this._openToolbar(block))
+          this._openToolbar(block)
         }, 200)
       }))
       // 触屏没有 hover，保留原有点击访问入口。
@@ -205,10 +205,8 @@ export class AttachmentExtensionPlugin extends DocPlugin {
         if (event.pointerType !== 'touch' || !(event.target instanceof Element)) return
         const block = this._getAttachmentFromTarget(event.target)
         if (!block?.props.url) return
-        this.doc.ngZone.run(() => {
-          this.closeToolbar()
-          this._openToolbar(block)
-        })
+        this.closeToolbar()
+        this._openToolbar(block)
       }))
       this._sub!.add(fromEvent<PointerEvent>(root, 'pointerout').subscribe(event => {
         if (event.pointerType === 'touch') return
@@ -327,11 +325,11 @@ export class AttachmentExtensionPlugin extends DocPlugin {
         .pipe(takeUntil(this._closeToolbar$)).subscribe(event => {
           if (!(event.target instanceof Node) || overlayRef.overlayElement.contains(event.target) ||
             attachmentBlock.hostElement.contains(event.target)) return
-          this.doc.ngZone.run(() => this.closeToolbar())
+          this.closeToolbar()
         })
       fromEvent<KeyboardEvent>(overlayRef.overlayElement.ownerDocument, 'keydown')
         .pipe(takeUntil(this._closeToolbar$)).subscribe(event => {
-          if (event.key === 'Escape') this.doc.ngZone.run(() => this.closeToolbar())
+          if (event.key === 'Escape') this.closeToolbar()
         })
     })
   }
@@ -341,7 +339,7 @@ export class AttachmentExtensionPlugin extends DocPlugin {
     if (this._selectedBlock && this._selectedBlock === this._activeBlock) return
     this._timer = setTimeout(() => {
       this._timer = null
-      this.doc.ngZone.run(() => this.closeToolbar())
+      this.closeToolbar()
     }, 200)
   }
 

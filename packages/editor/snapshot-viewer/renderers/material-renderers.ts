@@ -6,6 +6,7 @@ import {
   Injector,
   NgZone,
   PLATFORM_ID,
+  provideZonelessChangeDetection,
   Type,
 } from '@angular/core'
 import {BrowserModule} from '@angular/platform-browser'
@@ -53,12 +54,15 @@ let mountedCardCount = 0
 
 function acquireCardEnvironment(): EnvironmentInjector {
   if (!cardEnvironment) {
+    const hasZone = typeof (globalThis as {Zone?: unknown}).Zone !== 'undefined'
     cardEnvironment = createEnvironmentInjector(
       [
         importProvidersFrom(BrowserModule),
         {provide: DOCUMENT, useValue: document},
         {provide: PLATFORM_ID, useValue: 'browser'},
-        {provide: NgZone, useFactory: () => new NgZone({enableLongStackTrace: false})},
+        hasZone
+          ? {provide: NgZone, useFactory: () => new NgZone({enableLongStackTrace: false})}
+          : provideZonelessChangeDetection(),
       ],
       Injector.NULL as EnvironmentInjector,
     )

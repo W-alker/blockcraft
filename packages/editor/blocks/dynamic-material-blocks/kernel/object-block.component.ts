@@ -1,5 +1,5 @@
 import {parseBlockPosition, storeBlockPosition} from '../../../framework/modules/object/block-placement/state'
-import { Component, HostBinding, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostBinding, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BaseBlockComponent } from '../../../framework';
 import type { BlockObjectSizeProps, NativeBlockModel } from '../../../framework';
@@ -58,7 +58,7 @@ const finitePositive = (value: unknown): number | null => {
  * 给 selector 不是因为它会被用到（这类永远不会被直接实例化），是为了别再多一个 `ng-component`
  * 去凑 NG0912 组件 ID 撞车的热闹。子类各自带 `@Component` 会整个覆盖掉这里的元数据。
  */
-@Component({ selector: 'object-block', standalone: true, template: '' })
+@Component({ selector: 'object-block', standalone: true, template: '', changeDetection: ChangeDetectionStrategy.OnPush })
 export abstract class ObjectBlockComponent<M extends NativeBlockModel = NativeBlockModel> extends BaseBlockComponent<M> {
     private projectedProps: M['props'] | null = null;
 

@@ -1,11 +1,11 @@
 import {ChangeDetectionStrategy, Component, ElementRef, HostBinding, Input} from '@angular/core';
-import {MatIcon} from '@angular/material/icon';
+import {BcSvgIconComponent} from '../svg-icon/svg-icon.component';
 
 @Component({
   selector: 'bc-float-toolbar-item',
   template: `
     @if (svgIcon) {
-      <mat-icon class="bc-toolbar-svg-icon" [svgIcon]="svgIcon"></mat-icon>
+      <bc-svg-icon class="bc-toolbar-svg-icon" [svgIcon]="svgIcon"></bc-svg-icon>
     } @else if (icon) {
       <i [class]="['bc_icon',icon]"></i>
     }
@@ -22,7 +22,7 @@ import {MatIcon} from '@angular/material/icon';
       overflow: visible;
     }
   `],
-  imports: [MatIcon],
+  imports: [BcSvgIconComponent],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })

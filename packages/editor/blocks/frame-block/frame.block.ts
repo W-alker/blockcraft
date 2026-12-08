@@ -1,4 +1,4 @@
-import {Component} from "@angular/core";
+import {ChangeDetectionStrategy, Component} from "@angular/core";
 import {BaseBlockComponent} from "../../framework";
 import {FrameBlockModel} from "./index";
 
@@ -8,7 +8,8 @@ import {FrameBlockModel} from "./index";
     <ng-container #childrenContainer></ng-container>
   `,
   styles: [``],
-  standalone: true
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FrameBlockComponent extends BaseBlockComponent<FrameBlockModel> {
 

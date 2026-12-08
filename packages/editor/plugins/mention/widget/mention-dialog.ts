@@ -10,7 +10,6 @@ import {
 } from "@angular/core";
 import {CsButtonComponent, CsEmptyComponent} from "@cses/ui";
 import {IMentionData, MentionType} from "../types";
-import {NgForOf} from "@angular/common";
 
 const MENTION_TABS: {
   label: string,
@@ -32,7 +31,6 @@ const MENTION_TABS: {
   styleUrls: ['./mention-dialog.scss'],
   standalone: true,
   imports: [
-    NgForOf,
     CsButtonComponent,
     CsEmptyComponent,
   ],

@@ -2,7 +2,6 @@ import {ChangeDetectionStrategy, Component} from "@angular/core";
 import {JuejinEmbedBlockModel} from "./index";
 import {BaseEmbedBlockComponent} from "../base.block";
 import {IframeCardComponent} from "../components/iframe-card";
-import {MatIcon} from "@angular/material/icon";
 
 @Component({
   selector: 'div.juejin-embed-block.embed-frame-block',
@@ -12,7 +11,7 @@ import {MatIcon} from "@angular/material/icon";
   `,
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IframeCardComponent, MatIcon],
+  imports: [IframeCardComponent],
 })
 export class JuejinEmbedBlockComponent extends BaseEmbedBlockComponent<JuejinEmbedBlockModel> {
 }

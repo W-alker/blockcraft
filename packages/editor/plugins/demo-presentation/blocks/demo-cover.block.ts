@@ -1,4 +1,4 @@
-import {Component} from "@angular/core";
+import {ChangeDetectionStrategy, Component} from "@angular/core";
 import {
   BaseBlockComponent,
   BlockNodeType, generateId,
@@ -68,7 +68,7 @@ export interface DemoCoverBlockModel extends NoEditableBlockNative {
         padding: 3rem 2rem;
         text-align: center;
 
-        // 让反色文字在本层白底上混合，无图时保留清晰的黑字。
+        /* 让反色文字在本层白底上混合，无图时保留清晰的黑字。 */
         &.without-banner {
           background: white;
 
@@ -161,7 +161,8 @@ export interface DemoCoverBlockModel extends NoEditableBlockNative {
 
     }
   `],
-  standalone: true
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DemoCoverBlockComponent extends BaseBlockComponent<DemoCoverBlockModel> {
 

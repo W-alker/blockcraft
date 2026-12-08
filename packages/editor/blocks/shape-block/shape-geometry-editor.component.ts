@@ -210,7 +210,7 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
     this._geometry = cloneCustomShapeGeometry(committed)
     this._working = cloneCustomShapeGeometry(committed)
     this._refreshProjection()
-    this.ngZone.run(() => this.geometryCommit.emit(committed))
+    this.geometryCommit.emit(committed)
   }
 
   private readonly _onPointerCancel = (event: PointerEvent): void => {

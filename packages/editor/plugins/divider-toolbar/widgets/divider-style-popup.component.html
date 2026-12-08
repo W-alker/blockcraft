@@ -8,68 +8,77 @@
                   (ngModelChange)="setTab($event)"
                   csAriaLabel="分割线样式类型" />
 
-    <div class="line-panel" *ngIf="activeTab === 'line'">
-      <div class="line-options" [style.--bc-divider-preview-color]="activeLineColor || null">
-        <button cs-button csType="text" csSize="sm" type="button"
-                *ngFor="let style of lineStyles"
-                class="line-style-item"
-                [class.selected]="selectedStyle === style.key"
-                [attr.aria-pressed]="selectedStyle === style.key"
-                [attr.aria-label]="style.label"
-                [title]="style.label"
-                (click)="selectStyle(style.key)">
-          <span class="style-preview">
-            <span class="line" [ngClass]="style.key"
-                  [attr.data-tab-length]="activeLength"
-                  [attr.data-tab-thickness]="activeThickness"
-                  [style.opacity]="activeOpacity / 100"></span>
-          </span>
-          <span class="style-label">{{ style.label }}</span>
-        </button>
+    @if (activeTab === 'line') {
+      <div class="line-panel">
+        <div class="line-options" [style.--bc-divider-preview-color]="activeLineColor || null">
+          @for (style of lineStyles; track style.key) {
+            <button cs-button csType="text" csSize="sm" type="button"
+                    class="line-style-item"
+                    [class.selected]="selectedStyle === style.key"
+                    [attr.aria-pressed]="selectedStyle === style.key"
+                    [attr.aria-label]="style.label"
+                    [title]="style.label"
+                    (click)="selectStyle(style.key)">
+              <span class="style-preview">
+                <span class="line" [ngClass]="style.key"
+                      [attr.data-tab-length]="activeLength"
+                      [attr.data-tab-thickness]="activeThickness"
+                      [style.opacity]="activeOpacity / 100"></span>
+              </span>
+              <span class="style-label">{{ style.label }}</span>
+            </button>
+          }
+        </div>
       </div>
-    </div>
+    }
 
-    <div class="patterns" *ngIf="activeTab === 'tape'">
-      <div class="pattern-grid">
-        <button cs-button csType="text" csSize="sm" type="button"
-                *ngFor="let p of tapePatterns"
-                class="pattern-style-item"
-                [class.selected]="selectedStyle === p"
-                [attr.aria-pressed]="selectedStyle === p"
-                [attr.aria-label]="tapePatternLabels[p]"
-                [title]="tapePatternLabels[p]"
-                (click)="selectStyle(p)">
-          <span class="style-preview">
-            <span class="pattern-box" [ngClass]="p"
-                  [attr.data-tab-length]="activeLength"
-                  [attr.data-tab-thickness]="activeThickness"
-                  [style.opacity]="activeOpacity / 100"></span>
-          </span>
-          <span class="style-label">{{ tapePatternLabels[p] }}</span>
-        </button>
+    @if (activeTab === 'tape') {
+      <div class="patterns">
+        <div class="pattern-grid">
+          @for (p of tapePatterns; track p) {
+            <button cs-button csType="text" csSize="sm" type="button"
+                    class="pattern-style-item"
+                    [class.selected]="selectedStyle === p"
+                    [attr.aria-pressed]="selectedStyle === p"
+                    [attr.aria-label]="tapePatternLabels[p]"
+                    [title]="tapePatternLabels[p]"
+                    (click)="selectStyle(p)">
+              <span class="style-preview">
+                <span class="pattern-box" [ngClass]="p"
+                      [attr.data-tab-length]="activeLength"
+                      [attr.data-tab-thickness]="activeThickness"
+                      [style.opacity]="activeOpacity / 100"></span>
+              </span>
+              <span class="style-label">{{ tapePatternLabels[p] }}</span>
+            </button>
+          }
+        </div>
       </div>
-    </div>
+    }
 
-    <div class="patterns" *ngIf="activeTab === 'edge'">
-      <div class="pattern-grid">
-        <button cs-button csType="text" csSize="sm" type="button"
-                *ngFor="let p of edgePatterns"
-                class="pattern-style-item"
-                [class.selected]="selectedStyle === p.key"
-                [attr.aria-pressed]="selectedStyle === p.key"
-                [attr.aria-label]="p.label"
-                [title]="p.label"
-                (click)="selectStyle(p.key)">
-          <span class="style-preview">
-            <span class="edge-box" [ngClass]="p.key"
-                  [attr.data-tab-length]="activeLength"
-                  [attr.data-tab-thickness]="activeThickness"
-                  [style.opacity]="activeOpacity / 100"></span>
-          </span>
-          <span class="style-label">{{ p.label }}</span>
-        </button>
+    @if (activeTab === 'edge') {
+      <div class="patterns">
+        <div class="pattern-grid">
+          @for (p of edgePatterns; track p.key) {
+            <button cs-button csType="text" csSize="sm" type="button"
+                    class="pattern-style-item"
+                    [class.selected]="selectedStyle === p.key"
+                    [attr.aria-pressed]="selectedStyle === p.key"
+                    [attr.aria-label]="p.label"
+                    [title]="p.label"
+                    (click)="selectStyle(p.key)">
+              <span class="style-preview">
+                <span class="edge-box" [ngClass]="p.key"
+                      [attr.data-tab-length]="activeLength"
+                      [attr.data-tab-thickness]="activeThickness"
+                      [style.opacity]="activeOpacity / 100"></span>
+              </span>
+              <span class="style-label">{{ p.label }}</span>
+            </button>
+          }
+        </div>
       </div>
-    </div>
+    }
   </div>
 
   <div class="appearance-panel">
@@ -94,15 +103,17 @@
                       (ngModelChange)="selectThickness($any($event))"
                       csAriaLabel="分割线粗细" />
       </div>
-      <div *ngIf="activeTab !== 'tape'" class="appearance-row line-color-options" aria-label="线条颜色">
-        <span class="option-label">线色</span>
-        <cs-color-picker csMode="palette" csSize="sm"
-                         [csValue]="activeLineColor || null"
-                         [csAllowClear]="true"
-                         [csShowText]="true"
-                         [csShowAlpha]="false"
-                         (csValueChange)="setLineColor($event)" />
-      </div>
+      @if (activeTab !== 'tape') {
+        <div class="appearance-row line-color-options" aria-label="线条颜色">
+          <span class="option-label">线色</span>
+          <cs-color-picker csMode="palette" csSize="sm"
+                           [csValue]="activeLineColor || null"
+                           [csAllowClear]="true"
+                           [csShowText]="true"
+                           [csShowAlpha]="false"
+                           (csValueChange)="setLineColor($event)" />
+        </div>
+      }
       <div class="appearance-row opacity-row">
         <span class="option-label">不透明度</span>
         <cs-slider [csMin]="10" [csMax]="100" [csStep]="5"

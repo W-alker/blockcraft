@@ -300,7 +300,7 @@ export class ResizeContainerComponent implements AfterViewInit, OnDestroy {
       this.container.style.transform = gesture.originalTransform
       this.elRef.nativeElement.classList.remove('visible')
       if (emitEnd) {
-        this.ngZone.run(() => this.resizeEnd.emit())
+        this.resizeEnd.emit()
       }
       return
     }
@@ -316,11 +316,9 @@ export class ResizeContainerComponent implements AfterViewInit, OnDestroy {
       offsetX: gesture.offsetX,
       basisWidth: gesture.basisWidth,
     }
-    this.ngZone.run(() => {
-      this.widthChange.emit(result.width)
-      this.resizeCommit.emit(result)
-      this.resizeEnd.emit()
-    })
+    this.widthChange.emit(result.width)
+    this.resizeCommit.emit(result)
+    this.resizeEnd.emit()
     this.container.style.transform = gesture.originalTransform
     this.elRef.nativeElement.classList.remove('visible')
   }

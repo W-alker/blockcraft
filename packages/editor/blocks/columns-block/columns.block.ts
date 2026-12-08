@@ -242,20 +242,18 @@ export class ColumnsBlockComponent extends BaseBlockComponent<ColumnsBlockModel>
         document.removeEventListener('mouseup', onMouseUp);
 
         // 保存到数据模型
-        this.doc.ngZone.run(() => {
-          if (this.isReadonly) return
-          const newWidths = [...widths];
+        if (this.isReadonly) return
+        const newWidths = [...widths];
 
-          // 从 CSS 变量读取最终宽度（保留两位小数）
-          const leftWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex}`);
-          const rightWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex + 1}`);
+        // 从 CSS 变量读取最终宽度（保留两位小数）
+        const leftWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex}`);
+        const rightWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex + 1}`);
 
-          newWidths[dividerIndex] = parseFloat(parseFloat(leftWidth).toFixed(2));
-          newWidths[dividerIndex + 1] = parseFloat(parseFloat(rightWidth).toFixed(2));
+        newWidths[dividerIndex] = parseFloat(parseFloat(leftWidth).toFixed(2));
+        newWidths[dividerIndex + 1] = parseFloat(parseFloat(rightWidth).toFixed(2));
 
-          this.updateProps({ columnWidths: newWidths });
-          this.changeDetectorRef.markForCheck();
-        });
+        this.updateProps({ columnWidths: newWidths });
+        this.changeDetectorRef.markForCheck();
       };
 
       document.addEventListener('mousemove', onMouseMove);

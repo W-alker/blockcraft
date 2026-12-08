@@ -240,10 +240,10 @@ export class ScaleResizerComponent implements AfterViewInit, OnDestroy {
         restoreFixedResizeWidthClamp(this.target.style, g.originalMaxWidth);
         this.target.style.transform = g.originalTransform;
         if (!commit || g.u === g.startU) return;
-        this.zone.run(() => this.scaleCommit.emit({
+        this.scaleCommit.emit({
             width: Math.round(g.width * 1000) / 1000,
             height: Math.round(g.height * 1000) / 1000,
             positionDeltaX: Math.round(g.positionDeltaX * 1000) / 1000
-        }));
+        });
     }
 }

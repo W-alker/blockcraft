@@ -3,9 +3,9 @@ import {Overlay} from '@angular/cdk/overlay';
 import * as Y from 'yjs';
 import * as publicApi from '@ccc/blockcraft';
 import {BlockCraftDoc as LegacyDocument} from '../framework/doc';
-import {BlockCraftDoc as CoreDocument, type DocConfig} from '../framework/doc/document';
+import {CoreBlockCraftDoc as CoreDocument, type DocConfig} from '../framework/doc/document';
 import {ClipboardManager as LegacyClipboard} from '../framework/modules/clipboard';
-import {ClipboardManager as CoreClipboard} from '../framework/modules/clipboard/clipboard-manager';
+import {CoreClipboardManager as CoreClipboard} from '../framework/modules/clipboard/clipboard-manager';
 import {BlockCraftDocBuilder as LegacyBuilder} from '../framework/chain/doc-builder';
 import {SchemaManager} from '../framework/block-std/schema';
 import {UIEventDispatcher} from '../framework/block-std/event/dispatcher';
@@ -41,8 +41,10 @@ describe('默认文档装配与领域实现', () => {
 
   it('主入口、旧路径与默认装配导出同一个构造器', () => {
     expect(publicApi.BlockCraftDoc).toBe(BlockCraftDoc);
+    expect(publicApi.CoreBlockCraftDoc).toBe(CoreDocument);
     expect(LegacyDocument).toBe(BlockCraftDoc);
     expect(publicApi.ClipboardManager).toBe(ClipboardManager);
+    expect(publicApi.CoreClipboardManager).toBe(CoreClipboard);
     expect(LegacyClipboard).toBe(ClipboardManager);
     expect(publicApi.BlockCraftDocBuilder).toBe(BlockCraftDocBuilder);
     expect(LegacyBuilder).toBe(BlockCraftDocBuilder);

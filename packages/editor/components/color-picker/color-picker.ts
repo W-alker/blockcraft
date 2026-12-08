@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, HostBinding, HostListener, Input, Output } from "@angular/core";
 import { BUILTIN_BG_COLOR_LIST, BUILTIN_COLOR_LIST, IColorItem } from "./const";
-import { NgForOf } from "@angular/common";
 
 export interface ColorGroup {
   title: string
@@ -53,7 +52,6 @@ export interface ColorGroup {
     </div>
   `,
   standalone: true,
-  imports: [NgForOf],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[style.padding.px]': 'gapAround'

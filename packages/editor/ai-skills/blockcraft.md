@@ -2,7 +2,11 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-03 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-07 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+
+## 移除 `@angular/material`、Zoneless 兼容与 DTS 修复（未发布）
+
+`@ccc/blockcraft` 已彻底移除 `@angular/material` 源码导入与 `peerDependencies`：工具栏、块菜单、抓手与斜杠菜单统一通过新增导出的 `BcSvgIconComponent`（优先查 `@cses/ui` 的 `CsIconRegistry`，未命中时降级到 DOM `<symbol>` `<use>`）渲染多色图标，`SnapshotViewerComponent` 同步切至 `CsIconRegistry` + DOM `<symbol>` 兜底。领域基类重命名并公开导出为 `CoreBlockCraftDoc` 与 `CoreClipboardManager`，彻底消除发布 DTS 中的 `BlockCraftDoc$1` / `ClipboardManager$1`。全包 163/163 组件均启用 `OnPush`、零旧控制流（`*ngIf`/`*ngFor`）、零 `isInAngularZone()`，并已通过无 `zone.js` 的 `provideZonelessChangeDetection()` 验证。详见 `blockcraft-app.md`、`blockcraft-plugins-block.md` 与 `MIGRATIONS.md`。
 
 ## 行内图片与行内对象左右环绕收口（0.12.33）
 

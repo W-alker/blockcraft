@@ -91,10 +91,10 @@ implements AfterViewInit, OnDestroy {
     this.ngZone.runOutsideAngular(() => {
       this.controller = new ResourcePlaceholderController(this.frame, {
         onStateChange: state => {
-          this.ngZone.run(() => this.resourceStateChange.emit(state))
+          this.resourceStateChange.emit(state)
         },
         onIntrinsicSize: size => {
-          this.ngZone.run(() => this.resourceIntrinsicSize.emit(size))
+          this.resourceIntrinsicSize.emit(size)
         },
       })
     })

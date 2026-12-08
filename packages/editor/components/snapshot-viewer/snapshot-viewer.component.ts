@@ -10,11 +10,9 @@ import {
   inject,
 } from "@angular/core";
 import {CsIconRegistry} from "@cses/ui";
-import {MatIconRegistry} from "@angular/material/icon";
 import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
 import {createSnapshotRenderer} from "../../snapshot-viewer/create-snapshot-renderer";
 import {SnapshotRenderer, SnapshotViewerOptions} from "../../snapshot-viewer/types";
-import {firstValueFrom} from "rxjs";
 
 @Component({
   selector: "bc-snapshot-viewer",
@@ -29,8 +27,7 @@ export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDest
   @Input() snapshot: IBlockSnapshot | IBlockSnapshot[] | null = null
   @Input() options: SnapshotViewerOptions = {}
 
-  private readonly csIconRegistry = inject(CsIconRegistry)
-  private readonly matIconRegistry = inject(MatIconRegistry, {optional: true})
+  private readonly csIconRegistry = inject(CsIconRegistry, {optional: true})
   private renderer: SnapshotRenderer | null = null
   private viewReady = false
 
@@ -83,15 +80,43 @@ export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDest
       ...this.options,
       resolveSvgIcon: this.options.resolveSvgIcon ?? (async (name: string) => {
         try {
-          if (name.startsWith('file-') && this.csIconRegistry.isBuiltIn(name)) {
-            const svg = await this.csIconRegistry.resolveBuiltIn(name)
-            return new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('svg')
+          const registered = this.csIconRegistry?.resolveNamespaced(name)
+          if (registered) {
+            return new DOMParser().parseFromString(registered, 'image/svg+xml').querySelector('svg')
           }
-          return this.matIconRegistry ? await firstValueFrom(this.matIconRegistry.getNamedSvgIcon(name)) : null
+          if (this.csIconRegistry?.isBuiltIn(name)) {
+            const svg = await this.csIconRegistry.resolveBuiltIn(name)
+            return svg ? new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('svg') : null
+          }
+          return this.resolveDomSymbolSvgIcon(name)
         } catch {
           return null
         }
       }),
     }
+  }
+
+  private resolveDomSymbolSvgIcon(name: string): SVGElement | null {
+    if (!name) {
+      return null
+    }
+    const ownerDocument = this.elementRef.nativeElement.ownerDocument
+    const symbol = ownerDocument.getElementById(name)
+    if (!symbol || symbol.tagName.toLowerCase() !== 'symbol') {
+      return null
+    }
+    const svg = ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const viewBox = symbol.getAttribute('viewBox')
+    if (viewBox) {
+      svg.setAttribute('viewBox', viewBox)
+    }
+    svg.setAttribute('width', '100%')
+    svg.setAttribute('height', '100%')
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+    svg.setAttribute('focusable', 'false')
+    for (const child of Array.from(symbol.childNodes)) {
+      svg.appendChild(child.cloneNode(true))
+    }
+    return svg
   }
 }

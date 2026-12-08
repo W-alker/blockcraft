@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, Input, computed } from "@angular/core";
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
-import { AsyncPipe, NgForOf } from "@angular/common";
+import { AsyncPipe } from "@angular/common";
 import { HostUrlPipe } from "../../../blocks";
 import {LinkBlockMenuState, resolveLinkBlockTarget, runLinkViewChange} from '../../link-view-utils';
 
@@ -49,7 +49,6 @@ import {LinkBlockMenuState, resolveLinkBlockTarget, runLinkViewChange} from '../
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
-    NgForOf,
     BcOverlayTriggerDirective,
     HostUrlPipe,
     AsyncPipe

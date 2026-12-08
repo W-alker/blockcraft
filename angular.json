@@ -70,6 +70,17 @@
               "extractLicenses": false,
               "sourceMap": true,
               "namedChunks": true
+            },
+            "zoneless": {
+              "main": "apps/playground/src/main.zoneless.ts",
+              "tsConfig": "apps/playground/tsconfig.zoneless.json",
+              "polyfills": [],
+              "buildOptimizer": false,
+              "optimization": false,
+              "vendorChunk": true,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "namedChunks": true
             }
           },
           "defaultConfiguration": "production"
@@ -85,6 +96,9 @@
             },
             "development": {
               "buildTarget": "playground:build:development"
+            },
+            "zoneless": {
+              "buildTarget": "playground:build:zoneless"
             }
           },
           "defaultConfiguration": "development"

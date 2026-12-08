@@ -15,7 +15,7 @@ const style = (element: HTMLElement, key: string, value: string) => {
 
 /** Rail-only CDK geometry. Secondary cards remain in the owner's DOM/focus boundary. */
 export function positionObjectToolbar(options: {
-  zone: NgZone;
+  zone?: NgZone;
   overlayRef: OverlayRef;
   updatePosition: () => void;
   origin: HTMLElement;
@@ -24,9 +24,7 @@ export function positionObjectToolbar(options: {
   close$: Observable<unknown>;
   gap?: number;
 }): () => void {
-  if (NgZone.isInAngularZone()) {
-    return options.zone.runOutsideAngular(() => positionObjectToolbar(options));
-  }
+  const setup = (): (() => void) => {
   const {overlayRef, origin, close$} = options;
   const strategy = overlayRef.getConfig().positionStrategy;
   const view = origin.ownerDocument.defaultView;
@@ -75,12 +73,14 @@ export function positionObjectToolbar(options: {
   };
   const schedule = () => {
     if (disposed || frame !== undefined) return;
-    options.zone.runOutsideAngular(() => {
+    const scheduleFrame = () => {
       frame = view.requestAnimationFrame(() => {
         frame = undefined;
         if (position() && !disposed) reveal();
       });
-    });
+    };
+    if (options.zone) options.zone.runOutsideAngular(scheduleFrame);
+    else scheduleFrame();
   };
   const panelObserver = new ResizeObserver(schedule);
   const position = (): boolean => {
@@ -222,4 +222,6 @@ export function positionObjectToolbar(options: {
   }));
   schedule();
   return schedule;
+  };
+  return options.zone ? options.zone.runOutsideAngular(setup) : setup();
 }

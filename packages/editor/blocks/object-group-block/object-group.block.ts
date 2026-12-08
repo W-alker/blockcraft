@@ -190,7 +190,7 @@ export class ObjectGroupBlockComponent
       // Ratio members may keep exactly the same wr/ar during group resize.
       // Their reference plane still changed, including remote edits and Undo.
       for (const id of this.doc.model.getChildrenIds(this.id)) {
-        this.doc.getBlockById(id)?.changeDetectorRef.markForCheck()
+        this.doc.vm.get(id)?.instance.changeDetectorRef.markForCheck()
       }
     })
   }
@@ -212,7 +212,7 @@ export class ObjectGroupBlockComponent
   private notifyResizeLimit(message: string | null): void {
     if (this.resizeFeedback === message) return
     this.resizeFeedback = message
-    if (message) this.doc.ngZone.run(() => this.doc.messageService.info(message))
+    if (message) this.doc.messageService.info(message)
   }
 
   protected readonly resizeMaxWidth = () => {

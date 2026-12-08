@@ -555,9 +555,7 @@ export class ShapeResizerComponent implements OnDestroy {
       if (result) this._applyResizePreview(result)
       this._cancel(true)
       if (!result) return
-      this.ngZone.run(() => {
-        this.resizeCommit.emit({...result, handle: gesture.handle})
-      })
+      this.resizeCommit.emit({...result, handle: gesture.handle})
       return
     }
 
@@ -566,9 +564,7 @@ export class ShapeResizerComponent implements OnDestroy {
     if (rotation != null) this._applyRotationPreview(rotation)
     this._cancel(false)
     if (rotation == null) return
-    this.ngZone.run(() => {
-      this.rotateCommit.emit({rotation})
-    })
+    this.rotateCommit.emit({rotation})
   }
 
   private readonly _onPointerCancel = (event: PointerEvent): void => {
@@ -631,7 +627,7 @@ export class ShapeResizerComponent implements OnDestroy {
     this._startMirrorInlineStyle = null
     this._gestureVisualScale = 1
     this._gestureMaxWidth = Number.POSITIVE_INFINITY
-    if (wasResizing && this.resizeEnd.observed) this.ngZone.run(() => this.resizeEnd.emit())
+    if (wasResizing && this.resizeEnd.observed) this.resizeEnd.emit()
   }
 
   private _applyPointerPreview(event: PointerEvent): void {

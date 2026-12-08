@@ -1,5 +1,5 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, Input, NgZone, OnDestroy } from '@angular/core';
-import { NgClass, NgForOf, NgIf } from "@angular/common";
+import { NgClass } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import {
   CsButtonComponent,
@@ -15,10 +15,8 @@ import { DividerLength, DividerThickness } from '../../../blocks/divider-block';
   templateUrl: './divider-style-popup.component.html',
   standalone: true,
   imports: [
-    NgForOf,
     NgClass,
     FormsModule,
-    NgIf,
     CsButtonComponent,
     CsColorPickerComponent,
     CsSegmentedComponent,

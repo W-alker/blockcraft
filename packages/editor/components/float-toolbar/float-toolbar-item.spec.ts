@@ -1,20 +1,18 @@
 import {TestBed} from '@angular/core/testing';
-import {DomSanitizer} from '@angular/platform-browser';
-import {MatIconRegistry} from '@angular/material/icon';
+import {CsIconRegistry} from '@cses/ui';
 import {BcFloatToolbarItemComponent} from './float-toolbar-item';
 
 describe('BcFloatToolbarItemComponent', () => {
-  it('renders svgIcon through MatIconRegistry without a global symbol sprite', async () => {
+  it('renders svgIcon through CsIconRegistry without a global symbol sprite', async () => {
     await TestBed.configureTestingModule({
       imports: [BcFloatToolbarItemComponent],
     }).compileComponents();
 
-    const registry = TestBed.inject(MatIconRegistry);
-    const sanitizer = TestBed.inject(DomSanitizer);
-    registry.addSvgIconLiteral(
-      'bc_test_toolbar_icon',
-      sanitizer.bypassSecurityTrustHtml('<svg viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>'),
-    );
+    const registry = TestBed.inject(CsIconRegistry);
+    registry.register({
+      name: 'bc_test_toolbar_icon',
+      svg: '<svg viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>',
+    });
 
     const fixture = TestBed.createComponent(BcFloatToolbarItemComponent);
     fixture.componentRef.setInput('svgIcon', 'bc_test_toolbar_icon');
@@ -23,7 +21,22 @@ describe('BcFloatToolbarItemComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('mat-icon[data-mat-icon-name="bc_test_toolbar_icon"] svg')).not.toBeNull();
+    expect(host.querySelector('bc-svg-icon[data-bc-svg-icon="bc_test_toolbar_icon"] svg')).not.toBeNull();
     expect(host.querySelector('use')).toBeNull();
+  });
+
+  it('falls back to a symbol use reference when svgIcon is not in CsIconRegistry', async () => {
+    await TestBed.configureTestingModule({
+      imports: [BcFloatToolbarItemComponent],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(BcFloatToolbarItemComponent);
+    fixture.componentRef.setInput('svgIcon', 'bc_test_sprite_only_icon');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const use = host.querySelector('bc-svg-icon[data-bc-svg-icon="bc_test_sprite_only_icon"] svg use');
+    expect(use).not.toBeNull();
+    expect(use?.getAttribute('href')).toBe('#bc_test_sprite_only_icon');
   });
 });

@@ -300,7 +300,7 @@ export class ImgToolbarPlugin extends DocPlugin {
               this._getLiveBlockById(block.id) !== block || !img.isConnected ||
               this._resolveImagePreviewTarget(event.target, true)?.img !== img) return;
             this._previewedImageClick = img;
-            zone.run(() => this._previewImage(img));
+            this._previewImage(img);
           };
           const dragSubscription = merge(this.doc.dragController.state$, this.doc.placement.state$)
             .subscribe(state => {

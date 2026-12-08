@@ -19,7 +19,7 @@ import {InputTransformer} from '../modules/input'
 import {ColumnStructureNormalizer} from '../modules/columns/column-structure'
 import {BlockReadonlyOperation} from './block-readonly.types'
 import {DocumentRevisionManager} from '../revision/manager'
-import {BlockCraftDoc} from './document'
+import {CoreBlockCraftDoc} from './document'
 
 function paragraph(id: string, text = ''): IBlockSnapshot {
   return {id, flavour: 'paragraph', nodeType: BlockNodeType.editable, props: {}, meta: {}, children: text ? [{insert: text}] : []}
@@ -54,7 +54,7 @@ function harness() {
   const doc = {
     config: {contentComposition: session, yDoc: session.editorDoc, readonly: false},
     readonlySwitch$: new BehaviorSubject(false),
-    toggleReadonly: BlockCraftDoc.prototype.toggleReadonly,
+    toggleReadonly: CoreBlockCraftDoc.prototype.toggleReadonly,
     yDoc: session.editorDoc,
     yBlockMap: blocks,
     rootId: 'root',
@@ -70,7 +70,7 @@ function harness() {
     },
     messageService: {warn: jasmine.createSpy('warn')},
     onDestroy: (callback: () => void) => disposeHandlers.push(callback),
-  } as unknown as BlockCraftDoc
+  } as unknown as CoreBlockCraftDoc
   return {
     doc, session, sharedDoc, sharedBlocks, blocks, children, parent,
     a: children('shell-a').get(0), b: children('shell-b').get(0),
@@ -90,7 +90,7 @@ describe('composition mutation guards', () => {
   afterEach(() => h.destroy())
 
   it('does not enable checks for ordinary documents', () => {
-    const doc = {config: {}} as BlockCraftDoc
+    const doc = {config: {}} as CoreBlockCraftDoc
     expect(() => assertCompositionMutation(doc, {operation: 'delete', blockIds: ['anything']})).not.toThrow()
     expect(() => assertCompositionInsertion(doc, 'anything', [])).not.toThrow()
     expect(() => assertCompositionWriteFootprint(doc, {textBlockIds: ['a', 'b'], removableRootIds: [], insertParentIds: []})).not.toThrow()
@@ -99,9 +99,9 @@ describe('composition mutation guards', () => {
 
   it('requires the isolated editorDoc, exact root, and one attached editor', () => {
     const wrong = {...h.doc, config: {...h.doc.config, yDoc: h.sharedDoc}}
-    expect(() => attachCompositionDocument(wrong as BlockCraftDoc)).toThrowError(DocumentCompositionMutationError)
+    expect(() => attachCompositionDocument(wrong as CoreBlockCraftDoc)).toThrowError(DocumentCompositionMutationError)
     attachCompositionDocument(h.doc)
-    expect(() => attachCompositionDocument({...h.doc} as BlockCraftDoc)).toThrowError(DocumentCompositionMutationError)
+    expect(() => attachCompositionDocument({...h.doc} as CoreBlockCraftDoc)).toThrowError(DocumentCompositionMutationError)
     expect(() => assertCompositionRoot(h.doc, h.blocks.get('root')!)).not.toThrow()
     expect(() => assertCompositionRoot(h.doc, h.sharedBlocks.get('root')!)).toThrowError(DocumentCompositionMutationError)
     detachCompositionDocument(h.doc)
@@ -148,7 +148,7 @@ describe('composition mutation guards', () => {
 
   it('rejects snapshot initialization before changing the composed map', () => {
     const before = Y.encodeStateVector(h.session.editorDoc)
-    expect(() => BlockCraftDoc.prototype.initBySnapshot.call(h.doc, container('root', [], true), document.createElement('div')))
+    expect(() => CoreBlockCraftDoc.prototype.initBySnapshot.call(h.doc, container('root', [], true), document.createElement('div')))
       .toThrowError(DocumentCompositionMutationError)
     expect(Y.encodeStateVector(h.session.editorDoc)).toEqual(before)
   })

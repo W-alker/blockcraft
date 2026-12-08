@@ -155,7 +155,7 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
     if (!committed) return
     this._committed = committed
     this._refreshProjection()
-    this.ngZone.run(() => this.adjustmentsCommit.emit({...committed.adjustments}))
+    this.adjustmentsCommit.emit({...committed.adjustments})
   }
 
   private readonly _onPointerCancel = (event: PointerEvent): void => {

@@ -2,7 +2,28 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-03 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-07 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 移除 `@angular/material`、修复 DTS `BlockCraftDoc$1` 导出并完成 Zoneless 适配（2026-12-07）
+
+- Severity: minor（移除 `@angular/material` peerDependency 与 `MatIconRegistry` 依赖，新增导出 `BcSvgIconComponent`、`CoreBlockCraftDoc`、`CoreClipboardManager`，放宽 Angular 20–22 与 `@cses/ui` peerDependencies 范围；保留 `BlockCraftDoc` / `ClipboardManager` 既有公共构造器与默认装配语义）。
+- New APIs:
+  - `BcSvgIconComponent`（`<bc-svg-icon [svgIcon]="...">`，导出自 `@ccc/blockcraft` 与 `components/svg-icon`）：优先通过可选注入的 `CsIconRegistry`（`resolveNamespaced` / `resolveBuiltIn`）渲染内联 SVG，未命中时降级到全局 `<symbol id="...">` `<use>` 引用。
+  - `CoreBlockCraftDoc`（导出自 `@ccc/blockcraft` 与 `framework/doc`）与 `CoreClipboardManager`（导出自 `@ccc/blockcraft` 与 `framework/modules/clipboard`）：显式导出领域核心基类，`BlockCraftDoc extends CoreBlockCraftDoc`、`ClipboardManager extends CoreClipboardManager`。
+  - `positionObjectToolbar(options)` 的 `zone?: NgZone` 变为可选参数。
+- What changed / Why:
+  - **移除 `@angular/material`**：清理 `packages/editor` 中全部 8 处 `@angular/material` 导入、`EditorComponent.registerBundledSvgIcons()`、`SnapshotViewerComponent` 的 `MatIconRegistry` 回退以及 `packages/editor/package.json` 的 `@angular/material` peerDependency，解除宿主去 Material 与升 Angular 21/22 的硬阻塞。
+  - **修复发布 DTS 碰撞**：原先 `framework/doc/document.ts` 与 `editor/document.ts` 同名导出 `BlockCraftDoc`（剪贴板同理），导致打包后 `dist/editor/index.d.ts` 生成未导出的 `declare class BlockCraftDoc$1` / `ClipboardManager$1` 并被 `BlockCraft.Doc` 引用。将核心基类重命名为 `CoreBlockCraftDoc` / `CoreClipboardManager` 并公开导出后，DTS 不再产生 `$1` 未导出类。
+  - **Zoneless 兼容与 `OnPush`/控制流清零**：清理组件/插件层 16 处 `ngZone.run()` 与 `NgZone.isInAngularZone()` 依赖；修复无 `zone.js` 环境下 `SnapshotViewer` 卡片渲染器（`material-renderers.ts`）直接 `new NgZone()` 抛出 `NG0908`、`ObjectGroupBlockComponent` 在成员销毁期间调用 `getBlockById` 抛错、`RootPlacementLayoutCoordinator.removeEmptyLayouts` 缺失 `ORIGIN_NO_RECORD` 导致微任务污染 Undo 栈等 3 处 Zoneless 实测缺陷；补齐剩余 7 个 `OnPush` 组件（全包 163/163 达成 100% `OnPush`）与最后 3 处 `*ngIf`/`*ngFor` → `@if`/`@for`。
+  - **放宽 `peerDependencies`**：`@angular/*` 与 `@angular/cdk` 放宽为 `>=20.0.0 <23.0.0`，`@cses/ui` 放宽为 `>=4.37.7 <5.0.0`（未改动包版本号）。
+- Behavior Changes:
+  - 工具栏、块菜单、抓手与斜杠菜单的 `svgIcon` 不再读取 `MatIconRegistry`，改为优先读取 `CsIconRegistry` 并兜底到 DOM `<symbol>` sprite；`SnapshotViewerComponent` 默认 `resolveSvgIcon` 同步改为 `CsIconRegistry` + DOM `<symbol>`。
+  - `RootPlacementLayoutCoordinator.removeEmptyLayouts` 删除空 `placement-layout` 基础设施容器时使用 `ORIGIN_NO_RECORD`，不再单独写入 Undo 历史。
+- Migration Recipe:
+  - 若宿主此前在 `MatIconRegistry` 中为 BlockCraft 注册自定义多色图标，改为注册到 `@cses/ui` 的 `CsIconRegistry`（`csIconRegistry.register({ name, svg })`）或继续通过全局 SVG `<symbol>` sprite（如 `bc-iconfont.js`）提供。
+  - 若宿主此前使用 postinstall 脚本修补 `node_modules/@ccc/blockcraft/index.d.ts` 中的 `BlockCraftDoc$1`，升级后可直接移除该补丁脚本。
+  - 宿主可直接启用 `provideZonelessChangeDetection()` 并移除 `zone.js` polyfill。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-plugins-block.md`。
 
 ## 0.12.38 — 协同光标人员标签默认自动隐藏与悬停重显（2026-12-03）
 

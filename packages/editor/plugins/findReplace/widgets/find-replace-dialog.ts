@@ -1,4 +1,4 @@
-import {ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild} from '@angular/core'
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild} from '@angular/core'
 import {Subscription} from "rxjs";
 import {FormsModule} from "@angular/forms";
 import {debounce} from "../../../global";
@@ -11,6 +11,7 @@ import {CsButtonComponent, CsTooltipDirective} from "@cses/ui";
   templateUrl: './find-replace-dialog.html',
   styleUrls: ['./find-replace-dialog.scss'],
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
     AsyncPipe,
@@ -96,6 +97,7 @@ export class FindReplaceDialog implements OnInit, OnDestroy {
       this._timer = null
     }
     this.helper.clearAll()
+    this.cdr.markForCheck()
     if (!this.findText) return
     if (this.findText.length < 3) {
       this._timer = setTimeout(() => {

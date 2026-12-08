@@ -79,7 +79,7 @@ interface TextPastePayload {
 }
 
 @DocEventRegister
-export class ClipboardManager {
+export class CoreClipboardManager {
   adapter = this.doc.injector.get(DOC_ADAPTER_SERVICE_TOKEN)
   private _richClipboardWriteVersion = 0
 

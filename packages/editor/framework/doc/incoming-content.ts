@@ -3,7 +3,7 @@ import {BlockNodeType, type DeltaInsert} from '../model'
 import type {IBlockSnapshot} from '../block-std/types/block.type'
 import {native2YBlock, type NativeBlockModel, type YBlock} from '../block-std/reactive/block'
 import {generateId} from '../utils/id'
-import type {BlockCraftDoc} from './document'
+import type {CoreBlockCraftDoc} from './document'
 import type {IAdapter} from '../host/adapter.service'
 import {exceedsContentBudget, exceedsTextLineBudget, textBytesLowerBound} from './incoming-content-preflight'
 
@@ -15,7 +15,7 @@ export interface IncomingContent {
 
 export const DEFAULT_MAX_INCOMING_CONTENT_BYTES = 1.5 * 1024 * 1024
 
-type IncomingContentHost = Pick<BlockCraftDoc, 'config' | 'messageService'>
+type IncomingContentHost = Pick<CoreBlockCraftDoc, 'config' | 'messageService'>
 
 function incomingLimit(doc: IncomingContentHost): number {
   const configured = doc.config?.maxIncomingContentBytes

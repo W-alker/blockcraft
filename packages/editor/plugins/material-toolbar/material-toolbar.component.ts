@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, EventEmitter, Input, NgZone, OnInit, Output, ViewChild, inject} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, inject} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {auditTime, merge} from 'rxjs';
 import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
@@ -115,7 +115,6 @@ export class MaterialToolbarComponent implements OnInit {
   protected canMoveForward = false;
   protected canMoveBackward = false;
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
   protected get dateBlock(): DateCardRenderComponent | null {
@@ -145,7 +144,7 @@ export class MaterialToolbarComponent implements OnInit {
     const doc = this.block.doc;
     merge(doc.onChildrenUpdate$, doc.onPropsUpdate$, doc.readonlyManager.stateChange$)
       .pipe(auditTime(0), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.zone.run(() => { this.refresh(); this.cdr.markForCheck(); }));
+      .subscribe(() => { this.refresh(); this.cdr.markForCheck(); });
     this.refresh();
   }
   private refresh(): void {

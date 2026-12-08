@@ -1,6 +1,6 @@
 import * as Y from 'yjs'
 import type {IBlockSnapshot, YBlock} from '../block-std'
-import type {BlockCraftDoc} from './document'
+import type {CoreBlockCraftDoc} from './document'
 import type {BlockMutationContext} from './block-mutation-policy'
 import type {DocumentCompositionSession} from './composition'
 import {DocumentCompositionError} from './composition/types'
@@ -21,11 +21,11 @@ export interface CompositionWriteFootprint {
 
 export type CompositionScope = string | null
 
-const attachedDocuments = new WeakMap<DocumentCompositionSession, BlockCraftDoc>()
-const attachmentCleanup = new WeakMap<BlockCraftDoc, () => void>()
+const attachedDocuments = new WeakMap<DocumentCompositionSession, CoreBlockCraftDoc>()
+const attachmentCleanup = new WeakMap<CoreBlockCraftDoc, () => void>()
 
 /** Failed projections must not accept edits that can no longer be persisted. */
-export function assertCompositionActive(doc: Pick<BlockCraftDoc, 'config'>): void {
+export function assertCompositionActive(doc: Pick<CoreBlockCraftDoc, 'config'>): void {
   const session = doc.config?.contentComposition
   if (session && (session.failed || session.disposed || session.editorDoc.isDestroyed)) {
     throw new DocumentCompositionMutationError('组合文档会话已失效，请重新打开文档')
@@ -33,7 +33,7 @@ export function assertCompositionActive(doc: Pick<BlockCraftDoc, 'config'>): voi
 }
 
 /** The host owns the session; attaching a view never takes ownership of its lifetime. */
-export function attachCompositionDocument(doc: BlockCraftDoc): void {
+export function attachCompositionDocument(doc: CoreBlockCraftDoc): void {
   const session = doc.config.contentComposition
   if (!session) return
   assertCompositionActive(doc)
@@ -56,7 +56,7 @@ export function attachCompositionDocument(doc: BlockCraftDoc): void {
   })
 }
 
-export function detachCompositionDocument(doc: BlockCraftDoc): void {
+export function detachCompositionDocument(doc: CoreBlockCraftDoc): void {
   const session = doc.config.contentComposition
   if (session && attachedDocuments.get(session) === doc) {
     attachedDocuments.delete(session)
@@ -65,7 +65,7 @@ export function detachCompositionDocument(doc: BlockCraftDoc): void {
   }
 }
 
-export function assertCompositionRoot(doc: BlockCraftDoc, root: YBlock): void {
+export function assertCompositionRoot(doc: CoreBlockCraftDoc, root: YBlock): void {
   const session = doc.config.contentComposition
   if (!session) return
   assertCompositionActive(doc)
@@ -75,7 +75,7 @@ export function assertCompositionRoot(doc: BlockCraftDoc, root: YBlock): void {
   }
 }
 
-export function assertCompositionRevisionSupport(doc: Pick<BlockCraftDoc, 'config'>): void {
+export function assertCompositionRevisionSupport(doc: Pick<CoreBlockCraftDoc, 'config'>): void {
   if (doc.config?.contentComposition) {
     throw new DocumentCompositionMutationError('组合文档暂不支持修订与审阅，请使用普通文档')
   }
@@ -86,7 +86,7 @@ export function assertCompositionRevisionSupport(doc: Pick<BlockCraftDoc, 'confi
  * created earlier in an outer transaction, before the session/model observers
  * run; only that cold path builds one live parent index for this guard call.
  */
-function createScopeReader(doc: BlockCraftDoc) {
+function createScopeReader(doc: CoreBlockCraftDoc) {
   const session = doc.config.contentComposition!
   let parents: Map<string, string> | undefined
   const readParent = (id: string): string | undefined => {
@@ -133,7 +133,7 @@ function assertSingleScope(scopes: ReadonlySet<CompositionScope>): void {
   if (scopes.size > 1) throw new DocumentCompositionMutationError()
 }
 
-function assertNoRegionShells(doc: BlockCraftDoc, blockIds: readonly string[]): void {
+function assertNoRegionShells(doc: CoreBlockCraftDoc, blockIds: readonly string[]): void {
   if (!blockIds.length) return
   const targets = new Set(blockIds)
   const {readParent} = createScopeReader(doc)
@@ -152,7 +152,7 @@ function assertNoRegionShells(doc: BlockCraftDoc, blockIds: readonly string[]): 
 }
 
 /** Shared by CRUD and host-authorized whole-document structure transforms. */
-export function assertCompositionMutation(doc: BlockCraftDoc, context: BlockMutationContext): void {
+export function assertCompositionMutation(doc: CoreBlockCraftDoc, context: BlockMutationContext): void {
   if (!doc.config?.contentComposition) return
   assertCompositionActive(doc)
   if (context.operation !== 'delete' && context.operation !== 'replace' && context.operation !== 'move') return
@@ -166,7 +166,7 @@ export function assertCompositionMutation(doc: BlockCraftDoc, context: BlockMuta
 }
 
 export function assertCompositionInsertion(
-  doc: BlockCraftDoc,
+  doc: CoreBlockCraftDoc,
   parentId: string,
   snapshots: readonly IBlockSnapshot[],
 ): void {
@@ -188,7 +188,7 @@ export function assertCompositionInsertion(
 }
 
 /** Preflight the entire plan before range editing opens its first transaction. */
-export function assertCompositionWriteFootprint(doc: BlockCraftDoc, footprint: CompositionWriteFootprint): void {
+export function assertCompositionWriteFootprint(doc: CoreBlockCraftDoc, footprint: CompositionWriteFootprint): void {
   if (!doc.config?.contentComposition) return
   assertCompositionActive(doc)
   assertNoRegionShells(doc, footprint.removableRootIds)
@@ -201,7 +201,7 @@ export function assertCompositionWriteFootprint(doc: BlockCraftDoc, footprint: C
 }
 
 /** Captured before observers, while deleted Y types still retain their parent identity. */
-export function compositionTransactionScopes(doc: BlockCraftDoc, transaction: Y.Transaction): Set<CompositionScope> {
+export function compositionTransactionScopes(doc: CoreBlockCraftDoc, transaction: Y.Transaction): Set<CompositionScope> {
   const scopes = new Set<CompositionScope>()
   if (!doc.config?.contentComposition) return scopes
   const {read} = createScopeReader(doc)

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   DestroyRef,
@@ -45,7 +46,8 @@ export type BlockViewState = 'mounted' | 'retained' | 'destroyed'
   selector: 'base-block',
   template: ``,
   styles: [``],
-  standalone: true
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockModel> {
 

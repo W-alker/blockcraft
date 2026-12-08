@@ -1,6 +1,5 @@
 import {ChangeDetectionStrategy, Component} from "@angular/core";
 import {FigmaEmbedBlockModel} from "./index";
-import {MatIcon} from "@angular/material/icon";
 import {BaseEmbedBlockComponent} from "../base.block";
 import {IframeCardComponent} from "../components/iframe-card";
 
@@ -12,7 +11,7 @@ import {IframeCardComponent} from "../components/iframe-card";
   `,
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, IframeCardComponent],
+  imports: [IframeCardComponent],
 })
 export class FigmaEmbedBlockComponent extends BaseEmbedBlockComponent<FigmaEmbedBlockModel> {
 

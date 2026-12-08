@@ -1,7 +1,6 @@
 import {fakeAsync, TestBed, tick} from '@angular/core/testing';
 import {OverlayContainer} from '@angular/cdk/overlay';
-import {DomSanitizer} from '@angular/platform-browser';
-import {MatIconRegistry} from '@angular/material/icon';
+import {CsIconRegistry} from '@cses/ui';
 import {BlockMenuComponent} from './block-menu';
 import {BlockControllerPlugin} from '../index';
 
@@ -35,7 +34,7 @@ describe('BlockMenuComponent svg icons', () => {
     fixture.detectChanges();
     const actions = Array.from(overlay.querySelectorAll('bc-float-toolbar-item'));
     expect(actions.map(item => item.textContent?.trim())).toEqual(['适应宽度', '均分列宽', '智能调整列宽']);
-    expect(overlay.querySelector('.bc_icon, mat-icon')).toBeNull();
+    expect(overlay.querySelector('.bc_icon, bc-svg-icon')).toBeNull();
     expect(getComputedStyle(actions[0]).display).not.toBe('none');
     expect(getComputedStyle(overlay.querySelector('.bc-float-toolbar__wrapper')!).width).toBe('200px');
     expect(getComputedStyle(overlay.querySelector('.bc-float-toolbar__wrapper')!).padding).toBe('4px');
@@ -62,17 +61,16 @@ describe('BlockMenuComponent svg icons', () => {
     expect(table.setAutoColumnWidths).not.toHaveBeenCalled();
   });
 
-  it('renders sort action svgIcon through MatIconRegistry', async () => {
+  it('renders sort action svgIcon through CsIconRegistry', async () => {
     await TestBed.configureTestingModule({
       imports: [BlockMenuComponent],
     }).compileComponents();
 
-    const registry = TestBed.inject(MatIconRegistry);
-    const sanitizer = TestBed.inject(DomSanitizer);
-    registry.addSvgIconLiteral(
-      'bc_test_sort_icon',
-      sanitizer.bypassSecurityTrustHtml('<svg viewBox="0 0 24 24"><path d="M4 7h16v2H4z"/></svg>'),
-    );
+    const registry = TestBed.inject(CsIconRegistry);
+    registry.register({
+      name: 'bc_test_sort_icon',
+      svg: '<svg viewBox="0 0 24 24"><path d="M4 7h16v2H4z"/></svg>',
+    });
 
     const fixture = TestBed.createComponent(BlockMenuComponent);
     fixture.componentRef.setInput('items', [{
@@ -86,7 +84,7 @@ describe('BlockMenuComponent svg icons', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('mat-icon[data-mat-icon-name="bc_test_sort_icon"] svg')).not.toBeNull();
+    expect(host.querySelector('bc-svg-icon[data-bc-svg-icon="bc_test_sort_icon"] svg')).not.toBeNull();
     expect(host.querySelector('.sort-action use')).toBeNull();
   });
 

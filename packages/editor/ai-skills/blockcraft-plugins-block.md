@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-23
+> Last updated: 2026-12-07
 
 ## ObjectSelectionPlugin（未发布，可选）
 
@@ -253,11 +253,12 @@ new BlockControllerPlugin({
 - A whole-block model selection can activate BlockController without hover only
   for ordinary flow blocks. The `placement-layout` host and all descendants are
   rejected by the same centralized eligibility check.
-- `svgIcon` values are names registered with Angular Material's
-  `MatIconRegistry` and render through `<mat-icon [svgIcon]="…">` in the
-  trigger and nested block menus. Register the icon set before mounting the
-  editor; no global SVG symbol sprite is required. Use `icon` for single-color
-  iconfont classes.
+- `svgIcon` values render through `<bc-svg-icon [svgIcon]="…">` in the trigger
+  and nested block menus: `BcSvgIconComponent` resolves registered / built-in
+  SVGs from `@cses/ui`'s `CsIconRegistry` first and falls back to DOM
+  `<symbol id="…">` `<use>` references (such as `bc-iconfont.js`). Angular
+  Material (`MatIconRegistry` / `<mat-icon>`) is no longer required. Use `icon`
+  for single-color iconfont classes.
 - Interacts with `TranslatePlugin` which provides its own `blockMenuResolver`/`blockMenuActionHandler` pair via `createBlockControllerOptions()`
 
 ### Readonly-aware custom menu items
