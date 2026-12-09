@@ -253,12 +253,13 @@ new BlockControllerPlugin({
 - A whole-block model selection can activate BlockController without hover only
   for ordinary flow blocks. The `placement-layout` host and all descendants are
   rejected by the same centralized eligibility check.
-- `svgIcon` values render through `<bc-svg-icon [svgIcon]="…">` in the trigger
-  and nested block menus: `BcSvgIconComponent` resolves registered / built-in
-  SVGs from `@cses/ui`'s `CsIconRegistry` first and falls back to DOM
-  `<symbol id="…">` `<use>` references (such as `bc-iconfont.js`). Angular
-  Material (`MatIconRegistry` / `<mat-icon>`) is no longer required. Use `icon`
-  for single-color iconfont classes.
+- `svgIcon` values render through `@cses/ui`'s `<cs-icon [csType]="…" useSvg>`
+  in the trigger and nested block menus (with built-in BlockCraft block icons
+  auto-registered via `registerBlockCraftIcons()` / `provideBlockCraftIcons()`):
+  `CsIconComponent` resolves registered / built-in SVGs from `CsIconRegistry`
+  first and falls back to DOM `<symbol id="…">` `<use>` references (such as
+  `bc-iconfont.js`). Angular Material (`MatIconRegistry` / `<mat-icon>`) is no
+  longer required. Use `icon` for single-color iconfont classes.
 - Interacts with `TranslatePlugin` which provides its own `blockMenuResolver`/`blockMenuActionHandler` pair via `createBlockControllerOptions()`
 
 ### Readonly-aware custom menu items

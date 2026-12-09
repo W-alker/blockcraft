@@ -325,11 +325,13 @@ export function checkDtsExternalConsumer(rootDir, packageRoot) {
   const virtualFileName = path.join(rootDir, '__blockcraft_dts_consumer_check__.ts')
   const virtualConsumerSource = `
 import {
-  BcSvgIconComponent,
+  BLOCKCRAFT_COLOR_ICONS,
   BlockCraftDoc,
   ClipboardManager,
   CoreBlockCraftDoc,
   CoreClipboardManager,
+  provideBlockCraftIcons,
+  registerBlockCraftIcons,
   type DocConfig,
 } from '${packageName}';
 
@@ -347,8 +349,12 @@ export function getConsumerClipboard(doc: BlockCraftDoc) {
   return doc.clipboard;
 }
 
-export function acceptSvgIcon(icon: BcSvgIconComponent) {
-  return icon.svgIcon;
+export function getBlockCraftIconProviders() {
+  return {
+    icons: BLOCKCRAFT_COLOR_ICONS,
+    providers: provideBlockCraftIcons(),
+    register: registerBlockCraftIcons,
+  };
 }
 `.trimStart()
 

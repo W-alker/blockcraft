@@ -1,11 +1,12 @@
-import {ChangeDetectionStrategy, Component, ElementRef, HostBinding, Input} from '@angular/core';
-import {BcSvgIconComponent} from '../svg-icon/svg-icon.component';
+import {ChangeDetectionStrategy, Component, ElementRef, HostBinding, inject, Input} from '@angular/core';
+import {CsIconComponent, CsIconRegistry} from '@cses/ui';
+import {registerBlockCraftIcons} from '../svg-icon/blockcraft-color-icons';
 
 @Component({
   selector: 'bc-float-toolbar-item',
   template: `
     @if (svgIcon) {
-      <bc-svg-icon class="bc-toolbar-svg-icon" [svgIcon]="svgIcon"></bc-svg-icon>
+      <cs-icon class="bc-toolbar-svg-icon" [csType]="svgIcon" useSvg [attr.data-bc-svg-icon]="svgIcon"></cs-icon>
     } @else if (icon) {
       <i [class]="['bc_icon',icon]"></i>
     }
@@ -19,14 +20,17 @@ import {BcSvgIconComponent} from '../svg-icon/svg-icon.component';
       width: 1em;
       height: 1em;
       flex: none;
+      vertical-align: middle;
       overflow: visible;
     }
   `],
-  imports: [BcSvgIconComponent],
+  imports: [CsIconComponent],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class BcFloatToolbarItemComponent {
+  private readonly iconRegistry = inject(CsIconRegistry, {optional: true});
+
   @Input()
   name!: string;
 
@@ -38,18 +42,19 @@ export class BcFloatToolbarItemComponent {
 
   @Input()
   @HostBinding('class.active')
-  active?: boolean = false
+  active?: boolean = false;
 
   @Input()
   @HostBinding('class.disabled')
-  disabled?: boolean = false
+  disabled?: boolean = false;
 
   @Input()
-  expandable = false
+  expandable = false;
 
   constructor(
     private readonly el: ElementRef<HTMLElement>,
   ) {
+    registerBlockCraftIcons(this.iconRegistry);
   }
 
   get hostEle() {

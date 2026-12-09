@@ -6,7 +6,7 @@
 
 ## 移除 `@angular/material`、Zoneless 兼容与 DTS 修复（未发布）
 
-`@ccc/blockcraft` 已彻底移除 `@angular/material` 源码导入与 `peerDependencies`：工具栏、块菜单、抓手与斜杠菜单统一通过新增导出的 `BcSvgIconComponent`（优先查 `@cses/ui` 的 `CsIconRegistry`，未命中时降级到 DOM `<symbol>` `<use>`）渲染多色图标，`SnapshotViewerComponent` 同步切至 `CsIconRegistry` + DOM `<symbol>` 兜底。领域基类重命名并公开导出为 `CoreBlockCraftDoc` 与 `CoreClipboardManager`，彻底消除发布 DTS 中的 `BlockCraftDoc$1` / `ClipboardManager$1`。全包 163/163 组件均启用 `OnPush`、零旧控制流（`*ngIf`/`*ngFor`）、零 `isInAngularZone()`，并已通过无 `zone.js` 的 `provideZonelessChangeDetection()` 验证。详见 `blockcraft-app.md`、`blockcraft-plugins-block.md` 与 `MIGRATIONS.md`。
+`@ccc/blockcraft` 已彻底移除 `@angular/material` 源码导入与 `peerDependencies`：工具栏、块菜单、抓手与斜杠菜单统一直接使用 `@cses/ui` 的 `<cs-icon useSvg>` 渲染多色图标，并内置导出 `BLOCKCRAFT_COLOR_ICONS` / `provideBlockCraftIcons()` / `registerBlockCraftIcons()` 将 16 个 BlockCraft 多色块图标注册到 `CsIconRegistry`（未命中时由 `CsIconComponent` 自动降级到 DOM `<symbol>` `<use>`），`SnapshotViewerComponent` 同步切至 `CsIconRegistry` + DOM `<symbol>` 兜底。领域基类重命名并公开导出为 `CoreBlockCraftDoc` 与 `CoreClipboardManager`，彻底消除发布 DTS 中的 `BlockCraftDoc$1` / `ClipboardManager$1`。全包 162/162 组件均启用 `OnPush`、零旧控制流（`*ngIf`/`*ngFor`）、零 `isInAngularZone()`，并已通过无 `zone.js` 的 `provideZonelessChangeDetection()` 验证。详见 `blockcraft-app.md`、`blockcraft-plugins-block.md` 与 `MIGRATIONS.md`。
 
 ## 行内图片与行内对象左右环绕收口（0.12.33）
 

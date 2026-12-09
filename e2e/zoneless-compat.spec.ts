@@ -88,7 +88,7 @@ test('runtime mode matches configuration and fixed toolbar undo/redo refreshes r
   expect(errors).toEqual([])
 })
 
-test('bc-svg-icon renders real SVG symbols in slash menu without @angular/material remnants', async ({
+test('cs-icon renders real SVG icons in slash menu without @angular/material remnants', async ({
   page,
 }) => {
   const errors = collectRuntimeErrors(page)
@@ -115,7 +115,7 @@ test('bc-svg-icon renders real SVG symbols in slash menu without @angular/materi
 
   const iconAudit = await menu.evaluate(panel => {
     const matIcons = panel.querySelectorAll('mat-icon').length
-    const svgIcons = Array.from(panel.querySelectorAll('bc-svg-icon'))
+    const svgIcons = Array.from(panel.querySelectorAll('cs-icon[data-bc-svg-icon]'))
     const details = svgIcons.map(icon => {
       const name = icon.getAttribute('data-bc-svg-icon') ?? ''
       const svg = icon.querySelector('svg')

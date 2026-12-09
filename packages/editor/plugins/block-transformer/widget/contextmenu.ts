@@ -5,11 +5,12 @@ import {
   DestroyRef,
   ElementRef,
   EventEmitter,
+  inject,
   Input,
   Output,
 } from "@angular/core";
-import { CsIconComponent } from "@cses/ui";
-import { BcSvgIconComponent } from "../../../components/svg-icon/svg-icon.component";
+import { CsIconComponent, CsIconRegistry } from "@cses/ui";
+import { registerBlockCraftIcons } from "../../../components/svg-icon/blockcraft-color-icons";
 import {asapScheduler, auditTime, Subject} from "rxjs";
 import { EditableBlockComponent, OneShotRangeAnchor } from "../../../framework";
 import { sliceDelta } from "../../../global";
@@ -57,10 +58,12 @@ const NAV_PIN_WINDOW_MS = 300;
           [attr.data-index]="idx"
         >
           @if (item.svgIcon) {
-            <bc-svg-icon
-              [svgIcon]="item.svgIcon"
+            <cs-icon
+              [csType]="item.svgIcon"
+              useSvg
+              [attr.data-bc-svg-icon]="item.svgIcon"
               style="width: 1em; height: 1em"
-            ></bc-svg-icon>
+            ></cs-icon>
           } @else if (item.csIcon) {
             <cs-icon [csType]="item.csIcon"></cs-icon>
           } @else {
@@ -109,7 +112,7 @@ const NAV_PIN_WINDOW_MS = 300;
   `,
   styleUrls: ["contextmenu.scss"],
   standalone: true,
-  imports: [BcSvgIconComponent, CsIconComponent],
+  imports: [CsIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     "[class]": `'bc-scrollable-container'`,
@@ -137,11 +140,15 @@ export class BlockTransformContextMenu {
   private keyboardCapture?: BlockTransformerKeyboardCapture;
   private readonly queryRefresh$ = new Subject<void>();
 
+  private readonly iconRegistry = inject(CsIconRegistry, { optional: true });
+
   constructor(
     public readonly cdr: ChangeDetectorRef,
     public readonly host: ElementRef<HTMLElement>,
     public readonly destroyRef: DestroyRef,
-  ) {}
+  ) {
+    registerBlockCraftIcons(this.iconRegistry);
+  }
 
   ngOnInit() {
     // activeBlock 可能在菜单打开瞬间被远端删除：parentBlock 变 null，

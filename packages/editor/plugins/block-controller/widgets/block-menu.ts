@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, EventEmitter, inject, Input, Output } from "@angular/core";
 import { NgComponentOutlet, NgTemplateOutlet } from "@angular/common";
-import {CsSwitchComponent} from '@cses/ui';
+import { CsIconComponent, CsIconRegistry, CsSwitchComponent } from '@cses/ui';
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
-import { BcSvgIconComponent } from "../../../components/svg-icon/svg-icon.component";
+import { registerBlockCraftIcons } from "../../../components/svg-icon/blockcraft-color-icons";
 import {
   BlockMenuActionEvent,
   BlockMenuDropdownItem,
@@ -80,7 +80,7 @@ import {
                         [attr.title]="action.label"
                         (mousedown)="onSortActionClick(item, action, path, $event)">
                   @if (action.svgIcon) {
-                    <bc-svg-icon class="sort-action-svg" [svgIcon]="action.svgIcon"></bc-svg-icon>
+                    <cs-icon class="sort-action-svg" [csType]="action.svgIcon" useSvg [attr.data-bc-svg-icon]="action.svgIcon"></cs-icon>
                   } @else if (action.icon) {
                     <i [class]="['bc_icon', action.icon]"></i>
                   } @else {
@@ -211,7 +211,7 @@ import {
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
     BcOverlayTriggerDirective,
-    BcSvgIconComponent,
+    CsIconComponent,
     NgTemplateOutlet,
     NgComponentOutlet
   ],
@@ -219,6 +219,12 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BlockMenuComponent {
+  private readonly iconRegistry = inject(CsIconRegistry, { optional: true });
+
+  constructor() {
+    registerBlockCraftIcons(this.iconRegistry);
+  }
+
   @Input() compact = false
 
   @Input()

@@ -9,7 +9,7 @@
   color: var(--bc-color);
 
   ::ng-deep {
-    bc-svg-icon svg {
+    cs-icon svg {
       vertical-align: top;
     }
   }
@@ -47,7 +47,6 @@
       border-radius: 4px;
       cursor: pointer;
 
-      > bc-svg-icon,
       > cs-icon,
       > i {
         flex: none;

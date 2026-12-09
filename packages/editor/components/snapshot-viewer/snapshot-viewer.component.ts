@@ -10,6 +10,7 @@ import {
   inject,
 } from "@angular/core";
 import {CsIconRegistry} from "@cses/ui";
+import {registerBlockCraftIcons} from "../svg-icon/blockcraft-color-icons";
 import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
 import {createSnapshotRenderer} from "../../snapshot-viewer/create-snapshot-renderer";
 import {SnapshotRenderer, SnapshotViewerOptions} from "../../snapshot-viewer/types";
@@ -32,6 +33,7 @@ export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDest
   private viewReady = false
 
   constructor(private readonly elementRef: ElementRef<HTMLElement>) {
+    registerBlockCraftIcons(this.csIconRegistry)
   }
 
   ngAfterViewInit(): void {

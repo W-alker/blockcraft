@@ -6,9 +6,9 @@
 
 ## 移除 `@angular/material`、DTS 导出修复与 Zoneless 宿主接入（未发布）
 
-- **依赖范围**：`@ccc/blockcraft` 已移除 `@angular/material` peerDependency；`@angular/*` 与 `@angular/cdk` peerDependencies 放宽至 `>=20.0.0 <23.0.0`，`@cses/ui` 放宽至 `>=4.37.7 <5.0.0`。
-- **多色 SVG 图标**：内置工具栏、块菜单、斜杠菜单改用 `BcSvgIconComponent`（`<bc-svg-icon [svgIcon]="...">`），`SnapshotViewerComponent` 也同步移除 `MatIconRegistry` 依赖；优先从 `@cses/ui` 的 `CsIconRegistry`（`resolveNamespaced` / `resolveBuiltIn`）解析，未注册时回退到全局 DOM `<symbol id="...">`（如 `bc-iconfont.js`）。宿主无需再为 BlockCraft 注册 `MatIconRegistry`。
-- **Zoneless 宿主**：支持 `provideZonelessChangeDetection()` 且不加载 `zone.js`。所有组件（163/163）均为 `OnPush`，工具栏/缩放器/物料设置等交互链路均不依赖 `ngZone.run()` 触发脏检查；`SnapshotViewer` 的卡片渲染器在无 `Zone` 环境下自动改用 `provideZonelessChangeDetection()`。
+- **依赖范围**：`@ccc/blockcraft` 已移除 `@angular/material` peerDependency；`@angular/*` 与 `@angular/cdk` peerDependencies 放宽至 `>=20.0.0 <23.0.0`，`@cses/ui` 为 `>=4.40.0-beta.0 <5.0.0`。
+- **多色 SVG 图标**：内置工具栏、块菜单、抓手与斜杠菜单直接使用 `@cses/ui` 的 `<cs-icon [csType]="..." useSvg>` 渲染，并通过 `provideBlockCraftIcons()` / `registerBlockCraftIcons()` 自动注册 16 个 BlockCraft 多色块图标到 `CsIconRegistry`（未注册时由 `CsIconComponent` 自动回退到全局 DOM `<symbol id="...">`）；`SnapshotViewerComponent` 也同步移除 `MatIconRegistry` 依赖。宿主无需再为 BlockCraft 注册 `MatIconRegistry`。
+- **Zoneless 宿主**：支持 `provideZonelessChangeDetection()` 且不加载 `zone.js`。所有组件（162/162）均为 `OnPush`，工具栏/缩放器/物料设置等交互链路均不依赖 `ngZone.run()` 触发脏检查；`SnapshotViewer` 的卡片渲染器在无 `Zone` 环境下自动改用 `provideZonelessChangeDetection()`。
 - **DTS 类型**：核心基类已正式命名为 `CoreBlockCraftDoc` 与 `CoreClipboardManager` 并公开导出，发布包 `index.d.ts` 不再出现未导出的 `BlockCraftDoc$1` / `ClipboardManager$1`，宿主可移除 postinstall 声明修补脚本。
 
 ## 关闭文档时的本机未完成上传（0.12.26）

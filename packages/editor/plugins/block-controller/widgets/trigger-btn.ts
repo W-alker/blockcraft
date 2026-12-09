@@ -6,6 +6,7 @@ import {
   Component, ElementRef,
   EventEmitter,
   HostListener,
+  inject,
   Input,
   Output,
   ViewChild,
@@ -35,8 +36,8 @@ import {
   IContextMenuItem
 } from "../types";
 import { parseInt } from "lib0/number";
-import { CsTooltipDirective } from "@cses/ui";
-import { BcSvgIconComponent } from "../../../components/svg-icon/svg-icon.component";
+import { CsIconComponent, CsIconRegistry, CsTooltipDirective } from "@cses/ui";
+import { registerBlockCraftIcons } from "../../../components/svg-icon/blockcraft-color-icons";
 import { BlockMenuComponent } from "./block-menu";
 
 const ALIGN_LIST: IContextMenuItem[] = PARAGRAPH_ALIGNMENT_OPTIONS.map(item => ({
@@ -143,7 +144,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
 
     <ng-template #icon let-item>
       @if (item?.svgIcon) {
-        <bc-svg-icon class="bc-block-svg-icon" [svgIcon]="item.svgIcon"></bc-svg-icon>
+        <cs-icon class="bc-block-svg-icon" [csType]="item.svgIcon" useSvg [attr.data-bc-svg-icon]="item.svgIcon"></cs-icon>
       } @else {
         <i [class]="item?.icon" style="color: var(--bc-active-color);"></i>
       }
@@ -261,7 +262,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
     </ng-template>
   `,
   styleUrls: ['./trigger-btn.scss'],
-  imports: [NgTemplateOutlet, BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective, CsTooltipDirective, BcSvgIconComponent, BlockMenuComponent],
+  imports: [NgTemplateOutlet, BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective, CsTooltipDirective, CsIconComponent, BlockMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     // The handle is editor chrome rather than native flow-selection content.
@@ -409,10 +410,13 @@ export class TriggerBtn {
   @Output()
   closed = new EventEmitter<void>()
 
+  private readonly iconRegistry = inject(CsIconRegistry, { optional: true });
+
   constructor(
     public cdr: ChangeDetectorRef,
     private host: ElementRef<HTMLElement>,
   ) {
+    registerBlockCraftIcons(this.iconRegistry);
   }
 
   menuDisabled = false

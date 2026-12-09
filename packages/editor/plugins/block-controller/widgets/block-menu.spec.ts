@@ -34,7 +34,7 @@ describe('BlockMenuComponent svg icons', () => {
     fixture.detectChanges();
     const actions = Array.from(overlay.querySelectorAll('bc-float-toolbar-item'));
     expect(actions.map(item => item.textContent?.trim())).toEqual(['适应宽度', '均分列宽', '智能调整列宽']);
-    expect(overlay.querySelector('.bc_icon, bc-svg-icon')).toBeNull();
+    expect(overlay.querySelector('.bc_icon, cs-icon')).toBeNull();
     expect(getComputedStyle(actions[0]).display).not.toBe('none');
     expect(getComputedStyle(overlay.querySelector('.bc-float-toolbar__wrapper')!).width).toBe('200px');
     expect(getComputedStyle(overlay.querySelector('.bc-float-toolbar__wrapper')!).padding).toBe('4px');
@@ -84,7 +84,7 @@ describe('BlockMenuComponent svg icons', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('bc-svg-icon[data-bc-svg-icon="bc_test_sort_icon"] svg')).not.toBeNull();
+    expect(host.querySelector('cs-icon[data-bc-svg-icon="bc_test_sort_icon"] svg')).not.toBeNull();
     expect(host.querySelector('.sort-action use')).toBeNull();
   });
 

@@ -1,1 +1,1 @@
-export * from './svg-icon.component';
+export * from './blockcraft-color-icons';

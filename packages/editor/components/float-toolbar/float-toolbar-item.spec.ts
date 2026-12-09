@@ -21,7 +21,7 @@ describe('BcFloatToolbarItemComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('bc-svg-icon[data-bc-svg-icon="bc_test_toolbar_icon"] svg')).not.toBeNull();
+    expect(host.querySelector('cs-icon[data-bc-svg-icon="bc_test_toolbar_icon"] svg')).not.toBeNull();
     expect(host.querySelector('use')).toBeNull();
   });
 
@@ -35,7 +35,7 @@ describe('BcFloatToolbarItemComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    const use = host.querySelector('bc-svg-icon[data-bc-svg-icon="bc_test_sprite_only_icon"] svg use');
+    const use = host.querySelector('cs-icon[data-bc-svg-icon="bc_test_sprite_only_icon"] svg use');
     expect(use).not.toBeNull();
     expect(use?.getAttribute('href')).toBe('#bc_test_sprite_only_icon');
   });
