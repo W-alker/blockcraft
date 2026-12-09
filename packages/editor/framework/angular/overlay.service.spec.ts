@@ -744,4 +744,134 @@ describe('DocOverlayService', () => {
       h.cleanup()
     }
   })
+
+  it('defers reading overlay geometry until positioned and still repositions on subsequent resize', () => {
+    const h = createOverlayHarness()
+    let widthReads = 0
+    let heightReads = 0
+    let currentWidth = 28
+    let currentHeight = 28
+    Object.defineProperty(h.overlayElement, 'offsetWidth', {
+      configurable: true,
+      get: () => {
+        widthReads++
+        return currentWidth
+      },
+    })
+    Object.defineProperty(h.overlayElement, 'offsetHeight', {
+      configurable: true,
+      get: () => {
+        heightReads++
+        return currentHeight
+      },
+    })
+
+    const observed: Element[] = []
+    let roCallback: ResizeObserverCallback | null = null
+    const OriginalResizeObserver = window.ResizeObserver
+    class FakeResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        roCallback = cb
+      }
+      observe(el: Element) {
+        observed.push(el)
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+
+    const queuedFrames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    spyOn(window, 'cancelAnimationFrame')
+
+    ;(window as any).ResizeObserver = FakeResizeObserver
+    try {
+      h.service.createConnectedOverlay({
+        target: h.targetElement,
+        component: TestOverlayComponent,
+      }, h.close$)
+
+      // No synchronous layout read on overlayElement during attach before first CD.
+      expect(widthReads).toBe(0)
+      expect(heightReads).toBe(0)
+      expect(observed).toContain(h.overlayElement)
+
+      // Drain initial clamp frame (clamp only, no forced updatePosition).
+      while (queuedFrames.length) queuedFrames.shift()!(16)
+      expect(h.overlayRef.updatePosition).not.toHaveBeenCalled()
+
+      // First ResizeObserver delivery establishes baseline without triggering a spurious reposition.
+      roCallback!([{target: h.overlayElement} as unknown as ResizeObserverEntry], {} as ResizeObserver)
+      while (queuedFrames.length) queuedFrames.shift()!(32)
+      expect(h.overlayRef.updatePosition).not.toHaveBeenCalled()
+
+      // A genuine later resize schedules a full reposition.
+      currentWidth = 500
+      roCallback!([{target: h.overlayElement} as unknown as ResizeObserverEntry], {} as ResizeObserver)
+      expect(queuedFrames.length).toBe(1)
+      queuedFrames.shift()!(48)
+      expect(h.overlayRef.updatePosition).toHaveBeenCalledTimes(1)
+    } finally {
+      ;(window as any).ResizeObserver = OriginalResizeObserver
+      h.cleanup()
+    }
+  })
+
+  it('repositions when overlay grows between initial positionChanges and first ResizeObserver delivery', () => {
+    const h = createOverlayHarness()
+    let currentWidth = 300
+    let currentHeight = 200
+    Object.defineProperty(h.overlayElement, 'offsetWidth', {
+      configurable: true,
+      get: () => currentWidth,
+    })
+    Object.defineProperty(h.overlayElement, 'offsetHeight', {
+      configurable: true,
+      get: () => currentHeight,
+    })
+
+    let roCallback: ResizeObserverCallback | null = null
+    const OriginalResizeObserver = window.ResizeObserver
+    class FakeResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        roCallback = cb
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    const queuedFrames: FrameRequestCallback[] = []
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    spyOn(window, 'cancelAnimationFrame')
+
+    ;(window as any).ResizeObserver = FakeResizeObserver
+    try {
+      h.service.createConnectedOverlay({
+        target: h.targetElement,
+        component: TestOverlayComponent,
+      }, h.close$)
+
+      // CDK initial apply() positions against 300x200 and emits positionChanges.
+      ;(h.flexiblePosition.positionChanges as Subject<any>).next({connectionPair: {originX: 'start'}})
+      while (queuedFrames.length) queuedFrames.shift()!(16)
+      h.overlayRef.updatePosition.calls.reset()
+
+      // Overlay expands before first ResizeObserver tick -> triggers reposition.
+      currentWidth = 500
+      roCallback!([{target: h.overlayElement} as unknown as ResizeObserverEntry], {} as ResizeObserver)
+      expect(queuedFrames.length).toBe(1)
+      queuedFrames.shift()!(32)
+      expect(h.overlayRef.updatePosition).toHaveBeenCalledTimes(1)
+    } finally {
+      ;(window as any).ResizeObserver = OriginalResizeObserver
+      h.cleanup()
+    }
+  })
 })

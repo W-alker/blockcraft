@@ -18,4 +18,15 @@ describe('DividerToolbarComponent', () => {
     expect(buttons[0].getAttribute('aria-expanded')).toBe('true');
     fixture.destroy();
   });
+
+  it('keeps transparent button background before initial change detection so cs-btn-text causes no flash', () => {
+    const fixture = TestBed.configureTestingModule({imports: [DividerToolbarComponent]})
+      .createComponent(DividerToolbarComponent);
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    fixture.detectChanges();
+    expect(button.classList.contains('cs-btn-text')).toBeTrue();
+    expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    fixture.destroy();
+  });
 });

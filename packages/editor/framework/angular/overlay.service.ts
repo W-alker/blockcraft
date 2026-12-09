@@ -746,17 +746,27 @@ export class DocOverlayService {
         });
       };
 
+      let resizeObserver: ResizeObserver | undefined;
+      // Defer reading overlay geometry until CDK's initial positioning or the
+      // first ResizeObserver delivery; a synchronous offsetWidth/offsetHeight
+      // read right after attach() forces style resolution before the portal
+      // component's first change detection pass, causing CSS transitions (e.g.
+      // cs-button transitioning from UA gray to cs-btn-text transparent).
+      let lastOverlayWidth: number | null = null;
+      let lastOverlayHeight: number | null = null;
+
       connection.strategy.positionChanges
         .pipe(takeUntil(close$))
         .subscribe(change => {
+          if (lastOverlayWidth === null || lastOverlayHeight === null) {
+            lastOverlayWidth = overlayRef.overlayElement?.offsetWidth ?? 0;
+            lastOverlayHeight = overlayRef.overlayElement?.offsetHeight ?? 0;
+          }
           if (change.connectionPair === connection.position) return;
           connection.position = change.connectionPair;
           scheduleClamp();
         });
 
-      let resizeObserver: ResizeObserver | undefined;
-      let lastOverlayWidth = overlayRef.overlayElement?.offsetWidth ?? 0;
-      let lastOverlayHeight = overlayRef.overlayElement?.offsetHeight ?? 0;
       if (typeof ResizeObserver !== 'undefined' && this.doc.scrollContainer) {
         resizeObserver = new ResizeObserver((entries) => {
           let overlayResized = false;
@@ -764,7 +774,10 @@ export class DocOverlayService {
             if (entry.target === overlayRef.overlayElement) {
               const nextWidth = overlayRef.overlayElement.offsetWidth;
               const nextHeight = overlayRef.overlayElement.offsetHeight;
-              if (nextWidth !== lastOverlayWidth || nextHeight !== lastOverlayHeight) {
+              if (lastOverlayWidth === null || lastOverlayHeight === null) {
+                lastOverlayWidth = nextWidth;
+                lastOverlayHeight = nextHeight;
+              } else if (nextWidth !== lastOverlayWidth || nextHeight !== lastOverlayHeight) {
                 lastOverlayWidth = nextWidth;
                 lastOverlayHeight = nextHeight;
                 overlayResized = true;

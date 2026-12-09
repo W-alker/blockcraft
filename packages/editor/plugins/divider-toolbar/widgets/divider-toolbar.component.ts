@@ -21,7 +21,7 @@ import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
   `,
   styles: `
     :host{display:block;box-sizing:border-box;width:28px;padding:2px;border:1px solid var(--bc-float-toolbar-divider-color);border-radius:7px;background:var(--bc-float-toolbar-bg);box-shadow:var(--bc-fixed-toolbar-shadow);color:var(--bc-float-toolbar-item-color)}
-    .cs-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:22px;min-width:22px;height:22px;min-height:22px;padding:0;border-radius:4px;color:inherit}
+    .cs-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:22px;min-width:22px;height:22px;min-height:22px;padding:0;border-radius:4px;background:transparent;color:inherit}
     cs-icon{font-size:13px}
     .cs-btn:hover:not(:disabled){background:var(--bc-float-toolbar-item-hover-bg)}
     .cs-btn.active{background:var(--bc-active-color-lighter);color:var(--bc-active-color)}
