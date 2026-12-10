@@ -843,9 +843,10 @@ export class TextToolbarHelper {
     const savedJson = selection.toJSON()
     const idMap = new Map<string, string>()
 
+    this.doc.crud?.undoManager?.stopCapturing?.()
     this.doc.selection.setSuppressRecalculate(true)
-    void this.doc.chain()
-      .transact(() => {
+    try {
+      this.doc.crud.transact(() => {
         between.forEach(id => {
           if (this.blockNodeType(id) !== BlockNodeType.editable) return
           if (this.isPlainTextBlock(id) || this.blockFlavour(id) === flavour) return
@@ -859,40 +860,16 @@ export class TextToolbarHelper {
           this.doc.crud.replaceWithSnapshots(id, [newBlock])
         })
       })
-      .run()
-      .finally(() => {
-        // 等 Angular 同步插入完成 + 一帧 layout 后再放开。后台页或视图切换
-        // 可能长期不执行 RAF，因此再提供一个 timeout 终止保证；两条路径共享
-        // 同一个幂等 finalizer，避免重复 replay。
-        let done = false
-        let frameId: number | null = null
-        let timeoutId: ReturnType<typeof setTimeout> | null = null
-        const finishRestore = () => {
-          if (done) return
-          done = true
-          if (frameId !== null) cancelAnimationFrame(frameId)
-          if (timeoutId !== null) clearTimeout(timeoutId)
-          try {
-            // 用 idMap remap 老选区，恢复焦点到对应的新块。
-            // 未被替换的块（已是目标 flavour / plainTextOnly）id 不变。
-            const remapId = (id: string) => idMap.get(id) ?? id
-            this.doc.selection.replay({
-              anchor: { ...savedJson.anchor, blockId: remapId(savedJson.anchor.blockId) },
-              head: { ...savedJson.head, blockId: remapId(savedJson.head.blockId) },
-              commonParent: remapId(savedJson.commonParent),
-            })
-          } catch {
-          } finally {
-            this.doc.selection.setSuppressRecalculate(false)
-          }
-        }
-
-        timeoutId = setTimeout(finishRestore, 100)
-        try {
-          frameId = requestAnimationFrame(finishRestore)
-        } catch {
-          finishRestore()
-        }
+      this.doc.crud?.undoManager?.stopCapturing?.()
+      const remapId = (id: string) => idMap.get(id) ?? id
+      this.doc.selection.replay({
+        anchor: { ...savedJson.anchor, blockId: remapId(savedJson.anchor.blockId) },
+        head: { ...savedJson.head, blockId: remapId(savedJson.head.blockId) },
+        commonParent: remapId(savedJson.commonParent),
       })
+    } catch {
+    } finally {
+      this.doc.selection.setSuppressRecalculate(false)
+    }
   }
 }

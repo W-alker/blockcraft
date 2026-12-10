@@ -189,6 +189,7 @@ export class BlockTransformerPlugin extends DocPlugin {
     const newBlock = doc.schemas.createSnapshot(to, [deltas, from.props]);
     const replacements = [newBlock];
     preserveTransformPlaceholder(doc, from, replacements);
+    doc.crud?.undoManager?.stopCapturing?.();
     void doc
       .chain()
       .replaceWithSnapshots(from.id, replacements)

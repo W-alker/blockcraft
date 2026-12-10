@@ -140,10 +140,38 @@ function capturePoint(
     return {type: 'table-cell', blockId: point.blockId, tableId: point.tableId}
   }
 
-  const block = doc.getBlockById(point.blockId)
+  const block = readBlock(point.blockId, doc)
+  if (block) {
+    if (point.type === 'boundary') {
+      if (block.nodeType === BlockNodeType.editable) return null
+      const children = block.yBlock.get('children') as Y.Array<string>
+      if (!(children instanceof Y.Array)) return null
+      const index = clamp(point.index, 0, children.length)
+      return {
+        type: 'boundary',
+        blockId: point.blockId,
+        index,
+        position: Y.createRelativePositionFromTypeIndex(children, index, 0),
+      }
+    }
+
+    if (!doc.isEditable(block)) return null
+    const index = clamp(point.offset, 0, block.textLength)
+    return {
+      type: 'text',
+      blockId: point.blockId,
+      position: Y.createRelativePositionFromTypeIndex(block.yText, index, 0),
+    }
+  }
+
+  // Model-first fallback for offscreen virtualized endpoints whose Angular
+  // component view has been evicted or not yet created.
+  const yBlock = readModelYBlock(point.blockId, doc)
+  if (!yBlock) return null
+  const nodeType = yBlock.get('nodeType')
   if (point.type === 'boundary') {
-    if (block.nodeType === BlockNodeType.editable) return null
-    const children = block.yBlock.get('children') as Y.Array<string>
+    if (nodeType === BlockNodeType.editable) return null
+    const children = yBlock.get('children')
     if (!(children instanceof Y.Array)) return null
     const index = clamp(point.index, 0, children.length)
     return {
@@ -154,12 +182,14 @@ function capturePoint(
     }
   }
 
-  if (!doc.isEditable(block)) return null
-  const index = clamp(point.offset, 0, block.textLength)
+  if (nodeType !== BlockNodeType.editable) return null
+  const yText = yBlock.get('children')
+  if (!(yText instanceof Y.Text)) return null
+  const index = clamp(point.offset, 0, yText.length)
   return {
     type: 'text',
     blockId: point.blockId,
-    position: Y.createRelativePositionFromTypeIndex(block.yText, index, 0),
+    position: Y.createRelativePositionFromTypeIndex(yText, index, 0),
   }
 }
 
@@ -272,19 +302,21 @@ function collectStructuralPositions(
   ].filter((id): id is string => !!id)
 
   for (const seed of seeds) {
-    let current = readBlock(seed, doc)
-    while (current?.parentId) {
-      const key = `${current.id}:${current.parentId}`
+    let currentId: string | null = seed
+    while (currentId) {
+      const parentId = readParentId(currentId, doc)
+      if (!parentId) break
+      const key = `${currentId}:${parentId}`
       if (visited.has(key)) break
       visited.add(key)
-      const parent = readBlock(current.parentId, doc)
-      if (!parent) break
+      const siblingIds = readChildrenIds(parentId, doc)
+      if (!siblingIds) break
       result.push({
-        blockId: current.id,
-        parentId: parent.id,
-        index: parent.childrenIds.indexOf(current.id),
+        blockId: currentId,
+        parentId,
+        index: siblingIds.indexOf(currentId),
       })
-      current = parent
+      currentId = parentId
     }
   }
 
@@ -301,10 +333,34 @@ function collectAncestorIds(
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId)
     result.add(currentId)
-    const block = readBlock(currentId, doc)
-    if (!block) return
-    currentId = block.parentId ?? null
+    currentId = readParentId(currentId, doc)
   }
+}
+
+function readModelYBlock(blockId: string, doc: BlockCraft.Doc) {
+  const model = (doc as Partial<Pick<BlockCraft.Doc, 'model'>>).model
+  if (typeof model?.exists !== 'function' || typeof model?.getYBlock !== 'function') {
+    return undefined
+  }
+  return model.exists(blockId) ? model.getYBlock(blockId) : undefined
+}
+
+function readParentId(blockId: string, doc: BlockCraft.Doc): string | null {
+  const model = (doc as Partial<Pick<BlockCraft.Doc, 'model'>>).model
+  if (typeof model?.exists === 'function' && typeof model?.getParentId === 'function' && model.exists(blockId)) {
+    return model.getParentId(blockId)
+  }
+  const block = readBlock(blockId, doc)
+  return block?.parentId ?? null
+}
+
+function readChildrenIds(blockId: string, doc: BlockCraft.Doc): readonly string[] | null {
+  const model = (doc as Partial<Pick<BlockCraft.Doc, 'model'>>).model
+  if (typeof model?.exists === 'function' && typeof model?.getChildrenIds === 'function' && model.exists(blockId)) {
+    return model.getChildrenIds(blockId)
+  }
+  const block = readBlock(blockId, doc)
+  return block?.childrenIds ?? null
 }
 
 function readConnectedBlock(

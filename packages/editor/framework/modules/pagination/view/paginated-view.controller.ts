@@ -96,6 +96,7 @@ export class PaginatedViewController {
   private _inlineProjectionFailureCount = 0;
   private _pendingSparseContainerStyles = false;
   private _surfaceMeasurementDeferred = false;
+  private _knownRootIds: string[] = [];
   /** 上一轮会直接改变根块 border-box 的分页投影，用于覆盖本轮的移除操作。 */
   private _layoutOwnedRootIds = new Set<string>();
   private readonly _onFontsLoadingDone: EventListener = () => {
@@ -193,6 +194,7 @@ export class PaginatedViewController {
         this._frameLayer.mount();
       }
       this._syncMountedViews(this._mountedRootIds());
+      this._knownRootIds = [...this.doc.model.getChildrenIds(this.doc.rootId)];
       this._theme = this.doc.theme;
       this._runShadowMutation('enable-context', () => {
         this.layoutCoordinator.syncRootOrder();
@@ -294,6 +296,9 @@ export class PaginatedViewController {
             // that complete owner handoff, not only across IME composition.
             this._sparseProjectionUpdateDeferred = true;
           }
+          const nextRootIds = [...this.doc.model.getChildrenIds(this.doc.rootId)];
+          this._gapApplier.remapReplacedRoots?.(this._knownRootIds, nextRootIds);
+          this._knownRootIds = nextRootIds;
           this._heightSource.clearLayoutOwnedResize();
           this._inlineBreaks.invalidate(
             change.affectedRootIds ?? this._mountedRootIds(),
@@ -1453,6 +1458,7 @@ export class PaginatedViewController {
     this._clearSparseIdlePrefetchMeasurementBatch();
     if (!this._enabled) return;
     this._enabled = false;
+    this._knownRootIds = [];
     try {
       const rafId = this._rafId;
       this._rafId = 0;

@@ -18,6 +18,7 @@ import {ORIGIN_READONLY_VIEW_PROJECTION} from "./origins"
 type MockBlockRef = {
   instance: MockBlockInstance
   hostView: { destroyed: boolean }
+  setInput: (name: string, value: unknown) => void
 }
 
 type MockChildrenRenderRef = {
@@ -141,7 +142,14 @@ const createBlockRef = (
       yBlock,
       parentId,
     ),
-    hostView: { destroyed: false }
+    hostView: { destroyed: false },
+    setInput: (name: string, value: unknown) => {
+      if (name === 'yBlock') {
+        ;(ref.instance as { yBlock: YBlock }).yBlock = value as YBlock
+      } else if (name === 'model') {
+        ;(ref.instance as unknown as { _native?: unknown })._native = value
+      }
+    },
   }
   store.set(ref.instance.id, ref)
   return ref

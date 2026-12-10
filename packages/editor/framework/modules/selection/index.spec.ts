@@ -1345,6 +1345,71 @@ describe('SelectionManager DOM selection normalization', () => {
     doc.onDestroy$.next();
   });
 
+  it('keeps the viewport stable on undo when a multi-block selection overlaps the viewport even if head is offscreen', async () => {
+    const {manager, blockHost, rootHost, doc} = createManager();
+    const leading1 = createBlockGapSpace('before');
+    const trailing1 = createBlockGapSpace('after');
+    blockHost.append(leading1, document.createElement('div'), trailing1);
+
+    const block2Host = document.createElement('div');
+    block2Host.setAttribute('data-block-id', 'block-2');
+    const leading2 = createBlockGapSpace('before');
+    const trailing2 = createBlockGapSpace('after');
+    block2Host.append(leading2, document.createElement('div'), trailing2);
+    rootHost.appendChild(block2Host);
+
+    ;(doc.root as any).childrenIds = ['block-1', 'block-2'];
+    const baseGetBlock = doc.getBlockById.bind(doc);
+    ;(doc as any).getBlockById = (id: string) => {
+      if (id === 'block-2') {
+        return {
+          id: 'block-2',
+          nodeType: BlockNodeType.block,
+          hostElement: block2Host,
+          parentId: 'root',
+          parentBlock: doc.root,
+          getIndexOfParent: () => 1,
+          textContent: () => 'second block',
+        };
+      }
+      return baseGetBlock(id);
+    };
+
+    Object.defineProperty(rootHost, 'scrollTop', {value: 120, writable: true});
+    spyOn(rootHost, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 100, 300, 200));
+    // anchor (block-1) is visible inside [100, 300]; head (block-2) is offscreen at y=460 (> 300).
+    spyOn(leading1, 'getBoundingClientRect').and.returnValue(new DOMRect(20, 140, 1, 24));
+    spyOn(trailing2, 'getBoundingClientRect').and.returnValue(new DOMRect(20, 460, 1, 24));
+
+    const scrollToBlock = jasmine.createSpy('scrollToBlock').and.returnValue(Promise.resolve(true));
+    ;(doc as any).scrollContainer = rootHost;
+    ;(doc as any).virtualization = {
+      enabled: true,
+      ensureViewMounted: jasmine.createSpy('ensureViewMounted'),
+      scrollToBlock,
+    };
+
+    const source = {
+      anchor: {blockId: 'block-1', type: 'gap' as const, side: 'before' as const},
+      head: {blockId: 'block-2', type: 'gap' as const, side: 'after' as const},
+      commonParent: 'root',
+    };
+    manager.restoreBookmark({
+      anchor: {type: 'gap', blockId: 'block-1', side: 'before'},
+      head: {type: 'gap', blockId: 'block-2', side: 'after'},
+      source,
+      dependencyBlockIds: new Set(['root', 'block-1', 'block-2']),
+      structuralPositions: [],
+    });
+    await nextTick();
+
+    expect(scrollToBlock).not.toHaveBeenCalled();
+    expect(rootHost.scrollTop).toBe(120);
+    document.getSelection()?.removeAllRanges();
+    block2Host.remove();
+    doc.onDestroy$.next();
+  });
+
   it('scrolls toward the active head instead of the ordered range start', () => {
     const {manager, blockHost, rootHost, doc} = createManager();
     const leading = createBlockGapSpace('before');
@@ -4207,5 +4272,31 @@ describe('SelectionManager projection mount coordination', () => {
 
     expect(frames.size).toBe(1);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('skips redundant native range rewrites on idempotent replay and offscreen viewChange$', () => {
+    const {manager, doc, frames, selection, mountEditable, mountedTextNodes} = createVirtualPaintManager();
+    let mounted = ['virtual-p0', 'virtual-p2'];
+    (doc as any).vm = {...doc.vm, getMountedRootChildIds: () => mounted};
+    // Re-replay the already synchronized selection while focused: seeds settled state and skips range rewrite.
+    const applyDomRangeSpy = spyOn(manager as any, '_applyDomRange').and.callThrough();
+    manager.replay(selection);
+    expect(applyDomRangeSpy).not.toHaveBeenCalled();
+
+    // Offscreen prefetch mounts virtual-p3 outside [virtual-p0..virtual-p2]: no virtual paint reset blank frame.
+    mountEditable('virtual-p3');
+    mounted = ['virtual-p0', 'virtual-p2', 'virtual-p3'];
+    (doc as any).virtualization.viewChange$.next({mountedRootIds: mounted});
+    expect(applyDomRangeSpy).not.toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+
+    // When an intermediate covered root mounts inside [virtual-p0..virtual-p2], reprojection still runs.
+    mountEditable('virtual-p1');
+    mounted = ['virtual-p0', 'virtual-p1', 'virtual-p2', 'virtual-p3'];
+    (doc as any).virtualization.viewChange$.next({mountedRootIds: mounted});
+    expect(applyDomRangeSpy).toHaveBeenCalledTimes(1);
+    expect(frames.size).toBe(1);
+    expect(mountedTextNodes.has('virtual-p1')).toBeTrue();
+    doc.onDestroy$.next();
   });
 });

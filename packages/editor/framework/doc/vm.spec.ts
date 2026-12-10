@@ -321,6 +321,41 @@ describe('DocVM sparse root mounts', () => {
       .toEqual(['a', 'b'])
   })
 
+  it('mounts sparse replacements before trailing virtual spacers and page-gap spacers', () => {
+    const c = model('c', 'test-leaf', BlockNodeType.void)
+    const d = model('d', 'test-leaf', BlockNodeType.void)
+    yBlocks.set('c', native2YBlock(c))
+    yBlocks.set('d', native2YBlock(d))
+    const rootChildren = yBlocks.get('root')!.get('children') as Y.Array<string>
+    rootChildren.insert(2, ['c', 'd'])
+
+    vm.createRootOnlyByYBlock(yBlocks.get('root')!)
+    vm.mountRootChild('a')
+    vm.mountRootChild('c')
+
+    const container = doc.root.childrenRenderRef.containerElement as HTMLElement
+    const pageGap = document.createElement('div')
+    pageGap.dataset['bcPageGapSpacer'] = 'c'
+    container.insertBefore(pageGap, vm.get('c')!.instance.hostElement)
+
+    const trailingVirtualSpacer = document.createElement('div')
+    trailingVirtualSpacer.dataset['bcVirtualSpacer'] = '3:20'
+    container.append(trailingVirtualSpacer)
+
+    vm.mountRootChild('b')
+    vm.mountRootChild('d')
+
+    const labels = Array.from(container.children).map(element => {
+      const html = element as HTMLElement
+      return (
+        html.getAttribute('data-block-id') ??
+        (html.dataset['bcPageGapSpacer'] ? `gap:${html.dataset['bcPageGapSpacer']}` : null) ??
+        (html.dataset['bcVirtualSpacer'] ? `spacer:${html.dataset['bcVirtualSpacer']}` : 'unknown')
+      )
+    })
+    expect(labels).toEqual(['a', 'b', 'gap:c', 'c', 'd', 'spacer:3:20'])
+  })
+
   it('evicts a retained root subtree and rebuilds it from current Yjs on demand', () => {
     vm.createRootOnlyByYBlock(yBlocks.get('root')!)
     const first = vm.mountRootChild('a')

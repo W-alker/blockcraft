@@ -40,8 +40,14 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   private _sub: Subscription = new Subscription();
   private toolbarOvr?: OverlayRef;
   private _cpr?: ComponentRef<FloatTextToolbarComponent>;
+  private _connectElement?: HTMLElement;
+  private _originRectGetter?: () => DOMRect | null;
+  private _updatePosition?: () => void;
+  private _openReadonly = false;
   private _closeCpr$ = new Subject();
   private readonly _cancelPendingOpen$ = new Subject<void>();
+  private _undoRefreshQueued = false;
+  private _destroyed = false;
 
   protected utils!: TextToolbarUtils;
   private enabled: boolean;
@@ -83,6 +89,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   }
 
   init() {
+    this._destroyed = false;
     this.utils = new TextToolbarUtils(this.doc);
     let interaction = this.doc.interaction?.get(TEXT_TOOLBAR_INTERACTION);
     this._sub.add(this.doc.interaction?.policyChanges$.subscribe(() => {
@@ -106,7 +113,10 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     );
 
     this._sub.add(
-      this.doc.selection.changeObserve().pipe(switchMap(() => {
+      this.doc.selection.changeObserve().pipe(switchMap(sel => {
+        if (this.toolbarOvr && this._handleOpenToolbarSelectionChange(sel)) {
+          return EMPTY;
+        }
         const config = this.doc.interaction?.get(TEXT_TOOLBAR_INTERACTION);
         // 锁定范围可能跨很多块，只在选区停留后检查；高频变化仅判断是否有独立只读动作。
         if ((!this.enabled || config?.enabled === false) && !this.hasIndependentReadonlyActions()) return EMPTY;
@@ -147,41 +157,39 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   }
 
   openToolbar() {
-    if (!this.isDisplayEnabled() || isExternalModalOpen(this.doc)) return;
-    const sel = this.doc.selection.value;
-    if (!isFloatTextToolbarSelection(sel) || !isSelectionAlive(sel as any, this.doc)) return;
-    const readonly = this._isSelectionReadonly(sel);
-    const visibleExtras = this.visibleExtraItems(sel, readonly);
-    if (readonly && !visibleExtras.length) return;
-    if (!readonly && (sel.firstBlock as any).plainTextOnly && (sel.lastBlock as any).plainTextOnly) return;
+    this._openToolbarFor(this.doc?.selection?.value ?? null);
+  }
 
-    const position = this._calcPosition(sel);
+  private _openToolbarFor(selection: BlockCraft.Selection | null) {
+    if (!this.isDisplayEnabled() || isExternalModalOpen(this.doc)) return;
+    if (!isFloatTextToolbarSelection(selection) || !isSelectionAlive(selection as any, this.doc)) return;
+    const readonly = this._isSelectionReadonly(selection);
+    const visibleExtras = this.visibleExtraItems(selection, readonly);
+    if (readonly && !visibleExtras.length) return;
+    if (!readonly && (selection.firstBlock as any).plainTextOnly && (selection.lastBlock as any).plainTextOnly) return;
+
+    const position = this._calcPosition(selection);
     if (!position) return;
     const { connectElement, connectPositions, getOriginRect } = position;
+    this._originRectGetter = getOriginRect;
 
     const { componentRef, overlayRef, updatePosition } = this.doc.overlayService.createConnectedOverlay<FloatTextToolbarComponent>({
       target: connectElement,
-      getOriginRect,
+      getOriginRect: typeof getOriginRect === 'function' ? () => this._originRectGetter?.() ?? null : undefined,
       component: FloatTextToolbarComponent,
       positions: connectPositions,
       allowReadonly: readonly
     }, this._closeCpr$);
     this._cpr = componentRef;
     this.toolbarOvr = overlayRef;
+    this._connectElement = connectElement;
+    this._updatePosition = updatePosition;
+    this._openReadonly = readonly;
     // CSS zoom 不一定触发 ResizeObserver；等视图缩放落到 DOM 后按帧重新测量。
     this.doc.viewScale?.change$.pipe(auditTime(0, animationFrameScheduler), takeUntil(this._closeCpr$))
       .subscribe(updatePosition);
 
-    this.activeCommonAttrs = readonly ? {attrs: new Map(), colors: {}, props: {}} : this.utils.getCurrentCommonAttrs(sel);
-    this._cpr.setInput('doc', this.doc);
-    this._cpr.setInput('readonly', readonly);
-    this._cpr.setInput('utils', this.utils);
-    this._cpr.setInput('activeAttrs', this.activeCommonAttrs.attrs);
-    this._cpr.setInput('activeColors', this.activeCommonAttrs.colors);
-    this._cpr.setInput('activeProps', this.activeCommonAttrs.props);
-    this._cpr.setInput('activeFlavour', this.activeCommonAttrs.flavour);
-
-    this._cpr.setInput('extraItems', visibleExtras);
+    this._applyToolbarInputs(selection, readonly, visibleExtras);
 
     if (this.options?.onExtraItemClick) {
       const handler = this.options.onExtraItemClick;
@@ -210,10 +218,76 @@ export class FloatTextToolbarPlugin extends DocPlugin {
       if (ownerDocument.defaultView) fromEvent(ownerDocument.defaultView, 'blur')
         .pipe(takeUntil(this._closeCpr$)).subscribe(() => this.closeToolbar());
     }
+  }
 
-    this.doc.selection.nextChangeObserve().pipe(takeUntil(this._closeCpr$)).subscribe(() => {
+  private _applyToolbarInputs(
+    sel: BlockCraft.Selection,
+    readonly: boolean,
+    visibleExtras: IToolbarMenuItem[],
+  ): void {
+    if (!this._cpr) return;
+    this.activeCommonAttrs = readonly ? {attrs: new Map(), colors: {}, props: {}} : this.utils.getCurrentCommonAttrs(sel);
+    this._cpr.setInput('doc', this.doc);
+    this._cpr.setInput('readonly', readonly);
+    this._cpr.setInput('utils', this.utils);
+    this._cpr.setInput('activeAttrs', this.activeCommonAttrs.attrs);
+    this._cpr.setInput('activeColors', this.activeCommonAttrs.colors);
+    this._cpr.setInput('activeProps', this.activeCommonAttrs.props);
+    this._cpr.setInput('activeFlavour', this.activeCommonAttrs.flavour);
+    this._cpr.setInput('extraItems', visibleExtras);
+  }
+
+  private _handleOpenToolbarSelectionChange(sel: BlockCraft.Selection | null | undefined): boolean {
+    if (!this.toolbarOvr) return false;
+    if (!sel && this.doc?.crud?.undoManager?.undoRedoing$?.value) {
+      if (!this._undoRefreshQueued) {
+        this._undoRefreshQueued = true;
+        queueMicrotask(() => {
+          this._undoRefreshQueued = false;
+          if (!this._destroyed && this.toolbarOvr) {
+            this._refreshOrCloseOpenToolbar(this.doc?.selection?.value ?? null);
+          }
+        });
+      }
+      return true;
+    }
+    this._refreshOrCloseOpenToolbar(sel ?? null);
+    return true;
+  }
+
+  private _refreshOrCloseOpenToolbar(sel: BlockCraft.Selection | null): void {
+    this._cancelPendingOpen$.next();
+    if (
+      !this.isDisplayEnabled() ||
+      isExternalModalOpen(this.doc) ||
+      !isFloatTextToolbarSelection(sel) ||
+      !isSelectionAlive(sel as any, this.doc)
+    ) {
       this.closeToolbar();
-    });
+      return;
+    }
+    const readonly = this._isSelectionReadonly(sel);
+    const visibleExtras = this.visibleExtraItems(sel, readonly);
+    if (
+      (readonly && !visibleExtras.length) ||
+      (!readonly && (sel.firstBlock as any).plainTextOnly && (sel.lastBlock as any).plainTextOnly)
+    ) {
+      this.closeToolbar();
+      return;
+    }
+    const position = this._calcPosition(sel);
+    if (!position) {
+      this.closeToolbar();
+      return;
+    }
+    if (this._cpr && position.connectElement === this._connectElement && readonly === this._openReadonly) {
+      this._originRectGetter = position.getOriginRect;
+      this._applyToolbarInputs(sel, readonly, visibleExtras);
+      this._updatePosition?.();
+      return;
+    }
+    this.closeToolbar();
+    this._openToolbarFor(sel);
   }
 
   private _calcPosition(selection: BlockCraft.Selection) {
@@ -221,6 +295,9 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   }
 
   closeToolbar() {
+    this._connectElement = undefined;
+    this._originRectGetter = undefined;
+    this._updatePosition = undefined;
     this._closeCpr$.next(true);
     this.toolbarOvr?.dispose();
     this.toolbarOvr = undefined;
@@ -270,6 +347,8 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   };
 
   destroy() {
+    this._destroyed = true;
+    this._undoRefreshQueued = false;
     // 插件销毁（含文档销毁/远端删块导致选区清空连锁）时必须同时关闭 overlay，
     // 否则 CDK overlay 残留在 body 下继续监听 scroll/resize，造成内存泄漏。
     // 对齐 ImgToolbar 的正确实现。

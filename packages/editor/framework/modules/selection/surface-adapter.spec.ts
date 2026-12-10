@@ -150,4 +150,33 @@ describe('DOMSelectionSurfaceAdapter', () => {
     expect(focus).not.toHaveBeenCalled()
     expect(scroll).not.toHaveBeenCalled()
   })
+
+  it('preserves ancestor scroll positions when focusing a nested editing host', () => {
+    const outer = document.createElement('div')
+    outer.style.cssText = 'position:fixed;top:0;left:0;width:120px;height:120px;overflow:auto'
+    const nestedHost = document.createElement('div')
+    nestedHost.contentEditable = 'true'
+    nestedHost.tabIndex = 0
+    nestedHost.style.cssText = 'width:400px;height:800px'
+    root.replaceChildren(nestedHost)
+    nestedHost.appendChild(blockHost)
+    document.body.appendChild(outer)
+    outer.appendChild(root)
+    outer.scrollTop = 75
+    outer.scrollLeft = 25
+    nestedHost.blur()
+    const focus = spyOn(nestedHost, 'focus').and.callFake(() => {
+      outer.scrollTop = 320
+      outer.scrollLeft = 140
+    })
+
+    try {
+      surface.focusEditingHost('paragraph')
+
+      expect(focus).toHaveBeenCalledOnceWith({preventScroll: true})
+      expect([outer.scrollLeft, outer.scrollTop]).toEqual([25, 75])
+    } finally {
+      outer.remove()
+    }
+  })
 })

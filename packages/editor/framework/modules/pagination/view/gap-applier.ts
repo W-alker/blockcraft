@@ -29,6 +29,31 @@ export class GapApplier {
     this._reconcile();
   }
 
+  /**
+   * Preserve page-break gap ownership across synchronous in-place root block
+   * replacements (e.g. paragraph -> todo conversion) until the next pagination
+   * frame publishes fresh gap targets.
+   */
+  remapReplacedRoots(
+    previousRootIds: readonly string[],
+    nextRootIds: readonly string[],
+  ): void {
+    if (!this._gaps.size || previousRootIds.length !== nextRootIds.length) return;
+    const previousSet = new Set(previousRootIds);
+    const nextSet = new Set(nextRootIds);
+    let changed = false;
+    for (const [id, gap] of [...this._gaps.entries()]) {
+      if (nextSet.has(id)) continue;
+      const index = previousRootIds.indexOf(id);
+      const candidateId = index >= 0 ? nextRootIds[index] : undefined;
+      if (!candidateId || previousSet.has(candidateId)) continue;
+      this._gaps.delete(id);
+      if (!this._gaps.has(candidateId)) this._gaps.set(candidateId, gap);
+      changed = true;
+    }
+    if (changed) this._reconcile();
+  }
+
   private _reconcile(): void {
     for (const [id, applied] of this._applied) {
       if (this._gaps.has(id) && this._isMounted(id)) continue;
