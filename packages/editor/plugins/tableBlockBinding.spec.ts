@@ -463,6 +463,177 @@ describe('TableBlockBinding paste helpers', () => {
     expect(doc.selection.setCursorAtBlock).not.toHaveBeenCalled()
     expect(doc.selection.recalculate).not.toHaveBeenCalled()
   })
+
+  it('does not intercept plain text paste inside a writable cell when another block in the table is readonly', () => {
+    const binding = new TableBlockBinding()
+    const preventDefault = jasmine.createSpy('preventDefault')
+    const tableElement = {getAttribute: () => 'table-1'}
+    const cellElement = {getAttribute: () => 'cell-2'}
+    const tableBlock = {
+      id: 'table-1',
+      flavour: 'table',
+      childrenIds: ['row-1'],
+      getSelectedCoordinates: jasmine.createSpy('getSelectedCoordinates').and.returnValue(null),
+    }
+    const firstBlock = {
+      id: 'paragraph-2',
+      flavour: 'paragraph',
+      hostElement: {
+        closest: (selector: string) => {
+          if (selector === '.table-block[data-block-id]') return tableElement
+          if (selector === 'td[data-block-id]') return cellElement
+          return null
+        },
+      },
+    }
+    ;(binding as any).doc = {
+      isReadonly: false,
+      readonlyManager: {
+        isReadonly: jasmine.createSpy('isReadonly').and.returnValue(false),
+        containsReadonly: jasmine.createSpy('containsReadonly').and.callFake((target: any) =>
+          target === tableBlock || target === 'table-1'),
+      },
+      getBlockById: jasmine.createSpy('getBlockById').and.callFake((id: string) =>
+        id === 'table-1' ? tableBlock : null),
+    }
+    const parse = spyOn(binding as any, '_parsePastedTableSnapshot')
+    const context = {
+      preventDefault,
+      get: () => ({
+        selection: {
+          firstBlock,
+          getTableCellSelection: () => null,
+        },
+        dataTypes: [ClipboardDataType.TEXT],
+        getData: (type: ClipboardDataType) => type === ClipboardDataType.TEXT ? 'plain text' : null,
+      }),
+    }
+
+    const result = binding.handlePaste(context as any)
+
+    expect(result).toBeFalse()
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(parse).not.toHaveBeenCalled()
+  })
+
+  it('allows table paste into writable target cells while another cell in the table is readonly', async () => {
+    const binding = new TableBlockBinding()
+    const preventDefault = jasmine.createSpy('preventDefault')
+    const tableElement = {getAttribute: () => 'table-1'}
+    const cellElement = {getAttribute: () => 'cell-2'}
+    const cells = new Map<string, any>([
+      ['cell-1', {id: 'cell-1', flavour: 'table-cell', parentId: 'row-1', props: {}, childrenLength: 1, getIndexOfParent: () => 0}],
+      ['cell-2', {id: 'cell-2', flavour: 'table-cell', parentId: 'row-1', props: {}, childrenLength: 1, getIndexOfParent: () => 1}],
+    ])
+    const tableBlock = {
+      id: 'table-1',
+      flavour: 'table',
+      rowLength: 1,
+      colLength: 2,
+      childrenIds: ['row-1'],
+      getSelectedCoordinates: jasmine.createSpy('getSelectedCoordinates').and.returnValue(null),
+      getChildrenByIndex: () => ({childrenIds: ['cell-1', 'cell-2']}),
+      getCellByCoordinate: (_r: number, c: number) => cells.get(c === 0 ? 'cell-1' : 'cell-2'),
+    }
+    const firstBlock = {
+      id: 'paragraph-2',
+      flavour: 'paragraph',
+      hostElement: {
+        closest: (selector: string) => {
+          if (selector === '.table-block[data-block-id]') return tableElement
+          if (selector === 'td[data-block-id]') return cellElement
+          return null
+        },
+      },
+    }
+    const insertions: Array<{parentId: string; children: IBlockSnapshot[]}> = []
+    ;(binding as any).doc = {
+      isReadonly: false,
+      logger: {warn: jasmine.createSpy('warn')},
+      readonlyManager: {
+        isReadonly: jasmine.createSpy('isReadonly').and.callFake((target: any) =>
+          (typeof target === 'string' ? target : target?.id) === 'cell-1'),
+        containsReadonly: jasmine.createSpy('containsReadonly').and.callFake((target: any) =>
+          (typeof target === 'string' ? target : target?.id) === 'table-1'),
+      },
+      crud: {
+        transact: jasmine.createSpy('transact').and.callFake((cb: () => void) => cb()),
+        deleteBlocks: jasmine.createSpy('deleteBlocks'),
+        insertBlocks: jasmine.createSpy('insertBlocks').and.callFake((parentId: string, _idx: number, children: IBlockSnapshot[]) => {
+          insertions.push({parentId, children})
+        }),
+      },
+      schemas: {
+        createSnapshot: () => editable('empty', ''),
+      },
+      selection: {setCursorAtBlock: jasmine.createSpy('setCursorAtBlock')},
+      getBlockById: jasmine.createSpy('getBlockById').and.callFake((id: string) => {
+        if (id === 'table-1') return tableBlock
+        if (id === 'paragraph-2') return firstBlock
+        return cells.get(id) ?? null
+      }),
+    }
+    const rafSpy = (window.requestAnimationFrame as any).and
+      ? window.requestAnimationFrame as jasmine.Spy
+      : spyOn(window, 'requestAnimationFrame')
+    rafSpy.and.returnValue(0)
+    const sourceTable = table('source', [row('r', [cell('s1', 'NEW')])])
+    spyOn(binding as any, '_parsePastedTableSnapshot').and.returnValue(Promise.resolve(sourceTable))
+
+    const context = {
+      preventDefault,
+      get: () => ({
+        selection: {
+          firstBlock,
+          getTableCellSelection: () => null,
+        },
+        dataTypes: [ClipboardDataType.TEXT],
+        getData: (type: ClipboardDataType) => type === ClipboardDataType.TEXT ? 'NEW\tEXTRA' : null,
+      }),
+    }
+
+    const result = binding.handlePaste(context as any)
+    await Promise.resolve()
+
+    expect(result).toBeTrue()
+    expect(preventDefault).toHaveBeenCalled()
+    expect(insertions.map(item => item.parentId)).toEqual(['cell-2'])
+  })
+
+  for (const modelBacked of [false, true]) {
+    it(`atomically aborts table paste when any target cell is readonly or contains readonly (${modelBacked ? 'model' : 'mounted'})`, () => {
+      const binding = new TableBlockBinding()
+      const cells = ['a', 'b'].map(id => ({id, flavour: 'table-cell', props: {}, childrenLength: 1, getIndexOfParent: () => 0}))
+      const transact = jasmine.createSpy('transact').and.callFake((fn: () => void) => fn())
+      const insert = jasmine.createSpy('insert')
+      const remove = jasmine.createSpy('delete')
+      ;(binding as any).doc = {
+        readonlyManager: {
+          isReadonly: jasmine.createSpy('isReadonly').and.returnValue(false),
+          containsReadonly: jasmine.createSpy('containsReadonly').and.callFake((target: any) =>
+            (typeof target === 'string' ? target : target?.id) === 'b'),
+        },
+        crud: {transact, insertBlocks: insert, insertBlockSnapshots: insert, deleteBlocks: remove},
+        model: {
+          getFlavour: () => 'table-cell',
+          getProps: () => ({}),
+          getChildrenIds: () => ['old'],
+        },
+        getBlockById: (id: string) => cells.find(item => item.id === id),
+      }
+      spyOn(binding as any, '_getTableModelGrid').and.returnValue(modelBacked
+        ? {rowCount: 1, columnCount: 2, getVisibleSourceCellIdAt: (_r: number, c: number) => cells[c]?.id}
+        : undefined)
+      const target = {id: 't', rowLength: 1, getChildrenByIndex: () => ({childrenIds: ['a', 'b']})}
+      const source = table('source', [row('r', [cell('first', 'A'), cell('second', 'B')])])
+
+      ;(binding as any)._fillTableFromSnapshot(target, source, [0, 0])
+
+      expect(transact).not.toHaveBeenCalled()
+      expect(remove).not.toHaveBeenCalled()
+      expect(insert).not.toHaveBeenCalled()
+    })
+  }
 })
 
 describe('TableBlockBinding delete', () => {
@@ -801,6 +972,135 @@ describe('TableBlockBinding delete', () => {
     expect(tableBlock.getSelectedCoordinates).not.toHaveBeenCalled()
     expect(tableBlock.getCellsMatrixByCoordinates).not.toHaveBeenCalled()
   })
+
+  it('does not intercept ordinary text Backspace/Delete inside a writable cell when another block in the table is readonly', () => {
+    const tableBlock = {
+      id: 'table-1',
+      flavour: 'table',
+      getExplicitSelectedCoordinates: jasmine.createSpy('getExplicitSelectedCoordinates').and.returnValue(null),
+      getSelectedCoordinates: jasmine.createSpy('getSelectedCoordinates'),
+      confirmSelection: jasmine.createSpy('confirmSelection'),
+      getCellsMatrixByCoordinates: jasmine.createSpy('getCellsMatrixByCoordinates'),
+    }
+    const {binding, doc, context, preventDefault} = createBinding(tableBlock, {
+      selection: {
+        isAllSelected: false,
+        firstBlock: blockInTable('paragraph'),
+      },
+    })
+    doc.readonlyManager.containsReadonly.and.returnValue(true)
+
+    const result = binding.handleDelete(context as any)
+
+    expect(result).toBeFalse()
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(tableBlock.getSelectedCoordinates).not.toHaveBeenCalled()
+    expect(tableBlock.getCellsMatrixByCoordinates).not.toHaveBeenCalled()
+  })
+
+  it('clears writable selected cells even when an unrelated cell in the same table is readonly', () => {
+    const writableCells = ['b1', 'b2'].map(id => ({
+      id,
+      props: {},
+      clearContent: jasmine.createSpy(`clear-${id}`),
+    }))
+    const tableBlock = {
+      id: 'table-1',
+      flavour: 'table',
+      getExplicitSelectedCoordinates: jasmine.createSpy('getExplicitSelectedCoordinates').and.returnValue({
+        start: [0, 1],
+        end: [1, 1],
+      }),
+      getSelectedCoordinates: jasmine.createSpy('getSelectedCoordinates'),
+      confirmSelection: jasmine.createSpy('confirmSelection').and.callFake((start: number[], end: number[]) => ({start, end})),
+      getCellsMatrixByCoordinates: jasmine.createSpy('getCellsMatrixByCoordinates').and.returnValue([
+        [writableCells[0]],
+        [writableCells[1]],
+      ]),
+    }
+    const {binding, doc, context, preventDefault} = createBinding(tableBlock, {
+      selection: {
+        isAllSelected: false,
+        firstBlock: blockInTable('paragraph'),
+      },
+    })
+    doc.readonlyManager.isReadonly.and.callFake((target: any) =>
+      (typeof target === 'string' ? target : target?.id) === 'a1')
+    doc.readonlyManager.containsReadonly.and.callFake((target: any) =>
+      target === tableBlock || target === 'table-1')
+
+    const result = binding.handleDelete(context as any)
+
+    expect(result).toBeTrue()
+    expect(preventDefault).toHaveBeenCalled()
+    writableCells.forEach(item => expect(item.clearContent).toHaveBeenCalled())
+  })
+
+  it('atomically blocks clearing a selected rectangle if any visible target cell is readonly or contains readonly', () => {
+    const writableCell = {id: 'a1', props: {}, clearContent: jasmine.createSpy('clear-a1')}
+    const lockedChildCell = {id: 'a2', props: {}, clearContent: jasmine.createSpy('clear-a2')}
+    const tableBlock = {
+      id: 'table-1',
+      flavour: 'table',
+      getExplicitSelectedCoordinates: jasmine.createSpy('getExplicitSelectedCoordinates').and.returnValue({
+        start: [0, 0],
+        end: [0, 1],
+      }),
+      getSelectedCoordinates: jasmine.createSpy('getSelectedCoordinates'),
+      confirmSelection: jasmine.createSpy('confirmSelection').and.callFake((start: number[], end: number[]) => ({start, end})),
+      getCellsMatrixByCoordinates: jasmine.createSpy('getCellsMatrixByCoordinates').and.returnValue([
+        [writableCell, lockedChildCell],
+      ]),
+    }
+    const {binding, doc, context, preventDefault} = createBinding(tableBlock, {
+      selection: {
+        isAllSelected: false,
+        firstBlock: blockInTable('paragraph'),
+      },
+    })
+    doc.readonlyManager.containsReadonly.and.callFake((target: any) =>
+      target === tableBlock || target === lockedChildCell || target === 'a2')
+
+    const result = binding.handleDelete(context as any)
+
+    expect(result).toBeTrue()
+    expect(preventDefault).toHaveBeenCalled()
+    expect(writableCell.clearContent).not.toHaveBeenCalled()
+    expect(lockedChildCell.clearContent).not.toHaveBeenCalled()
+  })
+
+  it('ignores hidden merged slave cells when checking target cell readonly protection', () => {
+    const masterCell = {id: 'a1', props: {rowspan: 2}, clearContent: jasmine.createSpy('clear-a1')}
+    const hiddenSlaveCell = {id: 'a2', props: {display: 'none'}, clearContent: jasmine.createSpy('clear-a2')}
+    const tableBlock = {
+      id: 'table-1',
+      flavour: 'table',
+      getExplicitSelectedCoordinates: jasmine.createSpy('getExplicitSelectedCoordinates').and.returnValue({
+        start: [0, 0],
+        end: [1, 0],
+      }),
+      getSelectedCoordinates: jasmine.createSpy('getSelectedCoordinates'),
+      confirmSelection: jasmine.createSpy('confirmSelection').and.callFake((start: number[], end: number[]) => ({start, end})),
+      getCellsMatrixByCoordinates: jasmine.createSpy('getCellsMatrixByCoordinates').and.returnValue([
+        [masterCell],
+        [hiddenSlaveCell],
+      ]),
+    }
+    const {binding, doc, context, preventDefault} = createBinding(tableBlock, {
+      selection: {
+        isAllSelected: false,
+        firstBlock: blockInTable('paragraph'),
+      },
+    })
+    doc.readonlyManager.isReadonly.and.callFake((target: any) =>
+      target === hiddenSlaveCell || target === 'a2')
+
+    const result = binding.handleDelete(context as any)
+
+    expect(result).toBeTrue()
+    expect(preventDefault).toHaveBeenCalled()
+    expect(masterCell.clearContent).toHaveBeenCalled()
+  })
 })
 
 describe('TableBlockBinding copy/cut', () => {
@@ -1021,6 +1321,72 @@ describe('TableBlockBinding copy/cut', () => {
     expect(result).toBeTrue()
     expect(doc.logger.warn).toHaveBeenCalledWith('table cut failed', error)
     cells.forEach(cell => expect(cell.clearContent).not.toHaveBeenCalled())
+  })
+
+  it('allows table cut on writable cells when an unrelated cell in the same table is readonly', async () => {
+    const {binding, doc, context, preventDefault, cells, tableBlock} = createTableCopyHarness()
+    ;(doc as any).readonlyManager = {
+      isReadonly: jasmine.createSpy('isReadonly').and.callFake((target: any) =>
+        (typeof target === 'string' ? target : target?.id) === 'other-cell'),
+      containsReadonly: jasmine.createSpy('containsReadonly').and.callFake((target: any) =>
+        target === tableBlock || target === 'table-1'),
+    }
+
+    const result = binding.handleCut(context as any)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(result).toBeTrue()
+    expect(preventDefault).toHaveBeenCalled()
+    expect(doc.clipboard.copyBlocksModel).toHaveBeenCalled()
+    cells.forEach(item => expect(item.clearContent).toHaveBeenCalled())
+  })
+
+  it('atomically blocks table cut when any selected target cell is readonly or contains readonly, while copy still succeeds', async () => {
+    const {binding, doc, context, preventDefault, cells, tableBlock} = createTableCopyHarness()
+    ;(doc as any).readonlyManager = {
+      isReadonly: jasmine.createSpy('isReadonly').and.callFake((target: any) =>
+        target === cells[1] || target === 'cell-2'),
+      containsReadonly: jasmine.createSpy('containsReadonly').and.callFake((target: any) =>
+        target === tableBlock || target === 'table-1'),
+    }
+
+    const cutResult = binding.handleCut(context as any)
+
+    expect(cutResult).toBeTrue()
+    expect(preventDefault).toHaveBeenCalled()
+    expect(doc.clipboard.copyBlocksModel).not.toHaveBeenCalled()
+    cells.forEach(item => expect(item.clearContent).not.toHaveBeenCalled())
+
+    const copyResult = binding.handleCopy(context as any)
+    await Promise.resolve()
+
+    expect(copyResult).toBeTrue()
+    expect(doc.clipboard.copyBlocksModel).toHaveBeenCalled()
+  })
+
+  it('skips clearing cells after async table cut copy if a target cell becomes readonly mid-flight', async () => {
+    let resolveCopy!: () => void
+    const copyResult = new Promise<void>(resolve => {
+      resolveCopy = resolve
+    })
+    const {binding, doc, context, cells} = createTableCopyHarness({copyResult})
+    let lockedCell2 = false
+    ;(doc as any).readonlyManager = {
+      isReadonly: jasmine.createSpy('isReadonly').and.callFake((target: any) =>
+        lockedCell2 && (target === cells[1] || target === 'cell-2')),
+      containsReadonly: jasmine.createSpy('containsReadonly').and.returnValue(false),
+    }
+
+    const result = binding.handleCut(context as any)
+    lockedCell2 = true
+    resolveCopy()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(result).toBeTrue()
+    expect(doc.clipboard.copyBlocksModel).toHaveBeenCalled()
+    cells.forEach(item => expect(item.clearContent).not.toHaveBeenCalled())
   })
 })
 

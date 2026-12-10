@@ -28,9 +28,37 @@ export class TableBlockBinding extends DocPlugin {
   override readonly interactionConfigs = [TABLE_TOOLBAR_INTERACTION]
   override name = 'table-block-binding'
 
-  private _isTableProtected(table: BlockCraft.IBlockComponents['table']): boolean {
+  private _isTableReadonly(table: BlockCraft.IBlockComponents['table']): boolean {
     const manager = this.doc.readonlyManager
-    return !!manager && (manager.isReadonly(table) || manager.containsReadonly(table))
+    return !!manager?.isReadonly?.(table)
+  }
+
+  private _isVisibleCellTarget(
+    cell: string | BlockCraft.IBlockComponents['table-cell'],
+  ): boolean {
+    if (typeof cell !== 'string') {
+      return cell.props?.['display'] !== 'none'
+    }
+    const model = this.doc.model
+    if (typeof model?.getFlavour === 'function' && model.getFlavour(cell) !== 'table-cell') {
+      return false
+    }
+    return model?.getProps?.(cell)?.['display'] !== 'none'
+  }
+
+  private _isCellTargetProtected(
+    cell: string | BlockCraft.IBlockComponents['table-cell'],
+  ): boolean {
+    const manager = this.doc.readonlyManager
+    if (!manager || !this._isVisibleCellTarget(cell)) return false
+    return !!manager.isReadonly?.(cell) || !!manager.containsReadonly?.(cell)
+  }
+
+  private _areCellTargetsProtected(
+    cells: ReadonlyArray<string | BlockCraft.IBlockComponents['table-cell']>,
+  ): boolean {
+    if (!this.doc.readonlyManager) return false
+    return cells.some(cell => this._isCellTargetProtected(cell))
   }
 
   private _getLiveTableFromSelection(selection: BlockCraft.Selection): BlockCraft.IBlockComponents['table'] | null {
@@ -73,22 +101,23 @@ export class TableBlockBinding extends DocPlugin {
 
     const table = this._getLiveTableFromSelection(selection)
     if (!table) return false
-    if (this._isTableProtected(table)) {
-      context.preventDefault()
-      return true
-    }
 
     if (!this._hasPastedTableData(state)) return false
 
     const startCoordinate = this._getPasteStartCoordinate(table, selection)
     if (!startCoordinate) return false
 
+    if (this._isTableReadonly(table)) {
+      context.preventDefault()
+      return true
+    }
+
     context.preventDefault()
     void this._parsePastedTableSnapshot(state).then(tableSnapshot => {
       if (!tableSnapshot) return
       const liveTable = this._resolveParsedTablePasteTarget(table, selection, startCoordinate)
       if (!liveTable) return
-      if (this._isTableProtected(liveTable)) return
+      if (this._isTableReadonly(liveTable)) return
       this._fillTableFromSnapshot(liveTable, tableSnapshot, startCoordinate)
     })
     return true
@@ -529,8 +558,13 @@ export class TableBlockBinding extends DocPlugin {
     const grid = this._getTableModelGrid(table.id)
     if (grid === null) return
     // Build the complete write plan first. Only cells inside the target grid count;
-    // over-limit paste must not clear even the first target cell.
-    const writes: Array<{id: string; children: IBlockSnapshot[]; deleteCount: number}> = []
+    // protected targets or over-limit paste must not clear even the first target cell.
+    const writes: Array<{
+      id: string
+      target: string | BlockCraft.IBlockComponents['table-cell']
+      children: IBlockSnapshot[]
+      deleteCount: number
+    }> = []
     for (let r = 0; r < sourceRows.length; r++) {
       const targetRowIndex = start[0] + r
       if (targetRowIndex >= (grid?.rowCount ?? table.rowLength)) break
@@ -553,10 +587,22 @@ export class TableBlockBinding extends DocPlugin {
         const children = cloneSnapshot(sourceCell.children || []) as IBlockSnapshot[]
         if (!children.length) children.push(this.doc.schemas.createSnapshot('paragraph', []))
         replaceSnapshotsIdDeeply(children)
-        writes.push({id, children, deleteCount: grid
-          ? this.doc.model.getChildrenIds(id).length
-          : targetCell!.childrenLength})
+        writes.push({
+          id,
+          target: grid ? id : targetCell!,
+          children,
+          deleteCount: grid
+            ? this.doc.model.getChildrenIds(id).length
+            : targetCell!.childrenLength,
+        })
       }
+    }
+    if (!writes.length) return
+    if (
+      this._isTableReadonly(table) ||
+      this._areCellTargetsProtected(writes.map(write => write.target))
+    ) {
+      return
     }
     if (!checkIncomingContentSize(this.doc, {snapshots: writes.flatMap(write => write.children)})) return
     this.doc.crud.transact(() => {
@@ -601,10 +647,6 @@ export class TableBlockBinding extends DocPlugin {
 
     const table = this._getLiveTableFromSelection(selection)
     if (!table) return false
-    if (isCut && this._isTableProtected(table)) {
-      context.preventDefault()
-      return true
-    }
 
     const tableCellCoordinates = this._getTableCellSelectionCoordinates(table, selection)
     if (this._hasTableCellSelection(selection) && !tableCellCoordinates) return false
@@ -612,10 +654,20 @@ export class TableBlockBinding extends DocPlugin {
     const coordinates = tableCellCoordinates || table.getSelectedCoordinates()
     if (!coordinates) return false
 
+    if (isCut && this._isTableReadonly(table)) {
+      context.preventDefault()
+      return true
+    }
+
     const {start, end} = coordinates
     const modelCells = this._getModelCellProjection(table.id, start, end)
     if (modelCells === null) return false
     if (modelCells) {
+      const targets = modelCells.matrix.flat()
+      if (isCut && this._areCellTargetsProtected(targets)) {
+        context.preventDefault()
+        return true
+      }
       const tableSnapshot = this._createTableSnapshotFromCellIds(
         table.id,
         modelCells.matrix,
@@ -628,8 +680,8 @@ export class TableBlockBinding extends DocPlugin {
       context.preventDefault()
       void this.doc.clipboard.copyBlocksModel([legalSnapshot]).then(() => {
         this.doc.messageService.success('已复制')
-        if (isCut && !this._isTableProtected(table)) {
-          this._clearCellContentTargets(modelCells.matrix.flat())
+        if (isCut && !this._isTableReadonly(table) && !this._areCellTargetsProtected(targets)) {
+          this._clearCellContentTargets(targets)
         }
       }).catch(e => {
         this.doc.logger.warn(isCut ? 'table cut failed' : 'table copy failed', e)
@@ -637,15 +689,21 @@ export class TableBlockBinding extends DocPlugin {
       return true
     }
 
-    context.preventDefault()
     const matrix = table.getCellsMatrixByCoordinates(start, end)
+    const targets = matrix.flat()
+    if (isCut && this._areCellTargetsProtected(targets)) {
+      context.preventDefault()
+      return true
+    }
+
+    context.preventDefault()
     const tableSnapshot = this._createTableSnapshot(table, matrix, start, end)
     const legalSnapshot = legalizeTableModels(tableSnapshot, () => this.doc.schemas.createSnapshot('paragraph', []))
 
     void this.doc.clipboard.copyBlocksModel([legalSnapshot]).then(() => {
       this.doc.messageService.success('已复制')
-      if (isCut && !this._isTableProtected(table)) {
-        this._clearCellContentTargets(matrix.flat())
+      if (isCut && !this._isTableReadonly(table) && !this._areCellTargetsProtected(targets)) {
+        this._clearCellContentTargets(targets)
       }
     }).catch(e => {
       this.doc.logger.warn(isCut ? 'table cut failed' : 'table copy failed', e)
@@ -767,10 +825,6 @@ export class TableBlockBinding extends DocPlugin {
 
     const table = this._getLiveTableFromSelection(selection)
     if (!table) return false
-    if (this._isTableProtected(table)) {
-      evt.preventDefault()
-      return true
-    }
 
     const tableCellCoordinates = this._getTableCellSelectionCoordinates(table, selection)
     if (this._hasTableCellSelection(selection) && !tableCellCoordinates) return false
@@ -785,16 +839,25 @@ export class TableBlockBinding extends DocPlugin {
       return false
     }
 
-    const modelCells = this._getModelCellProjection(table.id, coordinates.start, coordinates.end)
-    if (modelCells === null) return false
-    evt.preventDefault()
-    if (modelCells) {
-      this._clearCellContentTargets(modelCells.matrix.flat())
+    if (this._isTableReadonly(table)) {
+      evt.preventDefault()
       return true
     }
-    const adjustedSelection = table.confirmSelection(coordinates.start, coordinates.end)
-    const cells = table.getCellsMatrixByCoordinates(adjustedSelection.start, adjustedSelection.end).flat(1)
-    this._clearCellContentTargets(cells)
+
+    const modelCells = this._getModelCellProjection(table.id, coordinates.start, coordinates.end)
+    if (modelCells === null) return false
+    let targets: Array<string | BlockCraft.IBlockComponents['table-cell']>
+    if (modelCells) {
+      targets = modelCells.matrix.flat()
+    } else {
+      const adjustedSelection = table.confirmSelection(coordinates.start, coordinates.end)
+      targets = table.getCellsMatrixByCoordinates(adjustedSelection.start, adjustedSelection.end).flat(1)
+    }
+    evt.preventDefault()
+    if (this._areCellTargetsProtected(targets)) {
+      return true
+    }
+    this._clearCellContentTargets(targets)
     return true
   }
 
