@@ -933,6 +933,161 @@ describe('DocUndoManger – text and boundary selection snapshots', () => {
       commonParent: 'callout-1',
     });
   });
+
+  it('auto-captures a multi-block text selection before block replacement and round-trips undo/redo', () => {
+    const rootChildren = new Y.Array<string>();
+    const rootYBlock = new Y.Map<any>();
+    ydoc.transact(() => {
+      rootYBlock.set('children', rootChildren);
+      yBlockMap.set('root', rootYBlock);
+    }, ORIGIN_BLOCK_READONLY_CONTROL);
+    mockDoc.root.hostElement.setAttribute('contenteditable', 'true');
+    document.body.appendChild(mockDoc.root.hostElement);
+    blocks['root'] = {
+      id: 'root',
+      flavour: 'root',
+      nodeType: BlockNodeType.root,
+      yBlock: rootYBlock,
+      hostElement: mockDoc.root.hostElement,
+      get childrenIds() {
+        return rootChildren.toArray();
+      },
+    };
+    mockDoc.model = {
+      exists: (id: string) => yBlockMap.has(id),
+    };
+    mockDoc.schemas = {
+      get: (flavour: string) => ({
+        metadata: {selectionScope: flavour === 'root' ? 'document' : 'transparent'},
+      }),
+    };
+
+    const syncMountedEditableFromYjs = (id: string) => {
+      const existing = blocks[id];
+      const yBlock = yBlockMap.get(id) as Y.Map<any> | undefined;
+      if (!yBlock) {
+        existing?.hostElement?.remove();
+        delete blocks[id];
+        return;
+      }
+      const yText = yBlock.get('children') as Y.Text;
+      const hostElement = existing?.hostElement ?? document.createElement('div');
+      if (!hostElement.parentElement) {
+        mockDoc.root.hostElement.appendChild(hostElement);
+      }
+      blocks[id] = {
+        id,
+        flavour: yBlock.get('flavour') ?? 'paragraph',
+        nodeType: BlockNodeType.editable,
+        parentId: 'root',
+        parentBlock: blocks['root'],
+        yBlock,
+        yText,
+        get textLength() {
+          return yText.length;
+        },
+        hostElement,
+      };
+    };
+
+    ydoc.transact(() => {
+      for (const [id, text] of [['p1', 'first'], ['p2', 'second']] as const) {
+        const yText = new Y.Text(text);
+        const yBlock = new Y.Map<any>();
+        yBlock.set('flavour', 'paragraph');
+        yBlock.set('nodeType', BlockNodeType.editable);
+        yBlock.set('children', yText);
+        yBlockMap.set(id, yBlock);
+      }
+      rootChildren.insert(0, ['p1', 'p2']);
+    }, ORIGIN_BLOCK_READONLY_CONTROL);
+    mgr.clearHistory();
+    syncMountedEditableFromYjs('p1');
+    syncMountedEditableFromYjs('p2');
+
+    const buildMultiSelection = (firstId: string, secondId: string) =>
+      new BlockSelection(
+        {blockId: firstId, type: 'text', offset: 1, block: blocks[firstId]} as any,
+        {blockId: secondId, type: 'text', offset: 4, block: blocks[secondId]} as any,
+        'root',
+        id => blocks[id],
+        (a, b) => (a === firstId && b === secondId ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING),
+      );
+
+    mockDoc.selection.value = buildMultiSelection('p1', 'p2');
+
+    // Simulate multi-block transform WITHOUT an explicit captureSelectionBeforeChange()
+    // call, where the old endpoints are deleted inside the transaction.
+    ydoc.transact(() => {
+      yBlockMap.delete('p1');
+      yBlockMap.delete('p2');
+      delete blocks['p1'];
+      delete blocks['p2'];
+      // Live selection endpoints are now dead during stack-item-added.
+      mockDoc.selection.value = null;
+
+      for (const [id, text] of [['todo1', 'first'], ['todo2', 'second']] as const) {
+        const yText = new Y.Text(text);
+        const yBlock = new Y.Map<any>();
+        yBlock.set('flavour', 'todo');
+        yBlock.set('nodeType', BlockNodeType.editable);
+        yBlock.set('children', yText);
+        yBlockMap.set(id, yBlock);
+      }
+      rootChildren.delete(0, 2);
+      rootChildren.insert(0, ['todo1', 'todo2']);
+    }, null);
+    syncMountedEditableFromYjs('todo1');
+    syncMountedEditableFromYjs('todo2');
+    mockDoc.selection.value = buildMultiSelection('todo1', 'todo2');
+
+    mgr.undo();
+    syncMountedEditableFromYjs('todo1');
+    syncMountedEditableFromYjs('todo2');
+    syncMountedEditableFromYjs('p1');
+    syncMountedEditableFromYjs('p2');
+
+    const undoBookmark = mockDoc.selection.restoreBookmark.calls.mostRecent().args[0];
+    expect(undoBookmark).not.toBeNull();
+    expect(resolveRelativeSelectionBookmark(undoBookmark, mockDoc)).toEqual({
+      anchor: {blockId: 'p1', type: 'text', offset: 1},
+      head: {blockId: 'p2', type: 'text', offset: 4},
+      commonParent: 'root',
+    });
+
+    mockDoc.selection.value = buildMultiSelection('p1', 'p2');
+    mgr.redo();
+    syncMountedEditableFromYjs('p1');
+    syncMountedEditableFromYjs('p2');
+    syncMountedEditableFromYjs('todo1');
+    syncMountedEditableFromYjs('todo2');
+
+    const redoBookmark = mockDoc.selection.restoreBookmark.calls.mostRecent().args[0];
+    expect(redoBookmark).not.toBeNull();
+    expect(resolveRelativeSelectionBookmark(redoBookmark, mockDoc)).toEqual({
+      anchor: {blockId: 'todo1', type: 'text', offset: 1},
+      head: {blockId: 'todo2', type: 'text', offset: 4},
+      commonParent: 'root',
+    });
+    mockDoc.root.hostElement.remove();
+  });
+
+  it('clears auto-captured pending selection after a no-op tracked transaction', () => {
+    const p1 = createEditableBlock('p1', 'hello');
+    mockDoc.selection.value = new BlockSelection(
+      {blockId: 'p1', type: 'text', offset: 2, block: p1} as any,
+      {blockId: 'p1', type: 'text', offset: 2, block: p1} as any,
+      'p1',
+      id => blocks[id],
+      () => 0,
+    );
+
+    ydoc.transact(() => {
+      // No Yjs writes occur in this transaction.
+    }, null);
+
+    expect((mgr as any)._pendingUndoSnapshot).toBeUndefined();
+  });
 });
 
 describe('DocUndoManger – table-cell selection round-trip', () => {

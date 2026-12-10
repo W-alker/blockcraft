@@ -4511,7 +4511,138 @@ describe('RootVirtualizationManager', () => {
     expect(h.mounted.has('b29')).toBeTrue()
     expect(h.mounted.has('b20')).toBeFalse()
     expect(changes.at(-1)?.changedRootIds).toEqual(['b29'])
+    h.manager.dispose()
+  })
 
+  it('does not scroll downward onto b1 when replacing the leading root block b0', async () => {
+    const h = createHarness()
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+
+    expect(h.scrollContainer.scrollTop).toBe(0)
+    const nextIds = ['b0-todo', ...h.ids.slice(1)]
+    h.replaceRootIds(nextIds, ['b0-todo'], ['root'])
+    await nextAnimationFrame()
+
+    expect(h.scrollContainer.scrollTop).toBe(0)
+    expect((h.manager as any).pendingStructureAnchor).toBeNull()
+    h.manager.dispose()
+  })
+
+  it('anchors to the surviving block above with its own offset when replacing the viewport-top anchor block', async () => {
+    const h = createHarness()
+    const model = configureModelEstimateHarness(h, 48)
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+
+    h.scrollContainer.scrollTop = 240
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+    await nextAnimationFrame()
+
+    model.estimates.set('b5-code', 160)
+    const nextIds = [...h.ids.slice(0, 5), 'b5-code', ...h.ids.slice(6)]
+    h.replaceRootIds(nextIds, ['b5-code'], ['root'])
+
+    expect((h.manager as any).pendingStructureAnchor).toEqual({
+      blockId: 'b4',
+      relativeOffset: -48,
+    })
+
+    const b5CodeHost = h.ensureRef('b5-code').instance.hostElement
+    ;(b5CodeHost.getBoundingClientRect as jasmine.Spy).and.callFake(() =>
+      createRect(5 * 48 - h.scrollContainer.scrollTop, 160),
+    )
+    await nextAnimationFrame()
+
+    expect(h.scrollContainer.scrollTop).toBe(240)
+    h.manager.dispose()
+    model.contentChange$.complete()
+  })
+
+  it('ignores detached retained hosts when capturing or restoring structure anchors', async () => {
+    const h = createHarness()
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+
+    h.scrollContainer.scrollTop = 240
+    h.scrollContainer.dispatchEvent(new Event('scroll'))
+    await nextAnimationFrame()
+
+    const retainedRef = h.ensureRef('b5')
+    ;(retainedRef.instance.hostElement.getBoundingClientRect as jasmine.Spy).and.returnValue(
+      createRect(0, 0),
+    )
+    h.vm.retainRootChild('b5')
+
+    const snapshot = (h.manager as any).captureCurrentStructureAnchor()
+    expect(snapshot).toEqual({blockId: 'b5', relativeOffset: 0})
+    h.manager.dispose()
+  })
+
+  it('preserves leading root container offset when capturing an unmounted top anchor at scrollTop 0', async () => {
+    const h = createHarness()
+    const leadingOffset = 49
+    const rootContainer = h.doc.root.childrenRenderRef.containerElement
+    ;(rootContainer.getBoundingClientRect as jasmine.Spy).and.callFake(() =>
+      createRect(leadingOffset - h.scrollContainer.scrollTop, h.ids.length * 48),
+    )
+    h.ids.forEach((id, index) => {
+      const host = h.ensureRef(id).instance.hostElement
+      ;(host.getBoundingClientRect as jasmine.Spy).and.callFake(() =>
+        createRect(leadingOffset + index * 48 - h.scrollContainer.scrollTop, 48),
+      )
+    })
+
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+    expect(h.scrollContainer.scrollTop).toBe(0)
+
+    const b0TodoHost = h.ensureRef('b0-todo').instance.hostElement
+    ;(b0TodoHost.getBoundingClientRect as jasmine.Spy).and.callFake(() =>
+      createRect(leadingOffset - h.scrollContainer.scrollTop, 48),
+    )
+    const b1TodoHost = h.ensureRef('b1-todo').instance.hostElement
+    ;(b1TodoHost.getBoundingClientRect as jasmine.Spy).and.callFake(() =>
+      createRect(leadingOffset + 48 - h.scrollContainer.scrollTop, 48),
+    )
+
+    // Compound multi-block replacement starting at index 0: first step clears
+    // the leading anchor; second step must keep that leading-replacement
+    // suppression instead of latching onto the still-unmounted b0-todo.
+    rootContainer.style.paddingTop = '48px'
+    ;(rootContainer.getBoundingClientRect as jasmine.Spy).and.callFake(() =>
+      createRect(1 - h.scrollContainer.scrollTop, h.ids.length * 48),
+    )
+    const unmountedCapture = (h.manager as any).getProjectedAnchorVisualOffset(0)
+    expect(unmountedCapture).toBe(leadingOffset)
+
+    const step1Ids = ['b0-todo', ...h.ids.slice(1)]
+    h.replaceRootIds(step1Ids)
+    const step2Ids = ['b0-todo', 'b1-todo', ...h.ids.slice(2)]
+    h.replaceRootIds(step2Ids)
+
+    expect((h.manager as any).pendingStructureAnchor).toBeNull()
+
+    await nextAnimationFrame()
+    expect(h.scrollContainer.scrollTop).toBe(0)
+    h.manager.dispose()
+  })
+
+  it('synchronously mounts replacements for mounted root slots without mounting offscreen replacements', async () => {
+    const h = createHarness()
+    h.manager.init(h.scrollContainer)
+    await nextAnimationFrame()
+
+    expect(h.vm.isMounted('b0')).toBeTrue()
+    expect(h.vm.isMounted('b35')).toBeFalse()
+
+    const nextIds = [...h.ids]
+    nextIds[0] = 'b0-todo'
+    nextIds[35] = 'b35-todo'
+    h.replaceRootIds(nextIds, ['b0-todo', 'b35-todo'], ['root'])
+
+    expect(h.vm.isMounted('b0-todo')).toBeTrue()
+    expect(h.vm.isMounted('b35-todo')).toBeFalse()
     h.manager.dispose()
   })
 })

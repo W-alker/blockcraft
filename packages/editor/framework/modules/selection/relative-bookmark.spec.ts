@@ -335,4 +335,55 @@ describe('RelativeSelectionBookmark', () => {
       },
     )).toBeFalse()
   })
+
+  it('captures multi-block text bookmarks through doc.model when an endpoint view is unmounted', () => {
+    const root = createBlock('root', BlockNodeType.root, null, {children: ['p1', 'p2']})
+    const p2 = createBlock('p2', BlockNodeType.editable, 'root', {text: 'visible tail'})
+
+    const unmountedYBlock = new Y.Map<any>()
+    const unmountedYText = new Y.Text('offscreen head')
+    unmountedYBlock.set('nodeType', BlockNodeType.editable)
+    unmountedYBlock.set('children', unmountedYText)
+    yDoc.getMap('blocks').set('p1', unmountedYBlock)
+
+    doc.model = {
+      exists: (id: string) => yDoc.getMap('blocks').has(id),
+      getYBlock: (id: string) => yDoc.getMap('blocks').get(id),
+      getParentId: (id: string) => (id === 'root' ? null : 'root'),
+      getChildrenIds: (id: string) => (id === 'root' ? ['p1', 'p2'] : []),
+    }
+
+    const bookmark = captureRelativeSelectionBookmark(selection({
+      anchor: {blockId: 'p1', type: 'text', offset: 3},
+      head: {blockId: 'p2', type: 'text', offset: 5},
+      commonParent: 'root',
+    }), doc)
+
+    expect(bookmark).not.toBeNull()
+    expect([...bookmark!.dependencyBlockIds]).toEqual(jasmine.arrayContaining(['p1', 'p2', 'root']))
+
+    // Mount p1 later and verify the relative bookmark resolves accurately.
+    blocks.set('p1', {
+      id: 'p1',
+      flavour: 'paragraph',
+      nodeType: BlockNodeType.editable,
+      parentId: 'root',
+      parentBlock: root,
+      childrenIds: [],
+      childrenLength: 0,
+      yBlock: unmountedYBlock,
+      yText: unmountedYText,
+      get textLength() {
+        return unmountedYText.length
+      },
+      doc,
+    })
+    void p2
+
+    expect(resolveRelativeSelectionBookmark(bookmark!, doc)).toEqual({
+      anchor: {blockId: 'p1', type: 'text', offset: 3},
+      head: {blockId: 'p2', type: 'text', offset: 5},
+      commonParent: 'root',
+    })
+  })
 })

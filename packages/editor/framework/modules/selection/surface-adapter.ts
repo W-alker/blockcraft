@@ -1,4 +1,7 @@
-import {focusEditingHostForBlock} from './focus-editing-host';
+import {
+  focusEditingHostForBlock,
+  focusElementWithoutScroll,
+} from './focus-editing-host';
 import {
   getElementVisualRect,
   getRangeVisualClientRects,
@@ -65,15 +68,7 @@ export class DOMSelectionSurfaceAdapter implements SelectionSurfaceAdapter {
     // editing host, even with preventScroll, after a selected object moves
     // between the absolute layer and normal flow. Keep that synchronous
     // focus side effect separate from SelectionManager's explicit reveal.
-    const positions: {element: HTMLElement; left: number; top: number}[] = []
-    for (let element: HTMLElement | null = root; element; element = element.parentElement) {
-      positions.push({element, left: element.scrollLeft, top: element.scrollTop})
-    }
-    root.focus({preventScroll: true})
-    for (const {element, left, top} of positions) {
-      if (element.scrollLeft !== left) element.scrollLeft = left
-      if (element.scrollTop !== top) element.scrollTop = top
-    }
+    focusElementWithoutScroll(root)
   }
 
   focusEditingHost(blockId?: string): void {

@@ -874,9 +874,17 @@ export class BlockChildrenRenderRef {
     }
 
     comp.instance.parentId = this.block.id
+    const host = comp.location.nativeElement as HTMLElement
+    const prev = low > 0 ? this._compRefs[low - 1] : undefined
+    const prevIndex = prev ? this._sparseModelIndices.get(prev.instance.id) : undefined
     const next = this._compRefs[low]
-    if (next) next.instance.hostElement.before(comp.location.nativeElement)
-    else this.containerElement.append(comp.location.nativeElement)
+    if (prev?.instance.hostElement.parentElement === this.containerElement && prevIndex === modelIndex - 1) {
+      prev.instance.hostElement.after(host)
+    } else if (low === 0 && modelIndex === 0) {
+      this.containerElement.prepend(host)
+    } else {
+      insertSparseHostBeforeNext(this.containerElement, host, next, modelIndex)
+    }
     this._compRefs.splice(low, 0, comp)
     this._sparseModelIndices.set(comp.instance.id, modelIndex)
   }
@@ -922,9 +930,8 @@ export class BlockChildrenRenderRef {
       for (let index = desired.length - 1; index >= 0; index--) {
         if (stablePositions.has(index)) continue
         const host = desired[index].instance.hostElement
-        const nextHost = desired[index + 1]?.instance.hostElement
-        if (nextHost) this.containerElement.insertBefore(host, nextHost)
-        else this.containerElement.append(host)
+        const modelIndex = indexById.get(desired[index].instance.id) ?? Number.MAX_SAFE_INTEGER
+        insertSparseHostBeforeNext(this.containerElement, host, desired[index + 1], modelIndex)
       }
     }
     // Commit the in-memory order only after every DOM move succeeds. A later
@@ -1055,6 +1062,42 @@ declare global {
     type BlockFlavour = keyof IBlockComponents
     type BlockComponent<T extends BlockFlavour = BlockFlavour> = IBlockComponents[T] | BaseBlockComponent
     type BlockComponentRef<T extends BlockFlavour = BlockFlavour> = ComponentRef<BlockComponent<T>>
+  }
+}
+
+function virtualSpacerStart(element: Element | null): number | null {
+  const raw = element instanceof HTMLElement ? element.dataset['bcVirtualSpacer'] : undefined
+  if (!raw) return null
+  const start = Number.parseInt(raw, 10)
+  return Number.isInteger(start) ? start : null
+}
+
+function insertSparseHostBeforeNext(
+  container: HTMLElement,
+  host: HTMLElement,
+  nextComp: BlockCraft.BlockComponentRef | undefined,
+  modelIndex: number,
+): void {
+  const nextHost = nextComp?.instance.hostElement
+  if (nextHost?.parentElement === container) {
+    const prev = nextHost.previousElementSibling
+    let boundary: Element =
+      prev instanceof HTMLElement && prev.dataset['bcPageGapSpacer'] === nextComp!.instance.id
+        ? prev
+        : nextHost
+    const spacerStart = virtualSpacerStart(boundary.previousElementSibling)
+    if (spacerStart !== null && modelIndex <= spacerStart) {
+      boundary = boundary.previousElementSibling!
+    }
+    container.insertBefore(host, boundary)
+    return
+  }
+  const last = container.lastElementChild
+  const trailingStart = virtualSpacerStart(last)
+  if (last && trailingStart !== null && modelIndex <= trailingStart) {
+    container.insertBefore(host, last)
+  } else {
+    container.append(host)
   }
 }
 

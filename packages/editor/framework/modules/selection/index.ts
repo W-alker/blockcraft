@@ -117,6 +117,7 @@ export class SelectionManager {
   private _absoluteObjectModelOnlyFallback = false
   private _projectionFrame: number | null = null
   private _virtualPaintRestore: (() => void) | null = null
+  private _settledMountedRootIds: readonly string[] | null = null
   private _projectionMountAdapter: SelectionProjectionMountAdapter | null = null
   private _projectionMountRegistrationVersion = 0
   private _projectionMountRequest: ProjectionMountRequest | null = null
@@ -369,6 +370,9 @@ export class SelectionManager {
   }
 
   private _bindEvents = (root: BlockCraft.IBlockComponents['root']) => {
+    if (typeof this.doc.vm?.getMountedRootChildIds === 'function') {
+      this._settledMountedRootIds = [...this.doc.vm.getMountedRootChildIds()]
+    }
     const virtualizationViewChange$ = this.doc.virtualization?.viewChange$
     virtualizationViewChange$?.pipe(takeUntil(this.doc.onDestroy$))
       .subscribe(({mountedRootIds, changedRootIds}) => {
@@ -377,7 +381,7 @@ export class SelectionManager {
           selection,
           mountedRootIds,
         )
-        this._reprojectAfterVirtualViewChange(selection, changedRootIds)
+        this._reprojectAfterVirtualViewChange(selection, mountedRootIds, changedRootIds)
       })
     this.doc.event.customListen(this._surface.ownerDocument, 'selectionchange').subscribe(e => {
       // Explicit gates protect an active drag/transform and must stay hard.
@@ -1503,6 +1507,9 @@ export class SelectionManager {
       pointToLegacy(selectionState.end),
     )
     this._applyDomRange(range, selectionState.direction)
+    if (typeof this.doc.vm?.getMountedRootChildIds === 'function') {
+      this._settledMountedRootIds = [...this.doc.vm.getMountedRootChildIds()]
+    }
     if (scrollIntoView) {
       this.scrollSelectionIntoView()
     }
@@ -1516,9 +1523,10 @@ export class SelectionManager {
    */
   private _reprojectAfterVirtualViewChange(
     selection: BlockSelection | null,
+    mountedRootIds?: readonly string[],
     changedRootIds?: readonly string[],
   ): void {
-    if (!selection || selection.collapsed || !this.doc.virtualization?.enabled) return
+    if (!this.doc.virtualization?.enabled) return
     if (
       this._suppressRecalculate ||
       this.doc.event.status.isComposing ||
@@ -1526,7 +1534,11 @@ export class SelectionManager {
     ) {
       return
     }
-    if (!this._selectionCrossesRootRenderUnits(selection)) return
+    const trackMounted = typeof this.doc.vm?.getMountedRootChildIds === 'function' && !!mountedRootIds
+    if (!selection || selection.collapsed || !this._selectionCrossesRootRenderUnits(selection)) {
+      if (trackMounted) this._settledMountedRootIds = [...mountedRootIds]
+      return
+    }
     const focusDroppedWithDom = this._surface.isFocusDropped()
     if (
       !focusDroppedWithDom &&
@@ -1535,13 +1547,22 @@ export class SelectionManager {
     ) {
       return
     }
-    if (
-      !focusDroppedWithDom &&
-      changedRootIds &&
-      !this._virtualViewChangeAffectsSelectionSpan(selection, changedRootIds) &&
-      this._isNativeSelectionSyncedForVirtualViewChange(selection)
-    ) {
-      return
+    if (!focusDroppedWithDom) {
+      let canSkipForOffscreenChange = false
+      if (trackMounted && this._settledMountedRootIds) {
+        const prevCovered = this._coveredMountedRootSignature(selection, this._settledMountedRootIds)
+        const nextCovered = this._coveredMountedRootSignature(selection, mountedRootIds)
+        canSkipForOffscreenChange = prevCovered !== null && prevCovered === nextCovered
+      } else if (changedRootIds) {
+        canSkipForOffscreenChange = !this._virtualViewChangeAffectsSelectionSpan(selection, changedRootIds)
+      }
+      if (
+        canSkipForOffscreenChange &&
+        this._isNativeSelectionSyncedForVirtualViewChange(selection)
+      ) {
+        if (trackMounted) this._settledMountedRootIds = [...mountedRootIds]
+        return
+      }
     }
     if (focusDroppedWithDom) {
       this._surface.focusRoot()
@@ -1555,6 +1576,7 @@ export class SelectionManager {
         this._resetVirtualSelectionPaint(selection, projectionVersion)
       }
     } catch {
+      this._settledMountedRootIds = null
       this._surface.clearNativeSelection()
       this._recoverDomProjection(expected, projectionVersion)
     }
@@ -1604,6 +1626,27 @@ export class SelectionManager {
     } catch {
       return false
     }
+  }
+
+  private _coveredMountedRootSignature(
+    selection: BlockSelection | null,
+    mountedRootIds?: readonly string[],
+  ): string | null {
+    if (!selection || selection.collapsed || !mountedRootIds) return null
+    const model = this.doc.model
+    const rootId = this.doc.root?.id
+    if (!model || !rootId || typeof model.getChildrenIds !== 'function') return null
+    const startUnit = this._rootRenderUnitForPoint(selection.start, 'start')
+    const endUnit = this._rootRenderUnitForPoint(selection.end, 'end')
+    if (!startUnit || !endUnit) return null
+    const rootChildren = model.getChildrenIds(rootId)
+    const startIndex = rootChildren.indexOf(startUnit)
+    const endIndex = rootChildren.indexOf(endUnit)
+    if (startIndex < 0 || endIndex < 0) return null
+    const lo = Math.min(startIndex, endIndex)
+    const hi = Math.max(startIndex, endIndex)
+    const coveredSet = new Set(rootChildren.slice(lo, hi + 1))
+    return mountedRootIds.filter(id => coveredSet.has(id)).join('\0')
   }
 
   private _resetVirtualSelectionPaint(selection: BlockSelection, projectionVersion: number): void {
@@ -1715,6 +1758,11 @@ export class SelectionManager {
     }
 
     this._ensureSelectionViewMounted(selectionState)
+    const previous = this.selectionChange$.value
+    const unchanged =
+      sameSelectionJSON(previous?.toJSON() ?? null, selectionState.toJSON()) &&
+      previous?.direction === selectionState.direction
+    const hadEditorFocus = this._surface.hasEditorFocus()
     // Retain the canonical instance when only the DOM projection needs repair.
     selectionState = this._publishState(selectionState)!
     const projectionVersion = this._projectionVersion
@@ -1736,6 +1784,17 @@ export class SelectionManager {
       this._absoluteObjectSelection = selectionState
     }
 
+    if (unchanged && hadEditorFocus) {
+      const nativeSelection = this._surface.getNativeSelection()
+      if (nativeSelection?.rangeCount && this.isNativeSelectionSynchronized(nativeSelection)) {
+        if (!this._settledMountedRootIds && typeof this.doc.vm?.getMountedRootChildIds === 'function') {
+          this._settledMountedRootIds = [...this.doc.vm.getMountedRootChildIds()]
+        }
+        if (options.scrollIntoView) this.scrollSelectionIntoView()
+        return nativeSelection.getRangeAt(0)
+      }
+    }
+
     try {
       return this._applyDomRangeForSelection(
         selectionState,
@@ -1743,6 +1802,7 @@ export class SelectionManager {
         projectionVersion,
       )
     } catch {
+      this._settledMountedRootIds = null
       this._suppressProgrammaticSelectionChange()
       this._surface.clearNativeSelection()
       this._recoverDomProjection(
@@ -1986,6 +2046,7 @@ export class SelectionManager {
       try {
         this._applyDomRangeForSelection(current, scrollIntoView, projectionVersion, false)
       } catch (error) {
+        this._settledMountedRootIds = null
         this._surface.clearNativeSelection()
         if (attempts > 0) {
           this._retryDomRangeWhenReady(
@@ -2832,12 +2893,48 @@ export class SelectionManager {
   private _isSelectionVisibleInViewport(selection: ISelectionJSON): boolean {
     const container = this.doc.scrollContainer
     if (!container?.isConnected) return false
-    const rect = this._getSelectionPointRect(selection.head)
-    if (!rect || (!rect.width && !rect.height)) return false
-
     const viewport = this._surface.getElementRect(container)
-    return rect.top >= viewport.top && rect.bottom <= viewport.bottom &&
-      isVisibleInSelectionViewports(rect, this._selectionScrollViewports(selection.head))
+    if (!viewport.width && !viewport.height) return false
+
+    const isVisibleRect = (point: {blockId: string}, rect: DOMRect | null, full: boolean): boolean => {
+      if (!rect || (!rect.width && !rect.height)) return false
+      const fits = full
+        ? rect.top >= viewport.top && rect.bottom <= viewport.bottom
+        : Math.min(rect.bottom, viewport.bottom) - Math.max(rect.top, viewport.top) >= Math.min(8, Math.max(1, rect.height))
+      return fits && isVisibleInSelectionViewports(rect, this._selectionScrollViewports(point))
+    }
+
+    const headRect = this._getSelectionPointRect(selection.head)
+    const isCollapsed = sameSelectionJSON(
+      {anchor: selection.anchor, head: selection.anchor, commonParent: selection.commonParent},
+      {anchor: selection.head, head: selection.head, commonParent: selection.commonParent},
+    )
+    if (isCollapsed) return isVisibleRect(selection.head, headRect, true)
+    if (isVisibleRect(selection.head, headRect, false)) return true
+
+    const anchorRect = this._getSelectionPointRect(selection.anchor)
+    if (isVisibleRect(selection.anchor, anchorRect, false)) return true
+    if (
+      anchorRect && (anchorRect.width || anchorRect.height) &&
+      headRect && (headRect.width || headRect.height) &&
+      Math.min(anchorRect.top, headRect.top) < viewport.top &&
+      Math.max(anchorRect.bottom, headRect.bottom) > viewport.bottom
+    ) {
+      return true
+    }
+
+    const modelSelection = this.createSelection(selection)
+    if (!modelSelection || modelSelection.collapsed) return false
+    const candidates =
+      typeof this.doc.vm?.getMountedRootChildIds === 'function' && selection.commonParent === this.doc.root?.id
+        ? this.doc.vm.getMountedRootChildIds()
+        : (modelSelection.getBoundarySelectedChildIds() ?? [])
+    return candidates.some(blockId =>
+      this._hasBlockView(blockId) &&
+      !(modelSelection.start.type === 'boundary' && blockId === modelSelection.start.blockId) &&
+      modelSelection.contains(blockId) &&
+      isVisibleRect({blockId}, this._readBlock(blockId)?.hostElement ? this._surface.getElementRect(this._readBlock(blockId)!.hostElement) : null, false),
+    )
   }
 
   private _selectionScrollViewports(point: {blockId: string} | undefined): HTMLElement[] {

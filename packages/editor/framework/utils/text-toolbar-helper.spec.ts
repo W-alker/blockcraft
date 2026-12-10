@@ -631,27 +631,12 @@ describe("TextToolbarHelper boundary selections", () => {
       {blockId: "p1", type: "text", offset: 0, block: p1},
       {blockId: "p2", type: "text", offset: 3, block: p2},
     );
-    const chain: any = {};
-    chain.transact = jasmine.createSpy("transact").and.callFake((run: () => void) => {
-      run();
-      return chain;
-    });
-    chain.run = jasmine.createSpy("run").and.resolveTo(undefined);
     let nextId = 0;
-    doc.chain.and.returnValue(chain);
     doc.schemas.createSnapshot.and.callFake(() => ({id: `replacement-${++nextId}`}));
-    const rafSpy = (window.requestAnimationFrame as any).and
-      ? window.requestAnimationFrame as jasmine.Spy
-      : spyOn(window, "requestAnimationFrame");
-    rafSpy.and.callFake(callback => {
-      callback(0);
-      return 1;
-    });
 
     helper.transformBlocks("ordered", textSelection as any, {
       ms: "a2",
     });
-    flushMicrotasks();
 
     expect(doc.schemas.createSnapshot).toHaveBeenCalledWith(
       "ordered",
@@ -670,41 +655,60 @@ describe("TextToolbarHelper boundary selections", () => {
     rootHost.remove();
   }));
 
-  it("releases selection suppression when the restore animation frame is missed", fakeAsync(() => {
+  it("releases selection suppression synchronously even if replay throws", () => {
     const {helper, doc, p1, p2, rootHost, selection} = makeHarness();
     const textSelection = selection(
       {blockId: "p1", type: "text", offset: 0, block: p1},
       {blockId: "p2", type: "text", offset: 3, block: p2},
     );
-    const chain: any = {};
-    chain.transact = jasmine.createSpy("transact").and.callFake((run: () => void) => {
-      run();
-      return chain;
-    });
-    chain.run = jasmine.createSpy("run").and.resolveTo(undefined);
     let nextId = 0;
-    doc.chain.and.returnValue(chain);
     doc.schemas.createSnapshot.and.callFake(() => ({id: `replacement-${++nextId}`}));
-    const scheduled: {restoreFrame?: FrameRequestCallback} = {};
-    const rafSpy = (window.requestAnimationFrame as any).and
-      ? window.requestAnimationFrame as jasmine.Spy
-      : spyOn(window, "requestAnimationFrame");
-    rafSpy.and.callFake(callback => {
-      scheduled.restoreFrame = callback;
-      return 1;
-    });
+    doc.selection.replay.and.throwError("unmounted");
 
     helper.transformBlocks("bullet", textSelection as any);
-    flushMicrotasks();
-    tick(100);
 
     expect(doc.selection.setSuppressRecalculate.calls.allArgs()).toEqual([[true], [false]]);
     expect(doc.selection.replay).toHaveBeenCalledTimes(1);
-
-    scheduled.restoreFrame?.(0);
-    expect(doc.selection.replay).toHaveBeenCalledTimes(1);
     rootHost.remove();
-  }));
+  });
+
+  it("isolates undo boundaries and replays transformed selection synchronously", () => {
+    const {helper, doc, p1, p2, rootHost, selection} = makeHarness();
+    const callOrder: string[] = [];
+    (doc.crud as any).undoManager = {
+      stopCapturing: jasmine.createSpy("stopCapturing").and.callFake(() => callOrder.push("stopCapturing")),
+    };
+    doc.crud.replaceWithSnapshots.and.callFake(() => {
+      callOrder.push("replaceWithSnapshots");
+      return [];
+    });
+    doc.selection.replay.and.callFake(() => {
+      callOrder.push("replay");
+    });
+
+    const textSelection = selection(
+      {blockId: "p1", type: "text", offset: 1, block: p1},
+      {blockId: "p2", type: "text", offset: 2, block: p2},
+    );
+    let nextId = 0;
+    doc.schemas.createSnapshot.and.callFake(() => ({id: `todo-${++nextId}`}));
+
+    helper.transformBlocks("todo", textSelection as any);
+
+    expect(callOrder).toEqual([
+      "stopCapturing",
+      "replaceWithSnapshots",
+      "replaceWithSnapshots",
+      "stopCapturing",
+      "replay",
+    ]);
+    expect(doc.selection.replay).toHaveBeenCalledOnceWith({
+      anchor: {blockId: "todo-1", type: "text", offset: 1},
+      head: {blockId: "todo-2", type: "text", offset: 2},
+      commonParent: "root",
+    });
+    rootHost.remove();
+  });
 });
 
 describe('TextToolbarHelper selected containers', () => {

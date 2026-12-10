@@ -4,6 +4,7 @@ import {caretRangeFromPoint} from '../../framework/utils/caret-from-point';
 import {
   captureRelativeSelectionBookmark, RelativeSelectionBookmark, resolveRelativeSelectionBookmark,
 } from '../../framework/modules/selection/relative-bookmark';
+import {focusElementWithoutScroll} from '../../framework/modules/selection/focus-editing-host';
 import {EditorContextMenuComponent} from './menu.component';
 import type {ShapeBlockComponent} from '../../blocks/shape-block';
 import {ObjectContextMenuController, type ObjectContextMenuAction, type ObjectMenuContext} from './object-menu';
@@ -297,7 +298,7 @@ export class ContextMenuPlugin extends DocPlugin {
     if (action === 'edit-shape-points' || action === 'finish-shape-points') {
       const shape = this.resolvePointShape(this.doc.selection.value);
       if (!shape || this.doc.isReadonly || shape.isReadonly) return;
-      this.doc.root.hostElement.focus({preventScroll: true});
+      focusElementWithoutScroll(this.doc.root.hostElement);
       this.doc.selection.selectBlock(shape.id);
       shape.setPointEditing(action === 'edit-shape-points');
       return;

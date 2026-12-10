@@ -80,6 +80,41 @@ describe('GapApplier', () => {
       root.remove()
     }
   })
+
+  it('remaps a page-first block gap across in-place root replacement until recompute', () => {
+    const root = document.createElement('div')
+    const first = document.createElement('div')
+    const pageSecond = document.createElement('div')
+    const pageSecondTodo = document.createElement('div')
+    root.append(first, pageSecond)
+    const blocks = new Map<string, {hostElement: HTMLElement}>([
+      ['p1', {hostElement: first}],
+      ['p2', {hostElement: pageSecond}],
+      ['p2-todo', {hostElement: pageSecondTodo}],
+    ])
+    const doc = {
+      getBlockById: (id: string, onError?: () => void) => {
+        const block = blocks.get(id)
+        if (block) return block
+        onError?.()
+        throw new Error(`Block not found: ${id}`)
+      },
+    } as unknown as BlockCraft.Doc
+    const applier = new GapApplier(doc)
+
+    applier.syncMounted(['p1', 'p2'])
+    applier.apply(new Map([['p2', 220]]))
+    expect(gapBefore(pageSecond)?.style.height).toBe('220px')
+
+    pageSecond.replaceWith(pageSecondTodo)
+    applier.remapReplacedRoots(['p1', 'p2'], ['p1', 'p2-todo'])
+    applier.syncMounted(['p1', 'p2-todo'])
+
+    expect(gapBefore(pageSecondTodo)?.style.height).toBe('220px')
+    expect(gapBefore(pageSecondTodo)?.dataset['bcPageGapSpacer']).toBe('p2-todo')
+
+    applier.destroy()
+  })
 })
 
 function gapBefore(host: HTMLElement): HTMLElement | null {

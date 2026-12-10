@@ -366,4 +366,55 @@ describe('floating toolbar readonly actions', () => {
     tick(400);
     expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
   }));
+
+  it('refreshes in place on same-host selection updates and rebinds without openDelay across block replacement or undo', fakeAsync(() => {
+    const t = setup({extraItems: [comment]});
+    t.doc.isReadonly = false;
+    const hostA = document.createElement('div');
+    const hostB = document.createElement('div');
+    let currentHost = hostA;
+    (t.plugin._calcPosition as jasmine.Spy).and.callFake(() => ({
+      connectElement: currentHost,
+      connectPositions: [],
+    }));
+
+    t.plugin.openToolbar();
+    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    expect(t.overlayRef.dispose).not.toHaveBeenCalled();
+
+    // Same editing host: updates inputs and position in place without recreating the overlay.
+    t.changes.next({...t.selection});
+    expect(t.overlayRef.dispose).not.toHaveBeenCalled();
+    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    expect(t.updatePosition).toHaveBeenCalledTimes(1);
+
+    // Block conversion replaces hostA with hostB: rebinds synchronously without waiting for openDelay.
+    currentHost = hostB;
+    const todoBlock = {id: 'todo-1', plainTextOnly: false};
+    t.doc.getBlockById = () => todoBlock;
+    const todoSelection = {
+      ...t.selection,
+      start: {type: 'text', blockId: 'todo-1', offset: 0},
+      end: {type: 'text', blockId: 'todo-1', offset: 4},
+      firstBlock: todoBlock,
+      lastBlock: todoBlock,
+    };
+    t.doc.selection.value = todoSelection;
+    t.changes.next(todoSelection);
+    expect(t.overlayRef.dispose).toHaveBeenCalledTimes(1);
+    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+
+    // Undo emits transient null while undoRedoing$.value === true, then restores selection in the same turn.
+    t.doc.crud = {undoManager: {undoRedoing$: {value: true}}};
+    t.changes.next(null);
+    expect(t.overlayRef.dispose).toHaveBeenCalledTimes(1);
+    currentHost = hostA;
+    t.doc.selection.value = t.selection;
+    t.doc.getBlockById = () => t.selection.firstBlock;
+    t.changes.next(t.selection);
+    t.doc.crud.undoManager.undoRedoing$.value = false;
+    tick(0);
+    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(3);
+    t.plugin.destroy();
+  }));
 });

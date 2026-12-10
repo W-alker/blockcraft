@@ -161,6 +161,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
   private projectionBlockIds: string[] = []
   private retainedRootIds = new Map<string, true>()
   private pendingStructureAnchor: ScrollAnchorSnapshot | null = null
+  private pendingStructureAnchorSuppressed = false
   private structureAnchorScrollTop = 0
   private fullDocumentViewLeaseCount = 0
   private blockViewLeaseSequence = 0
@@ -168,6 +169,10 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
   private unregisterSelectionAdapter: (() => void) | null = null
   private unregisterPins: (() => void) | null = null
   private lastPublishedMountedIds: string[] = []
+  private readonly pendingMountedSlotReplacementIds = new Set<string>()
+  private readonly onAfterAllTransactions = () => {
+    this.flushPendingMountedSlotReplacements()
+  }
   private synchronizedStructureRevision = 0
   private sparseRootReconcilePending = false
   private reconcileFailureCount = 0
@@ -229,7 +234,10 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       get hasRootBlocks() { return manager.blockIds.length > 0 },
       pins: this.pins,
       pauseIdlePrefetch: (reason, releaseNear) => this.idlePrefetch.pauseIdlePrefetch(reason, releaseNear),
-      clearPendingStructureAnchor: () => { this.pendingStructureAnchor = null },
+      clearPendingStructureAnchor: () => {
+        this.pendingStructureAnchor = null
+        this.pendingStructureAnchorSuppressed = false
+      },
       isLayoutProjectionGeometryReady: () => this.isLayoutProjectionGeometryReady(),
       rebuildModel: () => this.rebuildModel(),
       resolveRootIndex: blockId => this.resolveRootIndex(blockId),
@@ -452,6 +460,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
         this.idlePrefetch.attachEventListeners(scrollContainer)
       }
     })
+    this.doc.yDoc?.on?.('afterAllTransactions', this.onAfterAllTransactions)
     this.navigation.resumePending()
     this.schedule()
   }
@@ -459,6 +468,8 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    this.doc.yDoc?.off?.('afterAllTransactions', this.onAfterAllTransactions)
+    this.pendingMountedSlotReplacementIds.clear()
     this.syncNativeScrollAnchoring()
     layoutProjectionRegistrars.delete(this)
     layoutProjectionUpdatePreparers.delete(this)
@@ -504,6 +515,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     this.projectionBlockIds = []
     this.retainedRootIds.clear()
     this.pendingStructureAnchor = null
+    this.pendingStructureAnchorSuppressed = false
     this.fullDocumentViewLeaseCount = 0
     this.blockViewLeases.clear()
     this.spacerLayer?.clear()
@@ -937,6 +949,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     }
     // Caret reveal can write scrollTop in this same frame, before the browser
     // delivers its scroll event. Rebase before choosing the mounted window.
+    this.pendingMountedSlotReplacementIds.clear()
     this.refreshStructureAnchorAfterScroll()
     const settledSparseRoot = this.sparseRootReconcilePending
     if (settledSparseRoot) {
@@ -945,6 +958,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     }
     if (!this.blockIds.length) {
       this.pendingStructureAnchor = null
+      this.pendingStructureAnchorSuppressed = false
       this.spacerLayer?.clear()
       this.publishViewChange()
       return
@@ -1013,6 +1027,21 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       const index = this.indexById.get(id)
       if (index !== undefined) mountIndices.add(index)
     })
+    let pinnedStructureAnchorForMeasurement = false
+    if (
+      this.pendingStructureAnchor &&
+      this.getMountedAnchorHost(this.pendingStructureAnchor.blockId)
+    ) {
+      const anchorIndex = this.indexById.get(this.pendingStructureAnchor.blockId)
+      if (
+        anchorIndex !== undefined &&
+        !mountIndices.has(anchorIndex) &&
+        (anchorIndex < viewport[0] || anchorIndex > viewport[1])
+      ) {
+        mountIndices.add(anchorIndex)
+        pinnedStructureAnchorForMeasurement = true
+      }
+    }
     const segments: RenderedSegment[] = this.fullMountFallback
       ? [[0, this.blockIds.length - 1]]
       : mergeToSegments(
@@ -1080,6 +1109,9 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       ),
     )
     this.restorePendingStructureAnchor(structureRestore)
+    if (pinnedStructureAnchorForMeasurement) {
+      this.schedule()
+    }
     this.publishViewChange(placementChanged)
     this.rememberReconciledWindow(
       invalidationRevision,
@@ -1261,6 +1293,12 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
   }
 
   private mountRootIndices(indices: readonly number[], signal?: AbortSignal): void {
+    const shouldGuardNativeAnchor =
+      !!this.scrollContainer &&
+      !this.restoreNativeScrollAnchoring &&
+      this.pendingStructureAnchor !== null &&
+      !this.customProjectionHandoffInProgress &&
+      !this.navigation.activeTask
     let mountedAny = false
     for (const index of indices) {
       if (signal?.aborted) break
@@ -1288,6 +1326,17 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
       }
     }
     this.publishViewChange()
+    if (shouldGuardNativeAnchor && this.scrollContainer) {
+      // Do not read scrollTop before mounting finishes: forcing layout while
+      // the replaced host/page-gap hole is still open makes Blink's native CSS
+      // scroll anchoring clamp or shift scrollTop. Flush only after the
+      // replacement and its remapped page gap are both in the DOM.
+      const expectedScrollTop = this.structureAnchorScrollTop
+      void this.scrollContainer.getBoundingClientRect()
+      if (Math.abs(this.scrollContainer.scrollTop - expectedScrollTop) > 0.5) {
+        this.scrollContainer.scrollTop = expectedScrollTop
+      }
+    }
   }
 
   private expandVisibleSelectionSpanIndices(indices: number[]): number[] {
@@ -1462,27 +1511,117 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     }
 
     const previousBlockIds = this.blockIds
-    if (!this.pendingStructureAnchor) {
+    const nextIndexById = new Map(nextBlockIds.map((id, index) => [id, index]))
+    if (this.pendingStructureAnchorSuppressed) {
+      const previousLeadingId = previousBlockIds[0]
+      if (previousLeadingId !== undefined && (nextIndexById.get(previousLeadingId) ?? 0) > 0) {
+        this.pendingStructureAnchorSuppressed = false
+      }
+    }
+    const hadPendingAnchor = this.pendingStructureAnchor !== null
+    if (!this.pendingStructureAnchor && !this.pendingStructureAnchorSuppressed) {
       this.pendingStructureAnchor = this.captureCurrentStructureAnchor()
     }
-    const previousAnchorIndex = this.pendingStructureAnchor
-      ? previousBlockIds.indexOf(this.pendingStructureAnchor.blockId)
+    const previousAnchor = this.pendingStructureAnchor
+    const previousAnchorIndex = previousAnchor
+      ? previousBlockIds.indexOf(previousAnchor.blockId)
       : -1
+    const fallbackAnchor =
+      previousAnchor && !nextIndexById.has(previousAnchor.blockId)
+        ? this.resolveSurvivingStructureAnchor(
+            previousBlockIds,
+            previousAnchorIndex,
+            nextBlockIds,
+            nextIndexById,
+            previousAnchor,
+            hadPendingAnchor,
+          )
+        : undefined
+    this.queueMountedSlotReplacements(previousBlockIds, nextBlockIds, nextIndexById)
 
     this.rebuildModel(nextBlockIds)
     if (this.customLayoutProjection) {
       this.customProjectionValidationPending = true
     }
     this.pruneRetainedRootViews()
-    if (this.pendingStructureAnchor && !this.indexById.has(this.pendingStructureAnchor.blockId)) {
-      const fallbackId = findNearestSurvivingId(previousBlockIds, previousAnchorIndex, this.indexById)
-      this.pendingStructureAnchor = fallbackId ? {...this.pendingStructureAnchor, blockId: fallbackId} : null
+    if (fallbackAnchor !== undefined) {
+      this.pendingStructureAnchor = fallbackAnchor
+      if (fallbackAnchor === null) {
+        this.pendingStructureAnchorSuppressed = true
+      }
     }
 
     this.syncStableViewPins()
     this.syncFullDocumentViewLease()
     this.markStructureRevisionSynchronized()
+    if (typeof this.doc.yDoc?.on !== 'function') {
+      this.flushPendingMountedSlotReplacements()
+    }
     return true
+  }
+
+  private queueMountedSlotReplacements(
+    previousBlockIds: readonly string[],
+    nextBlockIds: readonly string[],
+    nextIndexById: ReadonlyMap<string, number>,
+  ): void {
+    if (!this.enabled || this.disposed || !this.lastPublishedMountedIds.length) return
+    if (!this.lastPublishedMountedIds.some(id => !nextIndexById.has(id))) return
+
+    const prevMounted = new Set(this.lastPublishedMountedIds)
+    const prevSet = new Set(previousBlockIds)
+    let p = 0
+    let n = 0
+    while (p < previousBlockIds.length && n < nextBlockIds.length) {
+      if (previousBlockIds[p] === nextBlockIds[n]) {
+        p++
+        n++
+        continue
+      }
+      let pEnd = p
+      while (pEnd < previousBlockIds.length && !nextIndexById.has(previousBlockIds[pEnd]!)) pEnd++
+      const anchorId = previousBlockIds[pEnd]
+      const nEnd = anchorId !== undefined ? (nextIndexById.get(anchorId) ?? nextBlockIds.length) : nextBlockIds.length
+      if (nEnd < n) break
+
+      let mountedRemoved = 0
+      let firstOffset = -1
+      for (let i = p; i < pEnd; i++) {
+        if (prevMounted.has(previousBlockIds[i]!)) {
+          mountedRemoved++
+          if (firstOffset < 0) firstOffset = i - p
+        }
+      }
+      if (mountedRemoved > 0 && nEnd > n) {
+        const inserted = nEnd - n
+        const oneToOne = inserted === pEnd - p
+        const limit = oneToOne ? inserted : Math.min(inserted, Math.max(mountedRemoved, 2))
+        const start = oneToOne ? 0 : Math.min(firstOffset, Math.max(0, inserted - limit))
+        for (let offset = 0; offset < limit; offset++) {
+          const candidate = nextBlockIds[n + start + offset]
+          if (candidate && !prevSet.has(candidate) && (!oneToOne || prevMounted.has(previousBlockIds[p + offset]!))) {
+            this.pendingMountedSlotReplacementIds.add(candidate)
+          }
+        }
+      }
+      p = pEnd
+      n = nEnd
+    }
+  }
+
+  private flushPendingMountedSlotReplacements(): void {
+    if (!this.pendingMountedSlotReplacementIds.size || !this.enabled || this.disposed) return
+    const liveIds = [...this.pendingMountedSlotReplacementIds].filter(id => this.indexById.has(id))
+    if (!liveIds.length) {
+      this.pendingMountedSlotReplacementIds.clear()
+      return
+    }
+    const rootChildren = this.doc.root?.childrenIds
+    if (Array.isArray(rootChildren) && !liveIds.every(id => rootChildren.includes(id))) {
+      return
+    }
+    this.pendingMountedSlotReplacementIds.clear()
+    this.mountRootIndices(this.resolveRootIndices(liveIds))
   }
 
   private syncStableViewPins(): void {
@@ -1768,6 +1907,115 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     }
   }
 
+  private getMountedAnchorHost(blockId: string): HTMLElement | null {
+    if (!this.doc.vm.isMounted(blockId)) return null
+    const host = this.doc.vm.get(blockId)?.instance.hostElement ?? null
+    if (!host?.parentElement) return null
+    const rootContainer = this.doc.root.childrenRenderRef?.containerElement
+    if (rootContainer && host.parentElement !== rootContainer) return null
+    return host
+  }
+
+  private captureStructureAnchorForPreviousIndex(
+    previousBlockIds: readonly string[],
+    index: number,
+    referenceAnchor: ScrollAnchorSnapshot,
+    previousAnchorIndex: number,
+    preserveReferenceCoordinate: boolean,
+  ): ScrollAnchorSnapshot | null {
+    const blockId = previousBlockIds[index]
+    if (blockId === undefined || !this.scrollContainer) return null
+    if (
+      preserveReferenceCoordinate &&
+      previousAnchorIndex >= 0 &&
+      previousAnchorIndex < this.layoutProjection.length &&
+      index >= 0 &&
+      index < this.layoutProjection.length
+    ) {
+      const delta = this._layoutToVisual(
+        this.layoutProjection.contentOffsetAt(index) -
+          this.layoutProjection.contentOffsetAt(previousAnchorIndex),
+      )
+      return {
+        blockId,
+        relativeOffset: referenceAnchor.relativeOffset + delta,
+      }
+    }
+
+    const host = this.getMountedAnchorHost(blockId)
+    if (host) {
+      const relativeOffset =
+        host.getBoundingClientRect().top -
+        this.scrollContainer.getBoundingClientRect().top
+      if (Number.isFinite(relativeOffset)) {
+        return {blockId, relativeOffset}
+      }
+    }
+    if (index < 0 || index >= this.layoutProjection.length) return null
+    return {
+      blockId,
+      relativeOffset: this.getProjectedAnchorVisualOffset(index),
+    }
+  }
+
+  private resolveSurvivingStructureAnchor(
+    previousBlockIds: readonly string[],
+    previousAnchorIndex: number,
+    nextBlockIds: readonly string[],
+    nextIndexById: ReadonlyMap<string, number>,
+    previousAnchor: ScrollAnchorSnapshot,
+    preserveReferenceCoordinate: boolean,
+  ): ScrollAnchorSnapshot | null {
+    if (previousAnchorIndex < 0) return null
+
+    // Prefer an ancestor sibling strictly above the replaced/deleted anchor so
+    // in-place block conversions and height growth at/below the anchor never
+    // pull the scroll position downward onto the following block.
+    for (let index = previousAnchorIndex - 1; index >= 0; index--) {
+      const candidateId = previousBlockIds[index]
+      if (candidateId !== undefined && nextIndexById.has(candidateId)) {
+        return this.captureStructureAnchorForPreviousIndex(
+          previousBlockIds,
+          index,
+          previousAnchor,
+          previousAnchorIndex,
+          preserveReferenceCoordinate,
+        )
+      }
+    }
+
+    // Nothing above index 0 existed before; replacing or deleting the leading
+    // root block must leave the current scroll offset untouched.
+    if (previousAnchorIndex === 0) return null
+
+    for (
+      let index = previousAnchorIndex + 1;
+      index < previousBlockIds.length;
+      index++
+    ) {
+      const candidateId = previousBlockIds[index]
+      if (candidateId === undefined) continue
+      const nextIndex = nextIndexById.get(candidateId)
+      if (nextIndex === undefined) continue
+      if (nextIndex > 0) {
+        const replacementId =
+          nextBlockIds[Math.min(previousAnchorIndex, nextIndex - 1)]
+        return replacementId
+          ? {blockId: replacementId, relativeOffset: previousAnchor.relativeOffset}
+          : null
+      }
+      return this.captureStructureAnchorForPreviousIndex(
+        previousBlockIds,
+        index,
+        previousAnchor,
+        previousAnchorIndex,
+        preserveReferenceCoordinate,
+      )
+    }
+
+    return null
+  }
+
   private captureCurrentStructureAnchor(): ScrollAnchorSnapshot | null {
     if (!this.scrollContainer) return null
     this.structureAnchorScrollTop = this.scrollContainer.scrollTop
@@ -1778,10 +2026,49 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     )
     if (!snapshot) return null
 
-    const host = this.doc.vm.get(snapshot.blockId)?.instance.hostElement
-    if (!host) return snapshot
+    const host = this.getMountedAnchorHost(snapshot.blockId)
+    if (!host) {
+      const index = this.indexById.get(snapshot.blockId)
+      if (index === undefined || index < 0 || index >= this.layoutProjection.length) {
+        return snapshot
+      }
+      return {
+        blockId: snapshot.blockId,
+        relativeOffset: this.getProjectedAnchorVisualOffset(index),
+      }
+    }
     const relativeOffset = host.getBoundingClientRect().top - this.scrollContainer.getBoundingClientRect().top
     return Number.isFinite(relativeOffset) ? {...snapshot, relativeOffset} : snapshot
+  }
+
+  private getProjectedAnchorVisualOffset(index: number): number {
+    const contentOffset = this.layoutProjection.contentOffsetAt(index)
+    if (!this.scrollContainer) return this._layoutToVisual(contentOffset)
+    const rootContainer = this.doc.root.childrenRenderRef?.containerElement
+    if (!rootContainer) {
+      return this._layoutToVisual(contentOffset - this.getViewportTop())
+    }
+    const leadingInset = this.getRootContentLeadingInset(rootContainer)
+    const visualOffset =
+      rootContainer.getBoundingClientRect().top -
+      this.scrollContainer.getBoundingClientRect().top +
+      this._layoutToVisual(leadingInset + contentOffset)
+    return Number.isFinite(visualOffset)
+      ? visualOffset
+      : this._layoutToVisual(contentOffset - this.getViewportTop())
+  }
+
+  private getRootContentLeadingInset(rootContainer: HTMLElement): number {
+    const view = rootContainer.ownerDocument?.defaultView
+    const style =
+      view && rootContainer.isConnected
+        ? view.getComputedStyle(rootContainer)
+        : null
+    const borderTop =
+      Number.parseFloat(style?.borderTopWidth || rootContainer.style.borderTopWidth) || 0
+    const paddingTop =
+      Number.parseFloat(style?.paddingTop || rootContainer.style.paddingTop) || 0
+    return borderTop + paddingTop
   }
 
   private refreshStructureAnchorAfterScroll(): void {
@@ -1808,9 +2095,10 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
   ): void {
     const snapshot = this.pendingStructureAnchor
     this.pendingStructureAnchor = null
+    this.pendingStructureAnchorSuppressed = false
     if (!snapshot || !this.scrollContainer || !estimated) return
 
-    const host = this.doc.vm.get(snapshot.blockId)?.instance.hostElement
+    const host = this.getMountedAnchorHost(snapshot.blockId)
     const measuredCorrection = host
       ? host.getBoundingClientRect().top - this.scrollContainer.getBoundingClientRect().top - snapshot.relativeOffset
       : Number.NaN
@@ -2264,19 +2552,4 @@ function nearestRootIndex(boundaryIndex: number, length: number): number | null 
 function uniqueValidIndices(indices: readonly (number | null)[], length: number): number[] {
   return [...new Set(indices.filter((index): index is number => index !== null && index >= 0 && index < length))]
     .sort((left, right) => left - right)
-}
-
-function findNearestSurvivingId(
-  previousIds: readonly string[],
-  anchorIndex: number,
-  nextIndices: ReadonlyMap<string, number>,
-): string | null {
-  if (anchorIndex < 0) return null
-  for (let distance = 1; distance < previousIds.length; distance++) {
-    const after = previousIds[anchorIndex + distance]
-    if (after !== undefined && nextIndices.has(after)) return after
-    const before = previousIds[anchorIndex - distance]
-    if (before !== undefined && nextIndices.has(before)) return before
-  }
-  return null
 }

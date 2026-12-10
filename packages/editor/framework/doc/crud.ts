@@ -415,7 +415,7 @@ export class DocCRUD {
           // 重新设置yBlock，因为之前的被替换了
           const v = this.vm.get(key)
           const yBlock = this.getYBlock(key)
-          if (v && yBlock) {
+          if (v && yBlock && typeof v.setInput === 'function') {
             v.setInput('yBlock', yBlock)
             v.setInput('model', yBlock2Native(yBlock))
           }

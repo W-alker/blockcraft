@@ -65,6 +65,7 @@ export class DocUndoManger {
    */
   private _pendingUndoSnapshot: RelativeSelectionBookmark | null | undefined = undefined
   private _pendingRedoSnapshot: RelativeSelectionBookmark | null | undefined = undefined
+  private _autoCapturedTransaction: Y.Transaction | null = null
 
   constructor(
     private doc: BlockCraft.Doc,
@@ -79,6 +80,7 @@ export class DocUndoManger {
     })
 
     this._bindCompositionCapture()
+    this._bindTransactionSelectionCapture()
 
     this.on('stack-item-added', (evt) => {
       this._captureCompositionHistory(evt)
@@ -95,6 +97,7 @@ export class DocUndoManger {
       }
       if (evt.type === 'undo') {
         this._pendingUndoSnapshot = undefined
+        this._autoCapturedTransaction = null
         if (this._yUndoManager.undoStack.length > 200) {
           this._yUndoManager.undoStack.shift()
           this._yUndoManager.redoStack.shift()
@@ -112,10 +115,57 @@ export class DocUndoManger {
         // original selection and discard the stale pending snapshot so it cannot
         // leak into a later unrelated undo record.
         this._pendingUndoSnapshot = undefined
+        this._autoCapturedTransaction = null
       } else {
         this._pendingRedoSnapshot = undefined
       }
     })
+  }
+
+  private _bindTransactionSelectionCapture(): void {
+    const yDoc = this.doc.yDoc
+    if (!yDoc?.on || !yDoc?.off) return
+
+    // Y.UndoManager emits stack-item-added only after the transaction has
+    // finished. Auto-capturing at the start of an outer tracked local
+    // transaction preserves selection endpoints before block replacements or
+    // deletions remove those blocks, while still respecting any earlier
+    // explicit captureSelectionBeforeChange() call.
+    const beforeTransaction = (transaction: Y.Transaction) => {
+      if (
+        !transaction.local ||
+        this.undoRedoing$.value ||
+        !this._yUndoManager.trackedOrigins.has(transaction.origin) ||
+        this._pendingUndoSnapshot !== undefined
+      ) {
+        return
+      }
+      this._pendingUndoSnapshot = this._captureSelectionSnapshot()
+      this._autoCapturedTransaction = transaction
+    }
+
+    const afterTransaction = (transaction: Y.Transaction) => {
+      if (this._autoCapturedTransaction !== transaction) return
+      this._autoCapturedTransaction = null
+      this._pendingUndoSnapshot = undefined
+    }
+
+    let disposed = false
+    const dispose = () => {
+      if (disposed) return
+      disposed = true
+      yDoc.off('beforeTransaction', beforeTransaction)
+      yDoc.off('afterTransaction', afterTransaction)
+      yDoc.off('destroy', dispose)
+      if (!this.doc.config?.contentComposition) {
+        this._yUndoManager.destroy()
+      }
+    }
+
+    yDoc.on('beforeTransaction', beforeTransaction)
+    yDoc.on('afterTransaction', afterTransaction)
+    yDoc.on('destroy', dispose)
+    this.doc.onDestroy?.(dispose)
   }
 
   private _bindCompositionCapture(): void {
@@ -190,6 +240,7 @@ export class DocUndoManger {
     // or replaced the live selection; allowing that later capture to overwrite
     // this slot would turn a valid snapshot into null (or a mid-action cursor).
     if (this._pendingUndoSnapshot !== undefined) return
+    this._autoCapturedTransaction = null
     this._pendingUndoSnapshot = this._captureSelectionSnapshot()
   }
 
