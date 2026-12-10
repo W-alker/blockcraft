@@ -1,6 +1,6 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, Input, OnInit, ViewChild, ViewContainerRef} from '@angular/core'
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, EventEmitter, inject, Input, OnInit, Output, ViewChild, ViewContainerRef} from '@angular/core'
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
-import {EMPTY, filter, merge} from 'rxjs'
+import {EMPTY, filter, merge, Observable, Subscription} from 'rxjs'
 import {CsIconComponent, CsTooltipDirective} from '@cses/ui'
 import {TableRowBarComponent} from './table-row-bar.component'
 import {TableColBarComponent} from './table-col-bar.component'
@@ -36,7 +36,9 @@ export class TableEdgeControlsComponent implements OnInit {
   @Input({required: true}) table!: BlockCraft.IBlockComponents['table']
   @ViewChild('controller', {read: ViewContainerRef, static: true}) private controllerContainer!: ViewContainerRef
   private controllerRef?: ReturnType<BlockControllerPlugin['createBlockHandle']>
+  private controllerMenuSub?: Subscription
   private readonly destroyRef = inject(DestroyRef)
+  @Output() controllerMenuOpenChange = new EventEmitter<boolean>()
   @ViewChild(TableRowBarComponent, {static: true}) rowBar!: TableRowBarComponent
   @ViewChild(TableColBarComponent, {static: true}) colBar!: TableColBarComponent
   view: TableEdgeView = {row: null, col: null, cell: null, addRow: null, addCol: null,
@@ -44,10 +46,17 @@ export class TableEdgeControlsComponent implements OnInit {
     rowIndex: null, colIndex: null, rowRange: [-1,-1], colRange: [-1,-1], menuKind: null, menuOpen: false}
   constructor(private readonly cdr: ChangeDetectorRef) {}
   ngOnInit() {
+    this.destroyRef.onDestroy(() => {
+      this.controllerMenuSub?.unsubscribe()
+      this.controllerMenuSub = undefined
+    })
     merge(
       this.table.onPropsChange.pipe(filter(changes => changes.has('columnSizing'))),
       this.table.doc.interaction?.policyChanges$ ?? EMPTY,
     ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.cdr.markForCheck())
+  }
+  get isControllerMenuOpen(): boolean {
+    return !!(this.controllerRef?.instance as {menuOpen?: boolean} | undefined)?.menuOpen
   }
   protected get showActions(): boolean {
     const {doc} = this.table
@@ -70,9 +79,14 @@ export class TableEdgeControlsComponent implements OnInit {
       if (!this.controllerRef) {
         this.controllerRef = plugin.createBlockHandle(this.table, this.controllerContainer)
         this.controllerRef.setInput('preserveSpaceWhenHidden', true)
+        this.controllerMenuSub?.unsubscribe()
+        const menuOpenChange = (this.controllerRef.instance as {menuOpenChange?: Observable<boolean>} | undefined)?.menuOpenChange
+        this.controllerMenuSub = menuOpenChange?.subscribe(open => this.controllerMenuOpenChange.emit(open))
       }
       this.controllerRef.setInput('activeBlock', this.table)
     } else if (this.controllerRef) {
+      this.controllerMenuSub?.unsubscribe()
+      this.controllerMenuSub = undefined
       this.controllerContainer.clear(); this.controllerRef = undefined
     }
     // Table selection cleanup may reset a mounted bar between identical hover

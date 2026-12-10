@@ -46,6 +46,10 @@ export class TableEdgeUiController {
 
   menuOpen = false
 
+  controllerMenuOpen = false
+
+  private _disposingEdges = false
+
   private _edgeKeyboardOpen = false
 
   private _edgeMenuOriginRect: DOMRect | null = null
@@ -205,22 +209,28 @@ export class TableEdgeUiController {
   }
 
   disposeEdges() {
-    this.menuOpen = false;
-    this.disposeToolbar();
-    if (this.context.rowReordering)
-      this.context.cancelRowReorder();
-    if (this.context.colReordering)
-      this.context.cancelColReorder();
-    if (this._edgeFrame != null)
-      cancelAnimationFrame(this._edgeFrame);
-    this._edgeFrame = null;
-    this.context.keepEdgeHover();
-    this._closeEdges$.next();
-    this._edgeOverlay?.dispose();
-    this._edgeOverlay = undefined;
-    this._edgeRef = undefined;
-    this.context.rowBarComponent = undefined;
-    this.context.colBarComponent = undefined;
+    this._disposingEdges = true;
+    try {
+      this.menuOpen = false;
+      this.controllerMenuOpen = false;
+      this.disposeToolbar();
+      if (this.context.rowReordering)
+        this.context.cancelRowReorder();
+      if (this.context.colReordering)
+        this.context.cancelColReorder();
+      if (this._edgeFrame != null)
+        cancelAnimationFrame(this._edgeFrame);
+      this._edgeFrame = null;
+      this.context.keepEdgeHover();
+      this._closeEdges$.next();
+      this._edgeOverlay?.dispose();
+      this._edgeOverlay = undefined;
+      this._edgeRef = undefined;
+      this.context.rowBarComponent = undefined;
+      this.context.colBarComponent = undefined;
+    } finally {
+      this._disposingEdges = false;
+    }
   }
 
   ensureEdges() {
@@ -237,6 +247,9 @@ export class TableEdgeUiController {
     componentRef.changeDetectorRef.detectChanges();
     this.context.rowBarComponent = componentRef.instance.rowBar;
     this.context.colBarComponent = componentRef.instance.colBar;
+    componentRef.instance.controllerMenuOpenChange
+      ?.pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$)))
+      .subscribe(open => this.onControllerMenuOpenChange(open));
     this.context.doc.ngZone.runOutsideAngular(() => {
       fromEvent(this.context.hostElement.ownerDocument, 'scroll', { capture: true })
         .pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
@@ -374,7 +387,7 @@ export class TableEdgeUiController {
       return;
     }
     const view = this.emptyEdgeView();
-    if (!this.context.isFullscreen && (this.tableHovered || this.hasFocus || this.menuOpen)) {
+    if (!this.context.isFullscreen && (this.tableHovered || this.hasFocus || this.menuOpen || this.isControllerMenuOpen)) {
       view.controller = { x: Math.max(v.left + 2, v.tableLeft - 42), y: Math.max(v.top + 2, table.top - 24) };
     }
     const wholeBlockSelected = this.context.hostElement.classList.contains('selected') && !this.context.doc.selection.value?.getTableCellSelection();
@@ -455,6 +468,20 @@ export class TableEdgeUiController {
     const ref = this.ensureEdges();
     ref.instance.update(view);
     ref.changeDetectorRef.detectChanges();
+  }
+
+  private get isControllerMenuOpen(): boolean {
+    return this.controllerMenuOpen || !!this._edgeRef?.instance?.isControllerMenuOpen;
+  }
+
+  onControllerMenuOpenChange(open: boolean): void {
+    if (this._disposingEdges) return;
+    this.controllerMenuOpen = open;
+    if (open) {
+      this.keepEdgeHover();
+    } else {
+      this.scheduleRefresh();
+    }
   }
 
   keepEdgeHover() { clearTimeout(this._edgeLeaveTimer); this._edgeLeaveTimer = undefined; }

@@ -62,7 +62,7 @@ import {
             <span>{{ item.label }}</span>
             @if (item.control === 'switch') {
               <cs-switch csSize="sm" [attr.aria-label]="item.label" [csChecked]="item.checked" [csDisabled]="isDisabled(item)"
-                         (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()"
+                         (mousedown)="$event.preventDefault(); $event.stopPropagation()" (click)="$event.stopPropagation()"
                          (keydown.space)="$event.stopPropagation()" (csCheckedChange)="onSwitchValueChange(item, path, $event)" />
             } @else {
               <i class="bc_icon bc_duihao switch-check" [class.checked]="item.checked"></i>

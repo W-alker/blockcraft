@@ -140,4 +140,110 @@ model: {
     expect(controller.resolveMenuRowSpan()).toBeNull();
     expect(controller.resolveEdgeMenuTarget()).toBeNull();
   });
+
+  it('keeps the controller handle mounted while its dropdown menu is open, and cleans up after it closes', () => {
+    const host = document.createElement('div');
+    const scroller = document.createElement('div');
+    const tableEl = document.createElement('table');
+    scroller.appendChild(tableEl);
+    host.appendChild(scroller);
+    document.body.appendChild(host);
+    const rect = new DOMRect(100, 100, 400, 200);
+    spyOn(host, 'getBoundingClientRect').and.returnValue(rect);
+    spyOn(scroller, 'getBoundingClientRect').and.returnValue(rect);
+    spyOn(tableEl, 'getBoundingClientRect').and.returnValue(rect);
+
+    const onDestroy$ = new Subject<void>();
+    const controllerMenuOpenChange = new Subject<boolean>();
+    const rowBar = {}, colBar = {};
+    const update = jasmine.createSpy('update');
+    const ref = {
+      setInput: jasmine.createSpy('setInput'),
+      instance: {
+        rowBar,
+        colBar,
+        isControllerMenuOpen: false,
+        controllerMenuOpenChange,
+        update,
+      },
+      changeDetectorRef: { detectChanges: jasmine.createSpy('detectChanges') },
+    };
+    let close: () => void = () => undefined;
+    const overlay = {
+      hostElement: document.createElement('div'),
+      overlayElement: document.createElement('div'),
+      dispose: jasmine.createSpy('dispose').and.callFake(() => {
+        ref.instance.isControllerMenuOpen = false;
+        controllerMenuOpenChange.next(false);
+        close();
+      }),
+    };
+    const create = jasmine.createSpy('createGlobalOverlay').and.callFake((_options, _signal, onClose) => {
+      close = onClose;
+      return { componentRef: ref, overlayRef: overlay };
+    });
+    const context = {
+      id: 'table-1',
+      table: Object.create(null),
+      hostElement: host,
+      scroller,
+      onDestroy$,
+      isReadonly: false,
+      isFullscreen: false,
+      isSelectingCell: false,
+      rowReordering: false,
+      colReordering: false,
+      resizingColumn: false,
+      activeRowRange: [-1, -1] as [number, number],
+      activeColRange: [-1, -1] as [number, number],
+      pageBreakGaps: {},
+      menu: { visible: false, left: 0, top: 0, width: 0, height: 0, rowIndex: 0, rowCount: 1, colIndex: 0, colCount: 1, selectionKind: 'cell' as const },
+      doc: {
+        isReadonly: false,
+        scrollContainer: host,
+        model: { exists: () => true },
+        overlayService: { createGlobalOverlay: create },
+        ngZone: { runOutsideAngular: (run: () => void) => run() },
+        selection: { value: null },
+      },
+      keepEdgeHover: () => controller.keepEdgeHover(),
+      isGone: () => false,
+      markForCheck: () => undefined,
+      markLocalForCheck: () => undefined,
+      refreshProjection: () => controller.refresh(),
+    } as unknown as TableEdgeUiContext;
+
+    const controller = new TableEdgeUiController(context);
+    const schedule = spyOn(controller, 'scheduleRefresh');
+    try {
+      controller.tableHovered = true;
+      controller.refresh();
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update.calls.mostRecent().args[0].controller).not.toBeNull();
+
+      // Hover-opened menu stays open after leaving edge controls (tableHovered=false, hasFocus=false).
+      ref.instance.isControllerMenuOpen = true;
+      controllerMenuOpenChange.next(true);
+      controller.tableHovered = false;
+      controller.hasFocus = false;
+      controller.menuOpen = false;
+      controller.refresh();
+      expect(overlay.dispose).not.toHaveBeenCalled();
+      expect(update.calls.mostRecent().args[0].controller).not.toBeNull();
+
+      // Closing the dropdown menu triggers a refresh and disposes the edge overlay.
+      ref.instance.isControllerMenuOpen = false;
+      controllerMenuOpenChange.next(false);
+      expect(schedule).toHaveBeenCalledTimes(1);
+      schedule.calls.reset();
+      controller.refresh();
+      expect(overlay.dispose).toHaveBeenCalledTimes(1);
+      expect(schedule).not.toHaveBeenCalled();
+    } finally {
+      controller.disposeEdges();
+      onDestroy$.next();
+      onDestroy$.complete();
+      host.remove();
+    }
+  });
 });

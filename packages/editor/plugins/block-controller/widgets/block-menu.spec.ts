@@ -125,4 +125,52 @@ describe('BlockMenuComponent svg icons', () => {
     expect(getComputedStyle(panel).padding).toBe('0px');
     fixture.destroy();
   });
+
+  it('prevents mousedown focus theft on switch controls while emitting switch actions once', () => {
+    TestBed.configureTestingModule({imports: [BlockMenuComponent]});
+    const table = {
+      flavour: 'table',
+      props: {rowHead: false, colHead: false},
+      isAutoColumnWidth: false,
+      toggleHeaderRow: jasmine.createSpy('toggleHeaderRow'),
+      toggleHeaderColumn: jasmine.createSpy('toggleHeaderColumn'),
+    };
+    const context = {activeBlock: table, findClosestBlock: () => table};
+    const plugin = new BlockControllerPlugin();
+    const items = (plugin as any).resolveTableMenu(context)[0].items;
+    const fixture = TestBed.createComponent(BlockMenuComponent);
+    fixture.componentRef.setInput('items', items);
+    const events: any[] = [];
+    fixture.componentInstance.itemAction.subscribe(event => {
+      events.push(event);
+      (plugin as any).handleTableMenuAction(event, context);
+    });
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const rowSwitch = host.querySelector<HTMLElement>('cs-switch[aria-label="标题行"]')!;
+    const colLabel = Array.from(host.querySelectorAll('bc-float-toolbar-item'))
+      .find(item => item.textContent?.trim() === '标题列')!
+      .querySelector('span')!;
+
+    const down = new MouseEvent('mousedown', {bubbles: true, cancelable: true});
+    rowSwitch.dispatchEvent(down);
+    expect(down.defaultPrevented).toBeTrue();
+    expect(table.toggleHeaderRow).not.toHaveBeenCalled();
+
+    rowSwitch.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+    expect(table.toggleHeaderRow).toHaveBeenCalledTimes(1);
+    expect(events.map(e => [e.item.name, e.source, e.checked])).toEqual([['table-row-head', 'switch', true]]);
+
+    const labelDown = new MouseEvent('mousedown', {bubbles: true, cancelable: true});
+    colLabel.dispatchEvent(labelDown);
+    expect(labelDown.defaultPrevented).toBeTrue();
+    expect(table.toggleHeaderColumn).toHaveBeenCalledTimes(1);
+    expect(events.map(e => [e.item.name, e.source, e.checked])).toEqual([
+      ['table-row-head', 'switch', true],
+      ['table-col-head', 'switch', true],
+    ]);
+
+    fixture.destroy();
+  });
 });

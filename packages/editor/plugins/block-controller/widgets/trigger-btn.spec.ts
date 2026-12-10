@@ -95,8 +95,17 @@ describe("TriggerBtn multi-selection state", () => {
     expect(select).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(menu.openOverlay).toHaveBeenCalledOnceWith(true);
+
+    const openStates: boolean[] = [];
+    component.menuOpenChange.subscribe(open => openStates.push(open));
+    component.onMenuOpened();
+    expect(component.menuOpen).toBeTrue();
+    expect(openStates).toEqual([true]);
+
     component.onMenuClosed();
     expect(component.menuPinned).toBeFalse();
+    expect(component.menuOpen).toBeFalse();
+    expect(openStates).toEqual([true, false]);
     rootHost.remove();
   });
 

@@ -6,8 +6,8 @@ import {
   Component, ElementRef,
   EventEmitter,
   HostListener,
-  inject,
   Input,
+  Optional,
   Output,
   ViewChild,
 } from "@angular/core";
@@ -131,7 +131,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
          [bcOverlayTrigger]="contextMenuTpl" [positions]="['left-top', 'right-top', 'bottom-left', 'top-left']" [offsetX]="6"
          [bcOverlayScrollOrigin]="activeBlock?.hostElement"
          [bcOverlayDoc]="doc"
-         [bcOverlayDisabled]="menuDisabled" [bcOverlayHover]="hoverMenu" (open)="setValidBlockList()" [delay]="500"
+         [bcOverlayDisabled]="menuDisabled" [bcOverlayHover]="hoverMenu" (open)="onMenuOpened()" [delay]="500"
          (close)="onMenuClosed()"
          [withBackdrop]="false" activeClass="active"
          style="touch-action: none;">
@@ -410,17 +410,20 @@ export class TriggerBtn {
   @Output()
   closed = new EventEmitter<void>()
 
-  private readonly iconRegistry = inject(CsIconRegistry, { optional: true });
+  @Output()
+  menuOpenChange = new EventEmitter<boolean>()
 
   constructor(
     public cdr: ChangeDetectorRef,
     private host: ElementRef<HTMLElement>,
+    @Optional() private readonly iconRegistry?: CsIconRegistry,
   ) {
     registerBlockCraftIcons(this.iconRegistry);
   }
 
   menuDisabled = false
   menuPinned = false
+  menuOpen = false
   activeBlockIcon?: {
     icon?: string
     svgIcon?: string
@@ -606,14 +609,31 @@ export class TriggerBtn {
     }
   }
 
+  onMenuOpened() {
+    this.setValidBlockList()
+    if (!this.menuOpen) {
+      this.menuOpen = true
+      this.menuOpenChange.emit(true)
+    }
+    this.cdr.markForCheck()
+  }
+
   onMenuClosed() {
     this.menuPinned = false
+    if (this.menuOpen) {
+      this.menuOpen = false
+      this.menuOpenChange.emit(false)
+    }
     this.cdr.markForCheck()
   }
 
   close() {
     this.menuPinned = false
     this.menuTrigger?.closePanel()
+    if (this.menuOpen) {
+      this.menuOpen = false
+      this.menuOpenChange.emit(false)
+    }
     this.display = 'none'
     this.activeBlock = null
     this.closed.emit()
