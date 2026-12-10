@@ -89,17 +89,18 @@ export class OrderedBlockPlugin extends DocPlugin {
   init() {
     this._destroyed = false
     this._sub = this.doc.onChildrenUpdate$.subscribe(event => {
-      if (event.isUndoRedo || !event.local) return;
+      if (!event.local) return;
 
       event.transactions.forEach(tr => {
-        tr.inserted?.forEach(block => this._pendingInsertedBlockIds.add(block.id))
+        if (!event.isUndoRedo) {
+          tr.inserted?.forEach(block => this._pendingInsertedBlockIds.add(block.id))
+        }
         this._scheduleParent(tr.block as unknown as OrderableParent)
       })
     })
 
     this._sub.add(
       this.doc.onPropsUpdate$.subscribe((event) => {
-        if (event.isUndoRedo) return;
         event.transactions.forEach(tr => {
           const affectsOrderBoundary = tr.changes.has('depth') || tr.changes.has('heading')
           if (tr.block.flavour === 'ordered' && tr.changes.has('continuePrevious')) {
@@ -117,6 +118,34 @@ export class OrderedBlockPlugin extends DocPlugin {
         })
       })
     )
+
+    // Virtualized/unmounted blocks are skipped by DocCRUD's view-bound
+    // onPropsUpdate$/onChildrenUpdate$ streams. Fall back to model streams on
+    // undo/redo so offscreen depth/heading/start/child restores still repair order.
+    if (this.doc.model?.contentChange$) {
+      this._sub.add(
+        this.doc.model.contentChange$.subscribe(change => {
+          if (!change.isUndoRedo || !change.kinds.includes('props')) return
+          change.blockIds.forEach(blockId => {
+            if (this.doc.vm?.get(blockId)) return
+            const parentId = this.doc.model.getParentId(blockId)
+            if (parentId) this._scheduleParentIfHasOrdered(parentId)
+          })
+        })
+      )
+    }
+
+    if (this.doc.model?.structureChange$) {
+      this._sub.add(
+        this.doc.model.structureChange$.subscribe(change => {
+          if (!this.doc.crud?.undoManager?.undoRedoing$?.value) return
+          change.affectedParentIds.forEach(parentId => {
+            if (this.doc.vm?.get(parentId)) return
+            this._scheduleParentIfHasOrdered(parentId)
+          })
+        })
+      )
+    }
   }
 
   override destroy() {
@@ -137,6 +166,14 @@ export class OrderedBlockPlugin extends DocPlugin {
   private _scheduleParent(parent: OrderableParent | string) {
     this._pendingParentIds.add(typeof parent === 'string' ? parent : parent.id)
     this._ensureFlushScheduled()
+  }
+
+  private _scheduleParentIfHasOrdered(parentId: string) {
+    if (this._pendingParentIds.has(parentId)) return
+    const hasOrdered = this.doc.model.getChildrenIds(parentId)
+      .some(childId => this.doc.model.getFlavour(childId) === 'ordered')
+    if (!hasOrdered) return
+    this._scheduleParent(parentId)
   }
 
   private _scheduleStartBlock(block: Pick<OrderableBlock, 'id' | 'flavour'>) {

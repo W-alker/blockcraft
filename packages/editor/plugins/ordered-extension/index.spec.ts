@@ -1,5 +1,6 @@
-import {Subject} from "rxjs";
-import {BlockNodeType, IBlockProps} from "../../framework";
+import {BehaviorSubject, Subject} from "rxjs";
+import * as Y from "yjs";
+import {BlockNodeType, IBlockProps, ORIGIN_SYSTEM_REPAIR} from "../../framework";
 import {OrderedBlockPlugin} from "./index";
 
 type MockBlock = {
@@ -51,8 +52,12 @@ const createOrderedBlock = (id: string, props: IBlockProps = {}): MockBlock => {
 const createPluginHarness = () => {
   const onChildrenUpdate$ = new Subject<any>()
   const onPropsUpdate$ = new Subject<any>()
+  const contentChange$ = new Subject<any>()
+  const structureChange$ = new Subject<any>()
+  const undoRedoing$ = new BehaviorSubject(false)
   const plugin = new OrderedBlockPlugin()
   const blocksById = new Map<string, MockBlock>()
+  const mountedIds = new Set<string>()
   const parentByBlockId = new Map<string, string>()
   const childrenByParentId = new Map<string, string[]>()
   const pluginWithDoc = plugin as any
@@ -64,13 +69,21 @@ const createPluginHarness = () => {
     isReadonly: false,
     onChildrenUpdate$,
     onPropsUpdate$,
+    vm: {
+      get: (blockId: string) => mountedIds.has(blockId) ? {instance: blocksById.get(blockId)} : undefined,
+    },
     model: {
+      contentChange$,
+      structureChange$,
       getParentId: (blockId: string) => parentByBlockId.get(blockId) ?? null,
       getChildrenIds: (parentId: string) => childrenByParentId.get(parentId) ?? [],
       getFlavour: (blockId: string) => blocksById.get(blockId)?.flavour,
       getProps: (blockId: string) => blocksById.get(blockId)?.props,
     },
     crud: {
+      undoManager: {
+        undoRedoing$,
+      },
       transact: (fn: () => void) => fn(),
       updateBlockProps,
     }
@@ -81,12 +94,18 @@ const createPluginHarness = () => {
   return {
     onChildrenUpdate$,
     onPropsUpdate$,
+    contentChange$,
+    structureChange$,
+    undoRedoing$,
+    mountedIds,
     plugin,
     updateBlockProps,
     registerParent: (parent: MockParent, blocks: MockBlock[]) => {
       childrenByParentId.set(parent.id, blocks.map(block => block.id))
+      mountedIds.add(parent.id)
       blocks.forEach(block => {
         blocksById.set(block.id, block)
+        mountedIds.add(block.id)
         parentByBlockId.set(block.id, parent.id)
       })
     },
@@ -112,10 +131,15 @@ const attachToParent = (blocks: MockBlock[]) => {
   return parent
 }
 
-const triggerChildrenChanged = (onChildrenUpdate$: Subject<any>, parent: MockParent, patch: any) => {
+const triggerChildrenChanged = (
+  onChildrenUpdate$: Subject<any>,
+  parent: MockParent,
+  patch: any,
+  options: {isUndoRedo?: boolean; local?: boolean} = {},
+) => {
   onChildrenUpdate$.next({
-    isUndoRedo: false,
-    local: true,
+    isUndoRedo: options.isUndoRedo ?? false,
+    local: options.local ?? true,
     transactions: [{
       block: parent,
       ...patch
@@ -123,18 +147,34 @@ const triggerChildrenChanged = (onChildrenUpdate$: Subject<any>, parent: MockPar
   })
 }
 
-const triggerInserted = (onChildrenUpdate$: Subject<any>, parent: MockParent, block: MockBlock) => {
-  triggerChildrenChanged(onChildrenUpdate$, parent, {inserted: [block]})
+const triggerInserted = (
+  onChildrenUpdate$: Subject<any>,
+  parent: MockParent,
+  block: MockBlock,
+  options?: {isUndoRedo?: boolean; local?: boolean},
+) => {
+  triggerChildrenChanged(onChildrenUpdate$, parent, {inserted: [block]}, options)
 }
 
-const triggerDeleted = (onChildrenUpdate$: Subject<any>, parent: MockParent, index: number, length = 1) => {
-  triggerChildrenChanged(onChildrenUpdate$, parent, {deleted: [{index, length}]})
+const triggerDeleted = (
+  onChildrenUpdate$: Subject<any>,
+  parent: MockParent,
+  index: number,
+  length = 1,
+  options?: {isUndoRedo?: boolean; local?: boolean},
+) => {
+  triggerChildrenChanged(onChildrenUpdate$, parent, {deleted: [{index, length}]}, options)
 }
 
-const triggerPropsChanged = (onPropsUpdate$: Subject<any>, block: MockBlock, changedKeys: string[]) => {
+const triggerPropsChanged = (
+  onPropsUpdate$: Subject<any>,
+  block: MockBlock,
+  changedKeys: string[],
+  options: {isUndoRedo?: boolean; local?: boolean} = {},
+) => {
   onPropsUpdate$.next({
-    isUndoRedo: false,
-    local: true,
+    isUndoRedo: options.isUndoRedo ?? false,
+    local: options.local ?? true,
     transactions: [{
       block,
       changes: new Map(changedKeys.map(key => [key, {oldValue: undefined, action: 'update'}]))
@@ -646,5 +686,306 @@ describe('OrderedBlockPlugin', () => {
     expect(setInput).toHaveBeenCalledWith('orderedBlock', block)
     expect(scheduleParentOf).not.toHaveBeenCalled()
     host.remove()
+  })
+
+  it('restores ordered numbering when undoing and redoing a depth change on an ordered sibling', async () => {
+    const {onPropsUpdate$, plugin, registerParent} = createPluginHarness()
+    const blocks = [
+      createOrderedBlock('ordered-1', {depth: 0, order: 0}),
+      createOrderedBlock('ordered-2', {depth: 0, order: 1}),
+      createOrderedBlock('ordered-3', {depth: 0, order: 2}),
+    ]
+    const parent = attachToParent(blocks)
+    registerParent(parent, blocks)
+
+    // Tab indent on ordered-2
+    blocks[1].props['depth'] = 1
+    triggerPropsChanged(onPropsUpdate$, blocks[1], ['depth'])
+    await waitForAutoOrder()
+    expect(blocks.map(block => block.props['order'])).toEqual([0, 0, 1])
+
+    // Undo reverts depth only; order must be repaired back to [0, 1, 2]
+    blocks[1].props['depth'] = 0
+    triggerPropsChanged(onPropsUpdate$, blocks[1], ['depth'], {isUndoRedo: true})
+    await waitForAutoOrder()
+    expect(blocks.map(block => block.props['order'])).toEqual([0, 1, 2])
+
+    // Redo reapplies depth only; order must be repaired back to [0, 0, 1]
+    blocks[1].props['depth'] = 1
+    triggerPropsChanged(onPropsUpdate$, blocks[1], ['depth'], {isUndoRedo: true})
+    await waitForAutoOrder()
+    expect(blocks.map(block => block.props['order'])).toEqual([0, 0, 1])
+
+    plugin.destroy()
+  })
+
+  it('restores ordered numbering on undo for non-ordered depth, heading, start and continuePrevious changes', async () => {
+    const {onPropsUpdate$, plugin, registerParent} = createPluginHarness()
+    const blocks = [
+      createOrderedBlock('ordered-1', {depth: 1, order: 0}),
+      createBlock('para-1', 'paragraph', {depth: 1}),
+      createOrderedBlock('ordered-2', {depth: 1, order: 1}),
+      createOrderedBlock('ordered-3', {depth: 1, order: 2}),
+    ]
+    const parent = attachToParent(blocks)
+    registerParent(parent, blocks)
+
+    // Outdenting a separating paragraph prunes the depth-1 counter
+    blocks[1].props['depth'] = 0
+    triggerPropsChanged(onPropsUpdate$, blocks[1], ['depth'])
+    await waitForAutoOrder()
+    expect([blocks[0].props['order'], blocks[2].props['order'], blocks[3].props['order']])
+      .toEqual([0, 0, 1])
+
+    // Undoing paragraph depth restores continuous numbering
+    blocks[1].props['depth'] = 1
+    triggerPropsChanged(onPropsUpdate$, blocks[1], ['depth'], {isUndoRedo: true})
+    await waitForAutoOrder()
+    expect([blocks[0].props['order'], blocks[2].props['order'], blocks[3].props['order']])
+      .toEqual([0, 1, 2])
+
+    // Explicit start change followed by undo restores continuous numbering
+    blocks[2].props['start'] = 5
+    triggerPropsChanged(onPropsUpdate$, blocks[2], ['start'])
+    await waitForAutoOrder()
+    expect([blocks[0].props['order'], blocks[2].props['order'], blocks[3].props['order']])
+      .toEqual([0, 4, 5])
+
+    delete blocks[2].props['start']
+    triggerPropsChanged(onPropsUpdate$, blocks[2], ['start'], {isUndoRedo: true})
+    await waitForAutoOrder()
+    expect([blocks[0].props['order'], blocks[2].props['order'], blocks[3].props['order']])
+      .toEqual([0, 1, 2])
+
+    // Heading change followed by undo restores numbering
+    blocks[2].props['heading'] = 1
+    triggerPropsChanged(onPropsUpdate$, blocks[2], ['heading'])
+    await waitForAutoOrder()
+    expect([blocks[0].props['order'], blocks[2].props['order'], blocks[3].props['order']])
+      .toEqual([0, 0, 0])
+
+    delete blocks[2].props['heading']
+    triggerPropsChanged(onPropsUpdate$, blocks[2], ['heading'], {isUndoRedo: true})
+    await waitForAutoOrder()
+    expect([blocks[0].props['order'], blocks[2].props['order'], blocks[3].props['order']])
+      .toEqual([0, 1, 2])
+
+    plugin.destroy()
+  })
+
+  it('still skips order recalculation when undoing a marker-style-only change on a mounted block', async () => {
+    const {onPropsUpdate$, contentChange$, plugin, registerParent, updateBlockProps} = createPluginHarness()
+    const blocks = [
+      createOrderedBlock('ordered-1', {order: 0}),
+      createOrderedBlock('ordered-2', {order: 5}),
+    ]
+    const parent = attachToParent(blocks)
+    registerParent(parent, blocks)
+
+    triggerPropsChanged(onPropsUpdate$, blocks[0], ['ms'], {isUndoRedo: true})
+    contentChange$.next({
+      blockIds: ['ordered-1'],
+      kinds: ['props'],
+      origin: 'undo',
+      local: true,
+      isUndoRedo: true,
+    })
+    await waitForAutoOrder()
+
+    expect(updateBlockProps).not.toHaveBeenCalled()
+    expect(blocks[1].props['order']).toBe(5)
+    plugin.destroy()
+  })
+
+  it('restores numbering on child undo without backfilling marker style and keeps remote children ignored', async () => {
+    const {onChildrenUpdate$, plugin, registerParent, updateBlockProps} = createPluginHarness()
+    const first = createOrderedBlock('ordered-1', {order: 0, ms: 'a2'})
+    const restored = createOrderedBlock('ordered-2', {order: 1})
+    const third = createOrderedBlock('ordered-3', {order: 1})
+    const blocks = [first, restored, third]
+    const parent = attachToParent(blocks)
+    registerParent(parent, blocks)
+
+    // Remote children update remains ignored
+    triggerInserted(onChildrenUpdate$, parent, restored, {local: false})
+    await waitForAutoOrder()
+    expect(updateBlockProps).not.toHaveBeenCalled()
+
+    // Local undo restoring ordered-2 repairs third's order without mutating restored's ms
+    triggerInserted(onChildrenUpdate$, parent, restored, {isUndoRedo: true, local: true})
+    await waitForAutoOrder()
+
+    expect(blocks.map(block => block.props['order'])).toEqual([0, 1, 2])
+    expect(restored.props['ms']).toBeUndefined()
+    expect(updateBlockProps).toHaveBeenCalledOnceWith('ordered-3', {order: 2})
+    plugin.destroy()
+  })
+
+  it('repairs numbering on undo/redo when the changed block or container is virtualized offscreen', async () => {
+    const {contentChange$, structureChange$, undoRedoing$, mountedIds, plugin, registerParent} = createPluginHarness()
+    const blocks = [
+      createOrderedBlock('ordered-1', {depth: 0, order: 0}),
+      createOrderedBlock('ordered-2', {depth: 0, order: 0}),
+      createOrderedBlock('ordered-3', {depth: 0, order: 1}),
+    ]
+    const parent = attachToParent(blocks)
+    registerParent(parent, blocks)
+    // Simulate ordered-2 scrolled offscreen (DocCRUD skips onPropsUpdate$)
+    mountedIds.delete('ordered-2')
+
+    contentChange$.next({
+      blockIds: ['ordered-2'],
+      kinds: ['props'],
+      origin: 'undo',
+      local: true,
+      isUndoRedo: true,
+    })
+    await waitForAutoOrder()
+    expect(blocks.map(block => block.props['order'])).toEqual([0, 1, 2])
+
+    // Simulate unmounted parent container during undo structural restore
+    blocks[2].props['order'] = 1
+    mountedIds.delete(parent.id)
+    undoRedoing$.next(true)
+    structureChange$.next({
+      revision: 1,
+      reachableAddedIds: ['ordered-2'],
+      reachableRemovedIds: [],
+      affectedParentIds: [parent.id],
+    })
+    undoRedoing$.next(false)
+    await waitForAutoOrder()
+    expect(blocks.map(block => block.props['order'])).toEqual([0, 1, 2])
+
+    plugin.destroy()
+  })
+
+  it('restores numbering across real Yjs UndoManager undo and redo without polluting history stacks', async () => {
+    const yDoc = new Y.Doc()
+    const yBlockMap = yDoc.getMap<Y.Map<any>>('blocks')
+    const yUndoManager = new Y.UndoManager(yBlockMap, {
+      captureTimeout: 500,
+      trackedOrigins: new Set([null]),
+    })
+    const onChildrenUpdate$ = new Subject<any>()
+    const onPropsUpdate$ = new Subject<any>()
+    const rootChildren = new Y.Array<string>()
+
+    const makeYBlock = (id: string, flavour: string, props: Record<string, any>) => {
+      const yBlock = new Y.Map<any>()
+      yBlock.set('id', id)
+      yBlock.set('flavour', flavour)
+      const yProps = new Y.Map<any>()
+      Object.entries(props).forEach(([k, v]) => yProps.set(k, v))
+      yBlock.set('props', yProps)
+      return yBlock
+    }
+
+    yDoc.transact(() => {
+      const root = makeYBlock('root', 'root', {})
+      root.set('children', rootChildren)
+      yBlockMap.set('root', root)
+      const b1 = makeYBlock('o1', 'ordered', {depth: 0, order: 0})
+      const b2 = makeYBlock('o2', 'ordered', {depth: 0, order: 1})
+      const b3 = makeYBlock('o3', 'ordered', {depth: 0, order: 2})
+      yBlockMap.set('o1', b1)
+      yBlockMap.set('o2', b2)
+      yBlockMap.set('o3', b3)
+      rootChildren.push(['o1', 'o2', 'o3'])
+    }, 'init')
+
+    const readProps = (id: string) => (yBlockMap.get(id)?.get('props') as Y.Map<any>)?.toJSON()
+    const readOrders = () => ['o1', 'o2', 'o3'].map(id => readProps(id)?.['order'])
+    const readDepths = () => ['o1', 'o2', 'o3'].map(id => readProps(id)?.['depth'])
+
+    const observer = (events: Y.YEvent<any>[], tr: Y.Transaction) => {
+      const propsTransactions: any[] = []
+      events.forEach(ev => {
+        if (ev.path.length === 2 && ev.path[1] === 'props') {
+          const blockId = ev.path[0] as string
+          const yBlock = yBlockMap.get(blockId)
+          if (!yBlock) return
+          propsTransactions.push({
+            block: {id: blockId, flavour: yBlock.get('flavour'), props: readProps(blockId)},
+            changes: ev.changes.keys,
+          })
+        }
+      })
+      if (propsTransactions.length) {
+        onPropsUpdate$.next({
+          isUndoRedo: tr.origin instanceof Y.UndoManager,
+          origin: tr.origin,
+          local: tr.local,
+          transactions: propsTransactions,
+        })
+      }
+    }
+    yBlockMap.observeDeep(observer)
+
+    const plugin = new OrderedBlockPlugin()
+    ;(plugin as any).doc = {
+      isReadonly: false,
+      onChildrenUpdate$,
+      onPropsUpdate$,
+      model: {
+        getParentId: (id: string) => (id === 'root' ? null : 'root'),
+        getChildrenIds: (id: string) => (id === 'root' ? rootChildren.toArray() : []),
+        getFlavour: (id: string) => yBlockMap.get(id)?.get('flavour'),
+        getProps: (id: string) => readProps(id),
+      },
+      crud: {
+        transact: (fn: () => void, origin: any = null) => yDoc.transact(fn, origin),
+        updateBlockProps: (id: string, patch: IBlockProps) => {
+          const yProps = yBlockMap.get(id)?.get('props') as Y.Map<any>
+          yDoc.transact(() => {
+            Object.entries(patch).forEach(([k, v]) => {
+              if (v === null) yProps.delete(k)
+              else yProps.set(k, v)
+            })
+          }, null)
+        },
+      },
+    }
+    plugin.init()
+
+    // 1. User presses Tab on o2 (normal tracked transaction, origin = null)
+    yDoc.transact(() => {
+      ;(yBlockMap.get('o2')!.get('props') as Y.Map<any>).set('depth', 1)
+    }, null)
+    await waitForAutoOrder()
+    expect(readDepths()).toEqual([0, 1, 0])
+    expect(readOrders()).toEqual([0, 0, 1])
+    expect(yUndoManager.undoStack.length).toBe(1)
+    expect(yUndoManager.redoStack.length).toBe(0)
+
+    // 2. User presses Undo -> depth & orders both recover, redoStack stays intact
+    yUndoManager.undo()
+    await waitForAutoOrder()
+    expect(readDepths()).toEqual([0, 0, 0])
+    expect(readOrders()).toEqual([0, 1, 2])
+    expect(yUndoManager.canUndo()).toBeFalse()
+    expect(yUndoManager.canRedo()).toBeTrue()
+
+    // 3. User presses Redo -> depth & orders both reapply, undoStack stays clean
+    yUndoManager.redo()
+    await waitForAutoOrder()
+    expect(readDepths()).toEqual([0, 1, 0])
+    expect(readOrders()).toEqual([0, 0, 1])
+    expect(yUndoManager.canUndo()).toBeTrue()
+    expect(yUndoManager.canRedo()).toBeFalse()
+
+    // 4. Undo once more -> back to [0, 1, 2]
+    yUndoManager.undo()
+    await waitForAutoOrder()
+    expect(readDepths()).toEqual([0, 0, 0])
+    expect(readOrders()).toEqual([0, 1, 2])
+
+    // Verify ORIGIN_SYSTEM_REPAIR remained untracked
+    expect(yUndoManager.trackedOrigins.has(ORIGIN_SYSTEM_REPAIR)).toBeFalse()
+
+    plugin.destroy()
+    yBlockMap.unobserveDeep(observer)
+    yUndoManager.destroy()
+    yDoc.destroy()
   })
 })
