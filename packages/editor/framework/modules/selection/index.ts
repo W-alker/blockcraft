@@ -113,6 +113,7 @@ export class SelectionManager {
   private _suppressBeforeInlineLayoutProjection = false
   private _domProjectionCommitDepth = 0
   private _projectedNativeSelection: ProjectedNativeSelection | null = null
+  private _nativeSelectionPaintDirty = false
   private _compositionSelectionRecheckQueued = false
   private _compositionSelectionRecheckTimer: ReturnType<typeof setTimeout> | null = null
   private _compositionSelectionRecheckVersion = 0
@@ -194,9 +195,20 @@ export class SelectionManager {
       },
     })
     this.doc.afterInit(this._bindEvents)
+    const markNativeSelectionPaintDirty = () => {
+      const current = this.selectionChange$.value
+      if (current && !current.collapsed) {
+        this._nativeSelectionPaintDirty = true
+      }
+    }
+    this.doc.crud?.onTextUpdate$?.pipe(takeUntil(this.doc.onDestroy$))
+      .subscribe(markNativeSelectionPaintDirty)
+    this.doc.crud?.onChildrenUpdate$?.pipe(takeUntil(this.doc.onDestroy$))
+      .subscribe(markNativeSelectionPaintDirty)
     this.doc.onDestroy$.pipe(take(1)).subscribe(() => {
       this._clearNavigationFence()
       this._projectedNativeSelection = null
+      this._nativeSelectionPaintDirty = false
       this._cancelCompositionSelectionRecheck()
       this._cancelProjectionFrame()
       this._cancelProjectionMountRequest()
@@ -349,13 +361,7 @@ export class SelectionManager {
 
   blur() {
     this._applyState(null)
-    this._domProjectionCommitDepth++
-    try {
-      this._surface.clearNativeSelection()
-      this._recordEmptyProjectedNativeSelection()
-    } finally {
-      this._domProjectionCommitDepth--
-    }
+    this._clearNativeSelectionForProjection()
   }
 
   changeObserve() {
@@ -469,7 +475,7 @@ export class SelectionManager {
       }
       const current = this.selectionChange$.value
       if (current && current === this._objectGroupModelSelection && this._surface.hasEditorFocus()) {
-        this._surface.clearNativeSelection()
+        this._clearNativeSelectionForProjection()
         return
       }
       if (
@@ -481,7 +487,7 @@ export class SelectionManager {
         this._isSpuriousAbsoluteObjectSelectionCollapse(current)
       ) {
         this._absoluteObjectModelOnlyFallback = true
-        this._surface.clearNativeSelection()
+        this._clearNativeSelectionForProjection()
         return
       }
       if (current && this._isDomProjectionPending(current.toJSON())) return
@@ -652,21 +658,40 @@ export class SelectionManager {
         return
       }
       const projectionVersion = this._projectionVersion
-      try {
-        this._applyDomRangeForSelection(
-          selection,
-          false,
-          projectionVersion,
-          false,
-        )
-      } catch {
-        this._surface.clearNativeSelection()
-        this._recoverDomProjection(
-          selection.toJSON(),
-          projectionVersion,
-        )
-      }
+      this._runDomProjectionCommit(() => {
+        try {
+          this._applyDomRangeForSelection(
+            selection,
+            false,
+            projectionVersion,
+            false,
+          )
+        } catch {
+          this._surface.clearNativeSelection()
+          this._recordEmptyProjectedNativeSelection()
+          this._recoverDomProjection(
+            selection.toJSON(),
+            projectionVersion,
+          )
+        }
+      })
     }
+  }
+
+  private _runDomProjectionCommit<T>(fn: () => T): T {
+    this._domProjectionCommitDepth++
+    try {
+      return fn()
+    } finally {
+      this._domProjectionCommitDepth--
+    }
+  }
+
+  private _clearNativeSelectionForProjection(): void {
+    this._runDomProjectionCommit(() => {
+      this._surface.clearNativeSelection()
+      this._recordEmptyProjectedNativeSelection()
+    })
   }
 
   private _recordProjectedNativeSelection(selection: globalThis.Selection | null): void {
@@ -858,24 +883,27 @@ export class SelectionManager {
     // caret captured on keydown before the escaped Range reaches recalculate().
     this._clearNavigationFence()
     this._surface.focusEditingHost(fence.sourceBlockId)
-    try {
-      if (this._canRestoreNavigationSourceRange(fence, owner)) {
-        this._applyDomRange(fence.sourceRange)
-      } else {
-        this._applyDomRangeForSelection(
-          current,
-          false,
+    this._runDomProjectionCommit(() => {
+      try {
+        if (this._canRestoreNavigationSourceRange(fence, owner)) {
+          this._applyDomRange(fence.sourceRange)
+        } else {
+          this._applyDomRangeForSelection(
+            current,
+            false,
+            this._projectionVersion,
+            false,
+          )
+        }
+      } catch {
+        this._surface.clearNativeSelection()
+        this._recordEmptyProjectedNativeSelection()
+        this._recoverDomProjection(
+          fence.sourceJSON,
           this._projectionVersion,
-          false,
         )
       }
-    } catch {
-      this._surface.clearNativeSelection()
-      this._recoverDomProjection(
-        fence.sourceJSON,
-        this._projectionVersion,
-      )
-    }
+    })
     return 'repaired'
   }
 
@@ -976,6 +1004,7 @@ export class SelectionManager {
     this._historyRestorer.cancel()
     this._setPrimaryPointerDown(true)
     this._projectedNativeSelection = null
+    this._nativeSelectionPaintDirty = false
     this._cancelCompositionSelectionRecheck()
     this._cancelProjectionFrame()
     this._cancelProjectionMountRequest()
@@ -1379,6 +1408,9 @@ export class SelectionManager {
     this._absoluteObjectSelection = null
     this._absoluteObjectModelOnlyFallback = false
     this._projectedNativeSelection = null
+    if (!selection || !unchanged) {
+      this._nativeSelectionPaintDirty = false
+    }
     this._clearNavigationFence()
     this._cancelProjectionFrame()
     this._cancelProjectionMountRequest()
@@ -1490,6 +1522,9 @@ export class SelectionManager {
 
     if (direction === 'backward') {
       if (typeof selection.setBaseAndExtent === 'function') {
+        if (this._nativeSelectionPaintDirty) {
+          selection.removeAllRanges()
+        }
         selection.setBaseAndExtent(
           range.endContainer,
           range.endOffset,
@@ -1497,6 +1532,7 @@ export class SelectionManager {
           range.startOffset,
         )
         this._assertNativeRangeApplied(selection, range)
+        this._nativeSelectionPaintDirty = false
         this._recordProjectedNativeSelection(selection)
         return
       }
@@ -1505,6 +1541,7 @@ export class SelectionManager {
         selection.collapse(range.endContainer, range.endOffset)
         selection.extend(range.startContainer, range.startOffset)
         this._assertNativeRangeApplied(selection, range)
+        this._nativeSelectionPaintDirty = false
         this._recordProjectedNativeSelection(selection)
         return
       }
@@ -1513,6 +1550,7 @@ export class SelectionManager {
     selection.removeAllRanges()
     selection.addRange(range)
     this._assertNativeRangeApplied(selection, range)
+    this._nativeSelectionPaintDirty = false
     this._recordProjectedNativeSelection(selection)
   }
 
@@ -1652,6 +1690,7 @@ export class SelectionManager {
         canSkipForOffscreenChange = !this._virtualViewChangeAffectsSelectionSpan(selection, changedRootIds)
       }
       if (
+        !this._nativeSelectionPaintDirty &&
         canSkipForOffscreenChange &&
         this._isNativeSelectionSyncedForVirtualViewChange(selection)
       ) {
@@ -1665,16 +1704,19 @@ export class SelectionManager {
 
     const expected = selection.toJSON()
     const projectionVersion = this._projectionVersion
-    try {
-      const range = this._applyDomRangeForSelection(selection, false, projectionVersion, false)
-      if (range && this._surface.needsVirtualSelectionPaintReset) {
-        this._resetVirtualSelectionPaint(selection, projectionVersion)
+    this._runDomProjectionCommit(() => {
+      try {
+        const range = this._applyDomRangeForSelection(selection, false, projectionVersion, false)
+        if (range && this._surface.needsVirtualSelectionPaintReset) {
+          this._resetVirtualSelectionPaint(selection, projectionVersion)
+        }
+      } catch {
+        this._settledMountedRootIds = null
+        this._surface.clearNativeSelection()
+        this._recordEmptyProjectedNativeSelection()
+        this._recoverDomProjection(expected, projectionVersion)
       }
-    } catch {
-      this._settledMountedRootIds = null
-      this._surface.clearNativeSelection()
-      this._recoverDomProjection(expected, projectionVersion)
-    }
+    })
   }
 
   private _virtualViewChangeAffectsSelectionSpan(
@@ -1759,11 +1801,15 @@ export class SelectionManager {
         : this._surface.hasEditorFocus() || this._surface.ownsNativeSelection())
     const restore = () => {
       if (!canRestore()) return
-      try {
-        this._applyDomRangeForSelection(selection, false, projectionVersion, false)
-      } catch {
-        this._recoverDomProjection(expected, projectionVersion)
-      }
+      this._runDomProjectionCommit(() => {
+        try {
+          this._applyDomRangeForSelection(selection, false, projectionVersion, false)
+        } catch {
+          this._surface.clearNativeSelection()
+          this._recordEmptyProjectedNativeSelection()
+          this._recoverDomProjection(expected, projectionVersion)
+        }
+      })
     }
 
     // WebKit retains the painted selection of detached renderers when both
@@ -1778,7 +1824,7 @@ export class SelectionManager {
       // Readonly roots need not be focusable. Preserve their selection without
       // stealing focus, but never overwrite a new focus/native selection.
       activeBeforeClear = this._surface.getActiveElement()
-      this._surface.clearNativeSelection()
+      this._clearNativeSelectionForProjection()
       cleared = true
       this._scheduleProjectionFrame(() => {
         this._virtualPaintRestore = null
@@ -1861,8 +1907,7 @@ export class SelectionManager {
     // Retain the canonical instance when only the DOM projection needs repair.
     selectionState = this._publishState(selectionState)!
     const projectionVersion = this._projectionVersion
-    this._domProjectionCommitDepth++
-    try {
+    return this._runDomProjectionCommit(() => {
       this._focusSelectionHost(selectionState)
       this._cancelCompositionSelectionRecheck()
 
@@ -1873,6 +1918,7 @@ export class SelectionManager {
       const objectGroupSelection = this._isObjectGroupSelection(selectionState)
       if (options.modelOnly || objectGroupSelection) {
         if (objectGroupSelection) this._objectGroupModelSelection = selectionState
+        this._nativeSelectionPaintDirty = false
         this._surface.clearNativeSelection()
         this._recordEmptyProjectedNativeSelection()
         if (options.scrollIntoView) this.scrollSelectionIntoView()
@@ -1882,7 +1928,7 @@ export class SelectionManager {
         this._absoluteObjectSelection = selectionState
       }
 
-      if (unchanged && hadEditorFocus) {
+      if (unchanged && hadEditorFocus && !this._nativeSelectionPaintDirty) {
         const nativeSelection = this._surface.getNativeSelection()
         if (nativeSelection?.rangeCount && this.isNativeSelectionSynchronized(nativeSelection)) {
           this._recordProjectedNativeSelection(nativeSelection)
@@ -1911,9 +1957,7 @@ export class SelectionManager {
         )
         return null
       }
-    } finally {
-      this._domProjectionCommitDepth--
-    }
+    })
   }
 
   private _shouldDeferGapDomRange(selection: BlockSelection): boolean {
@@ -2146,23 +2190,25 @@ export class SelectionManager {
         }
         return
       }
-      try {
-        this._applyDomRangeForSelection(current, scrollIntoView, projectionVersion, false)
-      } catch (error) {
-        this._settledMountedRootIds = null
-        this._surface.clearNativeSelection()
-        this._recordEmptyProjectedNativeSelection()
-        if (attempts > 0) {
-          this._retryDomRangeWhenReady(
-            expected,
-            projectionVersion,
-            scrollIntoView,
-            attempts - 1,
-          )
-        } else {
-          this.doc.logger.warn('selectionProjectionRetryError: ', error)
+      this._runDomProjectionCommit(() => {
+        try {
+          this._applyDomRangeForSelection(current, scrollIntoView, projectionVersion, false)
+        } catch (error) {
+          this._settledMountedRootIds = null
+          this._surface.clearNativeSelection()
+          this._recordEmptyProjectedNativeSelection()
+          if (attempts > 0) {
+            this._retryDomRangeWhenReady(
+              expected,
+              projectionVersion,
+              scrollIntoView,
+              attempts - 1,
+            )
+          } else {
+            this.doc.logger.warn('selectionProjectionRetryError: ', error)
+          }
         }
-      }
+      })
     })
   }
 

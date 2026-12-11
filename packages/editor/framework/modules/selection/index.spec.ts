@@ -3703,9 +3703,15 @@ describe('SelectionManager projection mount coordination', () => {
       getRangeRects: (range: Range) => range.getClientRects(),
     };
     const onDestroy$ = new Subject<void>();
+    const onTextUpdate$ = new Subject<any>();
+    const onChildrenUpdate$ = new Subject<any>();
     const logger = {warn: jasmine.createSpy('warn')};
     const doc = {
       root,
+      crud: {
+        onTextUpdate$,
+        onChildrenUpdate$,
+      },
       event: {
         add() {},
         bindHotkey() {},
@@ -3782,6 +3788,8 @@ describe('SelectionManager projection mount coordination', () => {
       manager: new SelectionManager(doc as any, surface as any),
       frames,
       onDestroy$,
+      onTextUpdate$,
+      onChildrenUpdate$,
       logger,
       mountEditable,
       mountedTextNodes,
@@ -4730,6 +4738,123 @@ describe('SelectionManager projection mount coordination', () => {
     expect(applyDomRangeSpy).toHaveBeenCalledTimes(1);
     expect(frames.size).toBe(1);
     expect(mountedTextNodes.has('virtual-p1')).toBeTrue();
+    doc.onDestroy$.next();
+  });
+
+  it('reapplies native range after onTextUpdate$ or onChildrenUpdate$ even when endpoints stay synchronized', () => {
+    const {manager, doc, selection, onTextUpdate$, onChildrenUpdate$, mountedTextNodes} = createVirtualPaintManager();
+    const applyDomRangeSpy = spyOn(manager as any, '_applyDomRange').and.callThrough();
+
+    // Baseline: idempotent replay skips native range rewrite when DOM is untouched.
+    manager.replay(selection);
+    expect(applyDomRangeSpy).not.toHaveBeenCalled();
+
+    // Simulate ScrollBlot._formatRange splitting the start text node in place
+    // (deleteData keeps anchorNode/anchorOffset identical while inserting a bold sibling).
+    const startText = mountedTextNodes.get('virtual-p0')!;
+    startText.deleteData(2, startText.length - 2);
+    const boldSibling = document.createElement('span');
+    boldSibling.textContent = 'unted text';
+    startText.parentElement!.appendChild(boldSibling);
+    onTextUpdate$.next({isUndoRedo: false, origin: null, local: true, transactions: []});
+
+    manager.replay(selection);
+    expect(applyDomRangeSpy).toHaveBeenCalledTimes(1);
+
+    // Subsequent idempotent replay without new mutations returns to the fast path.
+    manager.replay(selection);
+    expect(applyDomRangeSpy).toHaveBeenCalledTimes(1);
+
+    // Structural children mutations during a non-collapsed selection also mark paint dirty.
+    onChildrenUpdate$.next({isUndoRedo: false, origin: null, local: true, transactions: []});
+    manager.replay(selection);
+    expect(applyDomRangeSpy).toHaveBeenCalledTimes(2);
+
+    // Collapsed caret mutations do not force redundant fast-path bypasses.
+    const collapsed = {
+      anchor: {blockId: 'virtual-p0', type: 'text' as const, offset: 1},
+      head: {blockId: 'virtual-p0', type: 'text' as const, offset: 1},
+      commonParent: 'virtual-p0',
+    };
+    manager.replay(collapsed);
+    applyDomRangeSpy.calls.reset();
+    onTextUpdate$.next({isUndoRedo: false, origin: null, local: true, transactions: []});
+    manager.replay(collapsed);
+    expect(applyDomRangeSpy).not.toHaveBeenCalled();
+    doc.onDestroy$.next();
+  });
+
+  it('clears native range before backward setBaseAndExtent when repainting a dirty range', () => {
+    const {manager, doc, selection, onTextUpdate$} = createVirtualPaintManager(true);
+    const native = document.getSelection()!;
+    const removeSpy = spyOn(native, 'removeAllRanges').and.callThrough();
+    const setBaseAndExtentSpy = spyOn(native, 'setBaseAndExtent').and.callThrough();
+
+    onTextUpdate$.next({isUndoRedo: false, origin: null, local: true, transactions: []});
+    manager.replay(selection);
+
+    expect(removeSpy).toHaveBeenCalledTimes(1);
+    expect(setBaseAndExtentSpy).toHaveBeenCalledTimes(1);
+    expect(native.anchorNode).toBeTruthy();
+    expect(native.focusNode).toBeTruthy();
+    doc.onDestroy$.next();
+  });
+
+  it('protects model selection when virtual paint reset clears native selection with synchronous selectionchange', () => {
+    const {manager, doc, surface, selection, changeView, paint, dispatchSelectionChange} = createVirtualPaintManager();
+    const baseClear = surface.clearNativeSelection.bind(surface);
+    surface.clearNativeSelection = () => {
+      baseClear();
+      // Simulate a synchronous selectionchange during the clear frame before the restore frame is queued.
+      dispatchSelectionChange();
+    };
+    const recalculateSpy = spyOn(manager, 'recalculate').and.callThrough();
+
+    changeView();
+    paint();
+    expect(document.getSelection()!.rangeCount).toBe(0);
+    expect(manager.value?.toJSON()).toEqual(selection);
+    expect(recalculateSpy).not.toHaveBeenCalled();
+
+    // Async empty selectionchange while clear is recorded also preserves model selection.
+    dispatchSelectionChange();
+    expect(manager.value?.toJSON()).toEqual(selection);
+    expect(recalculateSpy).not.toHaveBeenCalled();
+
+    paint();
+    expect(document.getSelection()!.rangeCount).toBe(1);
+    expect(manager.value?.toJSON()).toEqual(selection);
+    doc.onDestroy$.next();
+  });
+
+  it('protects synchronous selectionchange and empty fallback during inline layout projection guard release', () => {
+    const {manager, doc, surface, selection, dispatchSelectionChange} = createVirtualPaintManager();
+    const native = document.getSelection()!;
+    const baseAddRange = native.addRange.bind(native);
+    const addRangeSpy = spyOn(native, 'addRange').and.callFake((range: Range) => {
+      baseAddRange(range);
+      dispatchSelectionChange();
+    });
+    const recalculateSpy = spyOn(manager, 'recalculate').and.callThrough();
+
+    const releaseOk = manager.acquireInlineLayoutProjectionGuard();
+    releaseOk();
+    expect(addRangeSpy).toHaveBeenCalled();
+    expect(recalculateSpy).not.toHaveBeenCalled();
+    expect(manager.value?.toJSON()).toEqual(selection);
+
+    // If reprojection throws and clears native selection, an async empty selectionchange must not clear model state.
+    const baseClear = surface.clearNativeSelection.bind(surface);
+    surface.clearNativeSelection = () => {
+      baseClear();
+      dispatchSelectionChange();
+    };
+    spyOn(manager as any, '_applyDomRangeForSelection').and.throwError('layout not ready');
+    const releaseFail = manager.acquireInlineLayoutProjectionGuard();
+    releaseFail();
+    expect(document.getSelection()!.rangeCount).toBe(0);
+    expect(recalculateSpy).not.toHaveBeenCalled();
+    expect(manager.value?.toJSON()).toEqual(selection);
     doc.onDestroy$.next();
   });
 });
