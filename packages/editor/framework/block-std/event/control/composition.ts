@@ -34,6 +34,7 @@ export class CompositionControl {
     this._isComposing = true
     this._compositionBlockHost = this._resolveBlockHost(event.target)
     this._compositionBlockId = this._compositionBlockHost?.dataset['blockId'] ?? null
+    this._dispatcher.doc?.selection?.syncPendingNativeSelection?.({isComposing: true})
     this._dispatcher.run('compositionStart', this._buildContext(event))
   }
 

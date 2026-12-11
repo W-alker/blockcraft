@@ -205,6 +205,32 @@ describe('KeyboardControl stale selection guard', () => {
     nativeSelection.removeAllRanges();
   });
 
+  it('syncs a pending native text selection move before dispatching keyDown', () => {
+    const staleCaret = liveSelection();
+    const movedCaret = {
+      ...staleCaret,
+      start: {type: 'text', offset: 0},
+      end: {type: 'text', offset: 0},
+    };
+    dispatcher.currentSelection = staleCaret;
+    dispatcher.status = {isComposing: false};
+    dispatcher.doc.selection.syncPendingNativeSelection = jasmine
+      .createSpy('syncPendingNativeSelection')
+      .and.callFake(() => {
+        dispatcher.currentSelection = movedCaret;
+        return movedCaret;
+      });
+
+    const event = dispatchKeyDown('Enter');
+
+    expect(dispatcher.doc.selection.syncPendingNativeSelection).toHaveBeenCalledTimes(1);
+    expect(dispatcher.run).toHaveBeenCalledTimes(1);
+    const [name, context] = dispatcher.run.calls.mostRecent().args;
+    expect(name).toBe('keyDown');
+    expect(context.get('keyboardState').selection).toBe(movedCaret);
+    expect(event.defaultPrevented).toBeFalse();
+  });
+
   it('does not reconcile a stray native caret or blur on keyup while history restore is pending', () => {
     const textNode = document.createTextNode('hello');
     host.appendChild(textNode);

@@ -280,10 +280,10 @@ describe('SelectionManager DOM selection normalization', () => {
     };
   }
 
-  function makeEditableObject(block: any, blockHost: HTMLElement) {
+  function makeEditableObject(block: any, blockHost: HTMLElement, content = 'object text') {
     const container = document.createElement('span');
     container.className = 'edit-container';
-    const text = document.createTextNode('object text');
+    const text = document.createTextNode(content);
     container.append(text);
     blockHost.append(container);
     blockHost.dataset['nodeType'] = BlockNodeType.editable;
@@ -721,7 +721,6 @@ describe('SelectionManager DOM selection normalization', () => {
 
     try {
       manager.selectBlock(objBlock);
-      (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
       rootHost.focus();
 
       // Simulate Blink hover recalculation collapsing native selection to prose text offset 0.
@@ -913,7 +912,6 @@ describe('SelectionManager DOM selection normalization', () => {
     manager.selectBlock(block as any);
     const selected = manager.value;
 
-    (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
     dispatchSelectionChange();
 
     expect(manager.value).toBe(selected);
@@ -1063,7 +1061,7 @@ describe('SelectionManager DOM selection normalization', () => {
       expect(blockHost.classList.contains('selected')).toBeTrue();
 
       // Ignored controls must also leave an outstanding projection intact.
-      (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
+      (manager as any)._projectedNativeSelection = null;
       (manager as any)._projectionFrame = 987654;
       handle.dispatchEvent(down());
       dispatchSelectionChange();
@@ -1127,7 +1125,7 @@ describe('SelectionManager DOM selection normalization', () => {
     const recalculateSpy = spyOn(manager, 'recalculate').and.callThrough();
 
     manager.selectBlock(block as any);
-    (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
+    (manager as any)._projectedNativeSelection = null;
     (manager as any)._projectionFrame = 987654;
     dispatchSelectionChange();
 
@@ -1231,17 +1229,112 @@ describe('SelectionManager DOM selection normalization', () => {
     expect((manager as any)._compositionSelectionRecheckTimer).toBeNull();
   });
 
-  it('rechecks after a stale composition recovers inside the programmatic suppression window', async () => {
-    const {manager, doc, dispatchSelectionChange} = createManager({bindEvents: true});
-    const recalculateSpy = spyOn(manager, 'recalculate').and.returnValue({value: null});
-    (manager as any)._suppressProgrammaticSelectionChangeUntil = performance.now() + 10;
+  it('rechecks immediately after a stale composition recovers when native selection moved away from projection', async () => {
+    const {manager, block, blockHost, doc, dispatchSelectionChange} = createManager({bindEvents: true});
+    const text = makeEditableObject(block, blockHost);
+    manager.setCursorAt(block as any, 2);
+    const recalculateSpy = spyOn(manager, 'recalculate').and.callThrough();
+
+    // Echo matching the projected caret stays ignored even after stale composition recovery.
+    doc.event.status.isComposing = true;
+    dispatchSelectionChange();
+    doc.event.status.isComposing = false;
+    await Promise.resolve();
+    expect(recalculateSpy).not.toHaveBeenCalled();
+
+    // Moving the native caret away from the projected offset syncs immediately without any timer wait.
+    const moved = document.createRange();
+    moved.setStart(text, 1);
+    moved.collapse(true);
+    const native = document.getSelection()!;
+    native.removeAllRanges();
+    native.addRange(moved);
 
     doc.event.status.isComposing = true;
     dispatchSelectionChange();
     doc.event.status.isComposing = false;
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await Promise.resolve();
 
     expect(recalculateSpy).toHaveBeenCalledTimes(1);
+    expect(manager.value?.start.type === 'text' ? manager.value.start.offset : null).toBe(1);
+    doc.onDestroy$.next();
+  });
+
+  it('syncs a native caret move immediately after programmatic setCursorAt while still suppressing its echo', () => {
+    const {manager, block, blockHost, doc, dispatchSelectionChange} = createManager({bindEvents: true});
+    const text = makeEditableObject(block, blockHost, '（）');
+
+    manager.setCursorAt(block as any, 2);
+    const recalculateSpy = spyOn(manager, 'recalculate').and.callThrough();
+
+    // Echo selectionchange matching the projected caret is skipped in O(1).
+    dispatchSelectionChange();
+    expect(recalculateSpy).not.toHaveBeenCalled();
+    expect(manager.value?.start.type === 'text' ? manager.value.start.offset : null).toBe(2);
+
+    // IME auto-pair moves the native caret left into the middle of the brackets immediately (<80ms).
+    const middle = document.createRange();
+    middle.setStart(text, 1);
+    middle.collapse(true);
+    const native = document.getSelection()!;
+    native.removeAllRanges();
+    native.addRange(middle);
+    dispatchSelectionChange();
+
+    expect(recalculateSpy).toHaveBeenCalledTimes(1);
+    expect(manager.value?.start.type === 'text' ? manager.value.start.offset : null).toBe(1);
+    doc.onDestroy$.next();
+  });
+
+  it('flushes a pending native text caret move via syncPendingNativeSelection before selectionchange fires', () => {
+    const {manager, block, blockHost, doc} = createManager({bindEvents: true});
+    const text = makeEditableObject(block, blockHost, '（）');
+
+    manager.setCursorAt(block as any, 2);
+    const recalculateSpy = spyOn(manager, 'recalculate').and.callThrough();
+
+    // Unchanged native caret hits the O(1) snapshot fast path.
+    expect(manager.syncPendingNativeSelection()?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 2}));
+    expect(recalculateSpy).not.toHaveBeenCalled();
+
+    // IME moves native caret to offset 1 before async selectionchange runs.
+    const middle = document.createRange();
+    middle.setStart(text, 1);
+    middle.collapse(true);
+    const native = document.getSelection()!;
+    native.removeAllRanges();
+    native.addRange(middle);
+
+    const synced = manager.syncPendingNativeSelection({isComposing: true});
+    expect(recalculateSpy).toHaveBeenCalledTimes(1);
+    expect(synced?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 1}));
+    expect(manager.value?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 1}));
+    doc.onDestroy$.next();
+  });
+
+  it('ignores synchronous re-entrant selectionchange fired by focus() during programmatic commit', () => {
+    const {manager, block, blockHost, rootHost, doc, dispatchSelectionChange} = createManager({bindEvents: true});
+    const text = makeEditableObject(block, blockHost, '（）');
+    const recalculateSpy = spyOn(manager, 'recalculate').and.callThrough();
+    const originalFocus = rootHost.focus.bind(rootHost);
+    spyOn(rootHost, 'focus').and.callFake((options?: FocusOptions) => {
+      originalFocus(options);
+      // Simulate WebKit synchronously firing selectionchange during focus() before addRange().
+      const stale = document.createRange();
+      stale.setStart(text, 0);
+      stale.collapse(true);
+      const native = document.getSelection()!;
+      native.removeAllRanges();
+      native.addRange(stale);
+      dispatchSelectionChange();
+    });
+
+    manager.setCursorAt(block as any, 2);
+
+    expect(recalculateSpy).not.toHaveBeenCalled();
+    expect(manager.value?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 2}));
+    expect(document.getSelection()!.anchorOffset).toBe(2);
+    doc.onDestroy$.next();
   });
 
   it('repairs a plain-arrow native caret that escapes an absolute container', () => {
@@ -1276,7 +1369,6 @@ describe('SelectionManager DOM selection normalization', () => {
     expect(document.getSelection()!.rangeCount).toBe(0);
 
     h.setNativeCursor(h.outsideText, 2);
-    (h.manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
     h.dispatchSelectionChange();
 
     expect(h.manager.value).toBe(selected);
@@ -2287,7 +2379,6 @@ describe('SelectionManager DOM selection normalization', () => {
     expect(range.endContainer).toBe(p2Host);
 
     const modelSelection = manager.value?.toJSON();
-    (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
     manager.recalculate();
     expect(manager.value?.toJSON()).toEqual(modelSelection);
   });
@@ -2392,7 +2483,6 @@ describe('SelectionManager DOM selection normalization', () => {
     expect(range.toString()).not.toContain('absolute object');
 
     const modelSelection = manager.value;
-    (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
     manager.recalculate();
     expect(manager.value?.toJSON()).toEqual(modelSelection?.toJSON());
     const roundTrippedRange = document.getSelection()!.getRangeAt(0);
@@ -3995,7 +4085,6 @@ describe('SelectionManager projection mount coordination', () => {
       expect(frames.size).toBe(1);
       paint();
       expect(document.getSelection()!.rangeCount).toBe(0);
-      (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
       dispatchSelectionChange();
       expect(manager.value!.toJSON()).toEqual(selection);
       paint();
@@ -4236,7 +4325,6 @@ describe('SelectionManager projection mount coordination', () => {
       const nativeSelection = document.getSelection()!;
       nativeSelection.removeAllRanges();
       nativeSelection.addRange(transient);
-      (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
       dispatchSelectionChange();
     };
 
@@ -4595,7 +4683,6 @@ describe('SelectionManager projection mount coordination', () => {
       const native = document.getSelection()!;
       native.removeAllRanges();
       native.addRange(strayRange);
-      (manager as any)._suppressProgrammaticSelectionChangeUntil = 0;
       dispatchSelectionChange();
       expect(manager.value).toBeNull();
 

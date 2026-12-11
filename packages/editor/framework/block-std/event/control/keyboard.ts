@@ -66,8 +66,13 @@ export class KeyboardControl {
 
   private _createKeyboardEventState(event: KeyboardEvent): KeyboardEventState | null {
     let selection = this._dispatcher.currentSelection
-    if (!selection) {
-      selection = this._reconcilePendingNativeSelection()
+    if (!this._dispatcher.status?.isComposing) {
+      const selectionManager = this._dispatcher.doc.selection
+      if (typeof selectionManager?.syncPendingNativeSelection === 'function') {
+        selection = selectionManager.syncPendingNativeSelection()
+      } else if (!selection) {
+        selection = this._reconcilePendingNativeSelection()
+      }
     }
     if (!selection) return null
 

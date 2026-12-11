@@ -184,6 +184,23 @@ describe("CompositionControl stale session recovery", () => {
     h.destroy();
   });
 
+  it("syncs pending native selection before dispatching compositionStart", () => {
+    const h = createHarness();
+    const callOrder: string[] = [];
+    (h.dispatcher.doc as any).selection = {
+      syncPendingNativeSelection: jasmine.createSpy("syncPendingNativeSelection").and.callFake((opts: any) => {
+        callOrder.push(`sync:${opts?.isComposing}`);
+        return null;
+      }),
+    };
+    h.dispatcher.run.and.callFake((name: string) => callOrder.push(`run:${name}`));
+
+    h.start();
+
+    expect(callOrder).toEqual(["sync:true", "run:compositionStart"]);
+    h.destroy();
+  });
+
   it("recovers when focus leaves the editor root", () => {
     const h = createHarness();
     h.start();

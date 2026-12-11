@@ -6,12 +6,14 @@ import {
   INLINE_ELEMENT_TAG,
   INLINE_END_BREAK_CLASS,
 } from "../../block-std";
-import {BlockSelection} from "../selection";
+import {BlockSelection, SelectionManager} from "../selection";
+import {UIEventDispatcher} from "../../block-std/event/dispatcher";
 import {CompositionEventState} from "../../block-std/event/state/compositionState";
 import {BlockReadonlyError, BlockReadonlyOperation} from "../../doc";
 import {ScrollBlot} from '../../block-std/inline/blot/scroll-blot';
 import {TextBlot} from '../../block-std/inline/blot/text-blot';
 import {InlinePositionMapper} from '../../block-std/inline/position/inline-position-mapper';
+import {Subject} from 'rxjs';
 import * as Y from 'yjs';
 import {DocUndoManger} from '../../doc/undoManger';
 import {resolveRelativeSelectionBookmark, type RelativeSelectionBookmark} from '../selection/relative-bookmark';
@@ -4416,4 +4418,137 @@ describe('InputTransformer gap deletion', () => {
     })
     expect(doc.selection.blur).not.toHaveBeenCalled()
   })
+})
+
+describe('IME paired-bracket auto-completion caret sync (end-to-end pipeline)', () => {
+  for (const dispatchSelectionChange of [true, false]) {
+    it(`commits IME text inside auto-paired brackets (${dispatchSelectionChange ? 'with immediate selectionchange' : 'before async selectionchange'})`, () => {
+      const yDoc = new Y.Doc()
+      const yText = yDoc.getText('p1')
+      const rootHost = document.createElement('div')
+      rootHost.setAttribute('data-block-id', 'root')
+      rootHost.setAttribute('contenteditable', 'true')
+      const pHost = document.createElement('p')
+      pHost.setAttribute('data-block-id', 'p1')
+      pHost.setAttribute('data-node-type', BlockNodeType.editable)
+      const textNode = document.createTextNode('')
+      pHost.appendChild(textNode)
+      rootHost.appendChild(pHost)
+      document.body.appendChild(rootHost)
+      rootHost.focus()
+
+      const afterInitCbs: Array<(root: any) => void> = []
+      const realDestroy$ = new Subject<void>()
+      const rootBlock: any = {
+        id: 'root',
+        flavour: 'root',
+        nodeType: BlockNodeType.root,
+        hostElement: rootHost,
+        childrenIds: ['p1'],
+        childrenLength: 1,
+        onDestroy$: realDestroy$,
+      }
+
+      const paragraphBlock: any = Object.setPrototypeOf(
+        {
+          id: 'p1',
+          flavour: 'paragraph',
+          nodeType: BlockNodeType.editable,
+          hostElement: pHost,
+          containerElement: pHost,
+          parentId: 'root',
+          parentBlock: rootBlock,
+          yText,
+          get textLength() {
+            return yText.length
+          },
+          textDeltas: () => yText.toDelta(),
+          rerender: () => {
+            textNode.textContent = yText.toString()
+          },
+          runtime: {
+            mapper: {
+              modelPointToDomPoint: (_c: HTMLElement, offset: number) => ({
+                node: textNode,
+                offset: Math.max(0, Math.min(offset, textNode.length)),
+              }),
+              domPointToModelPoint: (_c: HTMLElement, _node: Node, offset: number) =>
+                Math.max(0, Math.min(offset, yText.length)),
+            },
+          },
+        },
+        EditableBlockComponent.prototype,
+      )
+
+      const blocks: Record<string, any> = {root: rootBlock, p1: paragraphBlock}
+      const doc: any = {
+        yDoc,
+        rootId: 'root',
+        root: rootBlock,
+        onDestroy$: realDestroy$,
+        isReadonly: false,
+        afterInit: (cb: (root: any) => void) => afterInitCbs.push(cb),
+        onDestroy: (cb: () => void) => realDestroy$.subscribe(cb),
+        getBlockById: (id: string) => {
+          if (!blocks[id]) throw new Error(`Missing block: ${id}`)
+          return blocks[id]
+        },
+        isEditable: (b: any) => b?.nodeType === BlockNodeType.editable,
+        crud: {
+          transact: (fn: () => void) => {
+            yDoc.transact(fn)
+            textNode.textContent = yText.toString()
+          },
+          undoManager: {
+            captureSelectionBeforeChange: jasmine.createSpy('captureSelectionBeforeChange'),
+            undoRedoing$: {value: false, subscribe: () => ({unsubscribe() {}})},
+            on() {},
+            off() {},
+          },
+        },
+        logger: {warn: jasmine.createSpy('warn')},
+      }
+
+      doc.event = new UIEventDispatcher(doc)
+      doc.selection = new SelectionManager(doc)
+      doc.inputManger = new InputTransformer(doc)
+      afterInitCbs.forEach(cb => cb(rootBlock))
+
+      try {
+        // 1. IME inserts paired brackets "（）" and places caret at offset 2 ("（）|").
+        yDoc.transact(() => yText.insert(0, '（）'))
+        textNode.textContent = yText.toString()
+        doc.selection.setCursorAt(paragraphBlock, 2)
+        expect(doc.selection.value?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 2}))
+
+        // 2. Immediately (<80ms), IME moves the native caret left into the middle ("（|）").
+        const middleRange = document.createRange()
+        middleRange.setStart(textNode, 1)
+        middleRange.collapse(true)
+        const native = document.getSelection()!
+        native.removeAllRanges()
+        native.addRange(middleRange)
+        if (dispatchSelectionChange) {
+          document.dispatchEvent(new Event('selectionchange'))
+          expect(doc.selection.value?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 1}))
+        }
+
+        // 3. User starts typing Chinese inside the brackets: must stay at offset 1, not jump to offset 2.
+        pHost.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true, data: ''}))
+        expect(doc.selection.value?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 1}))
+        expect(document.getSelection()!.anchorOffset).toBe(1)
+
+        pHost.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true, data: '测试'}))
+        expect(yText.toString()).toBe('（测试）')
+        expect(doc.selection.value?.start).toEqual(jasmine.objectContaining({type: 'text', offset: 3}))
+        expect(document.getSelection()!.anchorOffset).toBe(3)
+      } finally {
+        realDestroy$.next()
+        realDestroy$.complete()
+        document.getSelection()?.removeAllRanges()
+        rootHost.remove()
+        yDoc.destroy()
+      }
+    })
+  }
 })

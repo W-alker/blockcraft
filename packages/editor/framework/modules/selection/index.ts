@@ -79,6 +79,16 @@ interface NavigationFence {
   readonly projectionVersion: number
 }
 
+type ProjectedNativeSelection =
+  | {readonly kind: 'empty'}
+  | {
+      readonly kind: 'range'
+      readonly anchorNode: Node | null
+      readonly anchorOffset: number
+      readonly focusNode: Node | null
+      readonly focusOffset: number
+    }
+
 const NAVIGATION_ARROW_KEYS = new Set<NavigationArrowKey>([
   'ArrowUp',
   'ArrowDown',
@@ -101,7 +111,8 @@ export class SelectionManager {
   private _suppressRecalculate = false
   private _inlineLayoutProjectionGuardDepth = 0
   private _suppressBeforeInlineLayoutProjection = false
-  private _suppressProgrammaticSelectionChangeUntil = 0
+  private _domProjectionCommitDepth = 0
+  private _projectedNativeSelection: ProjectedNativeSelection | null = null
   private _compositionSelectionRecheckQueued = false
   private _compositionSelectionRecheckTimer: ReturnType<typeof setTimeout> | null = null
   private _compositionSelectionRecheckVersion = 0
@@ -185,6 +196,7 @@ export class SelectionManager {
     this.doc.afterInit(this._bindEvents)
     this.doc.onDestroy$.pipe(take(1)).subscribe(() => {
       this._clearNavigationFence()
+      this._projectedNativeSelection = null
       this._cancelCompositionSelectionRecheck()
       this._cancelProjectionFrame()
       this._cancelProjectionMountRequest()
@@ -337,7 +349,13 @@ export class SelectionManager {
 
   blur() {
     this._applyState(null)
-    this._surface.clearNativeSelection()
+    this._domProjectionCommitDepth++
+    try {
+      this._surface.clearNativeSelection()
+      this._recordEmptyProjectedNativeSelection()
+    } finally {
+      this._domProjectionCommitDepth--
+    }
   }
 
   changeObserve() {
@@ -369,6 +387,48 @@ export class SelectionManager {
     }
   }
 
+  /**
+   * @internal Flush a pending native selection change inside the editor before
+   * a synchronous native event boundary (`compositionstart`, `keydown`) reads
+   * `doc.selection.value`. Native caret moves update `document.getSelection()`
+   * synchronously while `selectionchange` is queued asynchronously; model-owned
+   * selections and active projection/history guards remain authoritative.
+   */
+  syncPendingNativeSelection(options?: { isComposing?: boolean }): BlockSelection | null {
+    const current = this.value
+    if (
+      this._suppressRecalculate ||
+      this._domProjectionCommitDepth > 0 ||
+      this._primaryPointerDown ||
+      this._navigationFence ||
+      this._historyRestorer.isRestorePending
+    ) {
+      return current
+    }
+    if (current) {
+      if (this._isDomProjectionPending(current.toJSON())) return current
+      if (!this._isOrdinaryTextSelection(current)) return current
+      if (this.doc.placement?.isAbsoluteObjectSelection?.(current) === true) return current
+      if (this._matchesProjectedNativeSelection()) return current
+    }
+    if (!this._surface.ownsNativeSelection()) return current
+    const nativeSelection = this._surface.getNativeSelection()
+    if (!nativeSelection || nativeSelection.rangeCount !== 1) return current
+    if (current && this.isNativeSelectionSynchronized(nativeSelection)) return current
+
+    try {
+      const result = this.recalculate(false, options)
+      const nextValue = result.value
+      if (!nextValue || !isSelectionAlive(nextValue, this.doc)) return current
+      if (current && !this._isOrdinaryTextSelection(nextValue)) return current
+      this._projectedNativeSelection = null
+      result.next?.()
+      return this.value ?? nextValue
+    } catch {
+      return current
+    }
+  }
+
   private _bindEvents = (root: BlockCraft.IBlockComponents['root']) => {
     if (typeof this.doc.vm?.getMountedRootChildIds === 'function') {
       this._settledMountedRootIds = [...this.doc.vm.getMountedRootChildIds()]
@@ -384,17 +444,16 @@ export class SelectionManager {
         this._reprojectAfterVirtualViewChange(selection, mountedRootIds, changedRootIds)
       })
     this.doc.event.customListen(this._surface.ownerDocument, 'selectionchange').subscribe(e => {
-      // Explicit gates protect an active drag/transform and must stay hard.
-      // The short programmatic projection window is different: when an IME
-      // session recovers during that window, remember this native change and
-      // replay it once the window expires instead of dropping it forever.
+      // Explicit gates protect an active drag/transform or synchronous DOM
+      // projection commit. Programmatic projections match their own async echo
+      // by exact DOM endpoints instead of a wall-clock blackout window.
       const navigationFence = this._handleNavigationFenceSelectionChange()
       if (navigationFence === 'repaired') return
       if (navigationFence === 'inside-moved') {
         this._clearNavigationFence()
         if (this.doc.event.status.isComposing) {
           this._queueCompositionSelectionRecheck()
-        } else if (!this._suppressRecalculate) {
+        } else if (!this._suppressRecalculate && this._domProjectionCommitDepth === 0) {
           this.recalculate()
         }
         return
@@ -403,7 +462,7 @@ export class SelectionManager {
       // before the browser performs its arrow default. Do not let that no-op
       // event clear the fence that belongs to the pending navigation intent.
       if (navigationFence === 'inside-unchanged') return
-      if (this._suppressRecalculate) return
+      if (this._suppressRecalculate || this._domProjectionCommitDepth > 0) return
       if (this.doc.event.status.isComposing) {
         this._queueCompositionSelectionRecheck()
         return
@@ -427,7 +486,8 @@ export class SelectionManager {
       }
       if (current && this._isDomProjectionPending(current.toJSON())) return
       if (this._historyRestorer.isRestorePending) return
-      if (this._suppressProgrammaticSelectionChangeUntil > performance.now()) return
+      if (this._matchesProjectedNativeSelection()) return
+      this._projectedNativeSelection = null
       this.recalculate()
     })
     this.doc.event.customListen<FocusEvent>(root.hostElement, 'focusin').subscribe(event => {
@@ -446,9 +506,8 @@ export class SelectionManager {
     fromEvent<MouseEvent>(root.hostElement, 'mousedown', {capture: true})
       .pipe(takeUntil(this.doc.onDestroy$))
       .subscribe(event => {
-        // A new primary-pointer intent must not inherit the short suppression
-        // window from the previous programmatic DOM projection. Any selection
-        // API invoked later in this mousedown will establish its own window.
+        // A new primary-pointer intent must replace the previous programmatic
+        // echo snapshot so clicks on the same node still recalculate cleanly.
         if (event.button === 0) {
           this._beginPrimaryPointerIntent(event.target)
         }
@@ -471,7 +530,12 @@ export class SelectionManager {
     for (const eventName of ['beforeinput', 'compositionstart']) {
       fromEvent(root.hostElement, eventName, {capture: true})
         .pipe(takeUntil(this.doc.onDestroy$))
-        .subscribe(() => this._flushVirtualPaintRestore())
+        .subscribe(() => {
+          this._flushVirtualPaintRestore()
+          if (eventName === 'compositionstart') {
+            this._settleNavigationFenceBeforeKeyboardIntent()
+          }
+        })
     }
     fromEvent<KeyboardEvent>(root.hostElement, 'keyup', {capture: true})
       .pipe(takeUntil(this.doc.onDestroy$))
@@ -605,12 +669,45 @@ export class SelectionManager {
     }
   }
 
-  private _suppressProgrammaticSelectionChange() {
+  private _recordProjectedNativeSelection(selection: globalThis.Selection | null): void {
     this._cancelCompositionSelectionRecheck()
-    this._suppressProgrammaticSelectionChangeUntil = Math.max(
-      this._suppressProgrammaticSelectionChangeUntil,
-      performance.now() + 80,
-    )
+    if (!selection || selection.rangeCount !== 1) {
+      this._projectedNativeSelection = {kind: 'empty'}
+      return
+    }
+    this._projectedNativeSelection = {
+      kind: 'range',
+      anchorNode: selection.anchorNode,
+      anchorOffset: selection.anchorOffset,
+      focusNode: selection.focusNode,
+      focusOffset: selection.focusOffset,
+    }
+  }
+
+  private _recordEmptyProjectedNativeSelection(): void {
+    this._cancelCompositionSelectionRecheck()
+    this._projectedNativeSelection = {kind: 'empty'}
+  }
+
+  private _matchesProjectedNativeSelection(): boolean {
+    const projected = this._projectedNativeSelection
+    if (!projected) return false
+    const nativeSelection = this._surface.getNativeSelection()
+    if (projected.kind === 'empty') {
+      return !nativeSelection || nativeSelection.rangeCount === 0
+    }
+    return !!nativeSelection &&
+      nativeSelection.rangeCount === 1 &&
+      nativeSelection.anchorNode === projected.anchorNode &&
+      nativeSelection.anchorOffset === projected.anchorOffset &&
+      nativeSelection.focusNode === projected.focusNode &&
+      nativeSelection.focusOffset === projected.focusOffset
+  }
+
+  private _isOrdinaryTextSelection(selection: BlockSelection | null): selection is BlockSelection {
+    return !!selection &&
+      selection.start.type === 'text' &&
+      selection.end.type === 'text'
   }
 
   private _queueCompositionSelectionRecheck() {
@@ -640,15 +737,8 @@ export class SelectionManager {
       return
     }
 
-    const remaining = this._suppressProgrammaticSelectionChangeUntil - performance.now()
-    if (remaining > 0) {
-      this._compositionSelectionRecheckTimer = setTimeout(() => {
-        if (version !== this._compositionSelectionRecheckVersion) return
-        this._compositionSelectionRecheckTimer = null
-        this._runCompositionSelectionRecheck(version)
-      }, Math.ceil(remaining) + 1)
-      return
-    }
+    if (this._matchesProjectedNativeSelection()) return
+    this._projectedNativeSelection = null
     this.recalculate()
   }
 
@@ -885,7 +975,7 @@ export class SelectionManager {
     this._clearNavigationFence()
     this._historyRestorer.cancel()
     this._setPrimaryPointerDown(true)
-    this._suppressProgrammaticSelectionChangeUntil = 0
+    this._projectedNativeSelection = null
     this._cancelCompositionSelectionRecheck()
     this._cancelProjectionFrame()
     this._cancelProjectionMountRequest()
@@ -1288,6 +1378,7 @@ export class SelectionManager {
     this._objectGroupModelSelection = null
     this._absoluteObjectSelection = null
     this._absoluteObjectModelOnlyFallback = false
+    this._projectedNativeSelection = null
     this._clearNavigationFence()
     this._cancelProjectionFrame()
     this._cancelProjectionMountRequest()
@@ -1394,7 +1485,8 @@ export class SelectionManager {
   ) {
     const selection = this._surface.getNativeSelection()
     if (!selection) throw new Error('Native selection is unavailable')
-    this._suppressProgrammaticSelectionChange()
+    this._cancelCompositionSelectionRecheck()
+    this._projectedNativeSelection = null
 
     if (direction === 'backward') {
       if (typeof selection.setBaseAndExtent === 'function') {
@@ -1405,6 +1497,7 @@ export class SelectionManager {
           range.startOffset,
         )
         this._assertNativeRangeApplied(selection, range)
+        this._recordProjectedNativeSelection(selection)
         return
       }
       if (typeof selection.extend === 'function') {
@@ -1412,6 +1505,7 @@ export class SelectionManager {
         selection.collapse(range.endContainer, range.endOffset)
         selection.extend(range.startContainer, range.startOffset)
         this._assertNativeRangeApplied(selection, range)
+        this._recordProjectedNativeSelection(selection)
         return
       }
     }
@@ -1419,6 +1513,7 @@ export class SelectionManager {
     selection.removeAllRanges()
     selection.addRange(range)
     this._assertNativeRangeApplied(selection, range)
+    this._recordProjectedNativeSelection(selection)
   }
 
   private _assertNativeRangeApplied(
@@ -1491,8 +1586,8 @@ export class SelectionManager {
     requestMount = true,
   ): Range | null {
     if (this._shouldDeferGapDomRange(selectionState)) {
-      this._suppressProgrammaticSelectionChange()
       this._surface.clearNativeSelection()
+      this._recordEmptyProjectedNativeSelection()
       const expected = selectionState.toJSON()
       if (requestMount) {
         this._recoverDomProjection(expected, projectionVersion, scrollIntoView)
@@ -1701,7 +1796,7 @@ export class SelectionManager {
     // Keyboard/IME/shift-click must see the original native anchor even when
     // they arrive in the one-frame paint reset window.
     restore()
-    this._suppressProgrammaticSelectionChangeUntil = 0
+    this._projectedNativeSelection = null
   }
 
   private _selectionCrossesRootRenderUnits(selection: BlockSelection): boolean {
@@ -1766,51 +1861,58 @@ export class SelectionManager {
     // Retain the canonical instance when only the DOM projection needs repair.
     selectionState = this._publishState(selectionState)!
     const projectionVersion = this._projectionVersion
-    this._focusSelectionHost(selectionState)
-    this._suppressProgrammaticSelectionChange()
-
-    // A group and its members own a non-editable object plane. Browsers can
-    // reinterpret its Range as all members or an old prose caret. Keep object
-    // selection in the model and its frame projection; descendant text
-    // selections continue through the ordinary native path.
-    const objectGroupSelection = this._isObjectGroupSelection(selectionState)
-    if (options.modelOnly || objectGroupSelection) {
-      if (objectGroupSelection) this._objectGroupModelSelection = selectionState
-      this._surface.clearNativeSelection()
-      if (options.scrollIntoView) this.scrollSelectionIntoView()
-      return null
-    }
-    if (this.doc.placement?.isAbsoluteObjectSelection?.(selectionState) === true) {
-      this._absoluteObjectSelection = selectionState
-    }
-
-    if (unchanged && hadEditorFocus) {
-      const nativeSelection = this._surface.getNativeSelection()
-      if (nativeSelection?.rangeCount && this.isNativeSelectionSynchronized(nativeSelection)) {
-        if (!this._settledMountedRootIds && typeof this.doc.vm?.getMountedRootChildIds === 'function') {
-          this._settledMountedRootIds = [...this.doc.vm.getMountedRootChildIds()]
-        }
-        if (options.scrollIntoView) this.scrollSelectionIntoView()
-        return nativeSelection.getRangeAt(0)
-      }
-    }
-
+    this._domProjectionCommitDepth++
     try {
-      return this._applyDomRangeForSelection(
-        selectionState,
-        options.scrollIntoView,
-        projectionVersion,
-      )
-    } catch {
-      this._settledMountedRootIds = null
-      this._suppressProgrammaticSelectionChange()
-      this._surface.clearNativeSelection()
-      this._recoverDomProjection(
-        selectionState.toJSON(),
-        projectionVersion,
-        options.scrollIntoView,
-      )
-      return null
+      this._focusSelectionHost(selectionState)
+      this._cancelCompositionSelectionRecheck()
+
+      // A group and its members own a non-editable object plane. Browsers can
+      // reinterpret its Range as all members or an old prose caret. Keep object
+      // selection in the model and its frame projection; descendant text
+      // selections continue through the ordinary native path.
+      const objectGroupSelection = this._isObjectGroupSelection(selectionState)
+      if (options.modelOnly || objectGroupSelection) {
+        if (objectGroupSelection) this._objectGroupModelSelection = selectionState
+        this._surface.clearNativeSelection()
+        this._recordEmptyProjectedNativeSelection()
+        if (options.scrollIntoView) this.scrollSelectionIntoView()
+        return null
+      }
+      if (this.doc.placement?.isAbsoluteObjectSelection?.(selectionState) === true) {
+        this._absoluteObjectSelection = selectionState
+      }
+
+      if (unchanged && hadEditorFocus) {
+        const nativeSelection = this._surface.getNativeSelection()
+        if (nativeSelection?.rangeCount && this.isNativeSelectionSynchronized(nativeSelection)) {
+          this._recordProjectedNativeSelection(nativeSelection)
+          if (!this._settledMountedRootIds && typeof this.doc.vm?.getMountedRootChildIds === 'function') {
+            this._settledMountedRootIds = [...this.doc.vm.getMountedRootChildIds()]
+          }
+          if (options.scrollIntoView) this.scrollSelectionIntoView()
+          return nativeSelection.getRangeAt(0)
+        }
+      }
+
+      try {
+        return this._applyDomRangeForSelection(
+          selectionState,
+          options.scrollIntoView,
+          projectionVersion,
+        )
+      } catch {
+        this._settledMountedRootIds = null
+        this._surface.clearNativeSelection()
+        this._recordEmptyProjectedNativeSelection()
+        this._recoverDomProjection(
+          selectionState.toJSON(),
+          projectionVersion,
+          options.scrollIntoView,
+        )
+        return null
+      }
+    } finally {
+      this._domProjectionCommitDepth--
     }
   }
 
@@ -2031,8 +2133,9 @@ export class SelectionManager {
       if (focusDroppedWithDom) {
         this._focusSelectionHost(current)
       }
-      this._suppressProgrammaticSelectionChange()
+      this._cancelCompositionSelectionRecheck()
       if (this._shouldDeferGapDomRange(current)) {
+        this._recordEmptyProjectedNativeSelection()
         if (attempts > 0) {
           this._retryDomRangeWhenReady(
             expected,
@@ -2048,6 +2151,7 @@ export class SelectionManager {
       } catch (error) {
         this._settledMountedRootIds = null
         this._surface.clearNativeSelection()
+        this._recordEmptyProjectedNativeSelection()
         if (attempts > 0) {
           this._retryDomRangeWhenReady(
             expected,
