@@ -1,8 +1,8 @@
 import {HtmlAST} from "../types/hast";
 import type { Element, ElementContent, Text } from 'hast';
 
-const isElement = (ast: HtmlAST): ast is Element => {
-  return ast.type === 'element';
+const isElement = (ast: HtmlAST | null | undefined): ast is Element => {
+  return !!ast && ast.type === 'element';
 };
 
 const getTextContent = (ast: HtmlAST | undefined, defaultStr = ''): string => {

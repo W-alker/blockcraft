@@ -4,8 +4,8 @@ import type { Element } from 'hast';
 import { collapseWhiteSpace } from 'collapse-white-space';
 import {inlineTypographyFromHtml} from '../typography';
 
-const isElement = (ast: HtmlAST): ast is Element => {
-  return ast.type === 'element';
+const isElement = (ast: HtmlAST | null | undefined): ast is Element => {
+  return !!ast && ast.type === 'element';
 };
 
 const textLikeElementTags = ['span', 'bdi', 'bdo', 'ins'];

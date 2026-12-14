@@ -57,8 +57,8 @@ function decodeEmbed(
   }
 }
 
-function isElement(ast: HtmlAST): ast is Element {
-  return ast.type === 'element'
+function isElement(ast: HtmlAST | null | undefined): ast is Element {
+  return !!ast && ast.type === 'element'
 }
 
 export function createInlineDirectiveAdapterContribution(

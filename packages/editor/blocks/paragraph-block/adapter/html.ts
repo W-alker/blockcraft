@@ -57,11 +57,20 @@ const hasInlineContent = (node: Parameters<typeof HastUtils.hasTextContent>[0]) 
 
 const ignoredContentTags = new Set(['head', 'script', 'style', 'template'])
 const resourceTags = new Set(['audio', 'video', 'embed', 'object', 'picture'])
-const isInlineContentNode = (node: HtmlAST | null | undefined): boolean => !!node && (
-  node.type === 'text' ||
-  (HastUtils.isElement(node) && HastUtils.isElementInline(node) &&
-    !ignoredContentTags.has(node.tagName) && !resourceTags.has(node.tagName))
-)
+const atomicInlineTags = new Set(['svg', 'math', 'canvas', 'br', 'wbr', 'input', 'textarea', 'select'])
+const isBlockMathElement = (node: Element): boolean =>
+  node.tagName === 'math' && node.properties?.['display'] === 'block'
+const isInlineContentNode = (node: HtmlAST | null | undefined): boolean => {
+  if (!node) return false
+  if (node.type === 'text') return true
+  if (!HastUtils.isElement(node)) return false
+  if (ignoredContentTags.has(node.tagName) || resourceTags.has(node.tagName) || isBlockMathElement(node)) {
+    return false
+  }
+  if (!HastUtils.isElementInline(node)) return false
+  if (atomicInlineTags.has(node.tagName)) return true
+  return hasOnlyInlineChildren(node)
+}
 const hasOnlyInlineChildren = (node: Element): boolean =>
   node.children.every(child => child.type === 'comment' || isInlineContentNode(child))
 
@@ -137,6 +146,8 @@ export const paragraphBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
               (p.children as DeltaInsert[]).push(...deltaConverter.astToDelta(o.node))
               walkerContext.skipAllChildren()
               walkerContext.closeNode()
+            } else {
+              walkerContext.setNodeContext('paragraph:owner', o.node)
             }
           }
           break;
@@ -151,6 +162,7 @@ export const paragraphBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
             const paragraph = ParagraphBlockSchema.createSnapshot()
             Object.assign(paragraph.props, paragraphPropsFromHtml(o.node))
             walkerContext.openNode(paragraph, 'children')
+            walkerContext.setNodeContext('paragraph:owner', o.node)
           }
           break;
         }
@@ -212,7 +224,8 @@ export const paragraphBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
       }
       const {walkerContext} = context;
 
-      if (walkerContext.currentNode()?.flavour !== 'paragraph') {
+      if (walkerContext.currentNode()?.flavour !== 'paragraph' ||
+        walkerContext.getNodeContext('paragraph:owner') !== o.node) {
         return;
       }
 

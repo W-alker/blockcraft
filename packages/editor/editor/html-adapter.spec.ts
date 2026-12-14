@@ -20,8 +20,14 @@ import {
   storeObjectTextStyle,
 } from '../framework';
 import {HtmlAdapter} from '../adapters/html-adapter';
+import {AdapterRegistry} from '../adapters/registry';
+import {HastUtils} from '../adapters/utils';
 import {ORDERED_MARKER_STYLES} from '../blocks/ordered-block';
-import {BUNDLED_ADAPTER_REGISTRY} from './bundled-adapter-registry';
+import {
+  BUNDLED_ADAPTER_REGISTRY,
+  BUNDLED_BLOCK_ADAPTER_CONTRIBUTIONS,
+  BUNDLED_INLINE_EMBED_ADAPTER_CONTRIBUTIONS,
+} from './bundled-adapter-registry';
 
 class TestDocFileService extends DocFileService {
   uploadImg(): Promise<string> {
@@ -246,6 +252,94 @@ describe('HtmlAdapter', () => {
       expect((table.children as IBlockSnapshot[]).map(block => block.flavour)).toEqual(['table-row']);
       const cell = (table.children[0] as IBlockSnapshot).children[0] as IBlockSnapshot;
       expect((cell.children as IBlockSnapshot[]).map(text)).toEqual(['正文']);
+    });
+
+    it('treats null and undefined safely in HastUtils.isElement during list item leave matching', async () => {
+      expect(HastUtils.isElement(undefined)).toBeFalse();
+      expect(HastUtils.isElement(null)).toBeFalse();
+
+      const customListMatcher = {
+        id: 'test-li-tail-check',
+        flavours: ['test-li-tail-check'],
+        html: [{
+          priority: 240,
+          consumes: true,
+          toMatch: ({node}: {node: any}) => {
+            if (!HastUtils.isElement(node) || node.tagName !== 'li') return false;
+            const last = node.children[node.children.length - 1];
+            return HastUtils.isElement(last) && last.tagName === 'a' && last.properties?.['title'] === 'custom:task';
+          },
+          fromMatch: () => false,
+          toBlockSnapshot: {},
+          fromBlockSnapshot: {},
+        }],
+      };
+      const customAdapter = new HtmlAdapter(
+        new TestDocFileService(),
+        new Map(),
+        new AdapterRegistry(
+          [...BUNDLED_BLOCK_ADAPTER_CONTRIBUTIONS, customListMatcher],
+          BUNDLED_INLINE_EMBED_ADAPTER_CONTRIBUTIONS,
+        ),
+      );
+      const root = await customAdapter.toBlockSnapshot(
+        '<head><meta charset="UTF-8"></head><ul><li><strong>标题</strong>：<ul><li>第一项 <code>code</code></li><li></li></ul></li></ul>',
+      );
+      const blocks = root.children as IBlockSnapshot[];
+      expect(blocks.map(block => block.flavour)).toEqual(['bullet', 'bullet', 'bullet']);
+      expect(blocks.map(block => block.props.depth)).toEqual([0, 1, 1]);
+      expect(blocks.map(text)).toEqual(['标题：', '第一项code', '']);
+      expect(blocks[0]?.children).toContain(jasmine.objectContaining({
+        insert: '标题', attributes: jasmine.objectContaining({'a:bold': true}),
+      }));
+      expect(blocks[1]?.children).toContain(jasmine.objectContaining({
+        insert: 'code', attributes: jasmine.objectContaining({'a:code': true}),
+      }));
+    });
+
+    it('preserves block descendants inside inline and inline-flex wrappers', async () => {
+      const spanWrapped = await adapter.toBlockSnapshot(
+        '<meta charset="utf-8"><span style="color: rgb(31, 35, 40); font-size: 14px;">' +
+        '<h2>标题</h2><p>正文 <strong>加粗</strong> <code>inline</code></p>' +
+        '<ul><li>项1</li><li>项2</li></ul><pre><code class="language-ts">const a = 1;</code></pre></span>',
+      );
+      const spanBlocks = spanWrapped.children as IBlockSnapshot[];
+      expect(spanBlocks.map(block => block.flavour)).toEqual(['paragraph', 'paragraph', 'bullet', 'bullet', 'code']);
+      expect(spanBlocks[0]?.props['heading']).toBe(1);
+      expect(spanBlocks.map(text)).toEqual(['标题', '正文加粗inline', '项1', '项2', 'const a = 1;']);
+
+      const bWrapped = await adapter.toBlockSnapshot(
+        '<b style="font-weight:normal;"><h2>标题</h2><p>正文</p><ul><li>项1</li></ul></b>',
+      );
+      const bBlocks = bWrapped.children as IBlockSnapshot[];
+      expect(bBlocks.map(block => block.flavour)).toEqual(['paragraph', 'paragraph', 'bullet']);
+      expect(bBlocks[0]?.props['heading']).toBe(1);
+      expect(bBlocks[1]?.children).not.toContain(jasmine.objectContaining({
+        attributes: jasmine.objectContaining({'a:bold': true}),
+      }));
+
+      const inlineFlexWrapped = await adapter.toBlockSnapshot(
+        '<div style="display: inline-flex; flex-direction: column;"><h2>标题</h2><p>正文</p><ul><li>项1</li></ul></div>',
+      );
+      expect((inlineFlexWrapped.children as IBlockSnapshot[]).map(block => block.flavour))
+        .toEqual(['paragraph', 'paragraph', 'bullet']);
+
+      const nestedSpanInDiv = await adapter.toBlockSnapshot('<div><span><h2>标题</h2><p>正文</p></span></div>');
+      expect((nestedSpanInDiv.children as IBlockSnapshot[]).map(block => block.flavour))
+        .toEqual(['paragraph', 'paragraph']);
+      expect((nestedSpanInDiv.children as IBlockSnapshot[]).map(text)).toEqual(['标题', '正文']);
+    });
+
+    it('keeps atomic inline svg/math inside paragraphs while still allowing block math inside inline wrappers', async () => {
+      const svgInDiv = await adapter.toBlockSnapshot(
+        '<div>前文<span class="icon"><svg><path d="M0 0"></path></svg></span>后文</div>',
+      );
+      expect((svgInDiv.children as IBlockSnapshot[]).map(text)).toEqual(['前文后文']);
+
+      const blockMathInSpan = await adapter.toBlockSnapshot(
+        '<span><math display="block">x^2</math></span>',
+      );
+      expect((blockMathInSpan.children as IBlockSnapshot[]).map(block => block.flavour)).toEqual(['formula']);
     });
   });
 
