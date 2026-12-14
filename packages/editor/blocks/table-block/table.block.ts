@@ -62,8 +62,9 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     const table = this;
     return this._coordinateSpace = new TableCoordinateSpace({
       get fullscreenZoom() { return table.fullscreenController?.zoom$.value ?? 1; },
-      get documentZoom() { return table.doc.viewScale?.value ?? 1; },
+      get documentZoom() { return table.doc.viewScale?.geometryScale ?? table.doc.viewScale?.value ?? 1; },
       get isFullscreen() { return table.fullscreenController?.isFullscreen; },
+      documentScaleMode: 'transform',
     });
   }
 

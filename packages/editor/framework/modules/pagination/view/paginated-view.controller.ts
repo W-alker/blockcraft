@@ -1,6 +1,6 @@
 import {clearContainerPaginationFlow} from './container-pagination';
 // packages/editor/framework/modules/pagination/view/paginated-view.controller.ts
-import {fromEvent, skip, Subscription} from "rxjs";
+import {fromEvent, Subscription} from "rxjs";
 import {includePlacementPages} from "../../object/block-placement/page-surface";
 import {performanceTest} from "../../../../global";
 import {isNativeInputTarget} from "../../../utils";
@@ -236,22 +236,6 @@ export class PaginatedViewController {
           }),
         );
       }
-      const viewScale$ = this.doc.viewScale?.scale$;
-      if (viewScale$) {
-        this._subs.add(
-          viewScale$.pipe(skip(1)).subscribe(() => {
-            // Scale changes BCR/layout-px conversion without changing the
-            // model or the element's layout height. Invalidate the completed
-            // natural measurements explicitly; a plain recompute would reuse
-            // the pre-scale table cell-flow anchors.
-            this._heightSource.invalidateNaturalMeasurements();
-            this._runShadowMutation('view-scale-change', () =>
-              this._syncMeasureContext(),
-            );
-            this.scheduleRecompute();
-          }),
-        );
-      }
       this._subs.add(
         this.doc.model.contentChange$.subscribe(change => {
           this._heightSource.clearLayoutOwnedResize();
@@ -349,7 +333,17 @@ export class PaginatedViewController {
           },
         ));
       }
-      this._containerRO = new ResizeObserver(() => this.scheduleRecompute());
+      this._containerRO = new ResizeObserver(() => {
+        if (!this._hasMeasurableSurface()) {
+          this._deferSurfaceMeasurement();
+          return;
+        }
+        // 分页纸宽与页高来自固定纸张配置，不依赖滚动视口尺寸。
+        // 仅在隐藏/断连挂起恢复可见时补算一次，避免缩放或侧栏开关触发滚动条显隐造成无谓分页重算。
+        if (this._surfaceMeasurementDeferred) {
+          this.scheduleRecompute();
+        }
+      });
       this._containerRO.observe(this.scrollContainer);
       this._subs.add(
         fromEvent<CompositionEvent>(

@@ -295,11 +295,7 @@ export class DocumentScaleSettingsComponent implements OnChanges, OnDestroy {
 
   private readonly cdr = inject(ChangeDetectorRef);
   private scaleSubscription: Subscription | null = null;
-  private resizeObserver: ResizeObserver | null = null;
   private detachScale: (() => void) | null = null;
-  private frameId = 0;
-  private boundManager: DocumentViewScaleManager | null = null;
-  private baseSurfaceWidth = 0;
 
   get minPercent(): number {
     return Math.round(this.manager.min * 100);
@@ -344,54 +340,33 @@ export class DocumentScaleSettingsComponent implements OnChanges, OnDestroy {
 
   setFitMode(mode: Exclude<ScaleMode, 'percent'>): void {
     this.mode = mode;
-    this.scheduleLayout(true);
+    this.applyFitScale();
   }
 
   private bind(): void {
     if (!this.manager || !this.viewport || !this.stage || !this.surface) return;
 
     this.release();
-    this.boundManager = this.manager;
-    this.baseSurfaceWidth = Math.max(1, this.viewport.clientWidth);
-    this.detachScale = this.manager.attach(this.surface, {wheel: true});
+    this.detachScale = this.manager.attach(this.surface, {
+      wheel: true,
+      viewport: this.viewport,
+      stage: this.stage,
+      onViewportResize: () => {
+        if (this.mode !== 'percent') this.applyFitScale();
+      },
+    });
     this.scaleSubscription = this.manager.change$.subscribe(change => {
       this.percent = Math.round(change.scale * 100);
       if (change.source === 'wheel') this.mode = 'percent';
-      this.scheduleLayout(false);
       this.cdr.markForCheck();
     });
-
-    const ResizeObserverCtor = this.viewport.ownerDocument.defaultView?.ResizeObserver;
-    if (ResizeObserverCtor) {
-      this.resizeObserver = new ResizeObserverCtor(() => {
-        this.baseSurfaceWidth = Math.max(1, this.viewport.clientWidth);
-        this.scheduleLayout(this.mode !== 'percent');
-      });
-      this.resizeObserver.observe(this.viewport);
-    }
-    this.scheduleLayout(false);
   }
 
   private release(): void {
-    if (this.frameId) cancelAnimationFrame(this.frameId);
-    this.frameId = 0;
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
     this.scaleSubscription?.unsubscribe();
     this.scaleSubscription = null;
     this.detachScale?.();
     this.detachScale = null;
-    this.boundManager = null;
-  }
-
-  private scheduleLayout(recalculateFit: boolean): void {
-    if (this.frameId) cancelAnimationFrame(this.frameId);
-    this.frameId = requestAnimationFrame(() => {
-      this.frameId = 0;
-      if (this.boundManager !== this.manager) return;
-      if (recalculateFit && this.mode !== 'percent') this.applyFitScale();
-      this.layoutScaleSurface();
-    });
   }
 
   private applyFitScale(): void {
@@ -417,21 +392,6 @@ export class DocumentScaleSettingsComponent implements OnChanges, OnDestroy {
     if (root) {
       return {width: root.offsetWidth, height: root.scrollHeight};
     }
-    return {width: this.baseSurfaceWidth, height: this.surface.scrollHeight};
-  }
-
-  /** 保持外层滚动视口不缩放，并让缩小后的文档面仍位于视口中央。 */
-  private layoutScaleSurface(): void {
-    const scale = Math.max(.0001, this.manager.value);
-    const viewportWidth = Math.max(1, this.viewport.clientWidth);
-    const viewportHeight = Math.max(1, this.viewport.clientHeight);
-    const baseWidth = Math.max(1, this.baseSurfaceWidth || viewportWidth);
-    const visualWidth = baseWidth * scale;
-
-    this.surface.style.width = `${baseWidth}px`;
-    this.surface.style.minHeight = `${viewportHeight / scale}px`;
-    this.surface.style.marginLeft = `${Math.max(0, viewportWidth - visualWidth) / (2 * scale)}px`;
-    this.stage.style.width = `${Math.max(viewportWidth, visualWidth)}px`;
-    this.stage.style.minHeight = `${viewportHeight}px`;
+    return {width: Math.max(1, this.viewport.clientWidth), height: this.surface.scrollHeight};
   }
 }

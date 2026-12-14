@@ -700,6 +700,11 @@ body.bc-table-fullscreen-lock {
     z-index: auto !important;
   }
 
+  // 文档缩放面使用纯视觉 transform: scale()，全屏期间临时解除，使 fixed 后代相对视口定位。
+  .bc-table-fullscreen-isolation-container[data-bc-view-scale] {
+    transform: none !important;
+  }
+
   // CDK overlays created by table controls must remain usable above the table.
   > .cdk-overlay-container {
     visibility: visible !important;

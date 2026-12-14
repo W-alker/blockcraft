@@ -78,6 +78,9 @@ export class PresentationController {
   private presentationViewport: HTMLElement | null = null;
   private presentationTrack: HTMLElement | null = null;
   private presentationSurface: HTMLElement | null = null;
+  private presentationFlowStage: HTMLElement | null = null;
+  private flowStageResizeObserver: ResizeObserver | null = null;
+  private refreshFlowStageHeight: (() => void) | null = null;
   private presentationScaleProbe: HTMLElement | null = null;
   private coverBackground: {element: HTMLDivElement; image: HTMLImageElement} | null = null;
   private bodyThemeBeforePresentation: string | null = null;
@@ -336,8 +339,12 @@ export class PresentationController {
     scrollContainer: HTMLElement;
   } {
     if (this.layoutMode === 'flow') {
-      this.presentationSurface = container;
-      return {mountContainer: container, scrollContainer: container};
+      const flowStage = document.createElement('div');
+      flowStage.className = 'presentation-flow-stage';
+      container.appendChild(flowStage);
+      this.presentationFlowStage = flowStage;
+      this.presentationSurface = flowStage;
+      return {mountContainer: flowStage, scrollContainer: container};
     }
 
     container.style.padding = '0';
@@ -797,6 +804,7 @@ export class PresentationController {
     }, ORIGIN_READONLY_VIEW_PROJECTION);
 
     this.updateCoverBackground(currentPage);
+    this.refreshFlowStageHeight?.();
 
     // 滚动到顶部
     if (this.presentationContainer) {
@@ -882,6 +890,33 @@ export class PresentationController {
     demoDoc.root.hostElement.style.setProperty('--demo-view-scale', String(scale));
     demoDoc.viewScale.setScale(scale);
     demoDoc.viewScale.attach(demoDoc.root.hostElement);
+    this.syncFlowStageHeight(demoDoc.root.hostElement, scale);
+  }
+
+  private syncFlowStageHeight(rootHost: HTMLElement, scale: number): void {
+    this.flowStageResizeObserver?.disconnect();
+    this.flowStageResizeObserver = null;
+    this.refreshFlowStageHeight = null;
+    const flowStage = this.presentationFlowStage;
+    if (!flowStage) return;
+    const updateHeight = () => {
+      // offsetHeight 会做整数取整，乘以非整数 scale（如 1.5x）会放大出 0.5–1px 溢出；
+      // 也不读 scrollHeight，避免入场动画 translateY(20px) 暂时撑大舞台高度。
+      const rectHeight = rootHost.getBoundingClientRect().height;
+      const visualHeight = rectHeight > 0
+        ? rectHeight
+        : rootHost.offsetHeight * scale;
+      if (visualHeight > 0) {
+        flowStage.style.height = `${Math.round(visualHeight * 100) / 100}px`;
+      }
+    };
+    this.refreshFlowStageHeight = updateHeight;
+    updateHeight();
+    const ResizeObserverCtor = rootHost.ownerDocument.defaultView?.ResizeObserver;
+    if (ResizeObserverCtor) {
+      this.flowStageResizeObserver = new ResizeObserverCtor(updateHeight);
+      this.flowStageResizeObserver.observe(rootHost);
+    }
   }
 
   private applyPaginatedFitScale(forceFit = false): void {
@@ -1418,6 +1453,10 @@ export class PresentationController {
     this.isDrawingMode = false;
     this._demoDoc?.destroy()
     this._demoDoc = null;
+    this.flowStageResizeObserver?.disconnect();
+    this.flowStageResizeObserver = null;
+    this.refreshFlowStageHeight = null;
+    this.presentationFlowStage = null;
     this.presentationContainer?.remove();
     this.presentationContainer = null;
     this.presentationViewport = null;

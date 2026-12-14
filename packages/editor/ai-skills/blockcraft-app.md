@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-07
+> Last updated: 2026-12-14
 
 ## 移除 `@angular/material`、DTS 导出修复与 Zoneless 宿主接入（未发布）
 
@@ -1113,7 +1113,12 @@ Visual zoom is a document service rather than pagination configuration. Attach
 the host-owned element that contains the document header and editor surface:
 
 ```typescript
-doc.viewScale.attach(documentPage.nativeElement, {wheel: true})
+const detach = doc.viewScale.attach(surface.nativeElement, {
+  wheel: true,
+  viewport: viewport.nativeElement,
+  stage: stage.nativeElement,
+  flowMinHeightCssVar: '--document-flow-min-height',
+})
 doc.viewScale.setScale(1.1)
 
 const subscription = doc.viewScale.change$.subscribe(change => {
@@ -1124,15 +1129,36 @@ const subscription = doc.viewScale.change$.subscribe(change => {
 
 `setScale()` accepts a ratio and clamps it to 0.5–2.0. `zoomIn()`, `zoomOut()`
 and `reset()` use 10% steps. `scale$`, `change$`, `value` and `geometryScale`
-are public reads. `layoutToVisual()` / `visualToLayout()` are available for
-host-owned pointer geometry; BlockCraft's virtualization and placement paths
-already normalize themselves. Call `attach()` again to move ownership to a new
-surface, or destroy the document to restore the original inline `zoom` style
-and wheel listener. Print/PDF use a separate readonly render and remain at 100%.
+are public reads. `DocumentViewScaleManager` applies a pure-visual
+`transform: scale(...)` with `transform-origin: left top` (restoring the
+original inline transform at `1x` and on `detach()`), updates DOM transform and
+`geometryScale` **before** emitting `scale$`/`change$`, and does **not** trigger
+layout reflow or pagination recomputation.
+
+When the host passes `viewport` and `stage` to `attach(surface, options)`,
+`DocumentViewScaleManager` automatically owns the entire pure-visual stage
+lifecycle:
+- Positions `surface` (`position: absolute; top: 0; left`) and keeps `stage`
+  width/height synchronized with `surfaceHeight * scale` (including
+  `.bc-pagination-surface`'s `--bc-pagination-total-height`).
+- Observes `viewport` and `surface` with `ResizeObserver`, ignoring
+  scrollbar-only width toggles so `baseWidth` never oscillates.
+- Sets `overflow-anchor: none` on `viewport` and synchronously locks the
+  pointer (on `Ctrl/Cmd + wheel`, captured on `viewport` by default) or
+  viewport-center reading anchor in the same turn as `transform: scale()`
+  (`preserveScrollAnchor`, default `true`).
+- Supports `surfaceSizing: 'viewport' | 'intrinsic'`, `resolveSurfaceWidth`,
+  `flowMinHeightCssVar`, `isActive`, `onViewportResize`, `onLayout`, and
+  `doc.viewScale.syncLayout(immediate?)`, restoring all inline styles
+  byte-for-byte on `detach()`.
+
+Low-level hooks (`wheelTarget`, `onBeforeChange`, `layoutToVisual()`,
+`visualToLayout()`) remain available for custom hosts that omit `viewport`/`stage`.
+Print/PDF use a separate readonly render and remain at 100%.
 
 Fit-width and fit-page are intentionally not framework modes because available
-space belongs to the host chrome. Persist the mode in the host, observe its
-viewport, recompute the ratio, and pass it to `setScale()`.
+space belongs to the host chrome. Persist the mode in the host, react to
+`onViewportResize`, recompute the ratio, and pass it to `setScale()`.
 
 ### 本地视频封面
 

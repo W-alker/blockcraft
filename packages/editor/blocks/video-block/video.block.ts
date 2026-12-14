@@ -1,5 +1,4 @@
 import {ChangeDetectionStrategy, Component, ElementRef, inject, ViewChild} from '@angular/core';
-import {AsyncPipe} from '@angular/common';
 import {DomSanitizer, SafeHtml, SafeResourceUrl} from '@angular/platform-browser';
 import {
   BaseBlockComponent,
@@ -64,7 +63,6 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
           } @else if (isDirectVideoUrl) {
             <div class="video-wrapper">
               <video [src]="resourcePreviewUrl"
-                     [style.--video-view-scale]="(doc.viewScale.scale$ | async) ?? 1"
                      controls
                      [attr.poster]="props.poster || null"
                      preload="metadata"
@@ -109,7 +107,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
   `,
   standalone: true,
   styleUrls: ['./video-block.scss'],
-  imports: [AsyncPipe, ShapeResizerComponent, BcResourcePlaceholderDirective],
+  imports: [ShapeResizerComponent, BcResourcePlaceholderDirective],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {

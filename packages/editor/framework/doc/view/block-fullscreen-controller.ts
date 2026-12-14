@@ -87,6 +87,10 @@ export class BlockFullscreenController implements BlockExpansionController {
   private viewAnchorStableFrames = 0
   private flowPlaceholder: HTMLElement | null = null
   private originalHostZoom: string | null = null
+  private suspendedViewScaleTransforms: Array<{
+    element: HTMLElement
+    transform: InlineStyleSnapshot
+  }> = []
   private backgroundScrollLocks: FullscreenScrollLock[] = []
   private isolationContainers = new Set<HTMLElement>()
   private isolationBranches = new Set<HTMLElement>()
@@ -221,12 +225,19 @@ export class BlockFullscreenController implements BlockExpansionController {
   }
 
   /**
-   * A BlockCraft document can be visually scaled by a host surface using CSS `zoom`.
-   * A fixed descendant still inherits that scale, so a nominal viewport-sized table
-   * becomes a small sheet floating over the document. Apply the reciprocal scale to
-   * the fullscreen host only; normal-flow rendering is restored byte-for-byte on exit.
+   * A BlockCraft document can be visually scaled by a host surface using either
+   * pure-visual `transform: scale()` (current DocumentViewScaleManager) or legacy
+   * CSS `zoom`.
+   *
+   * - For transform-scaled `[data-bc-view-scale]` ancestors, temporarily neutralize
+   *   their transform so `position: fixed; inset: 0` escapes to the real viewport
+   *   at 1x without changing the host's zoom.
+   * - For legacy CSS `zoom` ancestors, apply the reciprocal zoom to the fullscreen
+   *   host only. Normal-flow styles are restored byte-for-byte on exit.
    */
   private installDocumentScaleCompensation(): void {
+    this.suspendAncestorViewScaleTransforms()
+    if (this.suspendedViewScaleTransforms.length > 0) return
     if (this.originalHostZoom !== null) return
     this.originalHostZoom = this.host.style.getPropertyValue('zoom')
     const scale = this.resolveDocumentScale()
@@ -237,6 +248,7 @@ export class BlockFullscreenController implements BlockExpansionController {
   }
 
   private removeDocumentScaleCompensation(): void {
+    this.restoreAncestorViewScaleTransforms()
     if (this.originalHostZoom === null) return
     if (this.originalHostZoom) {
       this.host.style.setProperty('zoom', this.originalHostZoom)
@@ -244,6 +256,36 @@ export class BlockFullscreenController implements BlockExpansionController {
       this.host.style.removeProperty('zoom')
     }
     this.originalHostZoom = null
+  }
+
+  private suspendAncestorViewScaleTransforms(): void {
+    this.restoreAncestorViewScaleTransforms()
+    const view = this.host.ownerDocument.defaultView
+    let ancestor = this.host.parentElement
+    while (ancestor) {
+      if (ancestor.hasAttribute('data-bc-view-scale')) {
+        const inlineTransform = ancestor.style.getPropertyValue('transform')
+        const computedTransform = view?.getComputedStyle(ancestor).transform ?? 'none'
+        const hasTransform = (inlineTransform !== '' && inlineTransform !== 'none')
+          || (computedTransform !== '' && computedTransform !== 'none')
+        if (hasTransform) {
+          this.suspendedViewScaleTransforms.push({
+            element: ancestor,
+            transform: this.captureInlineStyle(ancestor, 'transform'),
+          })
+          ancestor.style.setProperty('transform', 'none', 'important')
+        }
+      }
+      ancestor = ancestor.parentElement
+    }
+  }
+
+  private restoreAncestorViewScaleTransforms(): void {
+    const snapshots = this.suspendedViewScaleTransforms
+    this.suspendedViewScaleTransforms = []
+    for (const { element, transform } of snapshots) {
+      this.restoreInlineStyle(element, 'transform', transform)
+    }
   }
 
   /**

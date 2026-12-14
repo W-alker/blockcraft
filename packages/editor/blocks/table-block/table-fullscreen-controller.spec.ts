@@ -182,6 +182,28 @@ describe('TableFullscreenController', () => {
       expect(host.style.getPropertyValue('zoom')).toBe('')
     })
 
+    it('suspends ancestor transform-based viewScale without writing host zoom, then restores on exit', () => {
+      controller.destroy()
+      const surface = document.createElement('div')
+      surface.setAttribute('data-bc-view-scale', '0.75')
+      surface.style.setProperty('transform', 'scale(0.75)')
+      surface.style.setProperty('transform-origin', 'top left')
+      surface.appendChild(host)
+      document.body.appendChild(surface)
+      controller = new TableFullscreenController(host, () => null, () => 0.75)
+
+      controller.set(true)
+      expect(surface.style.getPropertyValue('transform')).toBe('none')
+      expect(surface.style.getPropertyPriority('transform')).toBe('important')
+      expect(host.style.getPropertyValue('zoom')).toBe('')
+
+      controller.set(false)
+      expect(surface.style.getPropertyValue('transform')).toBe('scale(0.75)')
+      expect(surface.style.getPropertyPriority('transform')).toBe('')
+      expect(host.style.getPropertyValue('zoom')).toBe('')
+      surface.remove()
+    })
+
     it('keeps an inert normal-flow placeholder only while fullscreen is open', () => {
       spyOn(host, 'getBoundingClientRect').and.returnValue({
         top: 100,

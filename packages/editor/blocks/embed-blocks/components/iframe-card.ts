@@ -13,11 +13,11 @@ import {isAutoWidthTableMedia} from '../../table-block/table-auto-width-media';
   template: `
     <div class="iframe-wrapper" #iframeWrapper>
       @if (isolateUrl) {
-        <iframe loading="lazy" allowfullscreen #iframeEle title="网页嵌入" [style]="iframeViewportStyle"
+        <iframe loading="lazy" allowfullscreen #iframeEle title="网页嵌入"
                 sandbox="allow-scripts allow-forms allow-popups"
                 draggable="false" frameborder="0"></iframe>
       } @else {
-      <iframe loading="lazy" allowfullscreen #iframeEle title="网页嵌入" [style]="iframeViewportStyle"
+      <iframe loading="lazy" allowfullscreen #iframeEle title="网页嵌入"
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-storage-access-by-user-activation"
               draggable="false"
               allow="encrypted-media;clipboard-read *;clipboard-write *;" referrerpolicy=""
@@ -63,21 +63,6 @@ export class IframeCardComponent implements AfterViewInit, OnDestroy {
   get frameSize() {
     const referenceWidth = this.block?.doc.objectSizing.getReferenceWidth(this.block.id)
     return resolveEmbedFrameSize(this.props, referenceWidth)
-  }
-
-  protected get iframeViewportStyle() {
-    if (!IS_SAFARI) return null
-    const scale = this.block?.doc.viewScale.value ?? 1
-    // WKWebView pageZoom can leave a subframe's inherited CSS zoom stale.
-    // Keep its effective CSS zoom at 1 and project the viewport with a transform;
-    // reciprocal percentages preserve the card bounds and layout viewport.
-    return {
-      zoom: String(1 / scale),
-      width: `${100 / scale}%`,
-      height: `${100 / scale}%`,
-      transform: `scale(${scale})`,
-      'transform-origin': 'top left',
-    }
   }
 
   readonly resizeCalculator: ShapeResizeCalculator = (handle, start, dx, dy, maxWidth) => {
@@ -202,7 +187,7 @@ export class IframeCardComponent implements AfterViewInit, OnDestroy {
     this.syncIframeSrc()
     if (this.block) {
       merge(this.block.doc.objectSizing.widthChange$, this.block.doc.readonlySwitch$,
-        this.block.doc.viewScale.scale$, this.block.onPropsChange)
+        this.block.onPropsChange)
         .pipe(takeUntil(this.destroyed$)).subscribe(() => this.cdr.markForCheck())
     }
   }

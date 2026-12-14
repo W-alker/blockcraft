@@ -2,7 +2,40 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-07 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-14 | Tracks `@ccc/blockcraft` npm releases.
+
+## 0.12.39-beta.9 — `DocumentViewScaleManager` 内置外层滚动舞台与同步锚点锁定（2026-12-14）
+
+- Severity: patch（向后兼容扩展 `DocumentViewScaleAttachOptions` 与新增 `DocumentViewScaleManager.syncLayout(immediate?)`）。
+- New APIs:
+  - `DocumentViewScaleAttachOptions` 新增可选配置：`viewport`、`stage`、`preserveScrollAnchor`（`boolean | 'top' | 'center'`，默认 `true` 即滚轮锁光标、API 锁水平居中+顶缘）、`surfaceSizing`（`'viewport' | 'intrinsic'`）、`resolveSurfaceWidth`、`flowMinHeightCssVar`、`isActive`、`onViewportResize`、`onLayout`；导出类型 `DocumentViewScaleSurfaceSizing` 与 `DocumentViewScaleScrollAnchorMode`。
+  - `DocumentViewScaleManager.syncLayout(immediate = false)`：主动触发外层舞台占位与锚点同步（默认合并下一帧，`true` 为同步刷新）。
+- What changed / Why:
+  - 切到纯视觉 `transform: scale()` 后，多个宿主若各自维护 `stage` 高度同步、水平居中、`ResizeObserver` 滚动条防抖、`overflow-anchor: none` 与滚轮/按钮锚点锁定，会产生大量重复代码且容易出现 1 帧错位闪跳。
+  - 将上述通用舞台逻辑统一收口至框架内部 `DocumentViewScaleStageController`；宿主只需在 `doc.viewScale.attach(surface, { viewport, stage, ... })` 传入三层 DOM 引用即可开箱即用，`detach()` 自动逐项还原内联样式。
+- Behavior Changes:
+  - 传入 `viewport` 与 `stage` 时，`setScale`/`zoomIn`/`zoomOut`/`reset`/滚轮缩放会在 `applyScale()` 之后、`scale$`/`change$` 广播之前同步完成 `stage` 尺寸更新与滚动锚点恢复，`wheelTarget` 默认指向 `viewport`。
+  - 未传入 `viewport`/`stage` 的存量调用保持原行为不变。
+- Migration Recipe:
+  - 宿主可将手写的 `stage`/`surface` 尺寸计算、`ResizeObserver`、滚轮锚点监听和内联样式清理替换为 `doc.viewScale.attach(surface, { wheel: true, viewport, stage, flowMinHeightCssVar: '--document-flow-min-height' })`，仅保留业务侧偏好持久化与路由恢复钩子。
+- Affected ai-skills files: `blockcraft-app.md`。
+
+## 0.12.39-beta.8 — 文档视图缩放切换为纯视觉 `transform: scale()` 并解除分页重算（2026-12-14）
+
+- Severity: patch（无公开 API 签名破坏，但变更了 `DocumentViewScaleManager` 的底层 CSS 投影机制与广播顺序，并要求宿主滚动舞台同步 `stage` 高度与滚动锚点）。
+- New APIs:
+  - `DocumentViewScaleAttachOptions.wheelTarget?: HTMLElement | null` 与 `onBeforeChange?: (change: DocumentViewScaleBeforeChange) => void`（含 `DocumentViewScalePoint` / `DocumentViewScaleBeforeChange` 类型导出）：支持在外层滚动视口拦截 `Ctrl/Cmd + wheel` 并在写入 `transform` 前同步捕获旧坐标系缩放锚点（含滚轮光标坐标）。
+- What changed / Why:
+  - 原先 `DocumentViewScaleManager` 通过 CSS `zoom` 缩放文档面。在 macOS WebKit/WKWebView 中，CSS `zoom` 会参与文字排版，导致行高按像素向下取整并在 50%–60% 触发 9px 最小字号回弹，进而触发块 `ResizeObserver` 与分页重算，造成跨页文本位移。
+  - 本次将 `DocumentViewScaleManager` 改为纯视觉 `transform: scale(...)`（`transform-origin: top left`，`1x` 及 `detach()` 时恢复原内联样式），同时调整 `setScale()` 先更新 DOM 与 `geometryScale` 再广播 `scale$`/`change$`，并移除 `PaginatedViewController` 对 `viewScale.scale$` 的全量分页重算订阅，使缩放全程 0 重排、0 分页重算。
+  - 同步在 `PageFrameLayer` / `pagination.scss` 中通过 `--bc-pagination-total-height` 为 `.bc-pagination-surface` 托底 `min-height`，便于宿主通过 `ResizeObserver(surface)` 同步滚动高度；适配 `TableCoordinateSpace`（区分文档 `transform` 缩放与表格全屏局部 `zoom`）、`BlockFullscreenController`（全屏期间临时解除祖先 `[data-bc-view-scale]` 的 `transform`）、流式演示舞台，并移除 `video-block` 与 `iframe-card` 针对祖先 CSS `zoom` 的反向补偿。
+- Behavior Changes:
+  - `doc.viewScale` 不再写入 CSS `zoom`，改为写入 `transform` / `transform-origin`；`1x` 时不留内联 `transform`。
+  - `scale$` 与 `change$` 的同步订阅者现在读取到的是**已更新后**的 DOM 样式与 `geometryScale`。
+  - 视图缩放不再触发分页自然测量失效或分页重算；虚拟渲染仍按 `geometryScale` 正常刷新可见窗口。
+- Migration Recipe:
+  - 宿主滚动舞台（`viewport > stage > surface`）在切到 `transform: scale()` 后需通过 `ResizeObserver` 观测 `surface` 逻辑高度并同步 `stage.style.height = max(viewportHeight, surfaceHeight * scale)`，水平居中改按视觉像素定位（不再 `/ scale`）；若宿主曾自行做祖先 CSS `zoom` 抵消（如 `1 / ancestorZoom`），需仅在祖先确实存在 CSS `zoom ≠ 1` 时生效。
+- Affected ai-skills files: `blockcraft-app.md`、`blockcraft-theme.md`。
 
 ## 未发布 — 移除 `@angular/material`、修复 DTS `BlockCraftDoc$1` 导出并完成 Zoneless 适配（2026-12-07）
 

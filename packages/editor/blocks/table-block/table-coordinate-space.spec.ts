@@ -135,4 +135,81 @@ describe('TableCoordinateSpace', () => {
       }
     });
   }
+
+  describe('transform document scale mode', () => {
+    it('uses exact transform scale regardless of CSS zoom browser probes and switches back to zoom in fullscreen', () => {
+      const values = { documentZoom: 0.75, fullscreenZoom: 1.5, isFullscreen: false };
+      const behavior = {
+        cssZoomDeclarationSupported: jasmine.createSpy('cssZoom').and.returnValue(false),
+        bcrScalesWithZoomInZoomedParent: jasmine.createSpy('bcr').and.returnValue(false),
+        styleTopAppliesZoomInZoomedParent: jasmine.createSpy('position').and.returnValue(false),
+        styleSizeAppliesZoomInZoomedParent: jasmine.createSpy('size').and.returnValue(false),
+      };
+      const space = new TableCoordinateSpace({
+        get documentZoom() { return values.documentZoom; },
+        get fullscreenZoom() { return values.fullscreenZoom; },
+        get isFullscreen() { return values.isFullscreen; },
+        documentScaleMode: 'transform',
+      }, behavior);
+
+      // 40 layout px projects to 30 visual/BCR px under transform: scale(0.75).
+      expect(space.actualCssZoom()).toBe(0.75);
+      expect(space.layoutDistanceFromBcr(30)).toBeCloseTo(40, 6);
+      expect(space.visualDistanceFromBcr(30)).toBeCloseTo(30, 6);
+      expect(space.stylePositionFromBcrDistance(30)).toBeCloseTo(40, 6);
+      expect(space.styleSizeFromBcrDistance(30)).toBeCloseTo(40, 6);
+      expect(space.stylePositionFromVisualDistance(30)).toBeCloseTo(40, 6);
+      expect(space.styleSizeFromVisualDistance(30)).toBeCloseTo(40, 6);
+      for (const probe of Object.values(behavior)) expect(probe).not.toHaveBeenCalled();
+
+      values.documentZoom = 0;
+      expect(space.actualCssZoom()).toBe(0);
+      expect(space.layoutDistanceFromBcr(30)).toBe(30);
+      expect(space.stylePositionFromBcrDistance(30)).toBe(30);
+
+      // Fullscreen still uses local CSS zoom on .table-wrapper.
+      values.isFullscreen = true;
+      behavior.cssZoomDeclarationSupported.and.returnValue(true);
+      behavior.bcrScalesWithZoomInZoomedParent.and.returnValue(true);
+      behavior.styleTopAppliesZoomInZoomedParent.and.returnValue(true);
+      behavior.styleSizeAppliesZoomInZoomedParent.and.returnValue(true);
+      expect(space.actualCssZoom()).toBe(1.5);
+      expect(space.layoutDistanceFromBcr(60)).toBeCloseTo(40, 6);
+    });
+
+    for (const scale of [0.5, 0.7, 1.5, 2]) {
+      it(`projects real DOM positions and dimensions under transform: scale(${scale})`, () => {
+        const space = new TableCoordinateSpace({
+          documentZoom: scale,
+          fullscreenZoom: 1,
+          isFullscreen: false,
+          documentScaleMode: 'transform',
+        });
+        const parent = document.createElement('div');
+        const child = document.createElement('div');
+        parent.style.cssText = 'position:fixed;left:80px;top:80px;width:400px;height:240px;margin:0;padding:0;border:0;visibility:hidden;transform-origin:top left;';
+        parent.style.transform = `scale(${scale})`;
+        child.style.cssText = 'position:absolute;margin:0;padding:0;border:0;box-sizing:border-box;';
+        child.style.left = `${space.stylePositionFromVisualDistance(90)}px`;
+        child.style.top = `${space.stylePositionFromVisualDistance(120)}px`;
+        child.style.width = `${space.styleSizeFromVisualDistance(64)}px`;
+        child.style.height = `${space.styleSizeFromVisualDistance(48)}px`;
+        parent.appendChild(child);
+        document.body.appendChild(parent);
+        try {
+          const parentRect = parent.getBoundingClientRect();
+          const rect = child.getBoundingClientRect();
+          expect(space.visualDistanceFromBcr(rect.left - parentRect.left)).toBeCloseTo(90, 0);
+          expect(space.visualDistanceFromBcr(rect.top - parentRect.top)).toBeCloseTo(120, 0);
+          expect(space.visualDistanceFromBcr(rect.width)).toBeCloseTo(64, 0);
+          expect(space.visualDistanceFromBcr(rect.height)).toBeCloseTo(48, 0);
+          expect(space.layoutDistanceFromBcr(rect.width)).toBeCloseTo(64 / scale, 1);
+          expect(space.stylePositionFromBcrDistance(rect.top - parentRect.top)).toBeCloseTo(parseFloat(child.style.top), 1);
+          expect(space.styleSizeFromBcrDistance(rect.height)).toBeCloseTo(parseFloat(child.style.height), 1);
+        } finally {
+          parent.remove();
+        }
+      });
+    }
+  });
 });

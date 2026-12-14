@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-25
+> Last updated: 2026-12-14
 
 ## 流式演示封面背景（未发布）
 
@@ -530,16 +530,22 @@ Viewer projects the same sibling variables after mounting or patching children.
 
 ### Whole-document visual scale
 
-`doc.viewScale.attach(surface)` applies an inline CSS `zoom` plus the public
-`data-bc-view-scale` attribute to the supplied host surface. The surface is
+`doc.viewScale.attach(surface)` applies a pure-visual inline `transform: scale(...)`
+with `transform-origin: top left` (restoring the surface's original inline transform
+at `1x`) plus the public `data-bc-view-scale` attribute to the supplied host surface,
+without writing CSS `zoom` or triggering layout/pagination reflow. The surface is
 host-owned and should wrap only document chrome/content that must scale; fixed
 toolbars and zoom controls should remain outside it. Do not add a competing
 `transform: scale(...)` or CSS `zoom` to BlockCraft roots, pagination surfaces
 or root block hosts—the manager uses the browser's effective layout/visual
-ratio to keep virtualization and pointer placement coordinates consistent.
+ratio to keep virtualization, table geometry and pointer placement coordinates
+consistent. Host wrappers that scroll the scaled surface should mirror the
+scaled width and height onto an outer stage element using `ResizeObserver` on
+the surface.
 
-BlockCraft restores the surface's previous inline `zoom` value and attribute on
-detach/destroy. Print and PDF rendering do not inherit this live-view scale.
+BlockCraft restores the surface's previous inline `transform`, `transform-origin`
+and `data-bc-view-scale` attribute on detach/destroy. Print and PDF rendering do
+not inherit this live-view scale.
 
 ### Table Block Fullscreen View
 

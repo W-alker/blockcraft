@@ -24,6 +24,10 @@
      Chromium 会把过宽 flex 子项的 center 安全回退到 start，但 backdrop 仍居中，
      两者便相差半个溢出宽。最小纸宽同时提供确定的横向滚动范围。 */
   min-width: var(--bc-page-width, 0px);
+  /* 纸张背景层 .bc-pagination-backdrop 是 position:absolute，不撑开父级 border-box。
+     按分页总高 + 上下 24px 留白托底 min-height，使纯视觉 transform:scale() 宿主通过
+     ResizeObserver(surface) 即可同步外层滚动区高度。 */
+  min-height: calc(var(--bc-pagination-total-height, 0px) + 48px);
 }
 
 .bc-pagination-backdrop {

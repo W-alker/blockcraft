@@ -129,6 +129,12 @@ interface TableCoordinateSpaceContext {
   readonly fullscreenZoom: number;
   readonly documentZoom: number;
   readonly isFullscreen: boolean | undefined;
+  /**
+   * 宿主文档级缩放所使用的 CSS 机制。
+   * 默认 `'zoom'` 保留直接构造与既有单测语义；正常编辑器上下文传入 `'transform'`
+   * 以对应 `DocumentViewScaleManager` 的纯视觉 `transform: scale()` 投影。
+   */
+  readonly documentScaleMode?: 'transform' | 'zoom';
 }
 
 /** 浏览器探测与实例换算分离；默认行为在本模块共享惰性缓存。 */
@@ -156,8 +162,11 @@ export class TableCoordinateSpace {
   /**
      * BCR-derived 距离换算到 inline style 时的除数。Chromium 通常是 zoom，
      * WKWebView 在部分版本里 BCR 不乘 zoom，但 absolute style 会乘 zoom，此时除数是 1。
+     * 文档采用纯视觉 transform 缩放时，所有浏览器的 BCR 均按 scale 放大、本地 style 为布局像素。
      */
   zoomFactorForBcr(): number {
+    const transformScale = this.activeTransformDocumentScale()
+    if (transformScale !== null) return this.safeScaleDivisor(transformScale)
     const zoom = this.actualCssZoom()
     if (!this.behavior.cssZoomDeclarationSupported() || zoom === 0) return 1
     return this.zoomFactorForBcrMeasure() * this.zoomFactorForVisualPosition() / zoom
@@ -168,12 +177,16 @@ export class TableCoordinateSpace {
      * position 和 size 在 WebKit 上可能不对称，所以不能复用 position factor。
      */
   zoomFactorForBcrSize(): number {
+    const transformScale = this.activeTransformDocumentScale()
+    if (transformScale !== null) return this.safeScaleDivisor(transformScale)
     const zoom = this.actualCssZoom()
     if (!this.behavior.cssZoomDeclarationSupported() || zoom === 0) return 1
     return this.zoomFactorForBcrMeasure() * this.zoomFactorForVisualSize() / zoom
   }
 
   actualCssZoom(): number {
+    const transformScale = this.activeTransformDocumentScale()
+    if (transformScale !== null) return transformScale
     if (!this.behavior.cssZoomDeclarationSupported()) return 1
     const fullscreenZoom = this.context.fullscreenZoom
     const documentZoom = this.context.documentZoom
@@ -185,14 +198,20 @@ export class TableCoordinateSpace {
   }
 
   zoomFactorForBcrMeasure(): number {
+    const transformScale = this.activeTransformDocumentScale()
+    if (transformScale !== null) return this.safeScaleDivisor(transformScale)
     return this.behavior.bcrScalesWithZoomInZoomedParent() ? this.actualCssZoom() : 1
   }
 
   zoomFactorForVisualPosition(): number {
+    const transformScale = this.activeTransformDocumentScale()
+    if (transformScale !== null) return this.safeScaleDivisor(transformScale)
     return this.behavior.styleTopAppliesZoomInZoomedParent() ? this.actualCssZoom() : 1
   }
 
   zoomFactorForVisualSize(): number {
+    const transformScale = this.activeTransformDocumentScale()
+    if (transformScale !== null) return this.safeScaleDivisor(transformScale)
     return this.behavior.styleSizeAppliesZoomInZoomedParent() ? this.actualCssZoom() : 1
   }
 
@@ -213,10 +232,22 @@ export class TableCoordinateSpace {
   }
 
   visualDistanceFromBcr(distance: number): number {
+    if (this.activeTransformDocumentScale() !== null) return distance
     return distance * this.actualCssZoom() / this.zoomFactorForBcrMeasure()
   }
 
   layoutDistanceFromBcr(distance: number): number {
     return distance / this.zoomFactorForBcrMeasure()
+  }
+
+  private activeTransformDocumentScale(): number | null {
+    if (this.context.documentScaleMode !== 'transform' || this.context.isFullscreen) {
+      return null
+    }
+    return this.context.documentZoom
+  }
+
+  private safeScaleDivisor(scale: number): number {
+    return Number.isFinite(scale) && scale > 0 ? scale : 1
   }
 }

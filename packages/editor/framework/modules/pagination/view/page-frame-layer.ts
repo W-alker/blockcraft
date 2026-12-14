@@ -58,6 +58,7 @@ export class PageFrameLayer {
       footer,
     } = input;
     this._root.style.height = `${totalHeight}px`;
+    this.layoutSurface.style.setProperty('--bc-pagination-total-height', `${totalHeight}px`);
 
     const total = rects.length;
     while (this._root.children.length < total) {
@@ -124,6 +125,7 @@ export class PageFrameLayer {
     this._root = null;
     if (this._surfaceClassApplied) {
       this.layoutSurface.classList.remove('bc-pagination-surface');
+      this.layoutSurface.style.removeProperty('--bc-pagination-total-height');
       this._surfaceClassApplied = false;
     }
   }

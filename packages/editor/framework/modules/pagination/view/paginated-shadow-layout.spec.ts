@@ -658,7 +658,7 @@ describe("PaginatedViewController shadow layout", () => {
     }
   });
 
-  it("invalidates natural measurements on view scale changes and unsubscribes when disabled", () => {
+  it("keeps natural measurements and pagination layout frozen across view scale changes", () => {
     const harness = createHarness();
     const controller = new PaginatedViewController(
       harness.doc,
@@ -680,8 +680,6 @@ describe("PaginatedViewController shadow layout", () => {
 
     try {
       controller.enable();
-      // BehaviorSubject's current value is only subscription setup context; it
-      // must not manufacture an extra measurement generation on enable.
       expect(invalidateNaturalMeasurements).not.toHaveBeenCalled();
 
       controller.captureStableLayout();
@@ -692,18 +690,22 @@ describe("PaginatedViewController shadow layout", () => {
         "scheduleRecompute",
       ).and.callThrough();
 
+      // View scale is a pure-visual transform: zooming must not invalidate
+      // natural layout measurements or trigger pagination recomputation.
+      harness.viewScale$.next(0.5);
+      harness.viewScale$.next(0.7);
       harness.viewScale$.next(1.25);
+      harness.viewScale$.next(2);
 
-      expect(heightSource.measurementEpoch).toBe(measurementEpoch + 1);
-      expect(invalidateNaturalMeasurements).toHaveBeenCalledTimes(1);
-      expect(scheduleRecompute).toHaveBeenCalledTimes(1);
-      expect(controller.canReuseStableLayoutForExport).toBeFalse();
+      expect(heightSource.measurementEpoch).toBe(measurementEpoch);
+      expect(invalidateNaturalMeasurements).not.toHaveBeenCalled();
+      expect(scheduleRecompute).not.toHaveBeenCalled();
+      expect(controller.canReuseStableLayoutForExport).toBeTrue();
 
       controller.disable();
       invalidateNaturalMeasurements.calls.reset();
       scheduleRecompute.calls.reset();
       const disabledMeasurementEpoch = heightSource.measurementEpoch;
-
       harness.viewScale$.next(1.5);
 
       expect(heightSource.measurementEpoch).toBe(disabledMeasurementEpoch);
