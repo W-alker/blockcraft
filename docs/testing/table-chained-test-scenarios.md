@@ -55,7 +55,7 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="/Applications/Google Chrome.app/Contents/Ma
 | 套件 | 命令定位 | 覆盖范围 | 实测结果 |
 | :--- | :--- | :--- | :--- |
 | 内核连贯单测 | `table-chained-scenarios.spec.ts` | `T01`–`T60` 全 60 步连续演进 + 每步 7 条不变量 | **1 / 1 SUCCESS（60/60 步通过，0.23s）** |
-| 真实浏览器连贯 E2E | `e2e/table-chained-lifecycle.spec.ts` | 单表 DOM+模型全生命周期 + `T38` 跨页合并续片 | **2 / 2 PASSED（14.0s，0 `pageerror`）** |
+| 真实浏览器连贯 E2E | `e2e/table-chained-lifecycle.spec.ts` | 单表 DOM+模型全生命周期 + `T38` 跨页合并续片 + 合并/增删/多轮 Undo-Redo 选区映射回归 | **3 / 3 PASSED（17.8s，0 `pageerror`）** |
 
 ---
 
@@ -215,3 +215,324 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="/Applications/Google Chrome.app/Contents/Ma
 | **T58** | 右键「修复表格」（`repairTableNow`）一键抢救脏表 | 构造含越界重叠 `colspan: 9`、孤立隐藏格、冗余 `rowspan: 1`、`colWidths` 缺项的脏表并触发修复 | 单事务修复全部缺陷（重叠内容零丢失迁移、隐藏格瘦身 `children: []`），支持 1 步 Undo 回退 | 决策 4 显式修复入口与单步可撤销 |
 | **T59** | 远端并发孤儿残留诊断与有 Undo 历史时安全拒删 | 注入远端并发解绑遗留的不可达孤儿表，在 Undo 栈非空时调用 `collectUnreachableTableBlocks` 与 `pruneUnreachableTableBlocks` | 诊断精准识别孤儿表及全部后代且零写入；无 `force` 清理返回 `{ pruned: false, skippedReason: 'history-active' }`，原有 Undo 仍可正常还原 | 决策 5 在线协同与撤销历史保护 |
 | **T60** | 离线安全清理孤儿块（保护修订引用子树）+ 导出重加载终审 | 同时存在未引用孤儿表与被 `bc:revisions` 引用的孤儿表，调用 `pruneUnreachableTableBlocks(doc, { force: true })`；随后移除引用清零并 `exportSnapshot()` 重载到新 `Y.Doc` | 未引用孤儿彻底清理、修订引用子树被完整保护；二次清理后 `allOrphanIds.length === 0`；导出重载后全表通过全部 7 条不变量 | 决策 5 离线压缩闭环与导出完整性 |
+
+---
+
+## 五、实机结合验证指南（10 分钟高危探索 + DevTools 一键体检）
+
+> **分工原则**：不要在实机里机械重做全部 60 步。60 步连贯结构演进与 CRDT 逻辑收敛已由 Karma / Playwright 自动化回归兜底；**实机测试（Playground / `cses-client` / Tauri macOS & Windows / 真实多端协同）聚焦自动化无法替代的 6 类真实环境风险**：系统级 IME 输入法、真实指针手速、跨内核与 DPI 缩放、真实跨应用剪贴板、真实 WebSocket 弱网并发、宿主长文档虚拟滚动与存量老文档冷打开。
+
+### 5.1 10 分钟实机高危探索清单（`R01`–`R08`）
+
+建议在同一张持续演进的表格上按顺序串完以下 8 个阶段，**每完成 2~3 个阶段在 DevTools 控制台执行一次 5.2 节的巡检脚本**，同时核验“肉眼视觉正常 + 底层模型零损坏”：
+
+| 阶段 | 实机验证焦点 | 对应编号 | 操作步骤（真机/真宿主） | 重点肉眼观察项（易漏缺陷） |
+| :---: | :--- | :---: | :--- | :--- |
+| **R01** | 系统中文 IME 边界输入 | `T01`–`T04` | 新建 3×3 表，用系统中文输入法在单元格内打字；在**拼音候选未上屏状态**下分别按 `Tab`、方向键、`Enter`、`Cmd/Ctrl+Z` | 不吞字、不重复上屏、不丢焦点、跨格不把候选词带进相邻格 |
+| **R02** | 交错合并 + 多入口穿越增删 + 断头迁移 | `T07`–`T21` | 拖选建 `1×2`、`2×1`、`2×2` 合并并上背景色与文本；交替用**行/列抓手、浮动工具栏、右键菜单**执行中段插行插列、断头删行（删 `2×1`/`2×2` 主格首行）、断头删列；随后直接点击迁移后的新主格用中文 IME 输入 | 原主格文字与背景色完整迁移到新主格；无点不进去的 0-子块死格；隐藏格无错位重影 |
+| **R03** | 高频连点 + 连续 Undo/Redo 选区映射压测 | `T23`–`T24` | 合并后快速连点增删行列，再连续狂按 `Cmd/Ctrl+Z` 与 `Cmd/Ctrl+Shift+Z` 来回穿梭 5~10 次；中途穿插点击普通单元格、点击表外正文、重新鼠标拖选 `2×2` 区域 | 选区蓝框贴合真实可见格、无隐藏格高亮、**无悬空孤儿浮动工具栏残留**、原生文本光标落点不脱离当前格 |
+| **R04** | 拖排、列宽拖拽与多级缩放叠加 | `T28`–`T37` | 拖拽单行/合并闭包行跨越合并格，拖列宽压至 `< 50px`，拖到一半按 `Escape` 取消；进入全屏放大及切换文档缩放 `70%`（叠加系统 125%/150% DPI）后框选并右键调对齐 | 闭包不被撕裂、取消拖拽零变更、缩放下蓝框/行列表抓手/右键菜单定位准确 |
+| **R05** | 分页跨页合并续片与热编辑 | `T38` | 切至分页视图，将含多行纵向合并的表格推过页缝，在分页态点击合并格/续片并直接末尾增删行 | 跨页续片正常渲染且选区高亮联动、增删行零控制台报错 |
+| **R06** | 真实外部应用剪贴板粘贴 | `T40`–`T46` | 从本机 Excel / WPS / 飞书 / 网页直接复制含复杂合并与样式的表格，分别粘贴到表内中部、表尾角落与文档正文，随后按 1 次 Undo | 角落粘贴安全裁剪不撑坏矩形、无丢字、单步 Undo 完整还原 |
+| **R07** | 双端真实 WebSocket 并发协同 | `T52`–`T56` | 开两个真实客户端窗口（可选弱网/断网重连），同时操作同一张表：① A 插行 × B 插列；② A/B 重叠合并不同区域；③ A 删末列 × B 在末列打字 | 重连同步后双端视图与底层结构完全收敛、无丢字、无协作者选区错位卡死 |
+| **R08** | 宿主长文档虚拟滚动、修订与存量老文档 | `T50`–`T51`<br/>`T57`–`T58` | 在 `cses-client` 长文档里把复杂表格滚出视口再滚回后编辑并开修订追踪；打开旧版线上老文档不编辑直接检查；对测试用脏表右键点「修复表格」并 Undo | 滚回后编辑无异常、修订下删行列零幽灵残留、老文档冷打开**不标脏**、显式修复支持单步撤销 |
+
+### 5.2 DevTools 一键 7 项不变量巡检脚本
+
+在实机操作任意步骤后，打开浏览器 / Tauri WebView DevTools 控制台，直接粘贴执行下方脚本：
+
+- **开发态（Playground / `cses-client` dev，或宿主挂载 `window.__BC_DOC__`）**：自动进入 **Model + DOM + Selection + 孤儿块全量模式**，完整校核 `INV-1`–`INV-7`、选区映射和 `yBlockMap` 不可达孤儿表。
+- **生产打包态（`window.ng` 被剥离时）**：自动降级为 **DOM + Selection 巡检模式**，仍可检出锯齿行、合并越界/重叠、0-子块死格、冗余 span 属性、隐藏格误高亮与孤儿浮动工具栏。
+
+```js
+(() => {
+  const doc =
+    window.__BC_DOC__ ||
+    window.ng?.getComponent?.(document.querySelector('block-craft-editor'))?.doc ||
+    window.ng?.getComponent?.(document.querySelector('div.table-block'))?.doc ||
+    window.ng?.getComponent?.(document.querySelector('[data-block-id]'))?.doc ||
+    null;
+
+  const mode = doc?.yBlockMap ? 'FULL (Model + DOM + Selection)' : 'DOM-ONLY (Prod Fallback)';
+  const summary = [];
+  const details = [];
+  const getText = (el) => (el?.textContent || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+  const escapeId = (id) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/"/g, '\\"'));
+
+  const inspectDomSelection = (tableEl, tableId, errors) => {
+    const selectedTds = Array.from(tableEl.querySelectorAll('td.table-cell-block.bc-table-cell-selected'));
+    for (const td of selectedTds) {
+      const isCont = td.hasAttribute('data-bc-pagination-master-cell-id');
+      if (!isCont && getComputedStyle(td).display === 'none') {
+        errors.push(`hidden cell ${td.dataset.blockId || '?'} carries .bc-table-cell-selected`);
+      }
+    }
+    if (doc?.selection) {
+      const sel = doc.selection.value;
+      const isPointInTable = (pt) => {
+        if (!pt) return false;
+        if (pt.tableId === tableId || pt.blockId === tableId) return true;
+        const el = pt.blockId && document.querySelector(`[data-block-id="${escapeId(pt.blockId)}"]`);
+        return Boolean(el && tableEl.contains(el));
+      };
+      const inThisTable = Boolean(sel && (isPointInTable(sel.anchor) || isPointInTable(sel.head)));
+      const focusedOnTableUi = Boolean(
+        document.activeElement?.closest?.('table-structure-toolbar,table-structure-submenu,bc-table-edge-controls')
+      );
+      if (!inThisTable && selectedTds.length > 0 && !(sel === null && focusedOnTableUi)) {
+        errors.push(`stale .bc-table-cell-selected (${selectedTds.length}) while selection is outside table`);
+      }
+      if (sel?.anchor?.type === 'table-cell' && sel.anchor.tableId === tableId && selectedTds.length === 0) {
+        errors.push(`model has table-cell selection on ${tableId} but 0 .bc-table-cell-selected in DOM`);
+      }
+      if (sel?.anchor?.type === 'text' && isPointInTable(sel.anchor)) {
+        const domSel = document.getSelection?.();
+        const anchorNode = domSel?.anchorNode;
+        const anchorEl = anchorNode?.nodeType === 1 ? anchorNode : anchorNode?.parentElement;
+        const domBlockId = anchorEl?.closest?.('[data-block-id]')?.getAttribute?.('data-block-id');
+        if (domBlockId && domBlockId !== sel.anchor.blockId) {
+          errors.push(`native DOM caret block (${domBlockId}) !== model text selection (${sel.anchor.blockId})`);
+        }
+      }
+    }
+  };
+
+  if (doc?.yBlockMap) {
+    const reachable = new Set();
+    const stack = doc.rootId && doc.yBlockMap.has(doc.rootId) ? [doc.rootId] : [];
+    while (stack.length) {
+      const id = stack.pop();
+      if (reachable.has(id)) continue;
+      reachable.add(id);
+      const children = doc.yBlockMap.get(id)?.get?.('children')?.toArray?.() || [];
+      for (const cid of children) {
+        if (!reachable.has(cid) && doc.yBlockMap.has(cid)) stack.push(cid);
+      }
+    }
+
+    const reachableTables = [];
+    const orphanTables = [];
+    doc.yBlockMap.forEach((yBlock, id) => {
+      if (yBlock?.get?.('flavour') === 'table') {
+        (reachable.has(id) ? reachableTables : orphanTables).push(id);
+      }
+    });
+
+    for (const tableId of reachableTables) {
+      const errors = [];
+      const warnings = [];
+      const yTable = doc.yBlockMap.get(tableId);
+      const tProps = yTable?.get?.('props')?.toJSON?.() || {};
+      const rowIds = yTable?.get?.('children')?.toArray?.() || [];
+      const tableEl = document.querySelector(`div.table-block[data-block-id="${escapeId(tableId)}"]`);
+      const tableComp = doc.vm?.get?.(tableId)?.instance || null;
+      const isPaginated = Boolean(tableEl?.querySelector('tr.bc-pagination-spacer, [data-bc-pagination-master-cell-id]'));
+      const domRows = tableEl
+        ? Array.from(tableEl.querySelectorAll('tbody > tr.table-row-block'))
+        : [];
+
+      const firstRowCells = rowIds[0] ? (doc.yBlockMap.get(rowIds[0])?.get?.('children')?.toArray?.() || []) : [];
+      const R = rowIds.length;
+      const C = firstRowCells.length;
+      const colWidths = tProps.colWidths;
+      if (R === 0 || C === 0) errors.push(`empty table dimensions ${R}x${C}`);
+      if (!Array.isArray(colWidths) || colWidths.length !== C) {
+        errors.push(`colWidths length=${Array.isArray(colWidths) ? colWidths.length : 'invalid'}, expected ${C}`);
+      } else if (colWidths.some((w) => typeof w !== 'number' || !Number.isFinite(w) || w < 50)) {
+        errors.push(`invalid colWidths entry: ${JSON.stringify(colWidths)}`);
+      }
+      if (tableComp && tableComp.colLength !== C) {
+        errors.push(`tableComp.colLength=${tableComp.colLength}, expected ${C}`);
+      }
+      if (tableEl && domRows.length !== R) {
+        errors.push(`DOM tr.table-row-block count=${domRows.length}, expected ${R}`);
+      }
+
+      const occupied = Array.from({ length: R }, () => Array(C).fill(null));
+      const seen = new Set();
+      let mergeCount = 0;
+
+      for (let r = 0; r < R; r++) {
+        const yRow = doc.yBlockMap.get(rowIds[r]);
+        const rProps = yRow?.get?.('props')?.toJSON?.() || {};
+        if (rProps.height === 60) warnings.push(`row[${r}] has legacy default height=60`);
+        const cellIds = yRow?.get?.('children')?.toArray?.() || [];
+        if (cellIds.length !== C) errors.push(`row[${r}] cellCount=${cellIds.length}, expected ${C}`);
+        const domCells = domRows[r] ? Array.from(domRows[r].querySelectorAll(':scope > td.table-cell-block')) : [];
+        if (tableEl && domRows[r] && domCells.length !== C) {
+          errors.push(`DOM row[${r}] td count=${domCells.length}, expected ${C}`);
+        }
+
+        for (let c = 0; c < cellIds.length; c++) {
+          const cid = cellIds[c];
+          if (seen.has(cid)) errors.push(`duplicate cellId ${cid} at (${r},${c})`);
+          seen.add(cid);
+          const yCell = doc.yBlockMap.get(cid);
+          if (!yCell) { errors.push(`missing yCell ${cid} at (${r},${c})`); continue; }
+          const props = yCell.get('props')?.toJSON?.() || {};
+          const children = yCell.get('children')?.toArray?.() || [];
+          const td = domCells[c];
+          const isCont = td?.hasAttribute?.('data-bc-pagination-master-cell-id');
+
+          if (props.rowspan === 1) errors.push(`redundant rowspan=1 at (${r},${c})`);
+          if (props.colspan === 1) errors.push(`redundant colspan=1 at (${r},${c})`);
+          if ('display' in props && props.display === null) errors.push(`redundant display=null at (${r},${c})`);
+
+          if (props.display === 'none') {
+            if (props.rowspan != null || props.colspan != null) {
+              errors.push(`hidden cell (${r},${c}) retains span`);
+            }
+            if (children.length > 0) {
+              const hasNonEmpty = children.some((childId) => {
+                const yc = doc.yBlockMap.get(childId);
+                return yc?.get?.('flavour') !== 'paragraph' || (yc?.get?.('children')?.toString?.() || '').length > 0;
+              });
+              if (hasNonEmpty) errors.push(`hidden cell (${r},${c}) holds non-empty children (${children.length})`);
+              else warnings.push(`hidden cell (${r},${c}) has ${children.length} legacy empty child (expected 0 after edit/repair)`);
+            }
+            if (td && !isCont && getComputedStyle(td).display !== 'none') {
+              errors.push(`DOM hidden cell (${r},${c}) computed display !== none`);
+            }
+          } else {
+            if (children.length < 1) errors.push(`visible cell (${r},${c}) has 0 children (dead cell)`);
+            const rs = props.rowspan || 1;
+            const cs = props.colspan || 1;
+            if (rs > 1 || cs > 1) mergeCount++;
+            if (r + rs > R || c + cs > C) {
+              errors.push(`span out of bounds at (${r},${c}) [${rs}x${cs}]`);
+            } else {
+              for (let rr = r; rr < r + rs; rr++) {
+                for (let cc = c; cc < c + cs; cc++) {
+                  if (occupied[rr][cc]) errors.push(`overlap at (${rr},${cc}) between ${occupied[rr][cc]} & ${cid}`);
+                  occupied[rr][cc] = cid;
+                }
+              }
+            }
+            if (td && !isCont && !isPaginated) {
+              if (rs > 1 && td.getAttribute('rowspan') !== String(rs)) {
+                errors.push(`DOM rowspan mismatch at (${r},${c}): got ${td.getAttribute('rowspan')}, expected ${rs}`);
+              }
+              if (cs > 1 && td.getAttribute('colspan') !== String(cs)) {
+                errors.push(`DOM colspan mismatch at (${r},${c}): got ${td.getAttribute('colspan')}, expected ${cs}`);
+              }
+            }
+          }
+        }
+      }
+
+      for (let r = 0; r < R; r++) {
+        for (let c = 0; c < C; c++) {
+          if (!occupied[r][c]) errors.push(`uncovered slot (orphaned hidden cell?) at (${r},${c})`);
+        }
+      }
+      if (tableEl) inspectDomSelection(tableEl, tableId, errors);
+
+      summary.push({
+        tableId: tableId.slice(0, 10),
+        mounted: Boolean(tableEl),
+        dims: `${R}x${C}`,
+        colWidths: Array.isArray(colWidths) ? colWidths.length : 'bad',
+        merges: mergeCount,
+        errors: errors.length,
+        warnings: warnings.length,
+        status: errors.length ? 'FAIL' : 'PASS',
+      });
+      if (errors.length || warnings.length) details.push({ tableId, errors, warnings });
+    }
+
+    const undoLen = (doc.crud?.undoManager?.undoStack?.length || 0) + (doc.crud?.undoManager?.redoStack?.length || 0);
+    if (orphanTables.length) {
+      details.push({
+        tableId: '[yBlockMap orphans]',
+        errors: [],
+        warnings: [
+          `unreachable table blocks=${orphanTables.length} (undo+redo stack=${undoLen}; normal if table was just deleted and remains undoable)`,
+        ],
+      });
+    }
+  } else {
+    const tables = Array.from(document.querySelectorAll('div.table-block'));
+    for (const [idx, tableEl] of tables.entries()) {
+      const tableId = tableEl.dataset.blockId || `dom-table-${idx}`;
+      const errors = [];
+      const warnings = [];
+      const isPaginated = Boolean(tableEl.querySelector('tr.bc-pagination-spacer, [data-bc-pagination-master-cell-id]'));
+      const rows = Array.from(tableEl.querySelectorAll('tbody > tr.table-row-block'));
+      const R = rows.length;
+      const C = rows[0] ? rows[0].querySelectorAll(':scope > td.table-cell-block').length : 0;
+      const occupied = Array.from({ length: R }, () => Array(C).fill(null));
+      let mergeCount = 0;
+
+      rows.forEach((tr, r) => {
+        const tds = Array.from(tr.querySelectorAll(':scope > td.table-cell-block'));
+        if (tds.length !== C) errors.push(`DOM row[${r}] td count=${tds.length}, expected ${C}`);
+        tds.forEach((td, c) => {
+          const isCont = td.hasAttribute('data-bc-pagination-master-cell-id');
+          if (isCont) return;
+          const hidden = getComputedStyle(td).display === 'none';
+          const rsAttr = td.getAttribute('rowspan');
+          const csAttr = td.getAttribute('colspan');
+          if (!isPaginated && rsAttr === '1') errors.push(`DOM redundant rowspan="1" at (${r},${c})`);
+          if (csAttr === '1') errors.push(`DOM redundant colspan="1" at (${r},${c})`);
+          if (hidden) {
+            if (rsAttr || csAttr) errors.push(`DOM hidden cell (${r},${c}) retains span`);
+            if (getText(td)) errors.push(`DOM hidden cell (${r},${c}) has non-empty text`);
+            return;
+          }
+          if (!td.querySelector('[data-block-id]')) {
+            errors.push(`DOM visible cell (${r},${c}) has 0 block children (dead cell)`);
+          }
+          const rs = Number(rsAttr || 1);
+          const cs = Number(csAttr || 1);
+          if (rs > 1 || cs > 1) mergeCount++;
+          if (r + rs > R || c + cs > C) {
+            errors.push(`DOM span out of bounds at (${r},${c}) [${rs}x${cs}]`);
+          } else {
+            for (let rr = r; rr < r + rs; rr++) {
+              for (let cc = c; cc < c + cs; cc++) {
+                if (occupied[rr][cc]) errors.push(`DOM overlap at (${rr},${cc})`);
+                occupied[rr][cc] = `${r},${c}`;
+              }
+            }
+          }
+        });
+      });
+
+      if (!isPaginated) {
+        for (let r = 0; r < R; r++) {
+          for (let c = 0; c < C; c++) {
+            if (!occupied[r][c]) errors.push(`DOM uncovered slot (orphaned hidden cell?) at (${r},${c})`);
+          }
+        }
+      }
+
+      inspectDomSelection(tableEl, tableId, errors);
+      summary.push({ tableId: tableId.slice(0, 10), mounted: true, dims: `${R}x${C}`, colWidths: 'n/a', merges: mergeCount, errors: errors.length, warnings: warnings.length, status: errors.length ? 'FAIL' : 'PASS' });
+      if (errors.length || warnings.length) details.push({ tableId, errors, warnings });
+    }
+  }
+
+  const floatingToolbars = document.querySelectorAll('.cdk-overlay-container table-structure-toolbar').length;
+  const totalSelectedCells = document.querySelectorAll('div.table-block td.bc-table-cell-selected').length;
+  if (floatingToolbars > 1) {
+    details.push({ tableId: '[overlay]', errors: [`multiple floating table-structure-toolbar mounted (${floatingToolbars})`], warnings: [] });
+  } else if (floatingToolbars === 1 && totalSelectedCells === 0 && !document.activeElement?.closest?.('div.table-block,table-structure-toolbar,table-structure-submenu,bc-table-edge-controls')) {
+    details.push({ tableId: '[overlay]', errors: ['orphan floating table-structure-toolbar mounted with no active table focus/selection'], warnings: [] });
+  }
+
+  console.group(`[BlockCraft Table Audit] ${mode}`);
+  console.table(summary);
+  if (details.length) console.warn('Details:', details);
+  else console.log('ALL CHECKS PASSED (0 errors, 0 warnings)');
+  console.groupEnd();
+  return { mode, summary, details };
+})();
+```
+
+### 5.3 实机发现问题的防回归闭环
+
+1. **现场留证**：实机撞到视觉或交互异常时，先不要刷新页面，直接粘贴运行 5.2 节脚本，复制控制台 `summary` 与 `details`，同时记录操作前 3~5 步手势。
+2. **分层归因**：
+   - 若脚本报 `errors`（数据/DOM 不一致、选区漂移、孤儿工具栏），按报错字段直接定位至 `TableCommandService`、`TableCellSelectionController`、`TableEdgeUiController` 或 `TableInvariantReconciler`。
+   - 若脚本全绿但体验异常（如 IME 吞字、WebKit 滚轮抖动、样式错位），归类为事件/IME/渲染层问题。
+3. **固化回归**：修复后将复现路径沉淀为 [table-chained-lifecycle.spec.ts](file:///Users/mac11/projects/blockcraft/e2e/table-chained-lifecycle.spec.ts) 的新 Playwright 用例或 [table-chained-scenarios.spec.ts](file:///Users/mac11/projects/blockcraft/packages/editor/framework/modules/table/table-chained-scenarios.spec.ts) 的内核断言，确保同类问题永不复发。
