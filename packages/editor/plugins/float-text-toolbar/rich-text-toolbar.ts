@@ -10,6 +10,8 @@ import {BcFloatToolbarItemComponent} from "../../components";
 import {calcFloatToolbarPosition} from "./toolbar-position";
 import {isFloatTextToolbarSelection} from "./selection";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
+import type {IBlockModelContentChange} from "../../framework/doc/model-graph";
+import {getSelectionFormatBlockIds} from "../../framework/utils/selection-format-blocks";
 import {isExternalModalOpen} from "./external-modal";
 
 export interface FloatTextToolbarPluginOptions {
@@ -191,6 +193,12 @@ export class FloatTextToolbarPlugin extends DocPlugin {
 
     this._applyToolbarInputs(selection, readonly, visibleExtras);
 
+    if (!readonly && this.doc.model?.contentChange$) {
+      this.doc.model.contentChange$
+        .pipe(takeUntil(this._closeCpr$))
+        .subscribe(change => this._handleOpenToolbarContentChange(change));
+    }
+
     if (this.options?.onExtraItemClick) {
       const handler = this.options.onExtraItemClick;
       this._cpr.instance.onExtraItemClick.pipe(takeUntil(this._closeCpr$)).subscribe(item => {
@@ -235,6 +243,33 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     this._cpr.setInput('activeProps', this.activeCommonAttrs.props);
     this._cpr.setInput('activeFlavour', this.activeCommonAttrs.flavour);
     this._cpr.setInput('extraItems', visibleExtras);
+  }
+
+  private _handleOpenToolbarContentChange(change: IBlockModelContentChange): void {
+    if (!this._cpr || !this.toolbarOvr || this._openReadonly) return;
+    if (!change.kinds.includes('text') && !change.kinds.includes('props')) return;
+    const sel = this.doc?.selection?.value;
+    if (!isFloatTextToolbarSelection(sel) || !isSelectionAlive(sel as any, this.doc)) return;
+    if (!this._doesContentChangeAffectSelection(change.blockIds, sel)) return;
+    this._syncToolbarFormatInputs(sel);
+  }
+
+  private _doesContentChangeAffectSelection(blockIds: readonly string[], sel: BlockCraft.Selection): boolean {
+    if (!blockIds.length) return false;
+    if (sel.isInSameBlock) {
+      return blockIds.includes(sel.firstBlock.id);
+    }
+    const targetIds = new Set(getSelectionFormatBlockIds(sel, this.doc));
+    return blockIds.some(id => targetIds.has(id));
+  }
+
+  private _syncToolbarFormatInputs(sel: BlockCraft.Selection): void {
+    if (!this._cpr || this._openReadonly) return;
+    this.activeCommonAttrs = this.utils.getCurrentCommonAttrs(sel);
+    this._cpr.setInput('activeAttrs', this.activeCommonAttrs.attrs);
+    this._cpr.setInput('activeColors', this.activeCommonAttrs.colors);
+    this._cpr.setInput('activeProps', this.activeCommonAttrs.props);
+    this._cpr.setInput('activeFlavour', this.activeCommonAttrs.flavour);
   }
 
   private _handleOpenToolbarSelectionChange(sel: BlockCraft.Selection | null | undefined): boolean {

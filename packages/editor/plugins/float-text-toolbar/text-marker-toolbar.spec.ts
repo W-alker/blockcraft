@@ -1,6 +1,9 @@
-import {fakeAsync, tick} from '@angular/core/testing'
+import {fakeAsync, TestBed, tick} from '@angular/core/testing'
+import {By} from '@angular/platform-browser'
 import {Subject, Subscription, filter, take, takeUntil} from 'rxjs'
+import {BcOverlayTriggerDirective, BUILTIN_BG_COLOR_LIST, BUILTIN_COLOR_LIST} from '../../components'
 import {TextMarkerPlugin} from './text-marker-toolbar'
+import {TextMarkerComponent} from './widgets/marker.component'
 
 type EventRegistration = {
   name: string
@@ -245,6 +248,60 @@ describe('TextMarkerPlugin overlay lifecycle', () => {
     })
   }
 
+  it('refreshes activeColors and activeAttrs in place on format-only text changes', () => {
+    const currentColors: Record<string, string | null> = {color: null, backColor: null}
+    const currentAttrs = new Map<string, any>()
+    ;((harness.plugin as any).utils.getCurrentCommonAttrs as jasmine.Spy).and.callFake(() => ({
+      attrs: new Map(currentAttrs),
+      colors: {...currentColors},
+      props: {},
+    }))
+
+    const session = harness.open()
+    session.componentRef.setInput.calls.reset()
+
+    currentColors['color'] = '#E03E3E'
+    currentColors['backColor'] = '#FBF3DB'
+    harness.owner.onTextChange.next({
+      op: [{retain: 5, attributes: {'s:color': '#E03E3E', 's:background': '#FBF3DB'}}],
+      tr: {local: true},
+    })
+
+    expect(session.closed).toBeFalse()
+    expect(session.overlayRef.dispose).not.toHaveBeenCalled()
+    expect(session.componentRef.setInput).toHaveBeenCalledWith('activeColors', {
+      color: '#E03E3E',
+      backColor: '#FBF3DB',
+    })
+  })
+
+  it('reads and refreshes colors directly from delta slices for plainTextOnly blocks like code', () => {
+    let deltas: any[] = [{insert: 'const value = true;\n'}]
+    ;(harness.owner as any).plainTextOnly = true
+    ;(harness.owner as any).textDeltas = () => deltas
+
+    const session = harness.open()
+    expect(session.componentRef.setInput).toHaveBeenCalledWith('activeColors', {
+      color: null,
+      backColor: null,
+    })
+
+    session.componentRef.setInput.calls.reset()
+    deltas = [
+      {insert: 'const', attributes: {'s:color': '#0B6E99', 's:background': '#DDEDEA'}},
+      {insert: ' value = true;\n'},
+    ]
+    harness.owner.onTextChange.next({
+      op: [{retain: 5, attributes: {'s:color': '#0B6E99', 's:background': '#DDEDEA'}}],
+      tr: {local: true},
+    })
+
+    expect(session.componentRef.setInput).toHaveBeenCalledWith('activeColors', {
+      color: '#0B6E99',
+      backColor: '#DDEDEA',
+    })
+  })
+
   it('retains format-only and empty text events, but closes for remote content changes', () => {
     const session = harness.open()
     harness.owner.onTextChange.next({op: [], tr: {local: true}})
@@ -356,4 +413,71 @@ describe('TextMarkerPlugin overlay lifecycle', () => {
     tick(0)
     expect(harness.sessions.length).toBe(1)
   }))
+})
+
+describe('TextMarkerComponent color active highlight', () => {
+  it('updates highlighted font and background color items after picking colors', async () => {
+    await TestBed.configureTestingModule({imports: [TextMarkerComponent]}).compileComponents()
+    const fixture = TestBed.createComponent(TextMarkerComponent)
+    const state = {color: null as string | null, backColor: null as string | null}
+    const block = {
+      id: 'code-1',
+      textLength: 10,
+      formatText: jasmine.createSpy('formatText').and.callFake((_i: number, _l: number, patch: Record<string, any>) => {
+        if ('s:color' in patch) state.color = patch['s:color']
+        if ('s:background' in patch) state.backColor = patch['s:background']
+      }),
+    }
+    const selection = {
+      collapsed: false,
+      isInSameBlock: true,
+      firstBlock: block,
+      lastBlock: block,
+      anchor: {blockId: block.id, type: 'text', offset: 0},
+      head: {blockId: block.id, type: 'text', offset: 5},
+      start: {blockId: block.id, type: 'text', offset: 0},
+      end: {blockId: block.id, type: 'text', offset: 5},
+    }
+    const doc = {
+      getBlockById: (id: string) => id === block.id ? block : undefined,
+      selection: {
+        value: selection,
+        setSelection: jasmine.createSpy('setSelection'),
+      },
+    }
+    const utils = {
+      getCurrentCommonAttrs: jasmine.createSpy('getCurrentCommonAttrs').and.callFake(() => ({
+        attrs: new Map(),
+        colors: {...state},
+        props: {},
+      })),
+    }
+
+    fixture.componentRef.setInput('doc', doc)
+    fixture.componentRef.setInput('utils', utils)
+    fixture.componentRef.setInput('activeAttrs', new Map())
+    fixture.componentRef.setInput('activeColors', {color: null, backColor: null})
+    fixture.componentRef.setInput('colorOnly', true)
+    fixture.detectChanges()
+
+    const trigger = fixture.debugElement.query(By.directive(BcOverlayTriggerDirective)).injector.get(BcOverlayTriggerDirective)
+    trigger.openOverlay(true)
+    fixture.detectChanges()
+
+    const picker = document.body.querySelector('bc-color-picker') as HTMLElement
+    const groups = picker.querySelectorAll('.bc-color-group')
+    const fontItems = Array.from<HTMLElement>(groups[0].querySelectorAll('.bc-color-group-list__item'))
+    const bgItems = Array.from<HTMLElement>(groups[1].querySelectorAll('.bc-color-group-list__item'))
+
+    fontItems[6].dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}))
+    bgItems[3].dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}))
+    await fixture.whenStable()
+    fixture.detectChanges()
+
+    expect(block.formatText).toHaveBeenCalledWith(0, 5, {'s:color': BUILTIN_COLOR_LIST[6].value})
+    expect(block.formatText).toHaveBeenCalledWith(0, 5, {'s:background': BUILTIN_BG_COLOR_LIST[3].value})
+    expect(fontItems[6].classList.contains('active')).toBeTrue()
+    expect(bgItems[3].classList.contains('active')).toBeTrue()
+    fixture.destroy()
+  })
 })

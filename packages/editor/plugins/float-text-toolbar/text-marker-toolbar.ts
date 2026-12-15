@@ -4,7 +4,7 @@ import {DocPlugin, type EditableBlockComponent} from "../../framework";
 import {animationFrameScheduler, auditTime, debounceTime, fromEvent, Subject, Subscription, take, takeUntil} from "rxjs";
 import {ComponentRef} from "@angular/core";
 import {OverlayRef} from "@angular/cdk/overlay";
-import {ITextCommonAttrs, TextToolbarUtils} from "./utils";
+import {ITextCommonAttrs, readTextMarkerCommonAttrs, TextToolbarUtils} from "./utils";
 import {TextMarkerComponent} from "./widgets/marker.component";
 import {calcFloatToolbarPosition} from "./toolbar-position";
 import {isFloatTextToolbarSelection} from "./selection";
@@ -155,13 +155,22 @@ export class TextMarkerPlugin extends DocPlugin {
     })
     const block = sel.firstBlock as EditableBlockComponent
     block.onTextChange?.pipe(takeUntil(close$)).subscribe(event => {
-      if (event.op.some(op => op.insert != null || op.delete != null)) this.closeToolbar()
+      if (event.op.some(op => op.insert != null || op.delete != null)) {
+        this.closeToolbar()
+        return
+      }
+      if (event.op.some(op => op.attributes != null)) {
+        const current = this.doc.selection.value
+        if (this._canShow(current) && this._matchesRange(current)) {
+          this._updateToolbar(current)
+        }
+      }
     })
   }
 
   private _updateToolbar(selection: BlockCraft.Selection): void {
     if (!this._cpr) return
-    this.activeCommonAttrs = this.utils.getCurrentCommonAttrs(selection)
+    this.activeCommonAttrs = readTextMarkerCommonAttrs(this.doc, selection, this.utils)
     this._cpr.setInput('doc', this.doc)
     this._cpr.setInput('utils', this.utils)
     this._cpr.setInput('activeAttrs', this.activeCommonAttrs.attrs)

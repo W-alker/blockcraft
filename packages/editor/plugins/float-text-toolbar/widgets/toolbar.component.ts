@@ -315,12 +315,12 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
       cursor: pointer;
     }
 
-    .bg-graph-item.active {
-      border: 2px solid var(--bc-active-color);
-    }
-
     .bg-graph-item:hover {
       border: 2px solid var(--bc-active-color-light);
+    }
+
+    .bg-graph-item.active {
+      border: 2px solid var(--bc-active-color);
     }
 
     .bg-graph-item > span {
@@ -493,18 +493,54 @@ export class FloatTextToolbarComponent {
   }
 
   onColorPicked(evt: { type: string; color: string | null; group: ColorGroup }) {
+    if (this.readonly) return
+    const prevColors = this.activeColors
     switch (evt.type) {
       case 'color':
         this.formatText({'s:color': evt.color})
+        if (this.activeColors === prevColors) {
+          this.syncFormatState(() => {
+            this.activeColors = {...this.activeColors, color: evt.color}
+          })
+        }
         break
-      case 'backColor':
-        this.formatText({'s:background': evt.color === 'transparent' ? null : evt.color})
+      case 'backColor': {
+        const nextBackColor = evt.color === 'transparent' ? null : evt.color
+        this.formatText({'s:background': nextBackColor})
+        if (this.activeColors === prevColors) {
+          this.syncFormatState(() => {
+            this.activeColors = {...this.activeColors, backColor: nextBackColor}
+          })
+        }
         break
+      }
     }
   }
 
   onBgGraphPicked(bg: string | null) {
+    if (this.readonly) return
+    const prevAttrs = this.activeAttrs
     this.formatText({'a:bg': bg})
+    if (this.activeAttrs === prevAttrs) {
+      this.syncFormatState(() => {
+        const nextAttrs = new Map(this.activeAttrs)
+        if (bg == null) nextAttrs.delete('bg')
+        else nextAttrs.set('bg', bg)
+        this.activeAttrs = nextAttrs
+      })
+    }
+  }
+
+  private syncFormatState(fallback: () => void): void {
+    if (typeof this.utils?.getCurrentCommonAttrs === 'function') {
+      const selection = this.doc?.selection?.value
+      if (!selection) return
+      const common = this.utils.getCurrentCommonAttrs(selection)
+      this.activeAttrs = common.attrs
+      this.activeColors = common.colors
+      return
+    }
+    fallback()
   }
 
   onLink() {

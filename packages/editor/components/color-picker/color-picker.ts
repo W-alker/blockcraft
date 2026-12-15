@@ -19,7 +19,7 @@ export interface ColorGroup {
             @if (colorGroup.templateUse == 'font') {
 
               @for (item of colorGroup.list; track item.value) {
-                <span class="bc-color-group-list__item" [class.active]="item.value === activeList[colorGroup.type]"
+                <span class="bc-color-group-list__item" [class.active]="isColorActive(colorGroup, item)"
                       (mousedown)="pickColor(colorGroup.type, item.value, colorGroup)"
                       [style.color]="item.value || 'var(--bc-color)'"
                       style="border: 1px solid var(--bc-border-color);">
@@ -31,13 +31,13 @@ export interface ColorGroup {
 
               @for (item of colorGroup.list; track item.value) {
                 @if (item.value == 'transparent') {
-                  <span class="bc-color-group-list__item" [class.active]="!activeList[colorGroup.type] || activeList[colorGroup.type] === 'transparent'"
+                  <span class="bc-color-group-list__item" [class.active]="isColorActive(colorGroup, item)"
                         style="border: 1px solid var(--bc-border-color); background: linear-gradient(-45deg, transparent 49%, var(--bc-color) 50%, transparent 51%);"
                         (mousedown)="pickColor(colorGroup.type, item.value, colorGroup)">
                 </span>
                 } @else {
                   <span class="bc-color-group-list__item"
-                        [class.active]="item.value === activeList[colorGroup.type]" [style.background-color]="item.value"
+                        [class.active]="isColorActive(colorGroup, item)" [style.background-color]="item.value"
                         (mousedown)="pickColor(colorGroup.type, item.value, colorGroup)">
                 </span>
                 }
@@ -84,7 +84,21 @@ export class ColorPickerComponent {
 
   @Input()
   set activeColors(list: typeof this.activeList) {
-    this.activeList = list
+    this.activeList = list ?? {}
+  }
+
+  protected isColorActive(group: ColorGroup, item: IColorItem): boolean {
+    const active = this.activeList?.[group.type]
+    const normalizedItem = item.value.trim().toLowerCase()
+    const normalizedActive = typeof active === 'string' ? active.trim().toLowerCase() : ''
+
+    if (normalizedItem === 'transparent') {
+      return !normalizedActive || normalizedActive === 'transparent'
+    }
+    if (group.templateUse === 'font' && normalizedItem === 'var(--bc-color)') {
+      return !normalizedActive || normalizedActive === 'var(--bc-color)'
+    }
+    return !!normalizedActive && normalizedItem === normalizedActive
   }
 
   @Output()

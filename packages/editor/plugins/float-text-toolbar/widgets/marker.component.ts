@@ -17,7 +17,7 @@ import {
 import {SimpleValue} from "../../../global";
 import {IInlineNodeAttrs} from "../../../framework";
 import {isSelectionAlive} from "../../../framework/modules/selection/liveness";
-import {TextToolbarUtils} from "../utils";
+import {readTextMarkerCommonAttrs, TextToolbarUtils} from "../utils";
 
 export interface IToolbarMenuItem {
   label?: string
@@ -149,9 +149,9 @@ export class TextMarkerComponent {
     }
   }
 
-  formatText(attrs: IInlineNodeAttrs) {
+  formatText(attrs: IInlineNodeAttrs): boolean {
     const selection = this.doc.selection.value
-    if (!selection || !isSelectionAlive(selection as any, this.doc)) return
+    if (!selection || !isSelectionAlive(selection as any, this.doc)) return false
 
     if (selection.start.type === 'text') {
       const block = selection.firstBlock as any
@@ -163,19 +163,51 @@ export class TextMarkerComponent {
       if (!selection.collapsed) {
         this.doc.selection.setSelection(s, e)
       }
+      return true
     }
+    return false
   }
 
   onColorPicked(evt: { type: string; color: string | null; group: ColorGroup }) {
+    const prevColors = this.activeColors
     switch (evt.type) {
       case 'color':
-        this.formatText({'s:color': evt.color})
+        if (!this.formatText({'s:color': evt.color})) return
+        if (this.activeColors === prevColors) {
+          this.syncFormatState(() => {
+            this.activeColors = {...this.activeColors, color: evt.color}
+          })
+        }
         break
-      case 'backColor':
+      case 'backColor': {
         // 透明 = 清除背景：写 null 移除 attr，避免在 Y.Text 里留下 's:background':'transparent' 脏数据。
         // 对齐 fixed-toolbar 的处理。
-        this.formatText({'s:background': evt.color === 'transparent' ? null : evt.color})
+        const nextBackColor = evt.color === 'transparent' ? null : evt.color
+        if (!this.formatText({'s:background': nextBackColor})) return
+        if (this.activeColors === prevColors) {
+          this.syncFormatState(() => {
+            this.activeColors = {...this.activeColors, backColor: nextBackColor}
+          })
+        }
         break
+      }
     }
+  }
+
+  private syncFormatState(fallback: () => void): void {
+    const selection = this.doc?.selection?.value
+    if (selection) {
+      const firstBlock = selection.firstBlock as any
+      const isPlainText = (typeof (this.doc as any)?.isPlainTextBlock === 'function' && this.doc.isPlainTextBlock(firstBlock?.id)) ||
+        firstBlock?.plainTextOnly === true
+      if (isPlainText || typeof this.utils?.getCurrentCommonAttrs === 'function') {
+        const common = readTextMarkerCommonAttrs(this.doc, selection, this.utils)
+        this.activeAttrs = common.attrs
+        this.activeColors = common.colors
+        return
+      }
+    }
+    if (typeof this.utils?.getCurrentCommonAttrs === 'function') return
+    fallback()
   }
 }

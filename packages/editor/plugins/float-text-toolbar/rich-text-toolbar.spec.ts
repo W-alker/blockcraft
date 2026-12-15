@@ -417,4 +417,47 @@ describe('floating toolbar readonly actions', () => {
     expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(3);
     t.plugin.destroy();
   }));
+
+  it('refreshes active color and background attributes in place when selected block content changes', () => {
+    const contentChange$ = new Subject<any>();
+    const t = setup();
+    t.doc.isReadonly = false;
+    t.doc.model = {contentChange$};
+    const current = {
+      attrs: new Map<string, any>(),
+      colors: {color: null as string | null, backColor: null as string | null},
+      props: {},
+      flavour: 'paragraph',
+    };
+    (t.plugin.utils.getCurrentCommonAttrs as jasmine.Spy).and.callFake(() => ({
+      attrs: new Map(current.attrs),
+      colors: {...current.colors},
+      props: {...current.props},
+      flavour: current.flavour,
+    }));
+
+    t.plugin.openToolbar();
+    t.componentRef.setInput.calls.reset();
+
+    // Unrelated block changes do not refresh the open toolbar.
+    contentChange$.next({blockIds: ['other'], kinds: ['text']});
+    expect(t.componentRef.setInput).not.toHaveBeenCalled();
+
+    // Formatting the selected block refreshes colors & bg attrs without recreating the overlay.
+    current.colors = {color: '#E03E3E', backColor: '#FBE4E4'};
+    current.attrs.set('bg', 'r1');
+    contentChange$.next({blockIds: ['p'], kinds: ['text']});
+    expect(t.overlayRef.dispose).not.toHaveBeenCalled();
+    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+    expect(t.componentRef.setInput).toHaveBeenCalledWith('activeColors', {color: '#E03E3E', backColor: '#FBE4E4'});
+    const attrsCall = t.componentRef.setInput.calls.allArgs().find(args => args[0] === 'activeAttrs');
+    expect(attrsCall?.[1]?.get('bg')).toBe('r1');
+
+    // Closing the toolbar unsubscribes from contentChange$.
+    t.plugin.closeToolbar();
+    t.componentRef.setInput.calls.reset();
+    contentChange$.next({blockIds: ['p'], kinds: ['text']});
+    expect(t.componentRef.setInput).not.toHaveBeenCalled();
+    t.plugin.destroy();
+  });
 });
