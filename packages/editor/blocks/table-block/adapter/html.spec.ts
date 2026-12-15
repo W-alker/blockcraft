@@ -96,4 +96,53 @@ describe('table column sizing HTML exchange', () => {
     expect(table.props['columnSizing']).toBe('auto')
     expect(table.props['colWidths']).toEqual([120])
   })
+
+  it('imports interleaved rowspan/colspan, out-of-bounds rowspan, and shorter first rows without corruption', async () => {
+    const html = `
+      <table>
+        <tr><td rowspan="2">A</td><td colspan="2">B</td></tr>
+        <tr><td>C</td><td rowspan="9">D</td></tr>
+        <tr><td colspan="2">E</td></tr>
+      </table>
+    `
+    const imported = await adapter().toBlockSnapshot(html)
+    const table = imported.children[0] as IBlockSnapshot
+    const rows = table.children as IBlockSnapshot[]
+    expect(rows.map(r => r.children.length)).toEqual([3, 3, 3])
+    expect(table.props['colWidths']).toEqual([120, 120, 120])
+
+    const r0 = rows[0].children as IBlockSnapshot[]
+    const r1 = rows[1].children as IBlockSnapshot[]
+    const r2 = rows[2].children as IBlockSnapshot[]
+
+    expect(r0[0].props['rowspan']).toBe(2)
+    expect(r0[1].props['colspan']).toBe(2)
+    expect(r0[2].props['display']).toBe('none')
+    expect(r0[2].children).toEqual([])
+
+    expect(r1[0].props['display']).toBe('none')
+    expect(r1[0].children).toEqual([])
+    expect(r1[2].props['rowspan']).toBe(2) // clamped from 9 to remaining rows (2)
+
+    expect(r2[0].props['colspan']).toBe(2)
+    expect(r2[1].props['display']).toBe('none')
+    expect(r2[1].children).toEqual([])
+    expect(r2[2].props['display']).toBe('none')
+    expect(r2[2].children).toEqual([])
+
+    // Retroactive padding when first row is shorter than subsequent rows.
+    const ragged = await adapter().toBlockSnapshot('<table><tr><td>A</td></tr><tr><td>B</td><td>C</td><td>D</td></tr></table>')
+    const raggedTable = ragged.children[0] as IBlockSnapshot
+    expect((raggedTable.children as IBlockSnapshot[]).map(r => r.children.length)).toEqual([3, 3])
+    expect(raggedTable.props['colWidths']).toEqual([120, 120, 120])
+  })
+
+  it('omits redundant colSpan="1" and rowSpan="1" when exporting HTML', async () => {
+    const table = TableBlockSchema.createSnapshot(1, 2, [['A', 'B']])
+    const html = await adapter().toHtml(root(table))
+    const tds = Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('td'))
+    expect(tds.length).toBe(2)
+    expect(tds[0].hasAttribute('colspan')).toBeFalse()
+    expect(tds[0].hasAttribute('rowspan')).toBeFalse()
+  })
 })

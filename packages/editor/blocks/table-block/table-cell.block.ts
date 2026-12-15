@@ -59,13 +59,19 @@ export class TableCellBlockComponent extends BaseBlockComponent<TableCellBlockMo
 
   async clearContent() {
     if (this.props.display === 'none' || !this.hasContent) return
+    const oldCount = this.childrenLength
     const np = this.doc.schemas.createSnapshot('paragraph', [])
-    this.doc.crud.insertBlocks(this.id, 0, [np])
-    this.doc.crud.deleteBlocks(this.id, 1, this.childrenLength)
+    this.doc.crud.transact(() => {
+      this.doc.crud.insertBlocks(this.id, 0, [np])
+      if (oldCount > 0) {
+        this.doc.crud.deleteBlocks(this.id, 1, oldCount, true)
+      }
+    })
   }
 
   get hasContent() {
-    return this.childrenLength > 1 || this.firstChildren?.flavour !== 'paragraph' || this.firstChildren?.textContent()
+    if (this.childrenLength === 0) return false
+    return this.childrenLength > 1 || this.firstChildren?.flavour !== 'paragraph' || Boolean(this.firstChildren?.textContent())
   }
 
 }

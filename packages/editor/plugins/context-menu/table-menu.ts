@@ -1,4 +1,4 @@
-import {resolveTableCellSelectionTarget, type TableCellSelectionIntent} from '../../framework/modules/table';
+import {getTableModelProjection, resolveTableCellSelectionTarget, type TableCellSelectionIntent} from '../../framework/modules/table';
 import {fixTable, mergeTableCells, unMergeTableCell} from '../../blocks/table-block/callback';
 import {nextTick} from '../../global';
 import type {ObjectContextMenuItem} from './object-menu';
@@ -161,8 +161,10 @@ export class TableContextMenuController {
       await nextTick();
       if (this.doc.model.exists(table.id) && this.doc.selection.value === afterSelection) {
         const row=Math.min(target.rectangle.start[0],table.rowLength-1),col=Math.min(target.rectangle.start[1],table.colLength-1);
-        const cell=table.getCellByCoordinate(row,col);
-        this.doc.selection.setTableCellSelection(table.id,cell.id);
+        const grid=getTableModelProjection(this.doc,table.id).grid;
+        const cellId=(grid.isStructurallyUsable ? grid.getMasterCellIdAt(row,col) : null)
+          ?? table.getCellByCoordinate(row,col)?.id;
+        if (cellId) this.doc.selection.setTableCellSelection(table.id,cellId);
       }
     }
     return true;

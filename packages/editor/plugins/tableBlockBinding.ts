@@ -20,6 +20,7 @@ import {
 } from "../framework/modules/clipboard/paste-utils";
 import {
   getTableModelProjection,
+  normalizeTableSnapshot,
   resolveTableCellSelectionTarget,
   TableModelGrid,
 } from "../framework/modules/table";
@@ -106,6 +107,7 @@ export class TableBlockBinding extends DocPlugin {
 
     const startCoordinate = this._getPasteStartCoordinate(table, selection)
     if (!startCoordinate) return false
+    const startCellId = this._getPasteStartCellId(table, startCoordinate)
 
     if (this._isTableReadonly(table)) {
       context.preventDefault()
@@ -115,10 +117,10 @@ export class TableBlockBinding extends DocPlugin {
     context.preventDefault()
     void this._parsePastedTableSnapshot(state).then(tableSnapshot => {
       if (!tableSnapshot) return
-      const liveTable = this._resolveParsedTablePasteTarget(table, selection, startCoordinate)
-      if (!liveTable) return
-      if (this._isTableReadonly(liveTable)) return
-      this._fillTableFromSnapshot(liveTable, tableSnapshot, startCoordinate)
+      const resolved = this._resolveParsedTablePasteTarget(table, selection, startCoordinate, startCellId)
+      if (!resolved) return
+      if (this._isTableReadonly(resolved.table)) return
+      this._fillTableFromSnapshot(resolved.table, tableSnapshot, resolved.startCoordinate)
     })
     return true
   }
@@ -146,11 +148,28 @@ export class TableBlockBinding extends DocPlugin {
       && typeof (block as BlockCraft.IBlockComponents['table-cell']).getIndexOfParent === 'function'
   }
 
+  private _getPasteStartCellId(
+    table: BlockCraft.IBlockComponents['table'],
+    startCoordinate: number[],
+  ): string | null {
+    const grid = this._getTableModelGrid(table.id)
+    if (grid) {
+      return grid.getVisibleSourceCellIdAt(startCoordinate[0], startCoordinate[1])
+    }
+    try {
+      const cell = table.getCellByCoordinate?.(startCoordinate[0], startCoordinate[1])
+      return cell?.id ?? null
+    } catch {
+      return null
+    }
+  }
+
   private _resolveParsedTablePasteTarget(
     table: BlockCraft.IBlockComponents['table'],
     selection: BlockCraft.Selection,
     startCoordinate: number[],
-  ): BlockCraft.IBlockComponents['table'] | null {
+    startCellId: string | null = null,
+  ): {table: BlockCraft.IBlockComponents['table']; startCoordinate: number[]} | null {
     const liveTable = this._getLiveBlockById<BlockCraft.IBlockComponents['table']>(table.id)
     if (!liveTable || liveTable.flavour !== 'table') {
       this.doc.logger.warn('table paste target selection is stale, abort')
@@ -184,19 +203,29 @@ export class TableBlockBinding extends DocPlugin {
       return null
     }
     if (grid) {
+      if (startCellId) {
+        const liveMasterId = grid.getMasterCellId(startCellId)
+        const liveCoord = liveMasterId ? grid.getCellCoordinate(liveMasterId) : null
+        if (!liveCoord) {
+          this.doc.logger.warn('table paste target cell is stale, abort')
+          return null
+        }
+        return {table: liveTable, startCoordinate: [...liveCoord]}
+      }
       if (!grid.getVisibleSourceCellIdAt(startCoordinate[0], startCoordinate[1])) {
         this.doc.logger.warn('table paste target cell is stale, abort')
         return null
       }
-    } else {
-      const targetCell = liveTable.getCellByCoordinate(startCoordinate[0], startCoordinate[1])
-      if (!targetCell || !this._getLiveBlockById(targetCell.id)) {
-        this.doc.logger.warn('table paste target cell is stale, abort')
-        return null
-      }
+      return {table: liveTable, startCoordinate}
     }
 
-    return liveTable
+    const targetCell = liveTable.getCellByCoordinate(startCoordinate[0], startCoordinate[1])
+    if (!targetCell || !this._getLiveBlockById(targetCell.id)) {
+      this.doc.logger.warn('table paste target cell is stale, abort')
+      return null
+    }
+
+    return {table: liveTable, startCoordinate}
   }
 
   private _getPasteStartCoordinate(table: BlockCraft.IBlockComponents['table'], selection: BlockCraft.Selection) {
@@ -304,7 +333,7 @@ export class TableBlockBinding extends DocPlugin {
         return undefined
       }
       const grid = getTableModelProjection(this.doc, tableId).grid
-      return grid.isValid ? grid : null
+      return grid.isStructurallyUsable ? grid : null
     } catch {
       return null
     }
@@ -547,12 +576,33 @@ export class TableBlockBinding extends DocPlugin {
     return rootSnapshot ? findFirstTableSnapshot(rootSnapshot) : null
   }
 
+  private _filterAllowedCellChildren(
+    cellId: string,
+    children: IBlockSnapshot[],
+  ): IBlockSnapshot[] {
+    const schemas = this.doc.schemas as any
+    if (typeof schemas?.isValidChildrenForInstance !== 'function' || typeof schemas?.get !== 'function') {
+      return children
+    }
+    const cellSchema = schemas.get('table-cell', false)
+    if (!cellSchema) return children
+    const yMeta = this.doc.crud?.getYBlock?.(cellId)?.get('meta') as {toJSON?: () => Record<string, unknown>} | undefined
+    const cellMeta = yMeta?.toJSON?.() ?? {}
+    return children.filter(child =>
+      child && typeof child === 'object' && 'flavour' in child &&
+      schemas.isValidChildrenForInstance(child.flavour, cellSchema, cellMeta)
+    )
+  }
+
   private _fillTableFromSnapshot(
     table: BlockCraft.IBlockComponents['table'],
     sourceTable: IBlockSnapshot,
     start: number[]
   ) {
-    const sourceRows = getPastedTableCellGrid(sourceTable)
+    const normalizedSource = normalizeTableSnapshot(cloneSnapshot(sourceTable), {
+      createEmptyParagraph: () => this.doc.schemas.createSnapshot('paragraph', []),
+    })
+    const sourceRows = getPastedTableCellGrid(normalizedSource)
     if (!sourceRows.length) return
 
     const grid = this._getTableModelGrid(table.id)
@@ -584,7 +634,8 @@ export class TableBlockBinding extends DocPlugin {
         }
         const targetCell = grid ? null : this._getLiveBlockById<BlockCraft.IBlockComponents['table-cell']>(id)
         if (!grid && (!this._isLiveTableCell(targetCell) || targetCell.props.display === 'none')) continue
-        const children = cloneSnapshot(sourceCell.children || []) as IBlockSnapshot[]
+        const rawChildren = cloneSnapshot(sourceCell.children || []) as IBlockSnapshot[]
+        const children = this._filterAllowedCellChildren(id, rawChildren)
         if (!children.length) children.push(this.doc.schemas.createSnapshot('paragraph', []))
         replaceSnapshotsIdDeeply(children)
         writes.push({
@@ -938,85 +989,10 @@ function looksLikeMarkdownTable(text: string) {
 }
 
 function legalizeTableModels(snapshot: IBlockSnapshot, fillCb: () => IBlockSnapshot) {
-  const rows = snapshot.children as IBlockSnapshot[]
-  const masterMatrix = rows.map(row => {
-    return (row.children as IBlockSnapshot[])
+  return normalizeTableSnapshot(snapshot, {
+    createEmptyParagraph: fillCb,
+    defaultColWidth: 120,
   })
-  const handledCells = new Set<string>()
-  // 从左上到右下遍历
-  for (let rowIdx = 0; rowIdx < masterMatrix.length; rowIdx++) {
-    const cells = masterMatrix[rowIdx]
-
-    for (let colIdx = 0; colIdx < cells.length; colIdx++) {
-      const cell = cells[colIdx]
-      if (handledCells.has(cell.id)) {
-        if (!cell.children.length) {
-          cell.children = [fillCb()]
-        }
-        continue
-      }
-
-      // 如果是独立的被合并单元格，恢复
-      if (cell.props["display"] === 'none') {
-        cell.props = {
-          ...cell.props,
-          display: null,
-          colspan: null,
-          rowspan: null
-        }
-        if (!cell.children.length) {
-          cell.children = [fillCb()]
-        }
-        continue
-      }
-
-      // 如果是合并单元格，则重新计算rowspan和colspan
-      if (cell.props["colspan"] || cell.props["rowspan"]) {
-        // 左上角开始计算
-        let rowspan = 1
-        let colspan = 1
-
-        const maxColOffset = Math.min(colIdx + <number>(cell.props['colspan'] || 1), cells.length)
-        // 先横向比较
-        while (colspan + colIdx < maxColOffset) {
-          const c = cells[colIdx + colspan]
-          if (c.props['display'] === 'none') {
-            colspan++
-          } else {
-            break
-          }
-        }
-        const maxRowOffset = Math.min(rowIdx + <number>(cell.props['rowspan'] || 1), masterMatrix.length - 1)
-        // 再纵向比较
-        while (rowspan + rowIdx <= maxRowOffset) {
-          const row = masterMatrix[rowIdx + rowspan]
-          const c = row[colIdx]
-          if (c.props['display'] === 'none') {
-            rowspan++
-          } else {
-            break
-          }
-        }
-        // 加入已处理
-        for (let i = rowIdx; i < rowIdx + rowspan; i++) {
-          for (let j = colIdx; j < colIdx + colspan; j++) {
-            handledCells.add(masterMatrix[i][j].id)
-          }
-        }
-
-        cell.props = {
-          ...cell.props,
-          colspan: colspan < 2 ? null : colspan,
-          rowspan: rowspan < 2 ? null : rowspan
-        }
-      }
-
-      handledCells.add(cell.id)
-    }
-
-  }
-  return snapshot
-
 }
 
 export function findFirstTableSnapshot(snapshot: IBlockSnapshot): IBlockSnapshot | null {

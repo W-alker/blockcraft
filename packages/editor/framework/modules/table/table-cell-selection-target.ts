@@ -44,7 +44,7 @@ export function resolveTableCellSelectionTarget(
   } catch {
     return null;
   }
-  if (!grid.isValid) return null;
+  if (!grid.isStructurallyUsable) return null;
 
   const anchorCellId = grid.getMasterCellId(selection.anchorCellId);
   const headCellId = grid.getMasterCellId(selection.headCellId);

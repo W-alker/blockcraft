@@ -1,4 +1,5 @@
 import type {IBlockSnapshot} from "../../block-std/types/block.type";
+import {normalizeTableSnapshot} from "../table/table-snapshot-normalizer";
 import {ClipboardDataType} from "./types";
 
 /** Mirrors `MAX_TAB_INDENT_DEPTH` in `InputTransformer`. */
@@ -123,7 +124,7 @@ export function createTableSnapshotFromMatrix(
     return rowSnapshot;
   });
 
-  return tableSnapshot;
+  return normalizeTableSnapshot(tableSnapshot, {defaultColWidth: 100});
 }
 
 export function getMarkdownClipboardText(state: {

@@ -13,8 +13,10 @@ import {
 import { BlockSelection } from "../../framework/modules/selection/blockSelection";
 import {
   getTableModelProjection,
+  TableCommandService,
   TableModelGrid
 } from "../../framework/modules/table";
+import * as Y from "yjs";
 import { debounce, nextTick, throttle } from "../../global";
 import { addTableCol, addTableRow, deleteTableCols, deleteTableRows } from "./callback";
 import { TableBlockModel } from "./index";
@@ -427,6 +429,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   /** ChangeDetectorRef 用于全屏 toolbar 上 zoom 百分比 / disabled 状态的更新。 */
   private readonly cdrLocal = inject(ChangeDetectorRef)
 
+  private _selectionSyncQueued = false
+
   override ngAfterViewInit() {
     super.ngAfterViewInit();
     this.fullscreenController = this.expansionHost
@@ -537,6 +541,27 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
         this._syncTableFocusUi(selection)
       })
 
+    // 表格结构或合并属性变化时，模型选区的 cellId 可能保持不变但坐标/跨度已变化，
+    // 甚至所选单元格已被删或子块被迁移。按当前表做 O(affected) 过滤后微任务重投影。
+    const belongsToThisTable = (blockId: string): boolean => {
+      if (blockId === this.id) return true
+      const parentId = this.doc.model?.getParentId?.(blockId)
+      if (!parentId) return false
+      if (parentId === this.id) return true
+      return this.doc.model?.getParentId?.(parentId) === this.id
+    }
+    this.doc.model?.structureChange$?.pipe(takeUntil(this.onDestroy$)).subscribe(change => {
+      if (change.affectedParentIds.some(belongsToThisTable)) {
+        this._scheduleTableSelectionSync()
+      }
+    })
+    this.doc.model?.contentChange$?.pipe(takeUntil(this.onDestroy$)).subscribe(change => {
+      if (!change.kinds.includes('props')) return
+      if (change.blockIds.some(belongsToThisTable)) {
+        this._scheduleTableSelectionSync()
+      }
+    })
+
     let toolbarPolicy = this.doc.interaction?.policy.plugins[TABLE_TOOLBAR_INTERACTION.namespace]
     this.doc.interaction?.policyChanges$.pipe(takeUntil(this.onDestroy$)).subscribe(({policy}) => {
       const next = policy.plugins[TABLE_TOOLBAR_INTERACTION.namespace]
@@ -578,6 +603,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   override ngOnDestroy() {
+    this._selectionSyncQueued = false
     this._columnSizing?.cancelPendingFit()
     this._edgeUi?.cancelPendingAction()
     this._disposeEdges()
@@ -697,7 +723,37 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   get colLength() {
-    return this.props.colWidths.length
+    try {
+      const yTable = this.doc?.crud?.getYBlock?.(this.id);
+      if (yTable instanceof Y.Map) {
+        const yRows = yTable.get('children');
+        if (yRows instanceof Y.Array && yRows.length > 0) {
+          const firstRowId = yRows.get(0) as string | undefined;
+          const yFirstRow = firstRowId ? this.doc.crud.getYBlock(firstRowId) : undefined;
+          const yCells = yFirstRow instanceof Y.Map ? yFirstRow.get('children') : undefined;
+          if (yCells instanceof Y.Array) return yCells.length;
+        }
+      }
+    } catch {
+      // Fallback below for partial/mocked table instances.
+    }
+    try {
+      const firstRowId = this.doc?.model?.getChildrenIds?.(this.id)?.[0];
+      if (firstRowId) {
+        return this.doc.model.getChildrenIds(firstRowId).length;
+      }
+    } catch {
+      // Fallback below.
+    }
+    try {
+      if (this.yBlock) {
+        const firstRow = this.firstChildren;
+        if (firstRow) return firstRow.childrenLength;
+      }
+    } catch {
+      // Fallback to persisted colWidths.
+    }
+    return this.props?.colWidths?.length ?? 0;
   }
 
   get rowLength() {
@@ -709,44 +765,21 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   addColumn(index: number) {
-    this.doc.crud.transact(() => {
-      addTableCol.call(this, index)
-    })
+    addTableCol.call(this, index)
   }
 
   addRow(index: number) {
-    this.doc.crud.transact(() => {
-      addTableRow.call(this, index)
-    })
+    addTableRow.call(this, index)
   }
 
   deleteColumns(index: number, count: number = 1) {
-    if (index === 0 && this.colLength <= count) {
-      this.doc.crud.deleteBlockById(this.id)
-      return
-    }
-
-    this.doc.crud.transact(() => {
-      deleteTableCols.call(this, index, count)
-
-      const _colWidths: number[] = JSON.parse(JSON.stringify(this.props.colWidths))
-      _colWidths.splice(index, count)
-      this._activeColRange = [-1, -1]
-      this.updateProps({
-        colWidths: _colWidths
-      })
-    })
+    this._activeColRange = [-1, -1]
+    deleteTableCols.call(this, index, count)
   }
 
   deleteRows(index: number, count = 1) {
-    if (index === 0 && this.rowLength <= count) {
-      this.doc.crud.deleteBlockById(this.id)
-      return
-    }
-
-    this.doc.crud.transact(() => {
-      deleteTableRows.call(this, index, count)
-    })
+    this._activeRowRange = [-1, -1]
+    deleteTableRows.call(this, index, count)
   }
 
   private _resolveMenuRowSpan() {
@@ -971,9 +1004,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     // table host 后，旧 hoveringCell 会让这里永远无法重新挂载手柄。
     if (this.hoveringCell?.id === id && barCellElement === hitCellElement) return
 
-    // 模型目标变化时再解析组件；同一模型 cell 的分页投影切换只需移动 bar，
-    // 不重复执行 getBlockById。
-    if (this.hoveringCell?.id !== id) {
+    // 模型目标变化（或同 ID 单元格经删除+撤回被重建）时再解析组件；
+    // 同一存活模型 cell 的分页投影切换只需移动 bar，不重复执行 getBlockById。
+    const hoveringStale = !!this.hoveringCell
+      && (!this.hoveringCell.hostElement?.isConnected
+        || (this.doc.vm?.get?.(id)?.instance && this.doc.vm.get(id)!.instance !== this.hoveringCell))
+    if (this.hoveringCell?.id !== id || hoveringStale) {
       const hoveringCell = this.doc.getBlockById(id) as TableCellBlockComponent | null
       if (!hoveringCell) return
       this.hoveringCell = hoveringCell
@@ -1056,7 +1092,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   private _getTableModelGrid(): TableModelGrid | null {
     try {
       const grid = getTableModelProjection(this.doc, this.id).grid
-      return grid.isValid ? grid : null
+      return grid.isStructurallyUsable ? grid : null
     } catch {
       return null
     }
@@ -1105,7 +1141,83 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   }
 
   private _syncTableFocusUi(selection: BlockSelection | null) {
+    if (this._isGone() || (this.doc.model?.exists && !this.doc.model.exists(this.id))) return
     return this.cellSelection.syncTableFocusUi(selection);
+  }
+
+  private _scheduleTableSelectionSync(): void {
+    if (this._selectionSyncQueued || this._isGone()) return
+    if (this.doc.crud?.undoManager?.undoRedoing$?.value) return
+    this._selectionSyncQueued = true
+    Promise.resolve().then(() => {
+      this._selectionSyncQueued = false
+      if (this._isGone() || this._startSelectingCell) return
+      if (this.doc.crud?.undoManager?.undoRedoing$?.value) return
+      this._reconcileSelectionAfterTableMutation()
+    })
+  }
+
+  private _reconcileSelectionAfterTableMutation(): void {
+    const selection = this.doc.selection.value
+    if (!selection) {
+      if (this.cellSelection.selectedCount > 0 || this.cellSelection.activeCellsRange
+        || this._activeRowRange[0] > -1 || this._activeColRange[0] > -1
+        || (this._tableMenu.visible && !this._resolveEdgeMenuSpan())) {
+        this._syncTableFocusUi(null)
+      }
+      return
+    }
+
+    const intent = selection.getTableCellSelection()
+    if (intent?.tableId === this.id) {
+      this._syncTableFocusUi(selection)
+      return
+    }
+
+    if (this._activeRowRange[0] > -1) {
+      const rowSpan = this._resolveMenuRowSpan()
+      if (rowSpan) {
+        this._activeRowRange = [rowSpan.index, rowSpan.index + rowSpan.count - 1]
+        this.cellSelection.reprojectActiveRowRange()
+        this._scheduleEdgeControls()
+      } else {
+        this._clearActiveRanges()
+        this._syncTableFocusUi(selection)
+      }
+      return
+    }
+
+    if (this._activeColRange[0] > -1) {
+      const colSpan = this._resolveMenuColSpan()
+      if (colSpan) {
+        this._activeColRange = [colSpan.index, colSpan.index + colSpan.count - 1]
+        this.cellSelection.reprojectActiveColRange()
+        this._scheduleEdgeControls()
+      } else {
+        this._clearActiveRanges()
+        this._syncTableFocusUi(selection)
+      }
+      return
+    }
+
+    const cell = this.cellSelection.resolveCellFromSelection(selection)
+    if (!cell) return
+    if (selection.anchor.type === 'text' && selection.head.type === 'text'
+      && !this.doc.event?.status?.isComposing
+      && this.doc.root?.hostElement?.contains(this.hostElement.ownerDocument.activeElement)) {
+      const nativeSel = this.hostElement.ownerDocument.getSelection()
+      const anchorEl = nativeSel?.rangeCount
+        ? (nativeSel.getRangeAt(0).startContainer.nodeType === 1
+          ? nativeSel.getRangeAt(0).startContainer as Element
+          : nativeSel.getRangeAt(0).startContainer.parentElement)
+        : null
+      const domBlockId = anchorEl?.closest?.('[data-block-id]')?.getAttribute('data-block-id')
+      if (domBlockId !== selection.anchor.blockId) {
+        this.doc.selection.replay(selection.toJSON())
+        return
+      }
+    }
+    this._syncTableFocusUi(selection)
   }
 
   refreshTableMenuFromSelection() {
@@ -1166,15 +1278,23 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   appendEdgeRow(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
-    if (!this.isReadonly)
+    if (!this.isReadonly) {
+      const um = this.doc.crud?.undoManager;
+      um?.stopCapturing?.();
       this.addRow(this.rowLength);
+      um?.stopCapturing?.();
+    }
   }
 
   appendEdgeColumn(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
-    if (!this.isReadonly)
+    if (!this.isReadonly) {
+      const um = this.doc.crud?.undoManager;
+      um?.stopCapturing?.();
       this.addColumn(this.colLength);
+      um?.stopCapturing?.();
+    }
   }
 
   private _resolveEdgeMenuSpan() {
@@ -1193,6 +1313,16 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     const span = kind === 'row' ? this._resolveMenuRowSpan() : this._resolveMenuColSpan();
     if (this.isReadonly || !span)
       return;
+    const anchor = this.edgeUi.menuAnchor;
+    if (anchor) {
+      const handled = kind === 'row'
+        ? TableCommandService.duplicateRows(this.doc, this.id, anchor.rowIds)
+        : TableCommandService.duplicateColumns(this.doc, this.id, anchor.colCellIds, anchor.colAnchorRowId);
+      if (handled) {
+        this._hideTableMenu();
+        return;
+      }
+    }
     const closure = kind === 'row' ? this._computeRowClosure(span.index, span.count) : this._computeColClosure(span.index, span.count);
     this.doc.crud.transact(() => {
       if (kind === 'row') {

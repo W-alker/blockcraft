@@ -5,7 +5,18 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-02
+> Last updated: 2026-12-15
+
+## 表格结构完整性、单写口与数据瘦身（未发布）
+
+表格结构写入统一收口至包内 `framework/modules/table/table-command.service.ts`（`TableCommandService`），覆盖增删行/列、合并/拆分、复制、行列重排与清空内容：
+
+- **Model-First 单事务提交**：所有结构命令基于 `TableModelGrid.fromLiveDoc()` 与实时 `Y.Map` / `Y.Array` 先做纯计划再在单次 `DocCRUD.transact()` 内落盘，不依赖组件实例或滞后的响应式 `cell.props`；修订追踪开启时，表格结构变更通过 `doc.revisions.runWithoutTracking()` 整体跳过追踪，避免产生“结构被删但幽灵块残留”的错位。
+- **断头删行/列内容迁移**：删除跨行/跨列合并单元格的首行或首列时，原主格的非空子块与视觉样式（背景色、字色、垂直对齐）自动迁移到缩减后的新头部单元格，且保证新头部至少包含 1 个段落，不留 0 子块死格。
+- **隐藏合并格零子块**：被合并覆盖的占位单元格（`display: 'none'`）在新合并、导入与显式/自愈修复时统一收敛为 `children: []`，不再保留冗余空段落与 `Y.Text`；存量旧文档（隐藏格仍含空段落）保持零改写兼容读取，不在打开时标脏。取消合并或恢复孤立隐藏格时自动补齐 1 个空段落。
+- **规范属性与列数真源**：`TableRowBlockModel.props.height` 为可选字段，新建表格与 Markdown/HTML 导入不再写入无用的默认 `height: 60`（保留 YNE 等显式源行高）；持久化时不再写入冗余 `rowspan: 1`、`colspan: 1`、`display: null`。`TableBlockComponent.colLength` 以实时物理列数为真源，`colWidths` 保留字段并由事务尾守卫自动对齐列数。
+- **统一输入防腐层**：HTML、Markdown、YNE 转换器及剪贴板粘贴统一经过 `TableSnapshotNormalizer`（支持稀疏二维占用表展开、锯齿行对齐、越界/重叠合并裁剪与子块 Schema 预校验）；异步剪贴板粘贴按稳定 `startCellId` 重定位，不依赖滞后的行列下标。
+- **显式修复入口**：右键菜单“修复表格”（`table-repair` / `fixTable`）委托模型层 `repairTableNow()` 执行单事务可撤销修复，解决重叠合并时先将让位可见格的非空内容追加到胜出主格末尾，做到内容零丢失。
 
 ## 文件块的文档关闭清理（0.12.26）
 

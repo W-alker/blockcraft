@@ -27,6 +27,8 @@ export class TableCellSelectionController {
 
   activeCellsRange: { start: [number, number], end: [number, number], anchorId: string } | null = null
 
+  private _activeBarAnchorCellId: string | null = null
+
   private _suppressFocusSync = false
 
   // Drag intent is resolved against the cached model grid. Pointer hit-testing
@@ -374,7 +376,9 @@ export class TableCellSelectionController {
   }
 
   getSelectedCellsCoordinates() {
-    if (!this.context.startSelectingCell || !this.context.lastSelectingCell) {
+    let startCell = this.context.startSelectingCell
+    let endCell = this.context.lastSelectingCell
+    if (!startCell || !endCell) {
       const docSelection = this.context.doc.selection.value
       let firstBlock: BlockCraft.BlockComponent | null = null
       try {
@@ -385,15 +389,13 @@ export class TableCellSelectionController {
       if (!firstBlock || firstBlock.flavour !== 'table-cell') return null
       const liveCell = this.context.getLiveBlockById<TableCellBlockComponent>(firstBlock.id)
       if (!this.context.isTableCellBlock(liveCell) || !this.context.hostElement.contains(liveCell.hostElement)) return null
-      this.context.startSelectingCell = this.context.lastSelectingCell = liveCell
+      startCell = endCell = liveCell
     }
-    let startCell = this.context.startSelectingCell
-    let endCell = this.context.lastSelectingCell
 
     // Hot path: model coordinates are stable-ID lookups and remain valid even
     // when future row virtualization leaves intermediate rows unmounted.
     const grid = this._dragModelGrid ?? this.context.getModelGrid()
-    if (grid && this._dragStartCoord) {
+    if (grid && this._dragStartCoord && startCell === this.context.startSelectingCell) {
       const startCoordinate = this._dragStartCoord
       if (startCell === endCell) {
         return { start: startCoordinate, end: startCoordinate }
@@ -406,6 +408,17 @@ export class TableCellSelectionController {
         }
       }
       // Fall through to slow path if the map is stale (e.g., remote mutation).
+    }
+
+    if (grid) {
+      const startCoordinate = grid.getCellCoordinate(startCell.id)
+      const endCoordinate = startCell === endCell ? startCoordinate : grid.getCellCoordinate(endCell.id)
+      if (startCoordinate && endCoordinate) {
+        return {
+          start: [Math.min(startCoordinate[0], endCoordinate[0]), Math.min(startCoordinate[1], endCoordinate[1])],
+          end: [Math.max(startCoordinate[0], endCoordinate[0]), Math.max(startCoordinate[1], endCoordinate[1])]
+        }
+      }
     }
 
     const rowIds = this.context.childrenIds
@@ -540,14 +553,24 @@ export class TableCellSelectionController {
     if (!liveBlock?.hostElement) return null
     block = liveBlock
     if (!this.context.hostElement.contains(block.hostElement)) return null
+    let cell: TableCellBlockComponent | null = null
     if (this.context.isTableCellBlock(block)) {
-      return block as TableCellBlockComponent
+      cell = block as TableCellBlockComponent
+    } else {
+      const cellId = block.hostElement.closest('td[data-block-id]')?.getAttribute('data-block-id')
+      if (!cellId) return null
+      const candidate = this.context.getLiveBlockById<TableCellBlockComponent>(cellId)
+      cell = this.context.isTableCellBlock(candidate) ? candidate : null
     }
-
-    const cellId = block.hostElement.closest('td[data-block-id]')?.getAttribute('data-block-id')
-    if (!cellId) return null
-    const cell = this.context.getLiveBlockById<TableCellBlockComponent>(cellId)
-    return this.context.isTableCellBlock(cell) ? cell : null
+    if (!cell) return null
+    if (cell.props?.display === 'none') {
+      const masterId = this.context.getModelGrid()?.getMasterCellId(cell.id)
+      if (masterId && masterId !== cell.id) {
+        const master = this.context.getLiveBlockById<TableCellBlockComponent>(masterId)
+        if (this.context.isTableCellBlock(master)) return master
+      }
+    }
+    return cell
   }
 
   syncFromTableCellSelection(selection: BlockSelection | null) {
@@ -645,6 +668,7 @@ export class TableCellSelectionController {
   }
 
   clearActiveRanges() {
+    this._activeBarAnchorCellId = null
     if (this.context.activeColRange[0] !== -1 || this.context.activeColRange[1] !== -1) {
       this.context.activeColRange = [-1, -1]
     }
@@ -654,38 +678,59 @@ export class TableCellSelectionController {
     this.resetHandleBars()
   }
 
+  private _resetTableSelectionUi(): void {
+    this.context.hideMenu()
+    this.context.visibleRowHandle = null
+    this.context.visibleColHandle = null
+    this.context.clearSelected()
+    this.clearActiveRanges()
+    this.activeCellsRange = null
+  }
+
   syncTableFocusUi(selection: BlockSelection | null) {
     this.context.edgeHasFocus = selection?.anchor?.blockId === this.context.id || !!this.resolveCellFromSelection(selection)
     const nativeTextRange = selection && !selection.collapsed && selection.start.type === 'text' && selection.end.type === 'text'
     if (nativeTextRange && this.context.edgeMenuOpen) { this.context.edgeMenuOpen = false; this.context.disposeToolbar() }
+
     const intent = selection?.getTableCellSelection()
-    if (this.context.edgeMenuOpen && intent?.tableId === this.context.id) {
-      const grid = this.context.getModelGrid()
-      const anchor = grid?.getCellCoordinate(intent.anchorCellId), head = grid?.getCellCoordinate(intent.headCellId)
-      const next = anchor && head ? grid?.adjustSelection(anchor, head) : null
-      const current = this.context.resolveEdgeMenuSpan()
-      // Keep popup focus/null projections stable, but a new model rectangle
-      // supersedes the old menu bookmark and its selection-dependent actions.
-      if (next && (!current || this.context.tableMenu.selectionKind !== 'cells' ||
-        next.start[0] !== current.start[0] || next.start[1] !== current.start[1] ||
-        next.end[0] !== current.end[0] || next.end[1] !== current.end[1])) {
-        this.context.edgeMenuOpen = false
-        this.context.closeSubmenu()
+    if (intent?.tableId === this.context.id) {
+      if (this.context.edgeMenuOpen) {
+        const grid = this.context.getModelGrid()
+        const anchorMaster = grid?.getMasterCellId(intent.anchorCellId)
+        const headMaster = grid?.getMasterCellId(intent.headCellId)
+        const anchor = anchorMaster ? grid?.getCellCoordinate(anchorMaster) : null
+        const head = headMaster ? grid?.getCellCoordinate(headMaster) : null
+        const next = anchor && head ? grid?.adjustSelection(anchor, head) : null
+        const current = this.context.resolveEdgeMenuSpan()
+        const isMultiCell = !!next && (next.end[0] > next.start[0] || next.end[1] > next.start[1])
+        // Keep popup focus/null projections stable, but a new model rectangle
+        // supersedes the old menu bookmark and its selection-dependent actions.
+        if (next && (!current || this.context.tableMenu.selectionKind !== 'cells' ||
+          next.start[0] !== current.start[0] || next.start[1] !== current.start[1] ||
+          next.end[0] !== current.end[0] || next.end[1] !== current.end[1])) {
+          this.context.edgeMenuOpen = false
+          this.context.closeSubmenu()
+          if (!isMultiCell) {
+            this.context.disposeToolbar()
+          }
+        }
       }
-    }
-    if (this.context.edgeMenuOpen && !this.context.isReadonly) {
-      if (!this.context.resolveEdgeMenuSpan()) this.context.hideMenu()
-      else this.context.scheduleEdgeControls()
-      return
-    }
-    if (this.context.isReadonly) {
-      this.context.hideMenu()
+      if (this.context.isReadonly) {
+        this.context.hideMenu()
+      }
+      if (this.syncFromTableCellSelection(selection)) return
     }
 
-    if (this.syncFromTableCellSelection(selection)) return
-
-    const cell = this.resolveCellFromSelection(selection)
-    if (!cell) {
+    const isUndoRedoing = !!this.context.doc.crud?.undoManager?.undoRedoing$?.value
+    if (!selection) {
+      // Transient null selection while focus moved into the open toolbar/submenu.
+      // During Undo/Redo (or once the anchored span is gone), always tear down
+      // stale highlights and overlays so restored selections project cleanly.
+      if (this.context.edgeMenuOpen && !this.context.isReadonly && !isUndoRedoing
+        && this.context.resolveEdgeMenuSpan()) {
+        this.context.scheduleEdgeControls()
+        return
+      }
       // `selectBlock` fires a transient null selectionchange between
       // `removeAllRanges()` and `addRange()`. Skip so we don't wipe the range
       // and highlights we just set in `endSelect`.
@@ -696,12 +741,21 @@ export class TableCellSelectionController {
       // Without this guard the async selectionchange dispatched by
       // `removeAllRanges()` would wipe the rectangle we just highlighted.
       if (this.context.startSelectingCell) return
+      this._resetTableSelectionUi()
+      return
+    }
+
+    if (this.context.isReadonly) {
       this.context.hideMenu()
-      this.context.visibleRowHandle = null
-      this.context.visibleColHandle = null
-      this.context.clearSelected()
-      this.clearActiveRanges()
-      this.activeCellsRange = null
+    }
+
+    if (this.syncFromTableCellSelection(selection)) return
+
+    const cell = this.resolveCellFromSelection(selection)
+    if (!cell) {
+      if (this._suppressFocusSync) return
+      if (this.context.startSelectingCell) return
+      this._resetTableSelectionUi()
       return
     }
 
@@ -713,8 +767,13 @@ export class TableCellSelectionController {
     const textRange = selection && !selection.collapsed && selection.start.type === 'text' && selection.end.type === 'text'
 
     if (!textRange && this.context.activeColRange[0] > -1 && this.context.activeColRange[1] > -1
-      && coordinate.rowIdx === 0
-      && coordinate.colIdx === this.context.activeColRange[0]) {
+      && (cell.id === this._activeBarAnchorCellId
+        || (coordinate.rowIdx === 0 && coordinate.colIdx === this.context.activeColRange[0]))) {
+      if (this.context.edgeMenuOpen && this.context.tableMenu.selectionKind !== 'col') {
+        this.context.edgeMenuOpen = false
+        this.context.closeSubmenu()
+        this.context.disposeToolbar()
+      }
       this.context.visibleColHandle = this.context.activeColRange[0]
       this.context.visibleRowHandle = null
       if (this.context.colBarComponent) {
@@ -737,8 +796,13 @@ export class TableCellSelectionController {
     }
 
     if (!textRange && this.context.activeRowRange[0] > -1 && this.context.activeRowRange[1] > -1
-      && coordinate.rowIdx === this.context.activeRowRange[0]
-      && coordinate.colIdx === 0) {
+      && (cell.id === this._activeBarAnchorCellId
+        || (coordinate.rowIdx === this.context.activeRowRange[0] && coordinate.colIdx === 0))) {
+      if (this.context.edgeMenuOpen && this.context.tableMenu.selectionKind !== 'row') {
+        this.context.edgeMenuOpen = false
+        this.context.closeSubmenu()
+        this.context.disposeToolbar()
+      }
       this.context.visibleRowHandle = this.context.activeRowRange[0]
       this.context.visibleColHandle = null
       if (this.context.rowBarComponent) {
@@ -763,6 +827,21 @@ export class TableCellSelectionController {
     this.activeCellsRange = null
     this.context.clearSelected()
     this.clearActiveRanges()
+
+    if (this.context.edgeMenuOpen) {
+      const current = this.context.resolveEdgeMenuSpan()
+      const sameSingleCellMenu = !textRange
+        && this.context.tableMenu.selectionKind === 'cell'
+        && !!current
+        && current.start[0] === coordinate.rowIdx && current.end[0] === coordinate.rowIdx
+        && current.start[1] === coordinate.colIdx && current.end[1] === coordinate.colIdx
+      if (!sameSingleCellMenu) {
+        this.context.edgeMenuOpen = false
+        this.context.closeSubmenu()
+        this.context.disposeToolbar()
+      }
+    }
+
     this.context.scheduleEdgeControls()
 
     // Text ranges own the text-format toolbar. Keep structure controls out of
@@ -789,8 +868,111 @@ export class TableCellSelectionController {
     this.context.markForCheck()
   }
 
+  private _resolveVisibleBarAnchorCell(
+    kind: 'row' | 'col',
+    range: [number, number],
+  ): TableCellBlockComponent | null {
+    const grid = this.context.getModelGrid?.()
+    if (grid) {
+      if (kind === 'row') {
+        for (let c = 0; c < grid.columnCount; c++) {
+          const id = grid.getVisibleSourceCellIdAt(range[0], c)
+          if (!id) continue
+          const cell = this.context.getLiveBlockById<TableCellBlockComponent>(id)
+          if (this.context.isTableCellBlock(cell)) return cell
+        }
+        const masterId = grid.getMasterCellIdAt(range[0], 0)
+        if (masterId) {
+          const master = this.context.getLiveBlockById<TableCellBlockComponent>(masterId)
+          if (this.context.isTableCellBlock(master)) return master
+        }
+      } else {
+        for (let r = 0; r < grid.rowCount; r++) {
+          const id = grid.getVisibleSourceCellIdAt(r, range[0])
+          if (!id) continue
+          const cell = this.context.getLiveBlockById<TableCellBlockComponent>(id)
+          if (this.context.isTableCellBlock(cell)) return cell
+        }
+        const masterId = grid.getMasterCellIdAt(0, range[0])
+        if (masterId) {
+          const master = this.context.getLiveBlockById<TableCellBlockComponent>(masterId)
+          if (this.context.isTableCellBlock(master)) return master
+        }
+      }
+    }
+
+    if (kind === 'row') {
+      const row = this.context.getChildByIndex(range[0])
+      const fallback = row?.getChildrenByIndex(0) as TableCellBlockComponent | undefined
+      if (!fallback || fallback.props?.display !== 'none') return fallback ?? null
+      for (let c = 1; c < this.context.colLength; c++) {
+        const candidate = row.getChildrenByIndex(c) as TableCellBlockComponent | undefined
+        if (candidate && candidate.props?.display !== 'none') return candidate
+      }
+      return fallback
+    }
+
+    const fallback = this.context.firstRow?.getChildrenByIndex(range[0]) as TableCellBlockComponent | undefined
+    if (!fallback || fallback.props?.display !== 'none') return fallback ?? null
+    for (let r = 1; r < this.context.rowLength; r++) {
+      const candidate = this.context.getChildByIndex(r)?.getChildrenByIndex(range[0]) as TableCellBlockComponent | undefined
+      if (candidate && candidate.props?.display !== 'none') return candidate
+    }
+    return fallback
+  }
+
+  private _collectVisibleBarCells(
+    kind: 'row' | 'col',
+    range: [number, number],
+  ): TableCellBlockComponent[] {
+    const len = range[1] - range[0] + 1
+    if (kind === 'col') {
+      return this.context.getCellsMatrixByCoordinates([0, range[0]], [this.context.rowLength - 1, range[1]])
+        .map(row => row.filter((cell, cellAddIdx) =>
+          cell?.props?.display !== 'none'
+          && (!cell.props?.colspan || cell.props.colspan + cellAddIdx <= len)
+        ))
+        .flat(1)
+    }
+    return this.context.getCellsMatrixByCoordinates([range[0], 0], [range[1], this.context.colLength - 1])
+      .map((row, rowAddIdx) => row.filter(cell =>
+        cell?.props?.display !== 'none'
+        && (!cell.props?.rowspan || cell.props.rowspan + rowAddIdx <= len)
+      ))
+      .flat(1)
+  }
+
+  reprojectActiveColRange(): void {
+    const range = this.context.activeColRange
+    if (range[0] < 0 || range[1] < range[0] || range[1] >= this.context.colLength) return
+    const nextCells = new Set(this._collectVisibleBarCells('col', range))
+    this.projection.applySelectedDiff(nextCells)
+    this.context.visibleColHandle = range[0]
+    if (this.context.colBarComponent) {
+      this.context.colBarComponent.selectedRange = range
+      this.context.colBarComponent.visibleHandleIndex = range[0]
+      this.context.colBarComponent.changeDetectionRef.markForCheck()
+    }
+    this.context.markForCheck()
+  }
+
+  reprojectActiveRowRange(): void {
+    const range = this.context.activeRowRange
+    if (range[0] < 0 || range[1] < range[0] || range[1] >= this.context.rowLength) return
+    const nextCells = new Set(this._collectVisibleBarCells('row', range))
+    this.projection.applySelectedDiff(nextCells)
+    this.context.visibleRowHandle = range[0]
+    if (this.context.rowBarComponent) {
+      this.context.rowBarComponent.selectedRange = range
+      this.context.rowBarComponent.visibleHandleIndex = range[0]
+      this.context.rowBarComponent.changeDetectionRef.markForCheck()
+    }
+    this.context.markForCheck()
+  }
+
   onColBarSelected(range: [number, number]) {
-    const firstCell = this.context.firstRow!.getChildrenByIndex(range[0]) as TableCellBlockComponent
+    const firstCell = this._resolveVisibleBarAnchorCell('col', range)
+    if (!firstCell) return
     const len = range[1] - range[0] + 1
     const applySelection = () => {
       this.context.clearSelected()
@@ -800,20 +982,17 @@ export class TableCellSelectionController {
         if (this.context.rowBarComponent) this.context.rowBarComponent.selectedRange = [-1, -1]
         this.context.rowBarComponent?.changeDetectionRef.markForCheck()
       }
+      this._activeBarAnchorCellId = firstCell.id
       this.context.activeColRange = range
       if (this.context.colBarComponent) this.context.colBarComponent.selectedRange = range
       this.context.colBarComponent?.changeDetectionRef.markForCheck()
-      const selectedCells = this.context.getCellsMatrixByCoordinates([0, range[0]], [this.context.rowLength - 1, range[1]])
-        .map(row => row.filter((cell, cellAddIdx) => !cell.props.colspan || cell.props.colspan + cellAddIdx <= len))
-        .flat(1)
+      const selectedCells = this._collectVisibleBarCells('col', range)
       selectedCells.forEach(cell => this.context.selectCell(cell))
       this.context.hoveredRowHandle = null
       this.context.hoveredColHandle = null
       this.context.visibleColHandle = range[0]
       if (this.context.colBarComponent) this.context.colBarComponent.visibleHandleIndex = range[0]
       if (this.context.rowBarComponent) this.context.rowBarComponent.visibleHandleIndex = null
-
-      // TODO 监听过程中col增加或减少了，调整选区
 
       this.context.showMenu({
         rowIndex: 0,
@@ -830,7 +1009,8 @@ export class TableCellSelectionController {
   }
 
   onRowBarSelected(range: [number, number]) {
-    const firstCell = this.context.getChildByIndex(range[0]).getChildrenByIndex(0) as TableCellBlockComponent
+    const firstCell = this._resolveVisibleBarAnchorCell('row', range)
+    if (!firstCell) return
 
     const len = range[1] - range[0] + 1
 
@@ -842,22 +1022,17 @@ export class TableCellSelectionController {
         if (this.context.colBarComponent) this.context.colBarComponent.selectedRange = [-1, -1]
         this.context.colBarComponent?.changeDetectionRef.markForCheck()
       }
+      this._activeBarAnchorCellId = firstCell.id
       this.context.activeRowRange = range
       if (this.context.rowBarComponent) this.context.rowBarComponent.selectedRange = range
       this.context.rowBarComponent?.changeDetectionRef.markForCheck()
-      const selectedCells = this.context.getCellsMatrixByCoordinates([range[0], 0], [range[1], this.context.colLength - 1])
-        .map(
-          (row, rowAddIdx) =>
-            row.filter(cell => !cell.props.rowspan || cell.props.rowspan + rowAddIdx <= len)
-        ).flat(1)
+      const selectedCells = this._collectVisibleBarCells('row', range)
       selectedCells.forEach(cell => this.context.selectCell(cell))
       this.context.hoveredRowHandle = null
       this.context.hoveredColHandle = null
       this.context.visibleRowHandle = range[0]
       if (this.context.rowBarComponent) this.context.rowBarComponent.visibleHandleIndex = range[0]
       if (this.context.colBarComponent) this.context.colBarComponent.visibleHandleIndex = null
-
-      // TODO 监听过程中row增加或减少了，调整选区或者关闭
 
       this.context.showMenu({
         rowIndex: range[0],

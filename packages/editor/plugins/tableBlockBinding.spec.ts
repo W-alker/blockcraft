@@ -1824,4 +1824,47 @@ describe('TableBlockBinding table-cell arrow navigation', () => {
     expect(preventDefault).not.toHaveBeenCalled()
     expect(doc.selection.setCursorAtBlock).not.toHaveBeenCalled()
   })
+
+  it('falls back to an empty paragraph when all pasted children are disallowed in table-cell', () => {
+    const binding = new TableBlockBinding()
+    const inserted: IBlockSnapshot[][] = []
+    const deleted: Array<[string, number, number, boolean]> = []
+    ;(binding as any).doc = {
+      config: {maxIncomingContentBytes: 1024 * 1024},
+      crud: {
+        transact: (fn: () => void) => fn(),
+        deleteBlocks: (id: string, i: number, c: number, f: boolean) => deleted.push([id, i, c, f]),
+        insertBlockSnapshots: (_id: string, _i: number, snaps: IBlockSnapshot[]) => inserted.push(snaps),
+        getYBlock: () => undefined,
+      },
+      model: {getChildrenIds: () => ['old-p']},
+      schemas: {
+        get: (flavour: string) => flavour === 'table-cell' ? {flavour: 'table-cell'} : null,
+        isValidChildrenForInstance: (flavour: string) => flavour !== 'table',
+        createSnapshot: () => editable('fallback-p', ''),
+      },
+      logger: {warn: () => {}},
+    }
+    spyOn(binding as any, '_getTableModelGrid').and.returnValue({
+      rowCount: 1,
+      columnCount: 1,
+      getVisibleSourceCellIdAt: () => 'target-cell',
+    })
+    const nestedTable = table('nested', [row('nr', [cell('nc', 'inner')])])
+    const source = table('src', [row('sr', [{
+      id: 'sc',
+      flavour: 'table-cell',
+      nodeType: BlockNodeType.block,
+      props: {},
+      meta: {},
+      children: [nestedTable],
+    }])])
+
+    ;(binding as any)._fillTableFromSnapshot({id: 'target-table'}, source, [0, 0])
+
+    expect(deleted).toEqual([['target-cell', 0, 1, true]])
+    expect(inserted.length).toBe(1)
+    expect(inserted[0].length).toBe(1)
+    expect(inserted[0][0].flavour).toBe('paragraph')
+  })
 })

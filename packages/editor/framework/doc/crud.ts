@@ -14,6 +14,8 @@ import {Subject} from "rxjs";
 import {isYArray, isYText} from "../utils/yAbstractType";
 import {DocUndoManger} from "./undoManger";
 import {ColumnStructureNormalizer} from '../modules/columns/column-structure';
+import {TableInvariantReconciler} from '../modules/table/table-invariant-reconciler';
+import {TableStructureNormalizer} from '../modules/table/table-structure-normalizer';
 import {ChildrenRepairer} from "./children-repair";
 import {IRemoteDocSyncLifecycleEvent} from "./sync-lifecycle";
 
@@ -100,6 +102,7 @@ type DeferredChildrenUpdate = {
 export class DocCRUD {
 
   private readonly _columnStructure = new ColumnStructureNormalizer(this.doc)
+  private readonly _tableStructure = new TableStructureNormalizer(this.doc)
   private _mutationDepth = 0
   private _columnNormalizationSuppressed = 0
 
@@ -117,6 +120,8 @@ export class DocCRUD {
 
   // 远端 CRDT 合并可能让同一 block ID 重复出现（同父两次 / 跨父两处），仅远端事务触发检测
   private _childrenRepairer!: ChildrenRepairer
+  // 远端 CRDT 合并与冷加载可能破坏表格矩形/合并/列宽不变量，Model 层统一确定性自愈
+  private _tableReconciler!: TableInvariantReconciler
   // The canonical graph can release deferred edges in parents whose Y.Array
   // did not change. Carry those model invalidations into the same view batch.
   private readonly _pendingModelParentIds = new Set<string>()
@@ -140,6 +145,7 @@ export class DocCRUD {
         this._settleRepairedChildrenViews(owners, affectedParentIds)
       },
     )
+    this._tableReconciler = new TableInvariantReconciler(doc)
     this.doc.afterInit(() => {
 
       const revisionMap = this.doc.revisions?.yRevisionMap
@@ -185,9 +191,11 @@ export class DocCRUD {
         })
       }
       this.yBlockMap.observeDeep(this._yObserverHandler)
+      this._tableReconciler.scheduleInitialAudit()
     })
 
     this.doc.onDestroy(() => {
+      this._tableReconciler.destroy()
       if (this._yObserverHandler) {
         this.yBlockMap.unobserveDeep(this._yObserverHandler)
         this._yObserverHandler = null
@@ -212,6 +220,18 @@ export class DocCRUD {
    */
   pruneChildRefs(refs: ReadonlyArray<{ parentId: string, childId: string }>) {
     this._childrenRepairer.pruneRefs(refs)
+  }
+
+  /** @internal Called by BaseBlockComponent.updateProps so local table prop writes enter the transaction guard. */
+  trackTablePropsMutation(blockId: string, changedKeys: readonly string[]): void {
+    if (this._mutationDepth > 0 && !this._columnNormalizationSuppressed) {
+      this._tableStructure.trackPropsMutation(blockId, changedKeys)
+    }
+  }
+
+  /** @internal Schedule an asynchronous model-level invariant audit for a specific table. */
+  scheduleTableReconcile(tableId: string): void {
+    this._tableReconciler.scheduleTable(tableId)
   }
 
   transact(fn: () => void, origin: any = null) {
@@ -239,6 +259,7 @@ export class DocCRUD {
             landing = this._columnStructure.flush()
             recovery.selection = this._columnStructure.selection
             this._columnStructure.clear()
+            this._tableStructure.flush()
           }
         } finally {
           this._mutationDepth--
@@ -248,6 +269,7 @@ export class DocCRUD {
       if (outer) {
         const {selection} = recovery
         this._columnStructure.clear()
+        this._tableStructure.clear()
         // 视图已同步后再恢复端点；Undo/Redo 直接回放历史，不进入此本地收尾路径。
         if (landing && selection) {
           if (this.doc.model.exists(selection.anchor.blockId) && this.doc.model.exists(selection.head.blockId)) {
@@ -284,6 +306,7 @@ export class DocCRUD {
 
     this.doc.readonlyManager.assertPropsWritable(blockId, BlockReadonlyOperation.Props)
     this.transact(() => {
+      this.trackTablePropsMutation(blockId, changedKeys)
       changedKeys.forEach(key => {
         const next = props[key]
         if (next === null) {
@@ -392,6 +415,8 @@ export class DocCRUD {
     const insertedParentById = new Map<string, string | null>()
     const changedChildrenParentIds = new Set<string>()
     const repairCandidateInsertedIds = new Set<string>()
+    const remoteTableCandidateIds = new Set<string>()
+    const trackRemoteTable = (!tr.local || isUndoRedo) && tr.origin !== ORIGIN_SYSTEM_REPAIR
 
     // sync to model
     const processEvent = (ev: Y.YEvent<any>) => {
@@ -401,6 +426,12 @@ export class DocCRUD {
       if (!path.length) {
         changes.keys.forEach((change, key) => {
           changedChildrenParentIds.add(key)
+          if (trackRemoteTable && change.action !== 'delete') {
+            const addedFlavour = this.getYBlock(key)?.get('flavour')
+            if (addedFlavour === 'table' || addedFlavour === 'table-row' || addedFlavour === 'table-cell') {
+              remoteTableCandidateIds.add(key)
+            }
+          }
           if (tr.local || change.action === 'delete') return
           const children = this.getYBlock(key)?.get('children')
           if (!children || !isYArray(children)) return
@@ -428,6 +459,12 @@ export class DocCRUD {
       const keyProp = path[1]
       if (keyProp === 'children' && isYArray(target)) {
         changedChildrenParentIds.add(blockId)
+        if (trackRemoteTable) {
+          const blockFlavour = this.getYBlock(blockId)?.get('flavour')
+          if (blockFlavour === 'table' || blockFlavour === 'table-row' || blockFlavour === 'table-cell') {
+            remoteTableCandidateIds.add(blockId)
+          }
+        }
         changes.delta.forEach(change => {
           if (!change.insert) return
           ;(change.insert as string[]).forEach(id => {
@@ -448,6 +485,19 @@ export class DocCRUD {
           blockId,
           changes: changes.keys,
         })
+      }
+      if (keyProp === 'props' && trackRemoteTable) {
+        const blockFlavour = this.getYBlock(blockId)?.get('flavour')
+        if (
+          (blockFlavour === 'table' && changes.keys.has('colWidths')) ||
+          (blockFlavour === 'table-cell' && (
+            changes.keys.has('rowspan') ||
+            changes.keys.has('colspan') ||
+            changes.keys.has('display')
+          ))
+        ) {
+          remoteTableCandidateIds.add(blockId)
+        }
       }
       if (keyProp === 'props' && changes.keys.has('psb')) {
         // Paragraph-before is projected as the previous sibling's effective
@@ -614,6 +664,9 @@ export class DocCRUD {
     ambiguousInsertedIds.forEach(id => {
       if (insertedParentById.has(id)) insertedParentById.set(id, null)
     })
+    if (remoteTableCandidateIds.size) {
+      this._tableReconciler.noteRemoteTableCandidates(remoteTableCandidateIds)
+    }
 
     // A top-level YBlock deletion can arrive without a matching mounted-parent
     // children event (for example a merged delete versus move). Component and
@@ -1026,6 +1079,9 @@ export class DocCRUD {
     if (!isYArray(children)) {
       throw new BlockCraftError(ErrorCode.ModelCRUDError, `Block ${parentYBlock.get('id')} cannot contain block children`)
     }
+    if (this._mutationDepth > 0 && !this._columnNormalizationSuppressed) {
+      this._tableStructure.trackChildrenMutation(parentYBlock.get('id'))
+    }
     writeSnapshotsToYBlockMap(this.yBlockMap, snapshots)
     children.insert(index, snapshots.map(v => v.id))
   }
@@ -1183,7 +1239,10 @@ export class DocCRUD {
         `Block ${parentYBlock.get('id')} cannot contain block children`,
       )
     }
-    if (this._mutationDepth > 0 && !this._columnNormalizationSuppressed) this._columnStructure.track(parentYBlock.get('id'))
+    if (this._mutationDepth > 0 && !this._columnNormalizationSuppressed) {
+      this._columnStructure.track(parentYBlock.get('id'))
+      this._tableStructure.trackChildrenMutation(parentYBlock.get('id'))
+    }
     const sliceIds = children.toArray().slice(index, index + count)
     const flatIds = this.getFlatIds(sliceIds)
     flatIds.forEach(id => {
@@ -1505,6 +1564,8 @@ export class DocCRUD {
         this._columnStructure.track(parentId)
         this._columnStructure.track(targetId)
         this._columnStructure.moved(sliceIds, targetId)
+        this._tableStructure.trackChildrenMutation(parentId)
+        this._tableStructure.trackChildrenMutation(targetId)
       }
       sourceChildren.delete(index, count)
       targetChildren.insert(targetIndex, sliceIds)

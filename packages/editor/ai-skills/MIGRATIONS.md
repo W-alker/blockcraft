@@ -2,7 +2,26 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-14 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-15 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 表格结构完整性根治、单写口收敛与孤儿块诊断 API（2026-12-15）
+
+- Severity: minor（新增宿主可调用的表格孤儿块诊断/离线清理 API；收紧表格结构数据与合并/删行/导入行为契约，存量旧快照与 Yjs 文档零迁移向后兼容读取）。
+- New APIs:
+  - `@ccc/blockcraft` 新增导出 `collectUnreachableTableBlocks(doc)` 与 `pruneUnreachableTableBlocks(doc, options?)`（及类型 `TableOrphanDiagnostic`、`PruneUnreachableTableBlocksOptions`、`PruneUnreachableTableBlocksResult`），供宿主或离线压缩任务在安全时机显式诊断与清理扁平 `yBlockMap` 中不可达的表格孤儿块；存在未清空的 Undo/Redo 历史时默认拒绝清理，需显式 `{ force: true }` 才会执行。
+  - `TableRowBlockModel['props']['height']` 放宽为可选字段 `height?: number`。
+- What changed / Why:
+  - 表格此前存在多处写口直接操作视图层/滞后 `cell.props`（如删列重复 splice `colWidths`、断头删行/列丢失原主格内容、空子块误判、跨行列重排与修订追踪幽灵块冲突），HTML/Markdown/YNE/剪贴板粘贴缺少统一规范化入口，且协同自愈仅挂在已挂载组件上、只修行长不修合并拓扑，容易引发错位、死格与数据冗余。
+  - 本次以 DDD 领域边界重构表格数据防线：建立包内单一 Model-First 写口 `TableCommandService`（Plan → 单次 `DocCRUD.transact()`，结构变更自动绕过修订追踪）、统一输入防腐层 `TableSnapshotNormalizer`、本地外层事务尾轻量守卫 `TableStructureNormalizer`、以及下沉至模型层的远端协同与冷加载确定性自愈器 `TableInvariantReconciler`（覆盖虚拟化离屏表格，采用内容零丢失合并仲裁与收敛感知熔断）。
+- Behavior Changes:
+  - **断头删行/删列内容保留**：删除跨行/跨列合并单元格的首行或首列时，原主格的非空子块与视觉样式自动迁移至缩减后的新头部单元格，并保证至少 1 个段落，不再丢弃内容或产生 0 子块死格。
+  - **隐藏合并格零子块**：被合并隐藏的占位格（`display: 'none'`）在新合并、导入与修复时收敛为 `children: []`；存量旧文档（隐藏格仍含空段落）保持只读兼容且打开时不自动标脏，取消合并或恢复孤立隐藏格时自动补空段落。
+  - **去除冗余属性与物理列真源**：`TableRowBlockSchema.createSnapshot` 与 Markdown/HTML 导入不再写入默认 `height: 60`（YNE 等显式源行高继续保留）；不再持久化 `rowspan: 1`、`colspan: 1`、`display: null`；`TableBlockComponent.colLength` 改为读取实时物理列数，`colWidths` 保留字段并自动与物理列数对齐。
+  - **冲突自愈零丢失与可恢复投影**：重叠合并冲突在自动自愈或显式“修复表格”时先将让位可见格的非空内容迁移追加到胜出主格再隐藏；`TableModelGrid` 区分阻断错误与可恢复诊断（`isStructurallyUsable`），避免 `colWidths` 瞬时滞后导致选区与菜单冻结。
+- Migration Recipe:
+  - 存量表格快照与 Yjs 文档无需迁移脚本即可直接加载；若外部单测或断言依赖新建 `table-row` 默认含 `props.height === 60` 或隐藏合并格包含空段落，请按新规范调整断言。
+  - 宿主若需离线清理历史并发删除遗留的不可达表格孤儿块，可调用 `collectUnreachableTableBlocks(doc)` 审计，并在确认无协同写入与撤销历史需求时调用 `pruneUnreachableTableBlocks(doc, { force: true })`。
+- Affected ai-skills files: `blockcraft-block.md`、`blockcraft-data.md`。
 
 ## 0.12.39-beta.9 — `DocumentViewScaleManager` 内置外层滚动舞台与同步锚点锁定（2026-12-14）
 

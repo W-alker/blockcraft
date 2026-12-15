@@ -1,3 +1,6 @@
+import * as Y from "yjs";
+import {isYArray} from "../../utils/yAbstractType";
+
 export type TableModelCoordinate = readonly [rowIndex: number, columnIndex: number];
 
 export interface TableModelRectangle {
@@ -23,6 +26,16 @@ export type TableModelGridDiagnosticCode =
   | "orphan-hidden-cell"
   | "diagnostics-truncated";
 
+export const BLOCKING_TABLE_GRID_DIAGNOSTICS: ReadonlySet<TableModelGridDiagnosticCode> = new Set([
+  "table-not-found",
+  "unexpected-table-child",
+  "unexpected-row-child",
+  "ragged-row",
+  "missing-physical-cell",
+  "duplicate-cell-id",
+  "diagnostics-truncated",
+]);
+
 export interface TableModelGridDiagnostic {
   readonly code: TableModelGridDiagnosticCode;
   readonly severity: "error";
@@ -47,6 +60,74 @@ export interface TableModelGraphReader {
 
 export interface TableModelGridDocument {
   readonly model: TableModelGraphReader;
+}
+
+export interface LiveTableModelDocument {
+  readonly model?: Partial<TableModelGraphReader>;
+  readonly crud?: {
+    getYBlock?: (blockId: string) => Y.Map<any> | undefined;
+  };
+}
+
+/**
+ * Builds a live model reader that reads directly from Yjs maps/arrays inside an
+ * active transaction (avoiding stale component `props` or post-transaction
+ * `BlockModelGraph` caches), falling back to `doc.model` for minimal test mocks.
+ */
+export function createLiveTableModelReader(doc: LiveTableModelDocument): TableModelGraphReader | null {
+  const getYBlock = typeof doc.crud?.getYBlock === "function"
+    ? (id: string) => doc.crud!.getYBlock!(id)
+    : null;
+  const fallbackModel = doc.model;
+  const hasFallback =
+    typeof fallbackModel?.getChildrenIds === "function" &&
+    typeof fallbackModel?.getFlavour === "function" &&
+    typeof fallbackModel?.getProps === "function";
+
+  if (!getYBlock && !hasFallback) return null;
+
+  return {
+    getFlavour(blockId: string): string | undefined {
+      if (getYBlock) {
+        const yBlock = getYBlock(blockId);
+        if (yBlock instanceof Y.Map) {
+          const flavour = yBlock.get("flavour");
+          return typeof flavour === "string" ? flavour : undefined;
+        }
+        if (!hasFallback) return undefined;
+      }
+      return fallbackModel?.getFlavour?.(blockId);
+    },
+    getChildrenIds(blockId: string): readonly string[] {
+      if (getYBlock) {
+        const yBlock = getYBlock(blockId);
+        if (yBlock instanceof Y.Map) {
+          const children = yBlock.get("children");
+          return children && isYArray(children) ? (children.toArray() as string[]) : [];
+        }
+        if (!hasFallback) return [];
+      }
+      return fallbackModel?.getChildrenIds?.(blockId) ?? [];
+    },
+    getProps(blockId: string): Record<string, unknown> | undefined {
+      if (getYBlock) {
+        const yBlock = getYBlock(blockId);
+        if (yBlock instanceof Y.Map) {
+          const yProps = yBlock.get("props");
+          if (yProps instanceof Y.Map) {
+            const props: Record<string, unknown> = {};
+            yProps.forEach((value, key) => {
+              props[key] = value;
+            });
+            return props;
+          }
+          return {};
+        }
+        if (!hasFallback) return undefined;
+      }
+      return fallbackModel?.getProps?.(blockId);
+    },
+  };
 }
 
 const MAX_DIAGNOSTICS = 100;
@@ -81,6 +162,11 @@ class DiagnosticCollector {
  * grid invalid, but is never repaired or guessed from mounted components.
  */
 export class TableModelGrid {
+  static fromLiveDoc(doc: LiveTableModelDocument, tableId: string): TableModelGrid | null {
+    const reader = createLiveTableModelReader(doc);
+    return reader ? TableModelGrid.fromDoc({model: reader}, tableId) : null;
+  }
+
   static fromDoc(doc: TableModelGridDocument, tableId: string): TableModelGrid {
     const diagnostics = new DiagnosticCollector();
     if (doc.model.getFlavour(tableId) !== "table") {
@@ -88,6 +174,7 @@ export class TableModelGrid {
       return new TableModelGrid(
         tableId,
         [],
+        0,
         0,
         [],
         [],
@@ -124,7 +211,10 @@ export class TableModelGrid {
     ) {
       diagnostics.report({code: "column-width-count-mismatch", blockId: tableId});
     }
-    const columnCount = Math.max(configuredColumnCount, physicalColumnCount);
+    // Physical cells are the single source of truth for column count when rows exist.
+    // A lagging LWW `colWidths` array longer than the physical grid only reports
+    // `column-width-count-mismatch` rather than falsely flagging every row as ragged.
+    const columnCount = rowIds.length > 0 ? physicalColumnCount : configuredColumnCount;
 
     const physicalCellIds: Array<Array<string | null>> = rowIds.map(() =>
       new Array<string | null>(columnCount).fill(null),
@@ -280,6 +370,7 @@ export class TableModelGrid {
       tableId,
       rowIds,
       columnCount,
+      physicalColumnCount,
       physicalCellIds,
       masterIds,
       coordinateByCellId,
@@ -289,12 +380,14 @@ export class TableModelGrid {
   }
 
   readonly isValid: boolean;
+  readonly isStructurallyUsable: boolean;
   readonly rowCount: number;
 
   private constructor(
     readonly tableId: string,
     readonly rowIds: readonly string[],
     readonly columnCount: number,
+    readonly physicalColumnCount: number,
     private readonly physicalCellIds: ReadonlyArray<ReadonlyArray<string | null>>,
     private readonly masterIds: ReadonlyArray<ReadonlyArray<string | null>>,
     private readonly coordinateByCellId: ReadonlyMap<string, TableModelCoordinate>,
@@ -303,6 +396,13 @@ export class TableModelGrid {
   ) {
     this.rowCount = rowIds.length;
     this.isValid = diagnostics.length === 0;
+    this.isStructurallyUsable = diagnostics.every(
+      diagnostic => !BLOCKING_TABLE_GRID_DIAGNOSTICS.has(diagnostic.code),
+    );
+  }
+
+  getAllMasters(): readonly TableModelCellRecord[] {
+    return [...this.masters.values()];
   }
 
   getPhysicalCellIdAt(rowIndex: number, columnIndex: number): string | null {

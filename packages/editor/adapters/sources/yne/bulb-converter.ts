@@ -11,6 +11,7 @@
 
 import {BlockNodeType, type DeltaInsert, type IBlockProps} from '@ccc/blockcraft/framework/model';
 import type {IBlockSnapshot} from '../../../framework/block-std/types/block.type';
+import {normalizeTableSnapshot} from '../../../framework/modules/table';
 import {generateId} from '../../../framework/utils/id';
 import {
   BulletBlockSchema,
@@ -134,6 +135,7 @@ function num(v: unknown): number | undefined {
 function hiddenCell(): IBlockSnapshot {
   const snap = TableCellBlockSchema.createSnapshot();
   snap.props['display'] = 'none';
+  snap.children = [];
   return snap as unknown as IBlockSnapshot;
 }
 
@@ -179,7 +181,7 @@ function bulbTableToSnapshot(block: BulbNode, ctx: BulbConvertContext): IBlockSn
       id: generateId(),
       flavour: 'table-row',
       nodeType: BlockNodeType.block,
-      props: { height: rowsHeight[r] || 60 },
+      props: rowsHeight[r] ? { height: rowsHeight[r] } : {},
       meta: {},
       children: cells,
     } as unknown as IBlockSnapshot);
@@ -188,9 +190,16 @@ function bulbTableToSnapshot(block: BulbNode, ctx: BulbConvertContext): IBlockSn
   const table = TableBlockSchema.createSnapshot(rowCount, colCount);
   // Imported tables retain their source widths instead of the new-table mode.
   delete table.props.columnSizing;
-  table.props.colWidths = colsWidth.slice();
+  if (colsWidth.length) {
+    table.props.colWidths = colsWidth.slice();
+  }
   (table.children as IBlockSnapshot[]) = rows;
-  return table;
+  return normalizeTableSnapshot(table, {
+    defaultColWidth: 120,
+    createEmptyParagraph: () => ParagraphBlockSchema.createSnapshot(),
+    createEmptyCell: () => TableCellBlockSchema.createSnapshot(),
+    preserveRowHeight: true,
+  });
 }
 
 /**

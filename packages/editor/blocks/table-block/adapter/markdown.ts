@@ -2,6 +2,7 @@ import type {PhrasingContent} from 'mdast';
 import {MarkdownAST} from "../../../adapters/markdown-adapter/type";
 import {BlockMarkdownAdapterMatcher} from "../../../adapters/markdown-adapter/block-adapter";
 import {BlockNodeType, DeltaInsert, generateId, IBlockSnapshot} from "../../../framework";
+import {normalizeTableSnapshot} from "../../../framework/modules/table";
 import {TableCellBlockSchema} from "..";
 import {ParagraphBlockSchema} from "../../paragraph-block";
 import {MarkdownDeltaConverter} from "../../../adapters/markdown-adapter/delta-converter";
@@ -79,12 +80,13 @@ export const tableBlockMarkdownAdapterMatcher: BlockMarkdownAdapterMatcher = {
       const {walkerContext} = context;
       const currentNode = walkerContext.currentNode()!;
 
-      // Fill colWidths based on first row's cell count
-      if (currentNode.flavour === 'table' && !currentNode.props['colWidths']) {
-        const firstRow = currentNode.children[0] as IBlockSnapshot;
-        if (firstRow) {
-          currentNode.props['colWidths'] = new Array(firstRow.children.length).fill(120);
-        }
+      if (currentNode.flavour === 'table') {
+        normalizeTableSnapshot(currentNode, {
+          defaultColWidth: 120,
+          createEmptyParagraph: () => ParagraphBlockSchema.createSnapshot(),
+          createEmptyCell: () => TableCellBlockSchema.createSnapshot(),
+          preserveRowHeight: false,
+        });
       }
 
       walkerContext.closeNode();
@@ -121,7 +123,7 @@ export const tableRowBlockMarkdownAdapterMatcher: BlockMarkdownAdapterMatcher = 
           id: generateId(),
           nodeType: BlockNodeType.block,
           flavour: 'table-row',
-          props: {height: 60},
+          props: {},
           meta: {},
           children: [],
         },

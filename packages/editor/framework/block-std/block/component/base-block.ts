@@ -806,6 +806,7 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
     if (!changedKeys.length) return
     this.doc.readonlyManager.assertPropsWritable(this, BlockReadonlyOperation.Props)
     this.doc.crud.transact(() => {
+      this.doc.crud.trackTablePropsMutation?.(this.id, changedKeys)
       for (const key of changedKeys) {
         if (props[key] === null) {
           this._yProps.delete(key)

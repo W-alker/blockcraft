@@ -1,3 +1,4 @@
+import { TableCommandService, TableModelGrid } from '../../framework/modules/table';
 import { buildCellMatrix, type CellMatrixEntry } from './callback';
 import type { TableReorderContext } from './table-reorder-context';
 import type { ColReorderEndEvent, ColReorderMoveEvent, ColReorderStartEvent } from './widgets/table-col-bar.component';
@@ -116,25 +117,35 @@ export class TableReorderController {
     // Dropping on or inside the source range is a no-op.
     if (targetIndex >= fromIndex && targetIndex <= fromIndex + count) return
 
-    // 协同兜底：把「定位 + 校验 + 实际移动」放进同一个 transact，确保 indexOf
-    // 看到的 childrenIds 和 moveBlocks 操作的 Y.Array 在同一原子区间内。
-    this.context.doc.crud.transact(() => {
-      const liveChildren = this.context.childrenIds
-      const liveFromIndex = liveChildren.indexOf(anchorIds[0])
-      if (liveFromIndex < 0) return // 源行被远端删除
-      for (let i = 0; i < anchorIds.length; i++) {
-        if (liveChildren[liveFromIndex + i] !== anchorIds[i]) return // 源段被远端打散
-      }
-      // 用源段漂移补偿 targetIndex（假设远端的增删主要发生在 fromIndex 之前）。
-      const drift = liveFromIndex - fromIndex
-      const liveTargetIndex = targetIndex + drift
-      if (liveTargetIndex < 0 || liveTargetIndex > liveChildren.length) return
-      if (liveTargetIndex >= liveFromIndex && liveTargetIndex <= liveFromIndex + count) return
-      const adjustedTarget = liveTargetIndex > liveFromIndex + count
-        ? liveTargetIndex - count
-        : liveTargetIndex
-      this.context.doc.crud.moveBlocks(this.context.id, liveFromIndex, count, this.context.id, adjustedTarget)
-    })
+    // 协同兜底：实表统一委托 TableCommandService（读 live Yjs 并二次校验合并边界），
+    // 无模型图的最小化测试 mock 回退原有锚点路径。
+    if (TableModelGrid.fromLiveDoc(this.context.doc, this.context.id)?.isStructurallyUsable) {
+      TableCommandService.reorderRows(
+        this.context.doc,
+        this.context.id,
+        anchorIds,
+        fromIndex,
+        targetIndex,
+      );
+    } else {
+      this.context.doc.crud.transact(() => {
+        const liveChildren = this.context.childrenIds
+        const liveFromIndex = liveChildren.indexOf(anchorIds[0])
+        if (liveFromIndex < 0) return // 源行被远端删除
+        for (let i = 0; i < anchorIds.length; i++) {
+          if (liveChildren[liveFromIndex + i] !== anchorIds[i]) return // 源段被远端打散
+        }
+        // 用源段漂移补偿 targetIndex（假设远端的增删主要发生在 fromIndex 之前）。
+        const drift = liveFromIndex - fromIndex
+        const liveTargetIndex = targetIndex + drift
+        if (liveTargetIndex < 0 || liveTargetIndex > liveChildren.length) return
+        if (liveTargetIndex >= liveFromIndex && liveTargetIndex <= liveFromIndex + count) return
+        const adjustedTarget = liveTargetIndex > liveFromIndex + count
+          ? liveTargetIndex - count
+          : liveTargetIndex
+        this.context.doc.crud.moveBlocks(this.context.id, liveFromIndex, count, this.context.id, adjustedTarget)
+      })
+    }
 
     // Reset any lingering row-selection UI — the rows just moved and the
     // previous selection range no longer points at the same data.
@@ -220,49 +231,59 @@ export class TableReorderController {
     const { fromIndex, count, targetIndex, anchorCellIdsByRow } = state
     if (targetIndex >= fromIndex && targetIndex <= fromIndex + count) return
 
-    // 协同兜底：在 transact 内逐行用 anchorCellIdsByRow 重算 fromIndex 并校验。
-    // 要求所有行的漂移量一致（列结构必须对齐），否则视为表格已损坏，整段 abort。
-    this.context.doc.crud.transact(() => {
-      const rows = this.context.getChildrenBlocks()
-      if (rows.length !== anchorCellIdsByRow.length) return // 行数被远端改了
+    // 协同兜底：实表统一委托 TableCommandService（读 live Yjs 并二次校验合并边界），
+    // 无模型图的最小化测试 mock 回退原有锚点路径。
+    if (TableModelGrid.fromLiveDoc(this.context.doc, this.context.id)?.isStructurallyUsable) {
+      TableCommandService.reorderColumns(
+        this.context.doc,
+        this.context.id,
+        anchorCellIdsByRow,
+        fromIndex,
+        targetIndex,
+      );
+    } else {
+      this.context.doc.crud.transact(() => {
+        const rows = this.context.getChildrenBlocks()
+        if (rows.length !== anchorCellIdsByRow.length) return // 行数被远端改了
 
-      const liveFromIndices: number[] = []
-      for (let r = 0; r < rows.length; r++) {
-        const anchors = anchorCellIdsByRow[r]
-        const cellIds = rows[r].childrenIds
-        const liveFrom = cellIds.indexOf(anchors[0])
-        if (liveFrom < 0) return // 该行的源段被远端删除
-        for (let c = 0; c < anchors.length; c++) {
-          if (cellIds[liveFrom + c] !== anchors[c]) return // 该行源段被打散
+        const liveFromIndices: number[] = []
+        for (let r = 0; r < rows.length; r++) {
+          const anchors = anchorCellIdsByRow[r]
+          const cellIds = rows[r].childrenIds
+          const liveFrom = cellIds.indexOf(anchors[0])
+          if (liveFrom < 0) return // 该行的源段被远端删除
+          for (let c = 0; c < anchors.length; c++) {
+            if (cellIds[liveFrom + c] !== anchors[c]) return // 该行源段被打散
+          }
+          liveFromIndices.push(liveFrom)
         }
-        liveFromIndices.push(liveFrom)
-      }
 
-      const baseDrift = liveFromIndices[0] - fromIndex
-      // 所有行漂移量必须一致——否则各行列数不齐，整张表已经不是合法的矩形。
-      if (liveFromIndices.some(f => f - fromIndex !== baseDrift)) return
+        const baseDrift = liveFromIndices[0] - fromIndex
+        // 所有行漂移量必须一致——否则各行列数不齐，整张表已经不是合法的矩形。
+        if (liveFromIndices.some(f => f - fromIndex !== baseDrift)) return
 
-      const liveFromIndex = liveFromIndices[0]
-      const liveTargetIndex = targetIndex + baseDrift
-      const liveColCount = rows[0]?.childrenIds.length ?? 0
-      if (liveTargetIndex < 0 || liveTargetIndex > liveColCount) return
-      if (liveTargetIndex >= liveFromIndex && liveTargetIndex <= liveFromIndex + count) return
-      const adjustedTarget = liveTargetIndex > liveFromIndex + count
-        ? liveTargetIndex - count
-        : liveTargetIndex
+        const liveFromIndex = liveFromIndices[0]
+        const liveTargetIndex = targetIndex + baseDrift
+        const liveColCount = rows[0]?.childrenIds.length ?? 0
+        if (liveTargetIndex < 0 || liveTargetIndex > liveColCount) return
+        if (liveTargetIndex >= liveFromIndex && liveTargetIndex <= liveFromIndex + count) return
+        const adjustedTarget = liveTargetIndex > liveFromIndex + count
+          ? liveTargetIndex - count
+          : liveTargetIndex
 
-      // 先校验 colWidths（与 cell 段长度一致）；不通过则在改任何块之前 abort，
-      // 避免「cells 已移动但 widths 没动」的半应用。
-      const widths = [...(this.context.colWidths || [])]
-      if (liveFromIndex + count > widths.length) return
+        // 先校验 colWidths（与 cell 段长度一致）；不通过则在改任何块之前 abort，
+        // 避免「cells 已移动但 widths 没动」的半应用。
+        const widths = [...(this.context.colWidths || [])]
+        if (liveFromIndex + count > widths.length) return
 
-      rows.forEach((row, r) => {
-        this.context.doc.crud.moveBlocks(row.id, liveFromIndices[r], count, row.id, adjustedTarget)
+        rows.forEach((row, r) => {
+          this.context.doc.crud.moveBlocks(row.id, liveFromIndices[r], count, row.id, adjustedTarget)
+        })
+        const moving = widths.splice(liveFromIndex, count)
+        widths.splice(adjustedTarget, 0, ...moving)
+        this.context.updateProps({ colWidths: widths })
       })
-      const moving = widths.splice(liveFromIndex, count)
-      widths.splice(adjustedTarget, 0, ...moving)
-      this.context.updateProps({ colWidths: widths })
-    })
+    }
 
     this.context.activeColRange = [-1, -1]
     this.context.clearSelected()

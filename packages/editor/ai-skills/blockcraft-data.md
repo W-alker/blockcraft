@@ -2,7 +2,7 @@
 
 > **Level 2: Mechanism Deep Dive** — Only read this when working with the CRDT data layer.
 >
-> Last updated: 2026-11-17
+> Last updated: 2026-12-15
 
 ## 模型标量属性读取（未发布）
 
@@ -106,7 +106,7 @@ BlockCraftDoc
 | `framework/modules/selection/live-bookmark-tracker.ts` | Revisioned current-selection bookmark used by remote sync |
 | `framework/modules/selection/remote-selection-reconciler.ts` | Selection-owned remote bookmark reconciliation |
 | `framework/modules/selection/history-restorer.ts` | Selection-owned Undo/Redo bookmark restoration |
-| `framework/modules/table/` | Package-internal table topology/selection projections over stable model IDs |
+| `framework/modules/table/` | Package-internal table topology/selection projections, `TableCommandService`, `TableSnapshotNormalizer`, `TableStructureNormalizer`, `TableInvariantReconciler`, and host orphan GC utilities |
 | `framework/block-std/reactive/block.ts` | `proxyMap`, `YBlock`, `NativeBlockModel` |
 
 ## Reactive Proxy System
@@ -296,7 +296,7 @@ Important boundaries:
   return a component before an outer Yjs transaction can notify deep observers.
   Extensions must not call it or treat it as a mutation API.
 
-### Table Model Projection
+### Table Model Projection, Guards & Orphan GC
 
 `framework/modules/table/TableModelGrid` is a package-internal read model over
 the direct `table → table-row → table-cell` topology. It builds stable-ID
@@ -306,10 +306,37 @@ caches that grid per document/table and invalidates it only for table/cell prop
 changes, table/row child-structure changes, table removal or document destroy;
 ordinary cell text and row-height changes retain the projection.
 
-The projection is read-only and diagnostic. A malformed grid never repairs Yjs
-or guesses from the mounted view. Table selection, input and table keyboard /
-clipboard commands resolve their complete target set from this model, then send
-stable IDs to `DocCRUD` or obtain snapshots through `doc.model.toSnapshot()`.
+The projection is read-only and diagnostic, distinguishing blocking failures
+from recoverable diagnostics via `isStructurallyUsable` (so transient
+recoverable skew such as lagging `colWidths` does not freeze selection or menus
+before reconciliation lands). A malformed grid never repairs Yjs or guesses from
+the mounted view. Table selection, input, structure commands and keyboard /
+clipboard workflows resolve targets from this model via stable IDs and commit
+through `TableCommandService` / `DocCRUD`.
+
+Table structural consistency is enforced at the model layer regardless of view
+mounting or virtualization:
+
+- **Local outer-transaction guard (`TableStructureNormalizer`)**: hooked into
+  `DocCRUD.transact()` outer `flush()`, only inspecting tables touched by local
+  structural/prop mutations (zero overhead for plain text or cell color edits).
+  Within the same transaction and Undo entry, it aligns `colWidths` length,
+  strips redundant `rowspan: 1` / `colspan: 1` / `display: null`, and ensures
+  visible cells have at least one child.
+- **Remote CRDT & cold-load reconciler (`TableInvariantReconciler`)**: runs in
+  microtasks with `ORIGIN_SYSTEM_REPAIR` (excluded from Undo) on writable docs
+  after `ChildrenRepairer` de-duplication, using deterministic reading-order
+  arbitration (migrating non-empty content from displaced cells to winning
+  masters before hiding) plus a convergence-aware circuit breaker. Healthy
+  legacy docs (including hidden cells that still carry empty paragraphs) perform
+  zero writes on load.
+- **Host-facing unreachable orphan GC**: online collaborative clients never
+  silently delete unreachable table blocks from flat `yBlockMap`. Hosts or
+  offline compaction jobs may import `collectUnreachableTableBlocks(doc)`
+  (read-only diagnostic) and `pruneUnreachableTableBlocks(doc, { force? })`
+  from `@ccc/blockcraft` (refuses to prune while Undo/Redo history is active
+  unless `force: true`).
+
 Component lookup remains a view capability for focus and mounted-cell painting,
 not mutation authority.
 - `doc.vm` and `getBlockById()` describe mounted Angular view state. Do not use

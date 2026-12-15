@@ -121,7 +121,11 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   ngOnInit() {
     this._syncCellState()
-    if (this.expandedView) this._tablePropsSub = this.table.onPropsChange.subscribe(() => this.cdr.markForCheck())
+    if (this.expandedView) {
+      this._tablePropsSub = new Subscription()
+      this._tablePropsSub.add(this.table.onPropsChange.subscribe(() => this.cdr.markForCheck()))
+      this._tablePropsSub.add(this.table.doc.selection.selectionChange$.subscribe(() => this._syncCellState()))
+    }
   }
 
   ngOnDestroy() {
@@ -139,6 +143,11 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     ) {
       this._syncCellState()
     }
+  }
+
+  syncCellState() {
+    if (this._destroyed) return
+    this._syncCellState()
   }
 
   private _syncCellState() {
@@ -247,15 +256,32 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     this._submenuRef?.changeDetectorRef.detectChanges()
     this._submenuOverlay?.updatePosition()
   }
+  private _withUndoBoundary<T>(action: () => T): T {
+    const um = this.table?.doc?.crud?.undoManager
+    um?.stopCapturing?.()
+    try {
+      return action()
+    } finally {
+      um?.stopCapturing?.()
+    }
+  }
+
+  private _isTableAlive(): boolean {
+    if (!this.table) return false
+    if (this.table.hostElement && !this.table.hostElement.isConnected) return false
+    if (this.table.doc?.model?.exists && !this.table.doc.model.exists(this.table.id)) return false
+    return true
+  }
+
   duplicate(event: Event) {
-    this._consume(event); this.table.menuDuplicate(this.selectionKind === 'col' ? 'col' : 'row')
+    this._consume(event); this._withUndoBoundary(() => this.table.menuDuplicate(this.selectionKind === 'col' ? 'col' : 'row'))
   }
   fitColumnWidths(event: Event) { this._consume(event); void this.table.fitColumnWidths() }
   equalColumnWidths(event: Event) { this._consume(event); this.closeSubmenu(); this.table.setEqualColumnWidths() }
   optimizeColumnWidths(event: Event) { this._consume(event); this.closeSubmenu(); void this.table.optimizeColumnWidths() }
   toggleAutoColumnWidths(event: Event) { this._consume(event); this.table.setAutoColumnWidths(!this.table.isAutoColumnWidth) }
   move(event: Event, direction: -1 | 1) {
-    this._consume(event); this.table.menuMove(this.selectionKind === 'col' ? 'col' : 'row', direction)
+    this._consume(event); this._withUndoBoundary(() => this.table.menuMove(this.selectionKind === 'col' ? 'col' : 'row', direction))
   }
 
   private _consume(event: Event) {
@@ -270,25 +296,25 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   insertRowBefore(event: MouseEvent) {
     this._consume(event)
     this.closeSubmenu()
-    this.table.menuAddRowAbove()
+    this._withUndoBoundary(() => this.table.menuAddRowAbove())
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
 
   insertRowAfter(event: MouseEvent) {
     this._consume(event)
     this.closeSubmenu()
-    this.table.menuAddRowBelow()
+    this._withUndoBoundary(() => this.table.menuAddRowBelow())
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
 
   deleteRow(event: MouseEvent) {
     this._consume(event)
     const region = this.selectionKind === 'cells'
-    const liveIndex = this.table.menuDeleteRows()
+    const liveIndex = this._withUndoBoundary(() => this.table.menuDeleteRows())
     if (liveIndex === null) return
     if (region) {this.table.finishEdgeCellAction(); return}
     nextTick().then(() => {
-      if (!this.table.rowLength) return
+      if (!this._isTableAlive() || !this.table.rowLength) return
       const nextIndex = Math.min(liveIndex, this.table.rowLength - 1)
       this.table.onRowBarSelected([nextIndex, nextIndex])
     })
@@ -297,25 +323,25 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   insertColBefore(event: MouseEvent) {
     this._consume(event)
     this.closeSubmenu()
-    this.table.menuAddColumnLeft()
+    this._withUndoBoundary(() => this.table.menuAddColumnLeft())
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
 
   insertColAfter(event: MouseEvent) {
     this._consume(event)
     this.closeSubmenu()
-    this.table.menuAddColumnRight()
+    this._withUndoBoundary(() => this.table.menuAddColumnRight())
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
 
   deleteCol(event: MouseEvent) {
     this._consume(event)
     const region = this.selectionKind === 'cells'
-    const liveIndex = this.table.menuDeleteColumns()
+    const liveIndex = this._withUndoBoundary(() => this.table.menuDeleteColumns())
     if (liveIndex === null) return
     if (region) {this.table.finishEdgeCellAction(); return}
     nextTick().then(() => {
-      if (!this.table.colLength) return
+      if (!this._isTableAlive() || !this.table.colLength) return
       const nextIndex = Math.min(liveIndex, this.table.colLength - 1)
       this.table.onColBarSelected([nextIndex, nextIndex])
     })
@@ -323,14 +349,14 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
 
   toggleHeaderRow(event: MouseEvent) {
     this._consume(event)
-    this.table.toggleHeaderRow()
+    this._withUndoBoundary(() => this.table.toggleHeaderRow())
     this.cdr.markForCheck()
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
 
   toggleHeaderColumn(event: MouseEvent) {
     this._consume(event)
-    this.table.toggleHeaderColumn()
+    this._withUndoBoundary(() => this.table.toggleHeaderColumn())
     this.cdr.markForCheck()
     nextTick().then(() => this.table.refreshTableMenuFromSelection?.())
   }
@@ -342,16 +368,18 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     this._selectedCells = live.cells
     this._syncCellState()
     if (!this.canToggleMerge) return
-    if (this.isMerged) {
-      const source = this._selectedCells.find(cell => cell.props.display !== 'none')
-      if (source) unMergeTableCell.call(this.table, source)
-    } else {
-      const target = this.table.resolveEdgeMenuTarget()
-      if (!target) return
-      const start = target.start
-      const end = target.end
-      mergeTableCells.call(this.table, start, end)
-    }
+    this._withUndoBoundary(() => {
+      if (this.isMerged) {
+        const source = this._selectedCells.find(cell => cell.props.display !== 'none')
+        if (source) unMergeTableCell.call(this.table, source)
+      } else {
+        const target = this.table.resolveEdgeMenuTarget()
+        if (!target) return
+        const start = target.start
+        const end = target.end
+        mergeTableCells.call(this.table, start, end)
+      }
+    })
     this._syncCellState()
     this.table.finishEdgeCellAction()
   }

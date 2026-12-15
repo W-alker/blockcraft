@@ -65,6 +65,10 @@ export class TableEdgeUiController {
   // 这些入口在点击瞬间用 _tableMenuAnchor 重定位；「解析 → 执行」在同一同步
   // 调用栈内完成（远端更新只能以宏任务到达），无需再进事务内二次校验。
 
+  get menuAnchor(): { readonly rowIds: readonly string[]; readonly colCellIds: readonly string[]; readonly colAnchorRowId?: string } | null {
+    return this._tableMenuAnchor;
+  }
+
   /** 用锚点重算 span；锚点被远端删除/打散返回 null */
   resolveAnchoredSpan(anchorIds: readonly string[], liveIds: readonly string[]): { index: number, count: number } | null {
     if (!anchorIds.length) return null
@@ -116,21 +120,34 @@ export class TableEdgeUiController {
       return
     }
 
-    if (this.menuOpen && !this.context.isFullscreen) { this.scheduleRefresh(); return }
+    const rowCount = options.rowCount ?? 1
+    const colCount = options.colCount ?? 1
+    const selectionKind = options.selectionKind ?? 'cell'
+
+    if (this.menuOpen && !this.context.isFullscreen && selectionKind !== 'cells'
+      && this.context.menu.selectionKind === selectionKind
+      && this.context.menu.rowIndex === options.rowIndex
+      && this.context.menu.rowCount === rowCount
+      && this.context.menu.colIndex === options.colIndex
+      && this.context.menu.colCount === colCount
+      && this.resolveMenuSpan()) {
+      this.scheduleRefresh()
+      return
+    }
     const liveRowIds = this.context.childrenIds
     const liveFirstRowCellIds = this.context.firstRow?.childrenIds ?? []
     this._tableMenuAnchor = {
       colAnchorRowId: liveRowIds[0],
-      rowIds: liveRowIds.slice(options.rowIndex, options.rowIndex + (options.rowCount ?? 1)),
-      colCellIds: liveFirstRowCellIds.slice(options.colIndex, options.colIndex + (options.colCount ?? 1)),
+      rowIds: liveRowIds.slice(options.rowIndex, options.rowIndex + rowCount),
+      colCellIds: liveFirstRowCellIds.slice(options.colIndex, options.colIndex + colCount),
     }
     this.context.menu = {
       ...this.context.menu, visible: true, rowIndex: options.rowIndex,
-      rowCount: options.rowCount ?? 1, colIndex: options.colIndex, colCount: options.colCount ?? 1,
-      selectionKind: options.selectionKind ?? 'cell'
+      rowCount, colIndex: options.colIndex, colCount,
+      selectionKind
     }
-    if (options.selectionKind === 'cells' && !this.context.isSelectingCell
-      && ((options.rowCount ?? 1) > 1 || (options.colCount ?? 1) > 1)) this.menuOpen = true
+    if (selectionKind === 'cells' && !this.context.isSelectingCell
+      && (rowCount > 1 || colCount > 1)) this.menuOpen = true
     this.context.hostElement.classList.add('active')
     if (this.context.isFullscreen) this.context.markLocalForCheck()
     this.scheduleRefresh()
@@ -168,6 +185,7 @@ export class TableEdgeUiController {
     }
     if (this.toolbarRef && this.toolbarOvr) {
       this.applyToolbarInputs(this.toolbarRef);
+      this.toolbarRef.instance.syncCellState();
       this.toolbarOvr.updatePosition();
       this.toolbarRef.instance.refreshSubmenuPosition();
       return;
@@ -460,6 +478,8 @@ export class TableEdgeUiController {
         this._edgeMenuOriginRect = origin;
         this.showMenuOverlay();
       }
+    } else if (this.toolbarOvr) {
+      this.disposeToolbar();
     }
     if (!view.controller && !view.row && !view.col && !view.cell && !this.menuOpen && !dragging && !this.context.menu.visible) {
       this.disposeEdges();

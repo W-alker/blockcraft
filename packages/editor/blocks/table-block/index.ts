@@ -22,7 +22,7 @@ export interface TableBlockModel extends NoEditableBlockNative {
 export interface TableRowBlockModel extends NoEditableBlockNative {
   flavour: 'table-row',
   props: {
-    height: number
+    height?: number
   }
 }
 
@@ -97,9 +97,7 @@ export const TableRowBlockSchema: IBlockSchemaOptions<TableRowBlockModel> = {
       id: generateId(),
       flavour: 'table-row',
       nodeType: BlockNodeType.block,
-      props: {
-        height: 60,
-      },
+      props: {},
       meta: {},
       children
     }

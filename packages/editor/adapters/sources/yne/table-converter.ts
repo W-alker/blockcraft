@@ -2,6 +2,7 @@
 import {BlockNodeType} from '@ccc/blockcraft/framework/model';
 import {generateId} from '../../../framework/utils/id';
 import type {IBlockSnapshot} from '../../../framework/block-std/types/block.type';
+import {normalizeTableSnapshot} from '../../../framework/modules/table';
 import {
   ParagraphBlockSchema,
   TableBlockSchema,
@@ -15,10 +16,10 @@ function cellToSnapshot(cell: YneTableCell): IBlockSnapshot {
   // We replace children when the cell has real content lines.
   const snap = TableCellBlockSchema.createSnapshot();
 
-  // Covered cells: set display:'none' (same convention as html table-matcher)
+  // Covered cells: set display:'none' and zero children (no redundant empty paragraph)
   if (cell.mergePointDX != null || cell.mergePointDY != null) {
     snap.props['display'] = 'none';
-    // Covered cells keep the default empty paragraph child — they're hidden anyway.
+    snap.children = [];
     return snap;
   }
 
@@ -76,5 +77,10 @@ export function yneTableToSnapshot(block: YneBlock): IBlockSnapshot {
   table.props['colWidths'] = widths.slice();
   // Assign our rows, replacing the schema-generated default rows.
   (table.children as IBlockSnapshot[]) = rows;
-  return table;
+  return normalizeTableSnapshot(table, {
+    defaultColWidth: 120,
+    createEmptyParagraph: () => ParagraphBlockSchema.createSnapshot(),
+    createEmptyCell: () => TableCellBlockSchema.createSnapshot(),
+    preserveRowHeight: true,
+  });
 }
