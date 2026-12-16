@@ -1,8 +1,7 @@
 import type {Element} from 'hast'
 import type {Paragraph, Text} from 'mdast'
-import {BlockNodeType, type DeltaInsert} from '@ccc/blockcraft/framework/model';
-import {generateId} from '../../framework/utils/id';
-import {type IBlockSnapshot} from '../../framework/block-std/types/block.type';
+import {BlockNodeType, type BlockSnapshot as IBlockSnapshot, type DeltaInsert} from '@ccc/blockcraft/framework/model';
+import {generateId} from '@ccc/blockcraft/framework/block-std/primitives';
 import type {BlockHtmlAdapterMatcher} from '../html-adapter/block-adapter'
 import type {BlockMarkdownAdapterMatcher} from '../markdown-adapter/block-adapter'
 import type {MarkdownAST} from '../markdown-adapter/type'

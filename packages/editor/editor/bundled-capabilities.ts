@@ -99,7 +99,7 @@ import type {
   AdapterRegistry,
   BlockAdapterContribution,
   InlineEmbedAdapterContribution,
-} from '../adapters'
+} from '@ccc/blockcraft/adapters'
 import {
   BUNDLED_INLINE_EMBED_ADAPTER_CONTRIBUTIONS,
   createBundledAdapterRegistry,

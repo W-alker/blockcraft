@@ -1,6 +1,6 @@
 import {
   BlockNodeType,
-  IBlockSnapshot,
+  type BlockSnapshot,
   storeObjectTextFrame,
   storeObjectTextStyle,
 } from "../../framework";
@@ -51,7 +51,7 @@ describe("snapshot-viewer renderers", () => {
     it(`preserves a rotated image wider than its ${flavour} on render and update`, () => {
       const image = createAllBlocksFixture().image
       image.props = {...image.props, wr: 160, ar: 2, rotation: 90, position: '-100 100'}
-      const group: IBlockSnapshot = {
+      const group: BlockSnapshot = {
         id: 'rotated-image-group', flavour, nodeType: BlockNodeType.block,
         props: {width: 250, height: 400}, meta: {}, children: [image],
       }
@@ -63,7 +63,7 @@ describe("snapshot-viewer renderers", () => {
       expect(host.querySelector<HTMLElement>('.image-block__container')!.style.width).toBe('100%')
       expect(host.querySelector<HTMLElement>('.img-wrapper')!.style.transform).toBe('rotate(90deg)')
       const next = structuredClone(group)
-      ;(next.children[0] as IBlockSnapshot).props['wr'] = 80
+      ;(next.children[0] as BlockSnapshot).props['wr'] = 80
       renderer.update(next)
       expect(host.querySelector<HTMLElement>('.image-block')!.style.width).toBe('80%')
       renderer.destroy()
@@ -180,7 +180,7 @@ describe("snapshot-viewer renderers", () => {
   })
 
   it("falls back to the network icon and placeholder banner when bookmark images fail to load", () => {
-    const bookmarkSnapshot: IBlockSnapshot = {
+    const bookmarkSnapshot: BlockSnapshot = {
       ...createAllBlocksFixture().bookmark,
       props: {
         ...createAllBlocksFixture().bookmark.props,
@@ -215,7 +215,7 @@ describe("snapshot-viewer renderers", () => {
   })
 
   it("renders ordered marker presets through the shared formatter", () => {
-    const ordered: IBlockSnapshot = {
+    const ordered: BlockSnapshot = {
       id: 'ordered-circle',
       flavour: 'ordered',
       nodeType: BlockNodeType.editable,
@@ -242,7 +242,7 @@ describe("snapshot-viewer renderers", () => {
   })
 
   it("projects persisted paragraph spacing", () => {
-    const paragraph: IBlockSnapshot = {
+    const paragraph: BlockSnapshot = {
       id: "paragraph-spacing",
       flavour: "paragraph",
       nodeType: BlockNodeType.editable,
@@ -250,7 +250,7 @@ describe("snapshot-viewer renderers", () => {
       meta: {},
       children: [{insert: "Paragraph spacing"}],
     }
-    const nextParagraph: IBlockSnapshot = {
+    const nextParagraph: BlockSnapshot = {
       ...paragraph,
       id: "paragraph-spacing-next",
       props: {psb: 18},
@@ -278,7 +278,7 @@ describe("snapshot-viewer renderers", () => {
   it("projects non-editable block spacing and the following block's before gap", () => {
     const image = createAllBlocksFixture().image
     image.props = {...image.props, psb: 6, psa: 8}
-    const next: IBlockSnapshot = {
+    const next: BlockSnapshot = {
       id: 'after-image', flavour: 'paragraph', nodeType: BlockNodeType.editable,
       props: {psb: 18}, meta: {}, children: [{insert: 'Next'}],
     }
@@ -374,7 +374,7 @@ describe("snapshot-viewer renderers", () => {
   })
 
   it("renders and patches a fixed object group with local ratio sizing", () => {
-    const group: IBlockSnapshot = {
+    const group: BlockSnapshot = {
       id: "group",
       flavour: "object-group",
       nodeType: BlockNodeType.block,
@@ -417,7 +417,7 @@ describe("snapshot-viewer renderers", () => {
     expect(figure.style.width).toBe("100%")
 
     const next = structuredClone(group)
-    ;(next.children[0] as IBlockSnapshot).props['position'] = "80 90"
+    ;(next.children[0] as BlockSnapshot).props['position'] = "80 90"
     renderer.update(next)
     expect(image.style.left).toBe("80px")
     expect(image.style.top).toBe("90px")
@@ -571,7 +571,7 @@ describe("snapshot-viewer renderers", () => {
 
   it("keeps image, direct-video, audio, and iframe resources idle when resources are off", () => {
     const fixture = createAllBlocksFixture()
-    const directVideo: IBlockSnapshot = {
+    const directVideo: BlockSnapshot = {
       ...fixture.video,
       id: "video-off",
       props: {
@@ -579,7 +579,7 @@ describe("snapshot-viewer renderers", () => {
         poster: "https://cdn.example.com/poster.png",
       },
     }
-    const embedVideo: IBlockSnapshot = {
+    const embedVideo: BlockSnapshot = {
       id: "video-iframe-off",
       flavour: "video",
       nodeType: BlockNodeType.void,
@@ -623,7 +623,7 @@ describe("snapshot-viewer renderers", () => {
     const host = document.createElement("div")
     const renderer = createSnapshotRenderer({resourcePolicy: "visible"})
     const fixture = createAllBlocksFixture()
-    const directVideo: IBlockSnapshot = {
+    const directVideo: BlockSnapshot = {
       ...fixture.video,
       id: "video-visible",
       props: {
@@ -631,7 +631,7 @@ describe("snapshot-viewer renderers", () => {
         poster: "https://cdn.example.com/poster.png",
       },
     }
-    const embedVideo: IBlockSnapshot = {
+    const embedVideo: BlockSnapshot = {
       id: "video-iframe-visible",
       flavour: "video",
       nodeType: BlockNodeType.void,
@@ -819,7 +819,7 @@ describe("snapshot-viewer renderers", () => {
 
   it("applies async syntax highlighting to code and mermaid text blocks", async () => {
     const fixture = createAllBlocksFixture()
-    const host = renderFixture([fixture.code, (fixture.mermaid.children as IBlockSnapshot[])[0]!])
+    const host = renderFixture([fixture.code, (fixture.mermaid.children as BlockSnapshot[])[0]!])
     await shikiService.getHighlighter()
     await flushPromises()
 
@@ -858,7 +858,7 @@ describe("snapshot-viewer renderers", () => {
   })
 })
 
-function renderFixture(snapshot: IBlockSnapshot | IBlockSnapshot[], options = {}) {
+function renderFixture(snapshot: BlockSnapshot | BlockSnapshot[], options = {}) {
   const host = document.createElement("div")
   const renderer = createSnapshotRenderer(options)
   renderer.render(host, snapshot)

@@ -5,6 +5,7 @@ import {
   EDITOR_ADAPTER_REGISTRY_TOKEN,
   MARKDOWN_ADAPTER_PROFILE_CONFIG,
   MarkdownAdapter,
+  type BlockSnapshot,
   type IBlockSnapshot,
   type MarkdownAdapterProfile,
 } from '@ccc/blockcraft'
@@ -16,11 +17,11 @@ const truncate = (_k: string, v: unknown): unknown =>
   typeof v === 'string' && v.length > 120 ? `${v.slice(0, 80)}…(${v.length} chars)` : v
 
 /** Adapter 往返会重建 id/meta；调试时比较真正由格式契约承载的内容结构。 */
-const normalizeAdapterSnapshot = (snapshot: IBlockSnapshot): unknown => {
+const normalizeAdapterSnapshot = (snapshot: BlockSnapshot): unknown => {
   const normalizedChildren = Array.isArray(snapshot.children)
     ? snapshot.children.map(child => (
       child && typeof child === 'object' && 'flavour' in child
-        ? normalizeAdapterSnapshot(child as IBlockSnapshot)
+        ? normalizeAdapterSnapshot(child as BlockSnapshot)
         : child
     ))
     : snapshot.children
@@ -294,8 +295,8 @@ export class TemplateDebugPanelComponent implements OnInit, OnDestroy {
   }
 
   private requireAdapterSnapshot(
-    snapshot: IBlockSnapshot | undefined,
-  ): IBlockSnapshot {
+    snapshot: BlockSnapshot | undefined,
+  ): BlockSnapshot {
     if (!snapshot) throw new Error('Adapter 没有产生可用的 Snapshot。')
     return snapshot
   }

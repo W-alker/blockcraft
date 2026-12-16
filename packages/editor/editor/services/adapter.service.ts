@@ -2,9 +2,9 @@ import {ClipboardDataType, DOC_FILE_SERVICE_TOKEN, DocAdapterService, IAdapter, 
 import {
   HtmlAdapter,
   MarkdownAdapter,
-} from "../../adapters";
+} from "@ccc/blockcraft/adapters";
 import {BUNDLED_ADAPTER_REGISTRY} from '../bundled-adapter-registry'
-import {AdapterRegistry} from '../../adapters/registry'
+import {AdapterRegistry} from '@ccc/blockcraft/adapters'
 import {inject, Injectable, InjectionToken} from "@angular/core";
 import {BUNDLED_CLIPBOARD_SOURCE_ADAPTERS} from '../clipboard-source-adapters';
 import {exceedsLiteralMarkdownBudget, exceedsSimpleHtmlBudget} from './incoming-source-preflight';
@@ -44,7 +44,7 @@ export class AdapterService extends DocAdapterService {
       exceedsIncomingContentLimit: (html, limit) => this.registry === BUNDLED_ADAPTER_REGISTRY
         && this.clipboardSourceAdapters === BUNDLED_CLIPBOARD_SOURCE_ADAPTERS
         && exceedsSimpleHtmlBudget(html, limit),
-      toSnapshot: (html: string) => this.htmlAdapter.toBlockSnapshot(html),
+      toSnapshot: (html: string) => this.htmlAdapter.toBlockSnapshot(html) as Promise<IBlockSnapshot>,
       fromSnapshot: (snapshot: IBlockSnapshot) => this.htmlAdapter.toHtml(snapshot)
     },
     {
@@ -52,7 +52,7 @@ export class AdapterService extends DocAdapterService {
       exceedsIncomingContentLimit: (markdown, limit) => this.registry === BUNDLED_ADAPTER_REGISTRY
         && this.clipboardSourceAdapters === BUNDLED_CLIPBOARD_SOURCE_ADAPTERS
         && exceedsLiteralMarkdownBudget(markdown, limit),
-      toSnapshot: (markdown: string) => this.markdownAdapter.toBlockSnapshot(markdown),
+      toSnapshot: (markdown: string) => this.markdownAdapter.toBlockSnapshot(markdown) as Promise<IBlockSnapshot>,
       fromSnapshot: (snapshot: IBlockSnapshot) => this.markdownAdapter.toMarkdown(snapshot)
     }
   ]

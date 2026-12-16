@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, EventEmitter, inject, Input, Output
 import { NgComponentOutlet, NgTemplateOutlet } from "@angular/common";
 import { CsIconComponent, CsIconRegistry, CsSwitchComponent } from '@cses/ui';
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
-import { registerBlockCraftIcons } from "../../../components/svg-icon/blockcraft-color-icons";
+import { registerBlockCraftIcons } from "@ccc/blockcraft/components/svg-icon";
 import {
   BlockMenuActionEvent,
   BlockMenuDropdownItem,

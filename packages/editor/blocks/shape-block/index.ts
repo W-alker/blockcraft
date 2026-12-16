@@ -3,14 +3,17 @@ import {
   EditableBlockNative,
   type DeltaInsert,
   type IBlockSchemaOptions,
+  type IBlockSnapshot,
   NoEditableBlockNative,
-  generateId,
 } from '../../framework'
+import {
+  createShapeBlockSnapshot,
+  createShapeTextBlockSnapshot,
+} from '@ccc/blockcraft/snapshot-viewer/specs'
 import {ShapeBlockComponent} from './shape.block'
 import {ShapeTextBlockComponent} from './shape-text.block'
 import {
   DEFAULT_SHAPE_PROPS,
-  DEFAULT_SHAPE_BLOCK_PROPS,
   SHAPE_OBJECT_FORMAT_CAPABILITY,
   normalizeShapeProps,
   type ShapeBlockProps,
@@ -30,42 +33,13 @@ export interface ShapeTextBlockModel extends EditableBlockNative {
   flavour: 'shape-text'
 }
 
-const normalizeShapeText = (
-  value: string | DeltaInsert[] | undefined,
-): DeltaInsert[] => {
-  if (typeof value === 'string') return value ? [{insert: value}] : []
-  if (!value) return []
-
-  const result: DeltaInsert[] = []
-  for (const delta of value) {
-    if (typeof delta.insert === 'string') {
-      if (delta.insert) {
-        result.push(delta.attributes
-          ? {insert: delta.insert, attributes: {...delta.attributes}}
-          : {insert: delta.insert})
-      }
-      continue
-    }
-    if (delta.insert?.['break']) {
-      result.push({insert: {break: '\n'}})
-    }
-  }
-  return result
-}
-
 export const ShapeTextBlockSchema:
   IBlockSchemaOptions<ShapeTextBlockModel> = {
     flavour: 'shape-text',
     nodeType: BlockNodeType.editable,
     component: ShapeTextBlockComponent,
-    createSnapshot: (text?: string | DeltaInsert[]) => ({
-      id: generateId(),
-      flavour: 'shape-text',
-      nodeType: BlockNodeType.editable,
-      props: {depth: 0},
-      meta: {},
-      children: normalizeShapeText(text),
-    }),
+    createSnapshot: (text?: string | DeltaInsert[]) =>
+      createShapeTextBlockSnapshot(text) as IBlockSnapshot<ShapeTextBlockModel['props'], ShapeTextBlockModel['meta']>,
     metadata: {
       version: 1,
       label: '形状文字',
@@ -89,22 +63,8 @@ export const ShapeBlockSchema: IBlockSchemaOptions<ShapeBlockModel> = {
   createSnapshot: (
     shapeType: ShapeKind = DEFAULT_SHAPE_PROPS.shapeType,
     text?: string | DeltaInsert[],
-  ) => {
-    const normalizedText = normalizeShapeText(text)
-    return {
-      id: generateId(),
-      flavour: 'shape',
-      nodeType: BlockNodeType.block,
-      props: {
-        ...DEFAULT_SHAPE_BLOCK_PROPS,
-        shape: shapeType,
-      },
-      meta: {},
-      children: normalizedText.length > 0
-        ? [ShapeTextBlockSchema.createSnapshot(normalizedText)]
-        : [],
-    }
-  },
+  ) =>
+    createShapeBlockSnapshot(shapeType, text) as IBlockSnapshot<ShapeBlockModel['props'], ShapeBlockModel['meta']>,
   metadata: {
     version: 2,
     label: '形状',

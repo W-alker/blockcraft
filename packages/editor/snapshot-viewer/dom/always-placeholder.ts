@@ -1,6 +1,5 @@
-import {BlockNodeType, IBlockSnapshot} from "../../framework/block-std/types/block.type";
-import {DeltaInsert} from "../../framework/block-std/types/delta.type";
-import projectPlaceholderStyle from '../../framework/utils/placeholder-style';
+import {BlockNodeType, type BlockSnapshot, type DeltaInsert} from "@ccc/blockcraft/framework/model";
+import {projectPlaceholderStyle} from '@ccc/blockcraft/framework/block-std/primitives';
 
 /**
  * "Always" placeholders in the snapshot viewer.
@@ -13,7 +12,7 @@ import projectPlaceholderStyle from '../../framework/utils/placeholder-style';
  * fill-in regions carry their hint text exclusively in `meta.plh`.
  */
 
-export function alwaysPlaceholderText(snapshot: IBlockSnapshot): string | null {
+export function alwaysPlaceholderText(snapshot: BlockSnapshot): string | null {
   const meta = snapshot.meta as Record<string, unknown> | undefined
   if (meta?.["plhMode"] !== "always") {
     return null
@@ -23,7 +22,7 @@ export function alwaysPlaceholderText(snapshot: IBlockSnapshot): string | null {
 }
 
 /** True when the block would show its always-placeholder: editable, hint present, no content. */
-export function alwaysPlaceholderVisible(snapshot: IBlockSnapshot): boolean {
+export function alwaysPlaceholderVisible(snapshot: BlockSnapshot): boolean {
   if (snapshot.nodeType !== BlockNodeType.editable && `${snapshot.nodeType}` !== "editable") {
     return false
   }
@@ -37,7 +36,7 @@ export function alwaysPlaceholderVisible(snapshot: IBlockSnapshot): boolean {
 export function projectAlwaysPlaceholder(
   host: HTMLElement,
   container: HTMLElement,
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
 ): void {
   if (!alwaysPlaceholderVisible(snapshot)) {
     return

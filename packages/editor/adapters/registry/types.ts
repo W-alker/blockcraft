@@ -1,4 +1,4 @@
-import type {EmbedConverter} from '../../framework/block-std/inline';
+import type {EmbedConverter} from '@ccc/blockcraft/framework/block-std/primitives';
 import type {
   HtmlASTToDeltaMatcher,
   InlineDeltaToHtmlAdapterMatcher,

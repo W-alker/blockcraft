@@ -2,14 +2,13 @@ import {
   BlockNodeType,
   type DeltaInsert,
   type IBlockSchemaOptions,
+  type IBlockSnapshot,
   NoEditableBlockNative,
-  generateId,
 } from '../../framework'
-import {ParagraphBlockSchema} from '../paragraph-block'
+import {createTextBoxBlockSnapshot} from '@ccc/blockcraft/snapshot-viewer/specs'
 import {TextBoxBlockComponent} from './text-box.block'
 import {
   normalizeTextBoxProps,
-  normalizeTextBoxSnapshotProps,
   TEXT_BOX_OBJECT_FORMAT_CAPABILITY,
   type TextBoxBlockProps,
 } from './text-box.types'
@@ -33,14 +32,8 @@ export const TextBoxBlockSchema: IBlockSchemaOptions<TextBoxBlockModel> = {
   createSnapshot: (
     text: string | DeltaInsert[] = '',
     props: Partial<TextBoxBlockProps> = {},
-  ) => ({
-    id: generateId(),
-    flavour: 'text-box',
-    nodeType: BlockNodeType.block,
-    props: normalizeTextBoxSnapshotProps(props),
-    meta: {},
-    children: [ParagraphBlockSchema.createSnapshot(text)],
-  }),
+  ) =>
+    createTextBoxBlockSnapshot(text, props) as IBlockSnapshot<TextBoxBlockModel['props'], TextBoxBlockModel['meta']>,
   metadata: {
     version: 2,
     label: '文本框',

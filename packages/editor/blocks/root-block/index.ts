@@ -1,7 +1,7 @@
 import { IBlockSchemaOptions } from "../../framework/block-std/schema/block-schema";
 import { RootBlockComponent } from "./root.block";
 import { BlockNodeType, IBlockSnapshot, NoEditableBlockNative } from "../../framework";
-import { ParagraphBlockSchema } from "../paragraph-block";
+import { createRootBlockSnapshot } from '@ccc/blockcraft/framework/block-std/primitives';
 
 export * from './agent'
 
@@ -26,22 +26,8 @@ export const RootBlockSchema: IBlockSchemaOptions<RootBlockModel> = {
   flavour: "root",
   nodeType: BlockNodeType.root,
   component: RootBlockComponent,
-  createSnapshot: (id, children) => {
-    return {
-      id,
-      flavour: "root",
-      nodeType: BlockNodeType.root,
-      meta: {
-        createdTime: Date.now(),
-        lastModified: {
-          time: Date.now(),
-          user: null
-        }
-      },
-      props: {},
-      children: children?.length ? children : []
-    }
-  },
+  createSnapshot: (id, children) =>
+    createRootBlockSnapshot(id, children) as IBlockSnapshot<RootBlockModel['props'], RootBlockModel['meta']>,
   metadata: {
     version: 1,
     label: "Root",

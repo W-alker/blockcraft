@@ -40,12 +40,12 @@
   "framework/modules/pagination/export/print-vector.ts": "tools/export/print-vector",
   "framework/modules/pagination/export/print-word-art.ts": "tools/export/print-word-art",
   "framework/modules/pagination/export/render-stability.ts": "tools/export/render-stability",
-  "framework/modules/clipboard/adapters/yne/bulb-converter.ts": "adapters/sources/yne/bulb-converter",
-  "framework/modules/clipboard/adapters/yne/types.ts": "adapters/sources/yne/types",
-  "framework/modules/clipboard/adapters/yne/block-converters.ts": "adapters/sources/yne/block-converters",
-  "framework/modules/clipboard/adapters/yne/youdao-html.ts": "adapters/sources/yne/youdao-html",
-  "framework/modules/clipboard/adapters/yne/resource.ts": "adapters/sources/yne/resource",
-  "framework/modules/clipboard/adapters/yne/index.ts": "adapters/sources/yne/index",
-  "framework/modules/clipboard/adapters/yne/inline-converter.ts": "adapters/sources/yne/inline-converter",
-  "framework/modules/clipboard/adapters/yne/table-converter.ts": "adapters/sources/yne/table-converter"
+  "framework/modules/clipboard/adapters/yne/bulb-converter.ts": "editor/sources/yne/bulb-converter",
+  "framework/modules/clipboard/adapters/yne/types.ts": "editor/sources/yne/types",
+  "framework/modules/clipboard/adapters/yne/block-converters.ts": "editor/sources/yne/block-converters",
+  "framework/modules/clipboard/adapters/yne/youdao-html.ts": "editor/sources/yne/youdao-html",
+  "framework/modules/clipboard/adapters/yne/resource.ts": "editor/sources/yne/resource",
+  "framework/modules/clipboard/adapters/yne/index.ts": "editor/sources/yne/index",
+  "framework/modules/clipboard/adapters/yne/inline-converter.ts": "editor/sources/yne/inline-converter",
+  "framework/modules/clipboard/adapters/yne/table-converter.ts": "editor/sources/yne/table-converter"
 }

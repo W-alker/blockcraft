@@ -1,19 +1,19 @@
-import {wordArtTextLayout} from '../../blocks/word-art-block/word-art-text-layout'
 import {
   normalizeWordArtProps,
   resolveWordArtPresentation,
   resolveWordArtProjectionPath,
   WORD_ART_OBJECT_FORMAT_CAPABILITY,
+  wordArtTextLayout,
   type WordArtBlockProps,
-} from '../../blocks'
-import type {InlineModel} from '../../framework/block-std/types/inline.type'
+} from '@ccc/blockcraft/snapshot-viewer/specs'
+import type {InlineModel} from '@ccc/blockcraft/framework/model'
 import {
   normalizeBlockObjectFormat,
   objectEffectsFilter,
   objectPaintBackgroundPosition,
   objectPaintBackgroundSize,
   objectPicturePreserveAspectRatio,
-} from '../../framework'
+} from '@ccc/blockcraft/framework/block-std/block/object-format'
 import {createBlockShell} from '../dom/create-block-shell'
 import {projectAlwaysPlaceholder} from '../dom/always-placeholder'
 import type {SnapshotBlockRenderer} from '../types'

@@ -1,4 +1,4 @@
-import {resolveEmbedFrameSize} from '../../blocks/embed-blocks/components/embed-sizing';
+import {resolveEmbedFrameSize} from '@ccc/blockcraft/snapshot-viewer/specs';
 import {createBlockShell} from "../dom/create-block-shell";
 import {createBookmarkEnhancementTask, createIframeEnhancementTask} from "../enhancers";
 import {SnapshotBlockRenderer, SnapshotRenderContext} from "../types";

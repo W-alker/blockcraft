@@ -1,6 +1,6 @@
 # BlockCraft 框架技术原理文档
 
-> 目录边界更新：2026-09-20。以下机制说明与现有公共 API 配合阅读；源码的当前归属以本节为准。
+> 目录边界更新：2026-12-16。以下机制说明与现有公共 API 配合阅读；源码的当前归属以本节为准。
 
 ## 当前领域与装配边界
 
@@ -8,26 +8,35 @@
 |---|---|---|
 | 共享内容模型 | `framework/model` | 无 DOM、Angular、Yjs、组件注册表 |
 | 宿主结构化能力 | `framework/ports` | 仅类型；文件与取消操作保留浏览器类型 |
+| 纯数据原语与纯快照工厂 | `framework/block-std/primitives` | 跨子包基础层；无 Angular、Yjs、RxJS、unified、Shiki/KaTeX/Mermaid |
 | 宿主继承/注册契约 | `framework/host` | 原文件/消息基类、Adapter、块创建器；不泛化注册表契约 |
 | Angular 接入 | `framework/angular` | 唯一 Token 与 CDK Overlay；Token 保留旧泛型 |
 | 文档 | `framework/doc`、`doc/view` | 文档树、事务、生命周期及缩放/排版事实/全屏 |
 | 编辑运行时 | `framework/block-std`、`framework/modules` | Block、Inline、Event、Schema 和输入/选区/剪贴板/分页等能力 |
 | 对象与拖放 | `framework/modules/object`、`drag-drop` | 对象布局/尺寸/格式、拖拽状态与提交 |
-| 转换 | `adapters`，具体外部来源在 `adapters/sources` | 通用 codec 不引用来源默认组合；块/Embed 的 matcher 继续就近维护 |
-| 只读投影 | `snapshot-viewer` | DOM 展示与流式解析；不负责编辑事务 |
+| 转换核与独立来源子包 | `adapters`、`adapters/bundled`、`adapters/yne` | 通用 codec（纯 Node、零 DOM/Angular/Yjs）与默认注册表、有道云纯解析器完全隔离；`adapters` 核不反向依赖 `bundled`/`yne`；原 `blocks/*/adapter`、`embeds/*/adapter` 路径保留转导出 |
+| 只读投影与共享纯规格 | `snapshot-viewer`、`snapshot-viewer/specs` | 纯 DOM 快照渲染引擎与零 Angular/Yjs 的块呈现规格及 10 个行内 Embed；不依赖 `unified`/编辑事务；动态物料（`date-card`/`person-card`/`weather`）Angular 渲染器归属主包 `components/snapshot-viewer/material-renderers.ts` |
+| 流式 Markdown 视图 | `markdown-stream` | 纯 DOM 流式 Markdown 渲染器（零 Angular/Yjs/编辑器运行时）；默认内置 `@ccc/blockcraft/adapters/bundled` 全量适配器 |
 | 输出 | `tools/export` | 打印、PDF、资源准备、只读导出装配；复用分页能力 |
-| 产品组合根 | `editor` | 公共 Doc/Clipboard/Builder、内置能力组合、默认宿主实现 |
+| 产品组合根 | `editor`（含 `editor/sources/yne` 剪贴板胶水、`editor/snapshot-viewer-assembly.ts`） | 公共 Doc/Clipboard/Builder、内置能力组合、默认宿主实现，以及主入口自动装配 `createMaterialRenderers()` 的 `createSnapshotRenderer` / `createMarkdownStreamViewer` |
 
 领域文档的内部 `DocumentRuntime` 显式提供剪贴板工厂和 Embed 组合。公共
 `BlockCraftDoc(config)` / `ClipboardManager(doc)` 由 `editor` 包装装配，旧导入位置导出同一个公共类。
 既有构造参数、provider、默认来源/Embed、事件注册、Schema 与 Yjs 数据格式不变。
 `framework/services`、旧分页 export 与旧 YNE 文件只转导出；内部实现不得经它们或公共聚合 barrel
-重新依赖产品层。`build:editor` 会执行领域与剪贴板边界检查。
+重新依赖产品层。`build:editor` 会执行领域、剪贴板与独立子包隔离门禁检查（`check-editor-subpackage-entrypoints.mjs`）。
 
-npm 入口按可独立使用的契约划分：保留主入口、global 聚合及子入口、model、ports 和已有轻量算法入口。
-本轮不新增 adapters/viewer/export 入口：codec 仍使用注册表快照；流式 viewer 仍装配内置 registry；
-PDF 导出依赖文档和分页插件。只读渲染可独立创建实例，不等于已经是无编辑器声明依赖的 npm 包。
-不通过放宽 flavour、复制类/Token 或全局初始化来规避这些约束。
+npm 入口按可独立使用的契约划分：保留主入口、global 聚合及子入口、model、ports 和已有轻量算法入口，并新增可脱离 Angular / Yjs 独立消费的二级子入口：
+- `@ccc/blockcraft/adapters`（通用 HTML/Markdown 转换核，纯 Node 可运行，零 DOM / Shiki / KaTeX / Mermaid）
+- `@ccc/blockcraft/adapters/bundled`（全量 35 块 + 10 行内 Embed 默认适配器注册表 `BUNDLED_ADAPTER_REGISTRY`）
+- `@ccc/blockcraft/adapters/yne`（有道云 `text/yne-json` / HTML 纯解析器，零 unified / Shiki / KaTeX / Mermaid）
+- `@ccc/blockcraft/snapshot-viewer`（纯 DOM 快照渲染引擎，零 Angular / Yjs / unified）
+- `@ccc/blockcraft/markdown-stream`（纯 DOM 流式 Markdown 渲染器，零 Angular / Yjs，内置全量默认适配器）
+- `@ccc/blockcraft/components/svg-icon`（独立多色块图标注册入口，仅依赖 `@cses/ui`，零编辑器运行时）
+- 内部共享基础子入口：`@ccc/blockcraft/framework/block-std/primitives`、`@ccc/blockcraft/snapshot-viewer/specs`
+
+上述独立子入口统一使用无全局注册表约束的 `BlockSnapshot`；编辑器主入口 `@ccc/blockcraft` 继续向后兼容导出全部公共符号，并在主入口的 `createSnapshotRenderer` / `createMarkdownStreamViewer` / `SnapshotViewerComponent` 中默认装配 `createMaterialRenderers()`。
+不通过放宽编辑器 `IBlockSnapshot` 注册表约束、复制类/Token 或全局初始化来规避边界。
 
 仓库应用统一归入 `apps/{playground,docs,desktop}`，发布包保留在 `packages/`。
 完整计划、兼容策略和验证记录见 `docs/plans/2026-09-20-ddd-boundaries-and-entrypoints.md`。

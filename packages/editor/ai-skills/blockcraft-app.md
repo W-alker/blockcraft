@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-14
+> Last updated: 2026-12-16
 
 ## 移除 `@angular/material`、DTS 导出修复与 Zoneless 宿主接入（未发布）
 
@@ -421,18 +421,25 @@ editable 内容必须为 Delta。`IBaseMetadata` / `IMetadata` 和 placeholder �
 `IBlockSnapshot` / `BaseBlockDesc` 仍从原主入口取得，保持注册表约束与接口增强语义：
 编辑器快照可作为通用快照读取，任意通用快照并不自动成为已注册的编辑器快照。
 进入编辑器仍需宿主按既有 Schema 和事务流程处理；不要用类型断言替代数据校验。
-这里不新增 npm 子入口，也不放宽已有 adapters、snapshot-viewer 或 Agent API 的参数约束。
 
 以下路径均以 `@ccc/blockcraft/` 为前缀，与源码层级一致；已有主入口导出继续可用，
 并转导出同一份运行时实现。独立入口的 JavaScript 和类型声明均不需要 Angular、
-Yjs、编辑器主入口或 `BlockCraft` 全局类型命名空间。
+Yjs、RxJS、编辑器主入口或 `BlockCraft` 全局类型命名空间（统一使用通用 `BlockSnapshot`）。
 
 | 子路径 | 用途 | 使用边界 |
 |--------|------|----------|
+| `adapters` | `HtmlAdapter`、`MarkdownAdapter`、`AdapterRegistry`、`ASTWalker` 及通用 matcher 工厂 | 零 DOM / Angular / Yjs / Shiki / KaTeX / Mermaid，纯 Node.js 可运行；不内置块适配器列表 |
+| `adapters/bundled` | 全量 35 个内置块 + 10 个行内 Embed 适配器及 `BUNDLED_ADAPTER_REGISTRY` / `createBundledAdapterRegistry` | 零 Angular / Yjs / Mermaid，供 `adapters` 离线转换或 `markdown-stream` 按需装配 |
+| `adapters/yne` | 有道云 `parseYneJson` / `parseYoudaoHtml` / `isYoudaoHtml` / `collectAndStripRehostMarkers` 纯解析器 | 零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；`parseYneJson` 可纯 Node 运行，`parseYoudaoHtml` 依赖 `DOMParser`；编辑器剪贴板胶水留在主包 |
+| `snapshot-viewer` | 纯 DOM 快照渲染引擎 `createSnapshotRenderer`、`createBlockShell`、`SnapshotRenderEngine` | 零 Angular / Yjs / unified；不包含 Angular 动态物料卡（`date-card`/`person-card`/`weather`），需要时可从主包显式引入 `createMaterialRenderers()` 传入 `blockRenderers` |
+| `markdown-stream` | 纯 DOM 流式 Markdown 渲染器 `createMarkdownStreamViewer`、`MarkdownStreamSession`（同时转导出 `BUNDLED_ADAPTER_REGISTRY`） | 零 Angular / Yjs / 编辑器运行时；默认支持完整 Markdown 及全部 BlockCraft 指令/块；不含 Angular 动态物料卡，主入口同名导出默认自动附带 `createMaterialRenderers()` |
 | `framework/block-std/typography` | 字体目录、字号/字距规范化、段落单位换算、行内排版补丁 | 导入及计算无需 DOM；`applyInlineTypographyAttribute` 需要传入真实 HTMLElement |
 | `framework/block-std/block/object-format` | 对象填充、轮廓、效果、文本框/文字样式的规范化、紧凑存储和 CSS 值计算 | 不包含 Angular 组件、格式管理服务或文档写入 |
 | `framework/modules/pagination/engine` | 页尺寸、分页策略、纯分页算法及其输入/输出类型 | 输入为已测量的尺寸，不包含 DOM 测量、分页视图或打印导出；同时转导出 `BlockNodeType` |
 | `framework/block-std/types/block-base` | `BlockNodeType` 枚举、`IBlockProps` 基础属性类型的兼容入口 | 转导出共享内容模型；新调用方优先使用 `framework/model` |
+
+> [!NOTE]
+> `framework/block-std/primitives` 与 `snapshot-viewer/specs` 为上述二级子包共享的内部纯基础入口（均零 Angular / Yjs），供包内与高级扩展复用，一般应用优先使用上表公开子入口。主入口 `@ccc/blockcraft` 的 `createSnapshotRenderer`、`createMarkdownStreamViewer` 与 `SnapshotViewerComponent` 默认自动装配 `createMaterialRenderers()`，保留全部既有行为。
 
 ```typescript
 import {normalizeInlineFontScale} from '@ccc/blockcraft/framework/block-std/typography';

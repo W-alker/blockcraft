@@ -10,7 +10,7 @@ import {
   Output,
 } from "@angular/core";
 import { CsIconComponent, CsIconRegistry } from "@cses/ui";
-import { registerBlockCraftIcons } from "../../../components/svg-icon/blockcraft-color-icons";
+import { registerBlockCraftIcons } from "@ccc/blockcraft/components/svg-icon";
 import {asapScheduler, auditTime, Subject} from "rxjs";
 import { EditableBlockComponent, OneShotRangeAnchor } from "../../../framework";
 import { sliceDelta } from "../../../global";

@@ -37,7 +37,7 @@ import {
 } from "../types";
 import { parseInt } from "lib0/number";
 import { CsIconComponent, CsIconRegistry, CsTooltipDirective } from "@cses/ui";
-import { registerBlockCraftIcons } from "../../../components/svg-icon/blockcraft-color-icons";
+import { registerBlockCraftIcons } from "@ccc/blockcraft/components/svg-icon";
 import { BlockMenuComponent } from "./block-menu";
 
 const ALIGN_LIST: IContextMenuItem[] = PARAGRAPH_ALIGNMENT_OPTIONS.map(item => ({

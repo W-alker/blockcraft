@@ -1,14 +1,17 @@
-import {renderStickerDataUrl} from '../../blocks/sticker-block/presets'
-import {normalizeStickerRotation, resolveStickerDimensions} from '../../blocks/sticker-block/sticker-size'
-import type {StickerBlockProps} from '../../blocks/sticker-block'
-import {IBlockSnapshot} from '../../framework/block-std/types/block.type'
+import {
+  normalizeStickerRotation,
+  renderStickerDataUrl,
+  resolveStickerDimensions,
+  type StickerBlockProps,
+} from '@ccc/blockcraft/snapshot-viewer/specs'
+import type {BlockSnapshot} from '@ccc/blockcraft/framework/model'
 import {createBlockShell} from '../dom/create-block-shell'
 import {SnapshotBlockRenderer} from '../types'
 
 export function createStickerRenderer(): SnapshotBlockRenderer {
   return {
     canRender: snapshot => snapshot.flavour === 'sticker',
-    render(_ctx, snapshot: IBlockSnapshot) {
+    render(_ctx, snapshot: BlockSnapshot) {
       const element = createBlockShell(snapshot)
       const props = snapshot.props as Record<string, unknown>
       const {width, height} = resolveStickerDimensions(props as Partial<StickerBlockProps>)

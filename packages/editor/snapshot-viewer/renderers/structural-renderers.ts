@@ -1,31 +1,33 @@
-import {applyRegionBorders} from '../../blocks/render-unit-block/borders'
-import {resolveBlockPosition} from '../../framework/modules/object/block-placement/state'
-import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
+import {
+  applyRegionBorders,
+  getShapeDefinition,
+  getTextBoxArtwork,
+  normalizeRenderUnitBlockProps,
+  normalizeTextBoxProps,
+  resolveAdjustedShapeTextInsets,
+  resolveDividerPresentation,
+  resolveRenderUnitDimensions,
+  resolveRenderUnitWidth,
+  resolveShapeAdjustmentProjection,
+  resolveTextBoxArtworkSrc,
+  resolveWordArtPresentation,
+  TEXT_BOX_OBJECT_FORMAT_CAPABILITY,
+  type DividerBlockProps,
+  type TextBoxBlockProps,
+} from '@ccc/blockcraft/snapshot-viewer/specs'
+import {
+  BLOCK_OBJECT_GROUP_PADDING,
+  blockSurfaceImageFitToObjectFit,
+  normalizeBlockObjectGroupProps,
+  resolveBlockPosition,
+  resolveBlockSurface,
+} from '@ccc/blockcraft/framework/block-std/primitives'
+import type {BlockSnapshot} from "@ccc/blockcraft/framework/model";
 import {
   normalizeDocumentFontSize,
   normalizeTypographyLineHeight,
   resolveTypographyFontFamily,
 } from "@ccc/blockcraft/framework/block-std/typography";
-import {
-  blockSurfaceImageFitToObjectFit,
-  resolveBlockSurface,
-} from "../../framework/block-std/block/block-surface";
-import {
-  normalizeTextBoxProps,
-  type TextBoxBlockProps,
-} from "../../blocks/text-box-block";
-import {getShapeDefinition} from "../../blocks/shape-block/shape-definitions";
-import {
-  resolveAdjustedShapeTextInsets,
-  resolveShapeAdjustmentProjection,
-} from "../../blocks/shape-block/shape-adjustments";
-import {resolveDividerPresentation} from "../../blocks/divider-block/divider-presentation";
-import type {DividerBlockModel} from "../../blocks/divider-block";
-import {
-  getTextBoxArtwork,
-  resolveTextBoxArtworkSrc,
-} from "../../blocks/text-box-block";
-import {resolveWordArtPresentation} from "../../blocks/word-art-block";
 import {
   normalizeBlockObjectFormat,
   objectEffectsFilter,
@@ -35,13 +37,9 @@ import {
   objectTextTransformCss,
   storeObjectTextFrame,
   storeObjectTextStyle,
-  BLOCK_OBJECT_GROUP_PADDING,
-  normalizeBlockObjectGroupProps,
-} from "../../framework";
-import {TEXT_BOX_OBJECT_FORMAT_CAPABILITY} from "../../blocks/text-box-block";
+} from "@ccc/blockcraft/framework/block-std/block/object-format";
 import {createBlockShell} from "../dom/create-block-shell";
 import {SnapshotBlockRenderer, SnapshotRenderContext} from "../types";
-import {normalizeRenderUnitBlockProps, resolveRenderUnitDimensions, resolveRenderUnitWidth} from '../../blocks/render-unit-block';
 
 const STRUCTURAL_FLAVOURS = new Set([
   "root",
@@ -97,7 +95,7 @@ export function createStructuralRenderers(): SnapshotBlockRenderer[] {
 }
 
 function renderPlacementLayout(
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
   ctx: SnapshotRenderContext,
 ) {
   const element = createBlockShell(snapshot)
@@ -132,7 +130,7 @@ function renderPlacementLayout(
 }
 
 function renderObjectGroup(
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
   ctx: SnapshotRenderContext,
 ) {
   const element = createBlockShell(snapshot)
@@ -172,7 +170,7 @@ function renderObjectGroup(
 /** Reapply model placement after structural snapshot children are patched. */
 export function projectAbsolutePlaneChildren(
   element: HTMLElement,
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
 ): void {
   if (snapshot.flavour !== "placement-layout" && snapshot.flavour !== "object-group") {
     return
@@ -182,7 +180,7 @@ export function projectAbsolutePlaneChildren(
   )
   if (!content) return
   const snapshots = Array.isArray(snapshot.children)
-    ? snapshot.children as IBlockSnapshot[]
+    ? snapshot.children as BlockSnapshot[]
     : []
   for (const [index, child] of Array.from(content.children).entries()) {
     if (!(child instanceof HTMLElement)) continue
@@ -220,7 +218,7 @@ export function projectAbsolutePlaneChildren(
   }
 }
 
-function renderRoot(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderRoot(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
   const fontFamily = resolveTypographyFontFamily(props["ff"])
@@ -250,7 +248,7 @@ function renderRoot(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
 }
 
 function renderRenderUnit(
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
   ctx: SnapshotRenderContext,
 ) {
   const element = createBlockShell(snapshot)
@@ -289,7 +287,7 @@ function renderRenderUnit(
 }
 
 function renderTextBox(
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
   ctx: SnapshotRenderContext,
 ) {
   const element = createBlockShell(snapshot)
@@ -599,7 +597,7 @@ function textBoxSvg(modifier: string): SVGSVGElement {
   return svg
 }
 
-function renderCallout(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderCallout(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
   if (props["backColor"]) {
@@ -634,9 +632,9 @@ function renderCallout(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderDivider(snapshot: IBlockSnapshot) {
+function renderDivider(snapshot: BlockSnapshot) {
   const element = createBlockShell(snapshot)
-  const props = snapshot.props as DividerBlockModel["props"]
+  const props = snapshot.props as DividerBlockProps
   // Same resolver as DividerBlockComponent (length/thickness with the deprecated
   // `size` fallback, opacity clamps) and the same DOM contract: the theme's
   // divider rules key off `.divider-block > .bc-block-content` and the
@@ -665,7 +663,7 @@ function renderDivider(snapshot: IBlockSnapshot) {
   return {element}
 }
 
-function renderColumns(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderColumns(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const wrapper = document.createElement("div")
   wrapper.classList.add("columns-wrapper")
@@ -686,7 +684,7 @@ function renderColumns(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderColumn(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderColumn(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const content = document.createElement("div")
   content.classList.add("children-render-container", "column-content")
@@ -695,7 +693,7 @@ function renderColumn(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderFrame(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderFrame(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const deep = Number((snapshot.props as Record<string, unknown>)["deep"] ?? 0)
   if (deep > 0) {
@@ -705,7 +703,7 @@ function renderFrame(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderTable(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderTable(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const autoColumnWidth = snapshot.props["columnSizing"] === "auto"
   element.classList.toggle("is-auto-column-width", autoColumnWidth)
@@ -748,13 +746,13 @@ function renderTable(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderTableRow(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderTableRow(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   appendChildren(element, ctx, snapshot.children)
   return {element}
 }
 
-function renderTableCell(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderTableCell(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
   if (props["verticalAlign"]) {
@@ -790,13 +788,13 @@ function renderTableCell(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
 function appendChildren(
   container: HTMLElement,
   ctx: SnapshotRenderContext,
-  children: IBlockSnapshot[] | IBlockSnapshot["children"]
+  children: BlockSnapshot[] | BlockSnapshot["children"]
 ) {
   if (!Array.isArray(children)) {
     return
   }
 
-  children.forEach((child) => container.append(ctx.renderBlock(child as IBlockSnapshot)))
+  children.forEach((child) => container.append(ctx.renderBlock(child as BlockSnapshot)))
 }
 
 function resolveResourceUrl(src: string, baseUrl?: string): string {

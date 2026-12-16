@@ -1,10 +1,10 @@
 import {
   BlockNodeType,
   createGenericBlockAdapterContribution,
-  type IBlockSnapshot,
+  type BlockSnapshot,
 } from '@ccc/blockcraft'
 
-function portableLogoText(snapshot: IBlockSnapshot): string {
+function portableLogoText(snapshot: BlockSnapshot): string {
   const src = typeof snapshot.props['src'] === 'string'
     ? snapshot.props['src'].trim()
     : ''

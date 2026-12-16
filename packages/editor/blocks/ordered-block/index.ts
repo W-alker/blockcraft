@@ -1,14 +1,14 @@
-import {EditableBlockNative, IEditableBlockProps} from "../../framework";
+import {EditableBlockNative, IEditableBlockProps, type IBlockSnapshot} from "../../framework";
 import {
   BlockNodeType,
   IBlockSchemaOptions,
-  editableBlockCreateSnapShotFn,
   EditableBlockCreateSnapshotParams
 } from "../../framework";
+import {createOrderedBlockSnapshot} from '@ccc/blockcraft/framework/block-std/primitives';
 import {OrderedBlockComponent} from "./ordered.block";
 
 export * from './agent'
-import {isOrderedMarkerStyleId, OrderedMarkerStyleId} from "./utils";
+import type {OrderedMarkerStyleId} from "./utils";
 export * from './utils'
 
 export interface OrderedBlockModel extends EditableBlockNative {
@@ -23,19 +23,8 @@ export interface OrderedBlockModel extends EditableBlockNative {
   } & IEditableBlockProps
 }
 
-const createEditableOrderedSnapshot = editableBlockCreateSnapShotFn<OrderedBlockModel>(
-  'ordered',
-  {order: 0},
-)
-
-const createOrderedSnapshot = (...args: EditableBlockCreateSnapshotParams) => {
-  const snapshot = createEditableOrderedSnapshot(...args)
-  const markerStyle = args[1]?.['ms']
-  if (isOrderedMarkerStyleId(markerStyle)) {
-    snapshot.props['ms'] = markerStyle
-  }
-  return snapshot
-}
+const createOrderedSnapshot = (...args: EditableBlockCreateSnapshotParams) =>
+  createOrderedBlockSnapshot(args[0], args[1]) as IBlockSnapshot<OrderedBlockModel['props'], OrderedBlockModel['meta']>
 
 export const OrderedBlockSchema: IBlockSchemaOptions<OrderedBlockModel> = {
   flavour: 'ordered',

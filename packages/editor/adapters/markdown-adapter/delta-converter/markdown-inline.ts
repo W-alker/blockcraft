@@ -1,5 +1,5 @@
 import {MarkdownASTToDeltaMatcher} from "../delta-converter";
-import {isUrl} from "../../../global";
+import {isUrl} from '@ccc/blockcraft/global/utils';
 
 export const markdownTextToDeltaMatcher: MarkdownASTToDeltaMatcher = {
   name: 'text',

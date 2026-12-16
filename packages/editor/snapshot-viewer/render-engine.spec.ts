@@ -1,4 +1,6 @@
 import {createSnapshotRenderer} from "./index";
+import {createSnapshotRenderer as createMainSnapshotRenderer} from "../editor/snapshot-viewer-assembly";
+import {createMaterialRenderers} from "../components/snapshot-viewer/material-renderers";
 import {BlockNodeType, IBlockSnapshot} from "../framework/block-std/types/block.type";
 import {InlineModel} from "../framework/block-std/types/inline.type";
 import {
@@ -81,13 +83,19 @@ describe("SnapshotRenderEngine", () => {
     renderer.destroy()
   })
 
-  it('renders date cards with their bundled style component and updates frozen content', () => {
-    const host = document.createElement('div')
-    const renderer = createSnapshotRenderer()
+  it('keeps pure snapshot-viewer Angular-free by default and renders date cards when createMaterialRenderers() is attached', () => {
+    const pureHost = document.createElement('div')
+    const pureRenderer = createSnapshotRenderer()
     const card = (date: string): IBlockSnapshot => ({
       id: 'date-1', flavour: 'date-card', nodeType: BlockNodeType.void,
       meta: {}, props: {style: 'square', date, width: 148, height: 148}, children: [],
     })
+    pureRenderer.render(pureHost, wrapRoot([card('2026-09-24T10:00')]))
+    expect(pureHost.querySelector('.tpl-date-card')).toBeNull()
+    pureRenderer.destroy()
+
+    const host = document.createElement('div')
+    const renderer = createSnapshotRenderer({blockRenderers: createMaterialRenderers()})
     renderer.render(host, wrapRoot([card('2026-09-24T10:00')]))
     const block = host.querySelector<HTMLElement>('[data-block-id="date-1"]')!
     expect(block.querySelector('.tpl-date-card .card__day')?.textContent?.trim()).toBe('24')
@@ -98,9 +106,9 @@ describe("SnapshotRenderEngine", () => {
     renderer.destroy()
   })
 
-  it('renders frozen person cards and weather with their built-in display components', () => {
+  it('renders frozen person cards and weather by default via the main-entry createSnapshotRenderer assembly', () => {
     const host = document.createElement('div')
-    const renderer = createSnapshotRenderer()
+    const renderer = createMainSnapshotRenderer()
     const person: IBlockSnapshot = {
       id: 'person-1', flavour: 'person-card', nodeType: BlockNodeType.void,
       meta: {}, props: {

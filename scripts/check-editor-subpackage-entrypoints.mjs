@@ -1,0 +1,484 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import {copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import ts from 'typescript';
+
+const workspaceRoot = fileURLToPath(new URL('../', import.meta.url));
+const packageRoot = path.resolve(workspaceRoot, process.argv[2] ?? 'dist/editor');
+const manifest = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'));
+
+const FORBIDDEN_PREFIXES = [
+  '@angular/',
+  'yjs',
+  'y-protocols',
+  'rxjs',
+  '@cses/ui',
+  'konva',
+  'viewerjs',
+  'xlsx',
+  '@visimer/',
+];
+
+/** Exact dependency allowlists for each newly split sub-package entrypoint. */
+const SUBPACKAGE_BOUNDARIES = {
+  'framework/block-std/primitives': {
+    runtime: [
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/block-std/typography',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/global/exceptions',
+      '@ccc/blockcraft/global/utils',
+      'nanoid',
+    ],
+    types: [
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/framework/ports',
+      'hast',
+    ],
+  },
+  adapters: {
+    runtime: [
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/block-std/typography',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/global/exceptions',
+      '@ccc/blockcraft/global/utils',
+      'collapse-white-space',
+      'mdast-util-gfm-autolink-literal',
+      'mdast-util-gfm-strikethrough',
+      'mdast-util-gfm-table',
+      'mdast-util-gfm-task-list-item',
+      'micromark-extension-gfm-autolink-literal',
+      'micromark-extension-gfm-strikethrough',
+      'micromark-extension-gfm-table',
+      'micromark-extension-gfm-task-list-item',
+      'micromark-util-combine-extensions',
+      'rehype-parse',
+      'rehype-stringify',
+      'remark-directive',
+      'remark-math',
+      'remark-parse',
+      'remark-stringify',
+      'unified',
+    ],
+    types: [
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/framework/ports',
+      'hast',
+      'mdast',
+      'remark-directive',
+      'remark-math',
+    ],
+  },
+  'adapters/yne': {
+    runtime: [
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/global/utils',
+    ],
+    types: [
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/framework/ports',
+    ],
+  },
+  'adapters/bundled': {
+    runtime: [
+      '@ccc/blockcraft/adapters',
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/global/utils',
+      '@ccc/blockcraft/snapshot-viewer/specs',
+    ],
+    types: [
+      '@ccc/blockcraft/adapters',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/model',
+      'hast',
+    ],
+  },
+  'snapshot-viewer/specs': {
+    runtime: [
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/block-std/typography',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/global/exceptions',
+      '@ccc/blockcraft/global/resource-placeholder',
+      '@ccc/blockcraft/global/utils',
+      'katex',
+      'shiki',
+    ],
+    types: [
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/framework/ports',
+      '@ccc/blockcraft/global/utils',
+      'shiki',
+    ],
+  },
+  'snapshot-viewer': {
+    runtime: [
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/block-std/typography',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/global/resource-placeholder',
+      '@ccc/blockcraft/global/utils',
+      '@ccc/blockcraft/snapshot-viewer/specs',
+      'katex',
+      'mermaid',
+    ],
+    types: [
+      '@ccc/blockcraft/framework/model',
+    ],
+  },
+  'markdown-stream': {
+    runtime: [
+      '@ccc/blockcraft/adapters',
+      '@ccc/blockcraft/adapters/bundled',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/snapshot-viewer',
+    ],
+    types: [
+      '@ccc/blockcraft/adapters',
+      '@ccc/blockcraft/adapters/bundled',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/snapshot-viewer',
+    ],
+  },
+  'components/svg-icon': {
+    allowUiAndAngular: true,
+    runtime: [
+      '@cses/ui',
+    ],
+    types: [
+      '@angular/core',
+      '@cses/ui',
+    ],
+  },
+};
+
+// 1. Validate direct runtime & type dependency boundaries of all emitted sub-packages.
+const knownFiles = new Map();
+for (const [name, entry] of Object.entries(manifest.exports)) {
+  for (const target of [entry.types, entry.default].filter(Boolean)) {
+    knownFiles.set(
+      path.resolve(packageRoot, target),
+      name === '.' ? '@ccc/blockcraft' : '@ccc/blockcraft/' + name.slice(2),
+    );
+  }
+}
+
+for (const [name, boundary] of Object.entries(SUBPACKAGE_BOUNDARIES)) {
+  const entry = manifest.exports['./' + name];
+  assert.ok(entry, `缺少子包入口: ./${name}`);
+  for (const [kind, target] of [['runtime', entry.default], ['types', entry.types]]) {
+    const filename = path.resolve(packageRoot, target);
+    const source = ts.createSourceFile(filename, await readFile(filename, 'utf8'), ts.ScriptTarget.Latest, true);
+    const allowed = new Set(boundary[kind]);
+    const validate = specifier => {
+      const dependency = specifier.startsWith('.')
+        ? knownFiles.get(path.resolve(path.dirname(filename), specifier)) ?? specifier
+        : specifier;
+      assert.notEqual(dependency, '@ccc/blockcraft', `${name} 的 ${kind} 禁止回流依赖主入口 @ccc/blockcraft`);
+      const forbidden = boundary.allowUiAndAngular
+        ? FORBIDDEN_PREFIXES.filter(prefix => prefix !== '@angular/' && prefix !== '@cses/ui')
+        : FORBIDDEN_PREFIXES;
+      assert.ok(
+        !forbidden.some(prefix => dependency === prefix || dependency.startsWith(prefix)),
+        `${name} 的 ${kind} 禁止依赖编辑器重运行时: ${dependency}`,
+      );
+      assert.ok(allowed.has(dependency), `${name} 的 ${kind} 出现未授权依赖: ${dependency}`);
+    };
+    const visit = node => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+        assert.ok(ts.isStringLiteral(node.moduleSpecifier));
+        validate(node.moduleSpecifier.text);
+      } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+        validate(node.argument.literal.text);
+      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        assert.ok(node.arguments[0] && ts.isStringLiteral(node.arguments[0]), `${name} 不允许无法静态检查的动态导入`);
+        validate(node.arguments[0].text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    for (const directive of source.typeReferenceDirectives) validate(directive.fileName);
+  }
+}
+
+// 2. Verify main-entry backward-compatible exports still include key symbols.
+const mainDts = await readFile(path.resolve(packageRoot, manifest.exports['.'].types), 'utf8');
+for (const symbol of [
+  'MarkdownAdapter',
+  'HtmlAdapter',
+  'AdapterRegistry',
+  'BUNDLED_ADAPTER_REGISTRY',
+  'createBundledAdapterRegistry',
+  'createSnapshotRenderer',
+  'createMarkdownStreamViewer',
+  'MarkdownStreamSession',
+  'createMaterialRenderers',
+  'SnapshotViewerComponent',
+  'BLOCKCRAFT_COLOR_ICONS',
+  'provideBlockCraftIcons',
+  'registerBlockCraftIcons',
+]) {
+  assert.ok(mainDts.includes(symbol), `主入口 .d.ts 缺少向后兼容导出: ${symbol}`);
+}
+
+// 3. Isolated Node.js runtime & strict TypeScript verification (NO main entry, NO Angular, NO Yjs!).
+const isolatedEntries = [
+  'global/exceptions',
+  'global/types',
+  'global/utils',
+  'global/resource-placeholder',
+  'framework/model',
+  'framework/ports',
+  'framework/block-std/typography',
+  'framework/block-std/block/object-format',
+  'framework/block-std/primitives',
+  'adapters',
+  'adapters/yne',
+  'adapters/bundled',
+  'snapshot-viewer/specs',
+  'snapshot-viewer',
+  'markdown-stream',
+];
+
+const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'blockcraft-subpackages-'));
+try {
+  const pkgDir = path.join(temporaryRoot, 'node_modules', '@ccc', 'blockcraft');
+  await mkdir(pkgDir, {recursive: true});
+
+  const isolatedExports = {};
+  for (const name of isolatedEntries) {
+    const entry = manifest.exports['./' + name];
+    assert.ok(entry, `manifest 缺少 ./${name}`);
+    isolatedExports['./' + name] = entry;
+    for (const rel of [entry.default, entry.types]) {
+      const src = path.resolve(packageRoot, rel);
+      const dst = path.resolve(pkgDir, rel);
+      await mkdir(path.dirname(dst), {recursive: true});
+      await copyFile(src, dst);
+    }
+  }
+  await writeFile(
+    path.join(pkgDir, 'package.json'),
+    JSON.stringify({name: '@ccc/blockcraft', type: 'module', exports: isolatedExports}, null, 2),
+  );
+  // Link ONLY the pure third-party runtime & type deps (explicitly omitting @angular/*, yjs, rxjs, @cses/ui, konva).
+  const allowedExternalPkgs = [
+    '@types',
+    'collapse-white-space',
+    'katex',
+    'mdast-util-directive',
+    'mdast-util-from-markdown',
+    'mdast-util-gfm-autolink-literal',
+    'mdast-util-gfm-strikethrough',
+    'mdast-util-gfm-table',
+    'mdast-util-gfm-task-list-item',
+    'mdast-util-math',
+    'mdast-util-to-markdown',
+    'micromark-extension-gfm-autolink-literal',
+    'micromark-extension-gfm-strikethrough',
+    'micromark-extension-gfm-table',
+    'micromark-extension-gfm-task-list-item',
+    'micromark-util-combine-extensions',
+    'nanoid',
+    'rehype-parse',
+    'rehype-stringify',
+    'remark-directive',
+    'remark-math',
+    'remark-parse',
+    'remark-stringify',
+    'shiki',
+    'unified',
+  ];
+  const workspaceNodeModules = path.join(workspaceRoot, 'node_modules');
+  const tmpNodeModules = path.join(temporaryRoot, 'node_modules');
+  for (const pkg of allowedExternalPkgs) {
+    const target = path.join(workspaceNodeModules, pkg);
+    const link = path.join(tmpNodeModules, pkg);
+    try {
+      await symlink(target, link, 'dir');
+    } catch {
+      // Optional transitive type packages may live under pnpm store; Node resolves via workspace symlinks.
+    }
+  }
+  await writeFile(path.join(temporaryRoot, 'package.json'), JSON.stringify({type: 'module'}));
+
+  // 3a. Pure Node.js runtime smoke test across adapters, adapters/yne, adapters/bundled, snapshot-viewer, markdown-stream.
+  await writeFile(path.join(temporaryRoot, 'smoke.mjs'), `
+import assert from 'node:assert/strict';
+import {MarkdownAdapter, HtmlAdapter, AdapterRegistry} from '@ccc/blockcraft/adapters';
+import {BUNDLED_ADAPTER_REGISTRY, createBundledAdapterRegistry} from '@ccc/blockcraft/adapters/bundled';
+import {parseYneJson, isYoudaoHtml, collectAndStripRehostMarkers, YNE_JSON_MIME} from '@ccc/blockcraft/adapters/yne';
+import {createSnapshotRenderer, SnapshotRenderEngine} from '@ccc/blockcraft/snapshot-viewer';
+import {createMarkdownStreamViewer, MarkdownStreamSession} from '@ccc/blockcraft/markdown-stream';
+
+const noopFileService = {
+  uploadImg: async () => '',
+  uploadVideo: async () => ({name: '', type: '', url: '', size: 0}),
+  uploadAttachment: async () => ({name: '', type: '', url: '', size: 0}),
+  previewAttachment: () => {},
+  downloadAttachment: async () => {},
+  previewImg: () => {},
+  createObjectURL: () => '',
+  getFileByObjectURL: () => undefined,
+  getFilePreviewURLByObjectURL: () => '',
+  removeObjectURL: () => {},
+  isLocalObjectURL: () => false,
+  isOverMaxSize: () => false,
+  inputFiles: async () => { throw new Error('unused'); },
+};
+
+// adapters + adapters/bundled full Markdown & HTML round-trip in pure Node.js
+const mdAdapter = new MarkdownAdapter(noopFileService, new Map(), BUNDLED_ADAPTER_REGISTRY);
+const snapshot = await mdAdapter.toBlockSnapshot('# Hello\\n\\n- item 1\\n- item 2\\n\\n\`\`\`ts\\nconst x = 1\\n\`\`\`\\n');
+assert.equal(snapshot.flavour, 'root');
+assert.ok(snapshot.children.length >= 3);
+const mdOut = await mdAdapter.toMarkdown(snapshot);
+assert.ok(mdOut.includes('# Hello'));
+assert.ok(mdOut.includes('const x = 1'));
+
+const htmlAdapter = new HtmlAdapter(noopFileService, new Map(), createBundledAdapterRegistry());
+const html = await htmlAdapter.toHtml(snapshot);
+assert.ok(html.includes('<h1') && html.includes('Hello'));
+const roundTripped = await htmlAdapter.toBlockSnapshot(html);
+assert.equal(roundTripped.flavour, 'root');
+assert.ok(roundTripped.children.length >= 1);
+
+// adapters/yne pure Node.js JSON parse & marker extraction
+assert.equal(YNE_JSON_MIME, 'text/yne-json');
+assert.equal(isYoudaoHtml('<article data-content="[]"></article>'), true);
+const yneRoot = parseYneJson(JSON.stringify([
+  {blockType: 'heading', level: 2, richText: {data: [{char: 'Y'}, {char: 'N'}, {char: 'E'}]}},
+  {blockType: 'paragraph', richText: {data: [{char: 'o'}, {char: 'k'}]}},
+  {blockType: 'attachment', source: 'https://example.com/a.pdf', fileName: 'a.pdf', fileLength: 42},
+]), {fileService: noopFileService});
+assert.ok(yneRoot && yneRoot.flavour === 'root');
+assert.equal(yneRoot.children.length, 3);
+const markers = collectAndStripRehostMarkers(yneRoot);
+assert.equal(markers.length, 1);
+assert.equal(markers[0].fileName, 'a.pdf');
+
+// snapshot-viewer & markdown-stream import-safe in Node + pure MarkdownStreamSession
+assert.equal(typeof createSnapshotRenderer, 'function');
+assert.equal(typeof SnapshotRenderEngine, 'function');
+assert.equal(typeof createMarkdownStreamViewer, 'function');
+const session = new MarkdownStreamSession();
+session.append('# Hi');
+session.append('\\n\\nWorld');
+assert.equal(session.getText(), '# Hi\\n\\nWorld');
+`);
+
+  const runResult = spawnSync(process.execPath, ['smoke.mjs'], {
+    cwd: temporaryRoot,
+    encoding: 'utf8',
+    env: {...process.env, NODE_PATH: workspaceNodeModules},
+  });
+  assert.equal(runResult.status, 0, `隔离 Node 运行失败:\n${runResult.stderr || runResult.stdout}`);
+
+  // 3b. Strict TypeScript type-check WITHOUT loading @ccc/blockcraft global namespace!
+  const typeFixture = path.join(temporaryRoot, 'types-check.mts');
+  await writeFile(typeFixture, `
+import {BlockNodeType, type BlockSnapshot} from '@ccc/blockcraft/framework/model';
+import type {DocFilePort} from '@ccc/blockcraft/framework/ports';
+import {
+  MarkdownAdapter,
+  HtmlAdapter,
+  AdapterRegistry,
+  type BlockMarkdownAdapterMatcher,
+} from '@ccc/blockcraft/adapters';
+import {
+  BUNDLED_ADAPTER_REGISTRY,
+  createBundledAdapterRegistry,
+} from '@ccc/blockcraft/adapters/bundled';
+import {
+  parseYneJson,
+  parseYoudaoHtml,
+  isYoudaoHtml,
+  collectAndStripRehostMarkers,
+} from '@ccc/blockcraft/adapters/yne';
+import {
+  createSnapshotRenderer,
+  createBlockShell,
+  type SnapshotViewerOptions,
+} from '@ccc/blockcraft/snapshot-viewer';
+import {
+  createMarkdownStreamViewer,
+  MarkdownStreamSession,
+  type MarkdownStreamViewerOptions,
+} from '@ccc/blockcraft/markdown-stream';
+
+declare const filePort: DocFilePort;
+declare const host: HTMLElement;
+
+const registry: AdapterRegistry = createBundledAdapterRegistry();
+const md = new MarkdownAdapter(filePort, new Map(), BUNDLED_ADAPTER_REGISTRY);
+const html = new HtmlAdapter(filePort, new Map(), registry);
+const snapPromise: Promise<BlockSnapshot> = md.toBlockSnapshot('# Title');
+const htmlPromise: Promise<string> = html.toHtml({
+  id: 'root',
+  flavour: 'root',
+  nodeType: BlockNodeType.root,
+  props: {},
+  meta: {},
+  children: [],
+});
+const matcher: BlockMarkdownAdapterMatcher = {
+  toMatch: o => o.node.type === 'containerDirective' || o.node.type === 'math',
+  fromMatch: o => o.node.flavour === 'custom',
+  toBlockSnapshot: {},
+  fromBlockSnapshot: {},
+};
+const yneSnap: BlockSnapshot | null = parseYneJson('[]', {fileService: filePort});
+const yneHtmlSnap: BlockSnapshot | null = isYoudaoHtml('') ? parseYoudaoHtml('', filePort) : null;
+if (yneSnap) collectAndStripRehostMarkers(yneSnap);
+
+const viewerOpts: SnapshotViewerOptions = {resourcePolicy: 'visible'};
+const renderer = createSnapshotRenderer(viewerOpts);
+if (yneHtmlSnap) {
+  const shell: HTMLElement = createBlockShell(yneHtmlSnap);
+  renderer.render(shell, yneHtmlSnap);
+}
+const streamOpts: MarkdownStreamViewerOptions = {container: host, adapterRegistry: registry};
+const viewer = createMarkdownStreamViewer(streamOpts);
+viewer.append('# Stream');
+viewer.finish();
+const session = new MarkdownStreamSession();
+session.replace('ok');
+void [snapPromise, htmlPromise, matcher];
+`);
+
+  const program = ts.createProgram([typeFixture], {
+    noEmit: true,
+    strict: true,
+    types: [],
+    target: ts.ScriptTarget.ES2022,
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  });
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+    getCanonicalFileName: file => file,
+    getCurrentDirectory: () => temporaryRoot,
+    getNewLine: () => '\n',
+  }));
+
+  console.log('PASS: adapters / adapters/bundled / adapters/yne / snapshot-viewer / markdown-stream 7 个子包依赖隔离、纯 Node 运行、无全局命名空间严格类型检查及主入口兼容');
+} finally {
+  await rm(temporaryRoot, {recursive: true, force: true});
+}

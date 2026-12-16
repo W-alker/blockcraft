@@ -1,13 +1,15 @@
 import {
   BLOCK_OBJECT_GROUP_FLAVOUR,
   BlockNodeType,
-  generateId,
   type BlockObjectGroupProps,
   type IBlockSchemaOptions,
   type IBlockSnapshot,
   type NoEditableBlockNative,
-  normalizeBlockObjectGroupProps,
 } from '../../framework'
+import {
+  createObjectGroupBlockSnapshot,
+  normalizeBlockObjectGroupProps,
+} from '@ccc/blockcraft/framework/block-std/primitives'
 import {ObjectGroupBlockComponent} from './object-group.block'
 
 
@@ -27,14 +29,8 @@ IBlockSchemaOptions<ObjectGroupBlockModel> = {
   createSnapshot: (
     props: Partial<BlockObjectGroupProps> = {},
     children: IBlockSnapshot[] = [],
-  ) => ({
-    id: generateId(),
-    flavour: BLOCK_OBJECT_GROUP_FLAVOUR,
-    nodeType: BlockNodeType.block,
-    props: normalizeBlockObjectGroupProps(props),
-    meta: {},
-    children,
-  }),
+  ) =>
+    createObjectGroupBlockSnapshot(props, children) as IBlockSnapshot<ObjectGroupBlockModel['props'], ObjectGroupBlockModel['meta']>,
   metadata: {
     version: 1,
     label: '组合',

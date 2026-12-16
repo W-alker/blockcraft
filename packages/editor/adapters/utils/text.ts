@@ -1,4 +1,4 @@
-import {compareAttributes} from '../../framework/block-std/inline/compareAttributes';
+import {compareAttributes} from '@ccc/blockcraft/framework/block-std/primitives';
 import {DeltaInsert} from '@ccc/blockcraft/framework/model';
 
 const mergeDeltas = (

@@ -277,7 +277,7 @@ describe('MarkdownStreamRenderer', () => {
     const {doc, crud} = createHarness(rootSnapshot([]))
     const renderer = new MarkdownStreamRenderer(doc, {
       type: ClipboardDataType.MARKDOWN,
-      toSnapshot: value => markdown.toBlockSnapshot(value),
+      toSnapshot: value => markdown.toBlockSnapshot(value) as Promise<IBlockSnapshot>,
       fromSnapshot: snapshot => markdown.toMarkdown(snapshot),
     })
 
@@ -302,7 +302,7 @@ describe('MarkdownStreamRenderer', () => {
     const {doc, crud} = createHarness(rootSnapshot([]))
     const renderer = new MarkdownStreamRenderer(doc, {
       type: ClipboardDataType.MARKDOWN,
-      toSnapshot: value => markdown.toBlockSnapshot(value),
+      toSnapshot: value => markdown.toBlockSnapshot(value) as Promise<IBlockSnapshot>,
       fromSnapshot: snapshot => markdown.toMarkdown(snapshot),
     })
 

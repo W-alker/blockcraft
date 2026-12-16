@@ -1,7 +1,5 @@
-import {DocLinkPreviewerService} from "../../framework/services/link-previewer.service";
+import {queryDefaultLinkPreview} from "@ccc/blockcraft/snapshot-viewer/specs";
 import {SnapshotEnhancementTask, SnapshotViewerOptions} from "../types";
-
-const defaultLinkPreviewer = new DocLinkPreviewerService();
 
 export function createBookmarkEnhancementTask(
   options: SnapshotViewerOptions,
@@ -11,7 +9,7 @@ export function createBookmarkEnhancementTask(
   apply: (value: Record<string, unknown>) => void
 ): SnapshotEnhancementTask<Record<string, unknown>> | null {
   const load = options.enhancers?.bookmark?.load ?? ((nextUrl: string, signal: AbortSignal) => {
-    return defaultLinkPreviewer.query(nextUrl, signal) as Promise<Record<string, unknown>> | Record<string, unknown>;
+    return queryDefaultLinkPreview(nextUrl, signal) as Promise<Record<string, unknown>> | Record<string, unknown>;
   })
   if (!load) {
     return null

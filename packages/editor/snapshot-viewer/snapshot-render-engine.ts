@@ -1,8 +1,9 @@
-import {IBlockSnapshot} from "../framework/block-std/types/block.type";
-import {InlineModel} from "../framework/block-std/types/inline.type";
-import {DeltaInsert} from "../framework/block-std/types/delta.type";
+import type {BlockSnapshot, DeltaInsert, InlineModel} from "@ccc/blockcraft/framework/model";
 import {patchChildren, resolveChildContainer} from "./dom/patch-children";
-import {projectParagraphSiblingSpacing} from "./dom/create-block-shell";
+import {
+  invalidateParagraphSiblingSpacing,
+  projectParagraphSiblingSpacing,
+} from "./dom/create-block-shell";
 import {alwaysPlaceholderVisible} from "./dom/always-placeholder";
 import {normalizeSnapshot} from "./dom/normalize-snapshot";
 import {
@@ -10,6 +11,10 @@ import {
   renderInline,
 } from "./inline/render-inline";
 import {createBuiltinRendererRegistry} from "./registry";
+import {
+  appendCodeLineText,
+  scheduleCodeBlockHighlight,
+} from "./renderers/text-renderers";
 import {
   MountedSnapshotNode,
   SnapshotBlockRenderer,
@@ -22,15 +27,53 @@ import {
   destroyResourcePlaceholder,
 } from '@ccc/blockcraft/global/resource-placeholder';
 import {projectAbsolutePlaneChildren} from "./renderers/structural-renderers";
-import {ObjectAnimationPlayer} from '../framework/modules/object/animation/player';
-import {normalizeObjectAnimation} from '../framework/modules/object/animation/config';
+import {ObjectAnimationPlayer, normalizeObjectAnimation} from '@ccc/blockcraft/framework/block-std/primitives';
+
+export interface SnapshotRenderEngineInternalOptions {
+  streamingEnhancementPolicy?: {
+    codeHighlightDebounceMs?: number
+    mermaidThrottleMs?: number
+  }
+}
+
+const MAX_ENHANCEMENT_CACHE_ENTRIES = 256
+
+/**
+ * Builtin container flavours whose shell DOM does not depend on `snapshot.children`.
+ * When only their own props/meta change, we can render a shallow shell with
+ * `children: []` instead of rebuilding the entire descendant subtree DOM.
+ */
+const SHALLOW_BUILTIN_CONTAINER_FLAVOURS = new Set([
+  "root",
+  "placement-layout",
+  "object-group",
+  "render-unit",
+  "text-box",
+  "callout",
+  "columns",
+  "column",
+  "frame",
+  "table",
+  "table-row",
+  "table-cell",
+  "image",
+  "shape",
+])
 
 export class SnapshotRenderEngine implements SnapshotRenderer {
   private container: HTMLElement | null = null
   private addedViewerClass = false
   private options: SnapshotViewerOptions
+  private readonly internalOptions: SnapshotRenderEngineInternalOptions
+  private readonly customRendererCount: number
   private readonly renderers: SnapshotBlockRenderer[]
   private readonly enhancementCache = new Map<string, unknown>()
+  private readonly enhancementTargetLastKey = new WeakMap<Element, string>()
+  private readonly enhancementTargetLeadingDone = new WeakSet<Element>()
+  private readonly enhancementDebounceTimers = new Map<
+    Element,
+    {key: string; timer: ReturnType<typeof setTimeout>; task: SnapshotEnhancementTask}
+  >()
   private readonly activeEnhancements = new Map<string, {target: Element; controller: AbortController}>()
   private readonly enhancementCleanups = new Map<string, {target: Element; cleanup: () => void}>()
   private readonly changedBlockElements = new Set<Element>()
@@ -39,22 +82,30 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
   private mountedRoot: MountedSnapshotNode | null = null
   private animationPlayer?: ObjectAnimationPlayer
   private animatedElements = new Map<string, HTMLElement>()
+  private animationsDirty = false
 
-  constructor(options: SnapshotViewerOptions = {}) {
+  constructor(
+    options: SnapshotViewerOptions = {},
+    internalOptions: SnapshotRenderEngineInternalOptions = {},
+  ) {
     this.options = options
+    this.internalOptions = internalOptions
+    const customRenderers = options.blockRenderers ?? []
+    this.customRendererCount = customRenderers.length
     // Host renderers go first so they can claim custom flavours (and override
     // builtins when they choose to); the generic fallback stays last.
-    this.renderers = [...(options.blockRenderers ?? []), ...createBuiltinRendererRegistry()]
+    this.renderers = [...customRenderers, ...createBuiltinRendererRegistry()]
     this.inlineEmbeds = {
       ...createBuiltinInlineEmbedRenderers(),
       ...(options.inlineEmbeds ?? {}),
     }
   }
 
-  render(container: HTMLElement, snapshot: IBlockSnapshot | IBlockSnapshot[]): void {
+  render(container: HTMLElement, snapshot: BlockSnapshot | BlockSnapshot[]): void {
     this.animationPlayer?.destroy()
     this.animationPlayer = undefined
     this.animatedElements.clear()
+    this.animationsDirty = false
     const alreadyOwnedViewerClass = this.container === container && this.addedViewerClass
     if (this.container && this.container !== container && this.addedViewerClass) {
       this.container.classList.remove('bc-snapshot-viewer')
@@ -66,7 +117,7 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     this.syncAnimations()
   }
 
-  update(snapshot: IBlockSnapshot | IBlockSnapshot[]): void {
+  update(snapshot: BlockSnapshot | BlockSnapshot[]): void {
     if (!this.container) {
       return
     }
@@ -74,11 +125,29 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     this.syncAnimations()
   }
 
+  /** Immediately executes any debounced/throttled streaming enhancement tasks. */
+  flushPendingEnhancements(): void {
+    if (!this.container || this.enhancementDebounceTimers.size === 0) {
+      return
+    }
+    const pending = Array.from(this.enhancementDebounceTimers.values())
+    this.enhancementDebounceTimers.clear()
+    for (const entry of pending) {
+      clearTimeout(entry.timer)
+      if (!this.container.contains(entry.task.target)) {
+        continue
+      }
+      this.activateEnhancement(entry.task)
+    }
+  }
+
   destroy(): void {
     this.animationPlayer?.destroy()
     this.animationPlayer = undefined
     this.animatedElements.clear()
+    this.animationsDirty = false
     this.cancelEnhancements()
+    this.enhancementCache.clear()
     this.disposeAllRenderedResources()
     if (this.container) {
       this.container.replaceChildren()
@@ -92,7 +161,14 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
   }
 
   private syncAnimations(): void {
-    if (this.options.animations === false || !this.container || !this.mountedRoot) return
+    if (this.options.animations === false || !this.container || !this.mountedRoot) {
+      this.animationsDirty = false
+      return
+    }
+    if (!this.animationsDirty && this.animatedElements.size === 0) {
+      return
+    }
+    this.animationsDirty = false
     const next = new Map<string, HTMLElement>()
     const visit = (node: MountedSnapshotNode) => {
       if (normalizeObjectAnimation(node.snapshot.props?.animation)) {
@@ -116,7 +192,7 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     this.animatedElements = next
   }
 
-  private commitRender(snapshot: IBlockSnapshot | IBlockSnapshot[]) {
+  private commitRender(snapshot: BlockSnapshot | BlockSnapshot[]) {
     this.cancelEnhancements()
     const normalized = normalizeSnapshot(snapshot, this.options)
     const enhancementQueue: SnapshotEnhancementTask[] = []
@@ -131,7 +207,7 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     this.flushEnhancements(enhancementQueue)
   }
 
-  private commitUpdate(snapshot: IBlockSnapshot | IBlockSnapshot[]) {
+  private commitUpdate(snapshot: BlockSnapshot | BlockSnapshot[]) {
     if (!this.container) {
       return
     }
@@ -161,11 +237,22 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     this.flushEnhancements(enhancementQueue)
   }
 
-  private renderBlock(snapshot: IBlockSnapshot, renderContext: SnapshotRenderContext): HTMLElement {
-    const renderer = this.renderers.find(candidate => candidate.canRender(snapshot))
-    if (!renderer) {
-      throw new Error(`No snapshot renderer found for flavour "${snapshot.flavour}"`)
+  private findRenderer(snapshot: BlockSnapshot): {renderer: SnapshotBlockRenderer; isBuiltin: boolean} {
+    for (let i = 0; i < this.renderers.length; i += 1) {
+      const candidate = this.renderers[i]!
+      if (candidate.canRender(snapshot)) {
+        return {renderer: candidate, isBuiltin: i >= this.customRendererCount}
+      }
     }
+    throw new Error(`No snapshot renderer found for flavour "${snapshot.flavour}"`)
+  }
+
+  private renderBlock(
+    snapshot: BlockSnapshot,
+    renderContext: SnapshotRenderContext,
+    matchedRenderer?: SnapshotBlockRenderer,
+  ): HTMLElement {
+    const renderer = matchedRenderer ?? this.findRenderer(snapshot).renderer
 
     const element = renderer.render(renderContext, snapshot).element
     // Child mapping and placement projection identify block roots by these
@@ -181,12 +268,15 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     return element
   }
 
-  private mountNode(snapshot: IBlockSnapshot, renderContext: SnapshotRenderContext): MountedSnapshotNode {
+  private mountNode(snapshot: BlockSnapshot, renderContext: SnapshotRenderContext): MountedSnapshotNode {
     const element = this.renderBlock(snapshot, renderContext)
     return this.createMountedNode(snapshot, element)
   }
 
-  private createMountedNode(snapshot: IBlockSnapshot, element: HTMLElement): MountedSnapshotNode {
+  private createMountedNode(snapshot: BlockSnapshot, element: HTMLElement): MountedSnapshotNode {
+    if (snapshot.props?.animation) {
+      this.animationsDirty = true
+    }
     const childContainer = resolveChildContainer(element, snapshot)
     const childSnapshots = this.getBlockChildren(snapshot)
     const childElements = childContainer
@@ -230,24 +320,29 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     return renderContext
   }
 
-  private patchNode(current: MountedSnapshotNode, next: IBlockSnapshot, renderContext: SnapshotRenderContext): MountedSnapshotNode {
+  private patchNode(current: MountedSnapshotNode, next: BlockSnapshot, renderContext: SnapshotRenderContext): MountedSnapshotNode {
     if (!this.canPatch(current.snapshot, next)) {
       return this.mountNode(next, renderContext)
     }
 
-    if (snapshotsAreEqual(current.snapshot, next)) {
+    if (current.snapshot === next) {
       return current
     }
-    // Restore transient CSS before patching authored styles. Loop playback resumes after commit.
-    this.animationPlayer?.stop(current.element)
-    this.changedBlockElements.add(current.element)
 
     // A renderer that implements `patch` owns its whole subtree: the engine
     // hands over the mounted node and stops tracking children. This keeps
     // stateful renderer DOM from being clobbered by syncElement.
-    const patchingRenderer = this.renderers.find(candidate => candidate.canRender(next))
-    if (patchingRenderer?.patch) {
-      patchingRenderer.patch(renderContext, current, next)
+    const {renderer, isBuiltin} = this.findRenderer(next)
+    if (renderer.patch) {
+      if (snapshotsAreEqual(current.snapshot, next)) {
+        return current
+      }
+      this.animationPlayer?.stop(current.element)
+      this.changedBlockElements.add(current.element)
+      if (next.props?.animation) {
+        this.animationsDirty = true
+      }
+      renderer.patch(renderContext, current, next)
       return {
         snapshot: next,
         element: current.element,
@@ -256,14 +351,23 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     }
 
     if (next.nodeType === "editable" || next.nodeType === "void") {
-      if (this.tryApplyEditableDelta(current, next)) {
+      if (snapshotsAreEqual(current.snapshot, next)) {
+        return current
+      }
+      // Restore transient CSS before patching authored styles. Loop playback resumes after commit.
+      this.animationPlayer?.stop(current.element)
+      this.changedBlockElements.add(current.element)
+      if (next.props?.animation) {
+        this.animationsDirty = true
+      }
+      if (this.tryApplyEditableDelta(current, next, renderContext)) {
         return {
           snapshot: next,
           element: current.element,
           children: [],
         }
       }
-      const fresh = this.renderBlock(next, renderContext)
+      const fresh = this.renderBlock(next, renderContext, renderer)
       this.syncElement(current.element, fresh)
       return {
         snapshot: next,
@@ -271,10 +375,22 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
         children: [],
       }
     }
+
+    const selfChanged =
+      !propsEqual(current.snapshot.props, next.props) ||
+      !metaEqual(current.snapshot.meta, next.meta)
 
     const currentChildContainer = resolveChildContainer(current.element, current.snapshot)
     if (!currentChildContainer) {
-      const fresh = this.renderBlock(next, renderContext)
+      if (!selfChanged && snapshotsAreEqual(current.snapshot, next)) {
+        return current
+      }
+      this.animationPlayer?.stop(current.element)
+      this.changedBlockElements.add(current.element)
+      if (next.props?.animation) {
+        this.animationsDirty = true
+      }
+      const fresh = this.renderBlock(next, renderContext, renderer)
       this.syncElement(current.element, fresh)
       return {
         snapshot: next,
@@ -283,47 +399,79 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
       }
     }
 
-    const fresh = this.renderBlock(next, renderContext)
-    const freshChildContainer = resolveChildContainer(fresh, next)
-    if (
-      currentChildContainer === current.element ||
-      !freshChildContainer ||
-      freshChildContainer === fresh
-    ) {
-      this.syncElement(current.element, fresh, false)
-    } else {
-      currentChildContainer.setAttribute(
-        'data-bc-snapshot-preserve-children',
-        '',
-      )
-      freshChildContainer.setAttribute(
-        'data-bc-snapshot-preserve-children',
-        '',
-      )
-      this.syncElement(current.element, fresh)
-      currentChildContainer.removeAttribute(
-        'data-bc-snapshot-preserve-children',
-      )
+    if (selfChanged) {
+      this.animationPlayer?.stop(current.element)
+      this.changedBlockElements.add(current.element)
+      if (next.props?.animation) {
+        this.animationsDirty = true
+      }
+
+      const shellSnapshot =
+        isBuiltin && SHALLOW_BUILTIN_CONTAINER_FLAVOURS.has(`${next.flavour}`)
+          ? ({...next, children: [] as BlockSnapshot[]} as BlockSnapshot)
+          : next
+      const fresh = this.renderBlock(shellSnapshot, renderContext, renderer)
+      const freshChildContainer = resolveChildContainer(fresh, next)
+      if (
+        currentChildContainer === current.element ||
+        !freshChildContainer ||
+        freshChildContainer === fresh
+      ) {
+        this.syncElement(current.element, fresh, false)
+      } else {
+        currentChildContainer.setAttribute(
+          'data-bc-snapshot-preserve-children',
+          '',
+        )
+        freshChildContainer.setAttribute(
+          'data-bc-snapshot-preserve-children',
+          '',
+        )
+        this.syncElement(current.element, fresh)
+        currentChildContainer.removeAttribute(
+          'data-bc-snapshot-preserve-children',
+        )
+      }
     }
 
-    const childContainer = resolveChildContainer(current.element, next)
+    const childContainer = selfChanged
+      ? resolveChildContainer(current.element, next)
+      : currentChildContainer
     if (!childContainer) {
       return this.mountNode(next, renderContext)
     }
 
+    const nextBlockChildren = this.getBlockChildren(next)
     const children = patchChildren({
       parent: childContainer,
       currentChildren: current.children,
-      nextSnapshots: this.getBlockChildren(next),
+      nextSnapshots: nextBlockChildren,
       renderContext,
       patchNode: (mounted, snapshot) => this.patchNode(mounted, snapshot, renderContext),
       mountNode: (snapshot) => this.mountNode(snapshot, renderContext),
     })
+
+    let childrenChanged = children.length !== current.children.length
+    if (!childrenChanged) {
+      for (let i = 0; i < children.length; i += 1) {
+        if (children[i] !== current.children[i]) {
+          childrenChanged = true
+          break
+        }
+      }
+    }
+
+    if (!selfChanged && !childrenChanged) {
+      return current
+    }
+
     projectParagraphSiblingSpacing(
-      this.getBlockChildren(next),
+      nextBlockChildren,
       children.map(child => child.element),
     )
-    projectAbsolutePlaneChildren(current.element, next)
+    if (next.flavour === "placement-layout" || next.flavour === "object-group") {
+      projectAbsolutePlaneChildren(current.element, next)
+    }
 
     return {
       snapshot: next,
@@ -335,9 +483,13 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
   private flushEnhancements(tasks: SnapshotEnhancementTask[]) {
     // Container patching also renders temporary shells. Only mounted targets
     // own work; unchanged blocks retain their pending render across updates.
-    const queuedTasks = Array.from(new Map(tasks
-      .filter(task => this.container?.contains(task.target))
-      .map(task => [task.key, task])).values())
+    const queuedMap = new Map<string, SnapshotEnhancementTask>()
+    for (const task of tasks) {
+      if (this.container?.contains(task.target)) {
+        queuedMap.set(task.key, task)
+      }
+    }
+    const queuedTasks = Array.from(queuedMap.values())
     const nextKeys = new Map<Element, Set<string>>()
     queuedTasks.forEach(task => {
       const keys = nextKeys.get(task.target) ?? new Set<string>()
@@ -359,6 +511,11 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
       cleanup()
       this.enhancementCleanups.delete(key)
     })
+    this.enhancementDebounceTimers.forEach((entry, target) => {
+      if (!isStale(entry.key, target)) return
+      clearTimeout(entry.timer)
+      this.enhancementDebounceTimers.delete(target)
+    })
     this.changedBlockElements.clear()
 
     const defaultPolicy = this.options.resourcePolicy ?? "eager"
@@ -369,7 +526,18 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     queuedTasks.forEach((task) => {
       const active = this.activeEnhancements.get(task.key)
       const waiting = this.enhancementCleanups.get(task.key)
-      if (active?.target === task.target || waiting?.target === task.target) return
+      const debounced = this.enhancementDebounceTimers.get(task.target)
+      if (
+        active?.target === task.target ||
+        waiting?.target === task.target ||
+        debounced?.key === task.key
+      ) {
+        return
+      }
+      if (debounced) {
+        clearTimeout(debounced.timer)
+        this.enhancementDebounceTimers.delete(task.target)
+      }
       active?.controller.abort()
       this.activeEnhancements.delete(task.key)
       waiting?.cleanup()
@@ -384,7 +552,7 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
           observer.disconnect()
           this.enhancementCleanups.delete(task.key)
           if (!this.container?.contains(task.target)) return
-          this.activateEnhancement(task)
+          this.scheduleOrActivateEnhancement(task)
         }, {
           rootMargin: "300px 0px 300px 0px",
           threshold: 0,
@@ -396,13 +564,69 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
         return
       }
 
-      this.activateEnhancement(task)
+      this.scheduleOrActivateEnhancement(task)
     })
+  }
+
+  private scheduleOrActivateEnhancement(task: SnapshotEnhancementTask) {
+    if (this.enhancementCache.has(task.key)) {
+      const cached = this.enhancementCache.get(task.key)
+      this.enhancementCache.delete(task.key)
+      this.enhancementCache.set(task.key, cached)
+      task.apply(cached)
+      return
+    }
+
+    const delayMs = this.resolveEnhancementDelayMs(task)
+    if (delayMs > 0) {
+      const existing = this.enhancementDebounceTimers.get(task.target)
+      if (existing) {
+        clearTimeout(existing.timer)
+      }
+      const timer = setTimeout(() => {
+        if (this.enhancementDebounceTimers.get(task.target)?.timer === timer) {
+          this.enhancementDebounceTimers.delete(task.target)
+        }
+        if (!this.container?.contains(task.target)) {
+          return
+        }
+        this.activateEnhancement(task)
+      }, delayMs)
+      this.enhancementDebounceTimers.set(task.target, {
+        key: task.key,
+        timer,
+        task,
+      })
+      return
+    }
+
+    this.activateEnhancement(task)
+  }
+
+  private resolveEnhancementDelayMs(task: SnapshotEnhancementTask): number {
+    const policy = this.internalOptions.streamingEnhancementPolicy
+    if (!policy) {
+      return 0
+    }
+    if (task.key.startsWith("code-highlight:")) {
+      return policy.codeHighlightDebounceMs ?? 0
+    }
+    if (task.key.startsWith("mermaid:")) {
+      if (!this.enhancementTargetLeadingDone.has(task.target)) {
+        this.enhancementTargetLeadingDone.add(task.target)
+        return 0
+      }
+      return policy.mermaidThrottleMs ?? 0
+    }
+    return 0
   }
 
   private activateEnhancement(task: SnapshotEnhancementTask) {
     if (this.enhancementCache.has(task.key)) {
-      task.apply(this.enhancementCache.get(task.key))
+      const cached = this.enhancementCache.get(task.key)
+      this.enhancementCache.delete(task.key)
+      this.enhancementCache.set(task.key, cached)
+      task.apply(cached)
       return
     }
 
@@ -418,7 +642,7 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
         if (controller.signal.aborted || !this.container?.contains(task.target)) {
           return
         }
-        this.enhancementCache.set(task.key, value)
+        this.setEnhancementCache(task, value)
         task.apply(value)
       })
       .catch(() => {
@@ -430,7 +654,26 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
       })
   }
 
+  private setEnhancementCache(task: SnapshotEnhancementTask, value: unknown): void {
+    const previousKey = this.enhancementTargetLastKey.get(task.target)
+    if (previousKey && previousKey !== task.key) {
+      this.enhancementCache.delete(previousKey)
+    }
+    this.enhancementTargetLastKey.set(task.target, task.key)
+    if (this.enhancementCache.has(task.key)) {
+      this.enhancementCache.delete(task.key)
+    }
+    this.enhancementCache.set(task.key, value)
+    while (this.enhancementCache.size > MAX_ENHANCEMENT_CACHE_ENTRIES) {
+      const oldestKey = this.enhancementCache.keys().next().value
+      if (oldestKey === undefined) break
+      this.enhancementCache.delete(oldestKey)
+    }
+  }
+
   private cancelEnhancements() {
+    this.enhancementDebounceTimers.forEach(({timer}) => clearTimeout(timer))
+    this.enhancementDebounceTimers.clear()
     this.activeEnhancements.forEach(({controller}) => controller.abort())
     this.activeEnhancements.clear()
     this.enhancementCleanups.forEach(({cleanup}) => cleanup())
@@ -439,6 +682,9 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
   }
 
   private disposeDetachedRenderedResources(): void {
+    if (this.renderDisposables.size === 0) {
+      return
+    }
     const container = this.container
     this.renderDisposables.forEach((cleanup, target) => {
       if (container?.contains(target)) return
@@ -452,15 +698,19 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     this.renderDisposables.clear()
   }
 
-  private getBlockChildren(snapshot: IBlockSnapshot): IBlockSnapshot[] {
-    return Array.isArray(snapshot.children) ? snapshot.children as IBlockSnapshot[] : []
+  private getBlockChildren(snapshot: BlockSnapshot): BlockSnapshot[] {
+    return Array.isArray(snapshot.children) ? snapshot.children as BlockSnapshot[] : []
   }
 
-  private canPatch(current: IBlockSnapshot, next: IBlockSnapshot): boolean {
+  private canPatch(current: BlockSnapshot, next: BlockSnapshot): boolean {
     return current.id === next.id && current.flavour === next.flavour && current.nodeType === next.nodeType
   }
 
-  private tryApplyEditableDelta(current: MountedSnapshotNode, next: IBlockSnapshot): boolean {
+  private tryApplyEditableDelta(
+    current: MountedSnapshotNode,
+    next: BlockSnapshot,
+    renderContext: SnapshotRenderContext,
+  ): boolean {
     if (next.nodeType !== "editable" || current.snapshot.nodeType !== "editable") {
       return false
     }
@@ -487,6 +737,21 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
     }
     const editContainer = current.element.querySelector(".edit-container") as HTMLElement | null
     if (!editContainer) {
+      return false
+    }
+    // 0) Code-block line-aware pure-append fast path — keeps existing <c-line>
+    //    rows intact while splitting appended newlines into canonical <c-line>
+    //    elements and rescheduling syntax highlighting (debounced during streaming).
+    if (next.flavour === "code") {
+      const appendedCode = tryAppendCodeDelta(editContainer, oldDelta, newDelta)
+      if (appendedCode) {
+        scheduleCodeBlockHighlight(editContainer, next, renderContext)
+        return true
+      }
+      if (tryAppendOnlyDelta(editContainer, oldDelta, newDelta, this.inlineEmbeds)) {
+        scheduleCodeBlockHighlight(editContainer, next, renderContext)
+        return true
+      }
       return false
     }
     // 1) Pure-append fast path — works even when the container has been restructured
@@ -531,6 +796,7 @@ function syncAttributes(target: Element, source: Element) {
       target.setAttribute(name, value)
     }
   })
+  invalidateParagraphSiblingSpacing(target)
 }
 
 function syncChildNodes(target: Node, source: Node) {
@@ -591,34 +857,107 @@ function syncChildNodes(target: Node, source: Node) {
   }
 }
 
-function snapshotsAreEqual(a: IBlockSnapshot, b: IBlockSnapshot): boolean {
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== "object" || a === null || typeof b !== "object" || b === null) {
+    return false
+  }
+  const aIsArray = Array.isArray(a)
+  if (aIsArray !== Array.isArray(b)) {
+    return false
+  }
+  if (aIsArray) {
+    const arrA = a as unknown[]
+    const arrB = b as unknown[]
+    if (arrA.length !== arrB.length) return false
+    for (let i = 0; i < arrA.length; i += 1) {
+      if (!deepEqual(arrA[i], arrB[i])) return false
+    }
+    return true
+  }
+  const objA = a as Record<string, unknown>
+  const objB = b as Record<string, unknown>
+  const keysA = Object.keys(objA)
+  const keysB = Object.keys(objB)
+  let countA = 0
+  for (let i = 0; i < keysA.length; i += 1) {
+    const key = keysA[i]!
+    const valueA = objA[key]
+    if (valueA === undefined) continue
+    countA += 1
+    if (!deepEqual(valueA, objB[key])) return false
+  }
+  let countB = 0
+  for (let i = 0; i < keysB.length; i += 1) {
+    if (objB[keysB[i]!] !== undefined) countB += 1
+  }
+  return countA === countB
+}
+
+function snapshotsAreEqual(a: BlockSnapshot, b: BlockSnapshot): boolean {
   if (a === b) return true
   if (a.id !== b.id || a.flavour !== b.flavour || a.nodeType !== b.nodeType) return false
-  return JSON.stringify(a) === JSON.stringify(b)
+  if (!propsEqual(a.props, b.props)) return false
+  if (!metaEqual(a.meta, b.meta)) return false
+  return deepEqual(a.children, b.children)
 }
 
-function propsEqual(a: IBlockSnapshot["props"], b: IBlockSnapshot["props"]): boolean {
-  return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {})
+function propsEqual(a: BlockSnapshot["props"], b: BlockSnapshot["props"]): boolean {
+  if (a === b) return true
+  return deepEqual(a ?? {}, b ?? {})
 }
 
-function metaEqual(a: IBlockSnapshot["meta"], b: IBlockSnapshot["meta"]): boolean {
-  return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {})
+function metaEqual(a: BlockSnapshot["meta"], b: BlockSnapshot["meta"]): boolean {
+  if (a === b) return true
+  return deepEqual(a ?? {}, b ?? {})
 }
 
 function deltaAttributesEqual(
   a?: DeltaInsert["attributes"],
   b?: DeltaInsert["attributes"],
 ): boolean {
-  return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {})
+  if (a === b) return true
+  return deepEqual(a ?? {}, b ?? {})
 }
 
 function deltaUnitEqual(a: DeltaInsert, b: DeltaInsert): boolean {
+  if (a === b) return true
   if (!deltaAttributesEqual(a.attributes, b.attributes)) return false
   if (typeof a.insert === "string" && typeof b.insert === "string") {
     return a.insert === b.insert
   }
   if (typeof a.insert !== "object" || typeof b.insert !== "object") return false
-  return JSON.stringify(a.insert) === JSON.stringify(b.insert)
+  return deepEqual(a.insert, b.insert)
+}
+
+function tryAppendCodeDelta(
+  container: HTMLElement,
+  oldDelta: DeltaInsert[],
+  newDelta: DeltaInsert[],
+): boolean {
+  if (container.lastElementChild?.localName !== "c-line") {
+    return false
+  }
+  let oldText = ""
+  for (const item of oldDelta) {
+    if (typeof item.insert !== "string") return false
+    if (item.attributes && Object.keys(item.attributes).length > 0) return false
+    oldText += item.insert
+  }
+  let newText = ""
+  for (const item of newDelta) {
+    if (typeof item.insert !== "string") return false
+    if (item.attributes && Object.keys(item.attributes).length > 0) return false
+    newText += item.insert
+  }
+  if (!newText.startsWith(oldText)) {
+    return false
+  }
+  const extra = newText.slice(oldText.length)
+  if (!extra) {
+    return true
+  }
+  return appendCodeLineText(container, extra)
 }
 
 function applyInlineDelta(

@@ -1,4 +1,6 @@
 import type { Root, RootContentMap } from 'mdast';
+export type { Options as RemarkDirectiveOptions } from 'remark-directive';
+export type { Options as RemarkMathOptions } from 'remark-math';
 
 export type Markdown = string;
 

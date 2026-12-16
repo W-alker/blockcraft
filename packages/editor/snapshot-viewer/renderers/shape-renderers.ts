@@ -3,13 +3,13 @@ import {
   getShapeDefinition,
   normalizeCustomShapeGeometry,
   normalizeShapeProps,
+  resolveAdjustedShapeTextInsets,
   resolveShapeRenderGeometry,
   shapeGradientToSvgVector,
   type ShapeBlockProps,
-} from '../../blocks/shape-block'
-import {resolveAdjustedShapeTextInsets} from '../../blocks/shape-block/shape-adjustments'
+} from '@ccc/blockcraft/snapshot-viewer/specs'
+import type {BlockSnapshot} from '@ccc/blockcraft/framework/model'
 import {
-  type IBlockSnapshot,
   normalizeBlockObjectFormat,
   objectEffectsFilter,
   objectLineArrowPath,
@@ -20,8 +20,8 @@ import {
   objectPaintTextColor,
   objectPicturePreserveAspectRatio,
   objectTextTransformCss,
-  resolveObjectTextFontFamily,
-} from '../../framework'
+} from '@ccc/blockcraft/framework/block-std/block/object-format'
+import {resolveObjectTextFontFamily} from '@ccc/blockcraft/framework/block-std/typography'
 import {createBlockShell} from '../dom/create-block-shell'
 import type {SnapshotBlockRenderer} from '../types'
 
@@ -182,7 +182,7 @@ export function createShapeRenderers(): SnapshotBlockRenderer[] {
       const textTransform = objectTextTransformCss(textStyle.transform)
       if (textTransform) transforms.push(textTransform)
       text.style.transform = transforms.join(' ')
-      for (const child of snapshot.children as IBlockSnapshot[]) {
+      for (const child of snapshot.children as BlockSnapshot[]) {
         text.append(ctx.renderBlock(child))
       }
       if (definition.supportsText === false) text.hidden = true

@@ -1,6 +1,6 @@
 import {ChangeDetectionStrategy, Component, ElementRef, HostBinding, inject, Input} from '@angular/core';
 import {CsIconComponent, CsIconRegistry} from '@cses/ui';
-import {registerBlockCraftIcons} from '../svg-icon/blockcraft-color-icons';
+import {registerBlockCraftIcons} from '@ccc/blockcraft/components/svg-icon';
 
 @Component({
   selector: 'bc-float-toolbar-item',

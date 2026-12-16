@@ -2,7 +2,7 @@ import * as Y from "yjs";
 import {BehaviorSubject, Subject} from "rxjs";
 import {HtmlAdapter} from "../../../adapters/html-adapter/html-adapter";
 import {MarkdownAdapter} from "../../../adapters/markdown-adapter/markdown-adapter";
-import {yneTableToSnapshot} from "../../../adapters/sources/yne/table-converter";
+import {yneTableToSnapshot} from "../../../editor/sources/yne/table-converter";
 import {
   BulletBlockSchema,
   ParagraphBlockSchema,

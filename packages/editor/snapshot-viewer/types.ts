@@ -1,6 +1,4 @@
-import {IBlockSnapshot} from "../framework/block-std/types/block.type";
-import {InlineModel} from "../framework/block-std/types/inline.type";
-import {DeltaInsertEmbed} from "../framework/block-std/types/delta.type";
+import type {BlockSnapshot, DeltaInsertEmbed, InlineModel} from "@ccc/blockcraft/framework/model";
 
 export interface SnapshotViewerOptions {
   /** Play configured CSS object animations on visibility. Set false for static thumbnails/exports. */
@@ -37,13 +35,13 @@ export interface SnapshotViewerOptions {
 export type SnapshotInlineEmbedRenderer = (delta: DeltaInsertEmbed) => HTMLElement
 
 export interface SnapshotRenderer {
-  render(container: HTMLElement, snapshot: IBlockSnapshot | IBlockSnapshot[]): void
-  update(snapshot: IBlockSnapshot | IBlockSnapshot[]): void
+  render(container: HTMLElement, snapshot: BlockSnapshot | BlockSnapshot[]): void
+  update(snapshot: BlockSnapshot | BlockSnapshot[]): void
   destroy(): void
 }
 
 export interface NormalizedSnapshot {
-  root: IBlockSnapshot
+  root: BlockSnapshot
 }
 
 export interface SnapshotRenderResult {
@@ -51,13 +49,13 @@ export interface SnapshotRenderResult {
 }
 
 export interface MountedSnapshotNode {
-  snapshot: IBlockSnapshot
+  snapshot: BlockSnapshot
   element: HTMLElement
   children: MountedSnapshotNode[]
 }
 
 export interface SnapshotRenderContext {
-  renderBlock(snapshot: IBlockSnapshot): HTMLElement
+  renderBlock(snapshot: BlockSnapshot): HTMLElement
   createInlineContent(model: InlineModel): DocumentFragment
   scheduleEnhancement(task: SnapshotEnhancementTask): void
   registerDisposable?(target: Element, cleanup: () => void): void
@@ -65,9 +63,9 @@ export interface SnapshotRenderContext {
 }
 
 export interface SnapshotBlockRenderer {
-  canRender(snapshot: IBlockSnapshot): boolean
-  render(ctx: SnapshotRenderContext, snapshot: IBlockSnapshot): SnapshotRenderResult
-  patch?(ctx: SnapshotRenderContext, current: MountedSnapshotNode, next: IBlockSnapshot): void
+  canRender(snapshot: BlockSnapshot): boolean
+  render(ctx: SnapshotRenderContext, snapshot: BlockSnapshot): SnapshotRenderResult
+  patch?(ctx: SnapshotRenderContext, current: MountedSnapshotNode, next: BlockSnapshot): void
 }
 
 export type SnapshotResourcePolicy = "eager" | "visible" | "off"

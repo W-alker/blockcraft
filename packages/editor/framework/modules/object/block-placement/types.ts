@@ -1,38 +1,16 @@
 import type {
   BlockPlacementLayer,
   BlockPlacementMode,
-  IBlockProps,
 } from '../../../block-std/types'
 
-export const BLOCK_PLACEMENT_LAYOUT_FLAVOUR = 'placement-layout' as const
-export const BLOCK_OBJECT_GROUP_FLAVOUR = 'object-group' as const
-/** Visual-only outset of the group selection frame; never part of its content plane. */
-export const BLOCK_OBJECT_GROUP_PADDING = 4
-
-export interface BlockObjectGroupProps extends IBlockProps {
-  /** Content-plane dimensions, excluding the external selection frame. */
-  width: number
-  height: number
-}
-
-const MIN_OBJECT_GROUP_CONTENT_SIZE = 1
-const DEFAULT_OBJECT_GROUP_SIZE = MIN_OBJECT_GROUP_CONTENT_SIZE
-
-const normalizeGroupLength = (value: unknown): number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? Math.max(DEFAULT_OBJECT_GROUP_SIZE, value)
-    : DEFAULT_OBJECT_GROUP_SIZE
-
-export function normalizeBlockObjectGroupProps(
-  props: Partial<BlockObjectGroupProps> | null | undefined,
-): BlockObjectGroupProps {
-  return {
-    width: normalizeGroupLength(props?.width),
-    height: normalizeGroupLength(props?.height),
-  }
-}
-
-export type BlockPlacementDragState = 'idle' | 'armed' | 'dragging'
+export {
+  BLOCK_PLACEMENT_LAYOUT_FLAVOUR,
+  BLOCK_OBJECT_GROUP_FLAVOUR,
+  BLOCK_OBJECT_GROUP_PADDING,
+  normalizeBlockObjectGroupProps,
+  type BlockObjectGroupProps,
+  type BlockPlacementDragState,
+} from '@ccc/blockcraft/framework/block-std/primitives'
 
 /** One-shot alignment commands for objects in the same placement plane. */
 export type BlockObjectAlignment =

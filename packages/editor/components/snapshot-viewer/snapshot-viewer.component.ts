@@ -10,10 +10,14 @@ import {
   inject,
 } from "@angular/core";
 import {CsIconRegistry} from "@cses/ui";
-import {registerBlockCraftIcons} from "../svg-icon/blockcraft-color-icons";
-import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
-import {createSnapshotRenderer} from "../../snapshot-viewer/create-snapshot-renderer";
-import {SnapshotRenderer, SnapshotViewerOptions} from "../../snapshot-viewer/types";
+import {registerBlockCraftIcons} from "@ccc/blockcraft/components/svg-icon";
+import type {BlockSnapshot} from "@ccc/blockcraft/framework/model";
+import {
+  createSnapshotRenderer,
+  type SnapshotRenderer,
+  type SnapshotViewerOptions,
+} from "@ccc/blockcraft/snapshot-viewer";
+import {createMaterialRenderers} from "./material-renderers";
 
 @Component({
   selector: "bc-snapshot-viewer",
@@ -25,7 +29,7 @@ import {SnapshotRenderer, SnapshotViewerOptions} from "../../snapshot-viewer/typ
   },
 })
 export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDestroy {
-  @Input() snapshot: IBlockSnapshot | IBlockSnapshot[] | null = null
+  @Input() snapshot: BlockSnapshot | BlockSnapshot[] | null = null
   @Input() options: SnapshotViewerOptions = {}
 
   private readonly csIconRegistry = inject(CsIconRegistry, {optional: true})
@@ -80,6 +84,10 @@ export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDest
   private getResolvedOptions(): SnapshotViewerOptions {
     return {
       ...this.options,
+      blockRenderers: [
+        ...(this.options.blockRenderers ?? []),
+        ...createMaterialRenderers(),
+      ],
       resolveSvgIcon: this.options.resolveSvgIcon ?? (async (name: string) => {
         try {
           const registered = this.csIconRegistry?.resolveNamespaced(name)

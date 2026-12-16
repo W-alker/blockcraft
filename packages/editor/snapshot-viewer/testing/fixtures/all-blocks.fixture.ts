@@ -1,32 +1,32 @@
-import {BlockNodeType, IBlockSnapshot} from "../../../framework/block-std/types/block.type";
+import {BlockNodeType, type BlockSnapshot} from "@ccc/blockcraft/framework/model";
 
 export interface SnapshotViewerFixture {
-  minimalParagraphDoc: IBlockSnapshot
-  headingParagraph: IBlockSnapshot
-  bullet: IBlockSnapshot
-  ordered: IBlockSnapshot
-  todo: IBlockSnapshot
-  blockquote: IBlockSnapshot
-  caption: IBlockSnapshot
-  callout: IBlockSnapshot
-  divider: IBlockSnapshot
-  columns: IBlockSnapshot
-  frame: IBlockSnapshot
-  table: IBlockSnapshot
-  code: IBlockSnapshot
-  image: IBlockSnapshot
-  video: IBlockSnapshot
-  audio: IBlockSnapshot
-  attachment: IBlockSnapshot
-  bookmark: IBlockSnapshot
-  formula: IBlockSnapshot
-  mermaid: IBlockSnapshot
-  figmaEmbed: IBlockSnapshot
-  juejinEmbed: IBlockSnapshot
+  minimalParagraphDoc: BlockSnapshot
+  headingParagraph: BlockSnapshot
+  bullet: BlockSnapshot
+  ordered: BlockSnapshot
+  todo: BlockSnapshot
+  blockquote: BlockSnapshot
+  caption: BlockSnapshot
+  callout: BlockSnapshot
+  divider: BlockSnapshot
+  columns: BlockSnapshot
+  frame: BlockSnapshot
+  table: BlockSnapshot
+  code: BlockSnapshot
+  image: BlockSnapshot
+  video: BlockSnapshot
+  audio: BlockSnapshot
+  attachment: BlockSnapshot
+  bookmark: BlockSnapshot
+  formula: BlockSnapshot
+  mermaid: BlockSnapshot
+  figmaEmbed: BlockSnapshot
+  juejinEmbed: BlockSnapshot
 }
 
 export function createAllBlocksFixture(): SnapshotViewerFixture {
-  const paragraph: IBlockSnapshot = {
+  const paragraph: BlockSnapshot = {
     id: "paragraph-1",
     flavour: "paragraph",
     nodeType: BlockNodeType.editable,
@@ -39,7 +39,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     ]
   }
 
-  const headingParagraph: IBlockSnapshot = {
+  const headingParagraph: BlockSnapshot = {
     id: "paragraph-heading-1",
     flavour: "paragraph",
     nodeType: BlockNodeType.editable,
@@ -51,7 +51,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [{insert: "Heading paragraph"}],
   }
 
-  const bullet: IBlockSnapshot = {
+  const bullet: BlockSnapshot = {
     id: "bullet-1",
     flavour: "bullet",
     nodeType: BlockNodeType.editable,
@@ -62,7 +62,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [{insert: "Bullet item"}],
   }
 
-  const ordered: IBlockSnapshot = {
+  const ordered: BlockSnapshot = {
     id: "ordered-1",
     flavour: "ordered",
     nodeType: BlockNodeType.editable,
@@ -74,7 +74,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [{insert: "Ordered item"}],
   }
 
-  const todo: IBlockSnapshot = {
+  const todo: BlockSnapshot = {
     id: "todo-1",
     flavour: "todo",
     nodeType: BlockNodeType.editable,
@@ -87,7 +87,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [{insert: "Done item"}],
   }
 
-  const blockquote: IBlockSnapshot = {
+  const blockquote: BlockSnapshot = {
     id: "blockquote-1",
     flavour: "blockquote",
     nodeType: BlockNodeType.editable,
@@ -98,7 +98,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [{insert: "Quoted text"}],
   }
 
-  const caption: IBlockSnapshot = {
+  const caption: BlockSnapshot = {
     id: "caption-1",
     flavour: "caption",
     nodeType: BlockNodeType.editable,
@@ -110,7 +110,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [{insert: "Caption text"}],
   }
 
-  const callout: IBlockSnapshot = {
+  const callout: BlockSnapshot = {
     id: "callout-1",
     flavour: "callout",
     nodeType: BlockNodeType.block,
@@ -135,7 +135,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     ],
   }
 
-  const divider: IBlockSnapshot = {
+  const divider: BlockSnapshot = {
     id: "divider-1",
     flavour: "divider",
     nodeType: BlockNodeType.void,
@@ -147,7 +147,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const columns: IBlockSnapshot = {
+  const columns: BlockSnapshot = {
     id: "columns-1",
     flavour: "columns",
     nodeType: BlockNodeType.block,
@@ -198,7 +198,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     ],
   }
 
-  const frame: IBlockSnapshot = {
+  const frame: BlockSnapshot = {
     id: "frame-1",
     flavour: "frame" as any,
     nodeType: BlockNodeType.block,
@@ -220,7 +220,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     ],
   }
 
-  const table: IBlockSnapshot = {
+  const table: BlockSnapshot = {
     id: "table-1",
     flavour: "table",
     nodeType: BlockNodeType.block,
@@ -286,7 +286,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     ],
   }
 
-  const code: IBlockSnapshot = {
+  const code: BlockSnapshot = {
     id: "code-1",
     flavour: "code",
     nodeType: BlockNodeType.editable,
@@ -299,7 +299,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [{insert: "const x = 1;"}],
   }
 
-  const image: IBlockSnapshot = {
+  const image: BlockSnapshot = {
     id: "image-1",
     flavour: "image",
     nodeType: BlockNodeType.block,
@@ -312,7 +312,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [caption],
   }
 
-  const video: IBlockSnapshot = {
+  const video: BlockSnapshot = {
     id: "video-1",
     flavour: "video",
     nodeType: BlockNodeType.void,
@@ -326,7 +326,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const audio: IBlockSnapshot = {
+  const audio: BlockSnapshot = {
     id: "audio-1",
     flavour: "audio",
     nodeType: BlockNodeType.void,
@@ -339,7 +339,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const attachment: IBlockSnapshot = {
+  const attachment: BlockSnapshot = {
     id: "attachment-1",
     flavour: "attachment",
     nodeType: BlockNodeType.void,
@@ -354,7 +354,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const bookmark: IBlockSnapshot = {
+  const bookmark: BlockSnapshot = {
     id: "bookmark-1",
     flavour: "bookmark",
     nodeType: BlockNodeType.void,
@@ -365,7 +365,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const formula: IBlockSnapshot = {
+  const formula: BlockSnapshot = {
     id: "formula-1",
     flavour: "formula",
     nodeType: BlockNodeType.void,
@@ -376,7 +376,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const mermaid: IBlockSnapshot = {
+  const mermaid: BlockSnapshot = {
     id: "mermaid-1",
     flavour: "mermaid",
     nodeType: BlockNodeType.block,
@@ -398,7 +398,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     ],
   }
 
-  const figmaEmbed: IBlockSnapshot = {
+  const figmaEmbed: BlockSnapshot = {
     id: "figma-embed-1",
     flavour: "figma-embed",
     nodeType: BlockNodeType.void,
@@ -411,7 +411,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const juejinEmbed: IBlockSnapshot = {
+  const juejinEmbed: BlockSnapshot = {
     id: "juejin-embed-1",
     flavour: "juejin-embed",
     nodeType: BlockNodeType.void,
@@ -423,7 +423,7 @@ export function createAllBlocksFixture(): SnapshotViewerFixture {
     children: [],
   }
 
-  const root: IBlockSnapshot = {
+  const root: BlockSnapshot = {
     id: "root-1",
     flavour: "root",
     nodeType: BlockNodeType.root,

@@ -1,9 +1,8 @@
 import type {DocFilePort} from '@ccc/blockcraft/framework/ports';
 import {ASTWalker} from "../base/ast-walker";
 import {Markdown, MarkdownAST} from "./type";
-import {BlockNodeType} from '@ccc/blockcraft/framework/model';
-import {generateId} from '../../framework/utils/id';
-import {IBlockSnapshot} from '../../framework/block-std/types/block.type';
+import {BlockNodeType, type BlockSnapshot as IBlockSnapshot} from '@ccc/blockcraft/framework/model';
+import {generateId} from '@ccc/blockcraft/framework/block-std/primitives';
 import type {Root} from 'mdast';
 import {BlockMarkdownAdapterMatcher} from "./block-adapter";
 import {AdapterContext} from "../types";
@@ -17,6 +16,7 @@ import {
   type MarkdownAdapterProfile,
 } from '../registry';
 import {parseMarkdownAst, stringifyMarkdownAst} from './markdown-processor';
+import {walkMarkdownAstToBlockSnapshot} from './walk-markdown-ast';
 
 export class MarkdownAdapter extends ASTWalker<MarkdownAST, IBlockSnapshot> {
   deltaConverter: MarkdownDeltaConverter;
@@ -97,59 +97,12 @@ export class MarkdownAdapter extends ASTWalker<MarkdownAST, IBlockSnapshot> {
   private _traverseMarkdown = (
     markdown: MarkdownAST,
     snapshot: IBlockSnapshot,
-    // assets?: AssetsManager
-  ) => {
-    const walker = new ASTWalker<MarkdownAST, IBlockSnapshot>();
-    walker.setONodeTypeGuard(
-      (node): node is MarkdownAST =>
-        !Array.isArray(node) &&
-        'type' in (node as object) &&
-        (node as MarkdownAST).type !== undefined
-    );
-    walker.setEnter(async (o, context) => {
-      for (const matcher of this.blockMatchers) {
-        if (matcher.toMatch(o)) {
-          const adapterContext: AdapterContext<
-            MarkdownAST,
-            IBlockSnapshot,
-            MarkdownDeltaConverter
-          > = {
-            walker,
-            fileManager: this.fileService,
-            walkerContext: context,
-            configs: this.adapterConfigs,
-            // job: this.job,
-            deltaConverter: this.deltaConverter,
-            // textBuffer: { content: '' },
-            // assets,
-          };
-          await matcher.toBlockSnapshot.enter?.(o, adapterContext);
-          if (matcher.consumes) break;
-        }
-      }
-    });
-    walker.setLeave(async (o, context) => {
-      for (const matcher of this.blockMatchers) {
-        if (matcher.toMatch(o)) {
-          const adapterContext: AdapterContext<
-            MarkdownAST,
-            IBlockSnapshot,
-            MarkdownDeltaConverter
-          > = {
-            walker,
-            walkerContext: context,
-            configs: this.adapterConfigs,
-            // job: this.job,
-            deltaConverter: this.deltaConverter,
-            fileManager: this.fileService
-          };
-          await matcher.toBlockSnapshot.leave?.(o, adapterContext);
-          if (matcher.consumes) break;
-        }
-      }
-    });
-    return walker.walk(markdown, snapshot);
-  };
+  ) => walkMarkdownAstToBlockSnapshot(markdown, snapshot, {
+    blockMatchers: this.blockMatchers,
+    fileService: this.fileService,
+    adapterConfigs: this.adapterConfigs,
+    deltaConverter: this.deltaConverter,
+  });
 
   private _traverseSnapshot = async (
     snapshot: IBlockSnapshot,

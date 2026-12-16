@@ -10,13 +10,11 @@ import {
 import setAttributes from "./setAttributes";
 import {getAttributesFrom} from "./getAttributes";
 
-export type EmbedConverter = {
-  toDelta: EmbedViewToDelta
-  toView: CreateEmbedView
-  onDestroy?: (element: HTMLElement, delta: DeltaInsertEmbed) => void
-}
-export type CreateEmbedView = (delta: DeltaInsertEmbed) => HTMLElement
-export type EmbedViewToDelta = (ele: HTMLElement) => DeltaInsertEmbed
+export type {
+  EmbedConverter,
+  CreateEmbedView,
+  EmbedViewToDelta,
+} from '@ccc/blockcraft/framework/block-std/primitives'
 
 /**
  * Static utility class for inline DOM node creation and attribute management.

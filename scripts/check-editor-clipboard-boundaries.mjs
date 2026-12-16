@@ -7,7 +7,7 @@ import ts from 'typescript';
 const editorRoot = fileURLToPath(new URL('../packages/editor/', import.meta.url));
 const clipboard = path.join(editorRoot, 'framework/modules/clipboard');
 const adapters = path.join(editorRoot, 'adapters');
-const sources = path.join(adapters, 'sources');
+const sources = path.join(editorRoot, 'editor/sources');
 const compatibility = path.join(clipboard, 'adapters');
 const inside = (file, directory) => file === directory || file.startsWith(directory + path.sep);
 
@@ -78,9 +78,27 @@ for await (const file of files(clipboard)) {
   }
 }
 
+const yneAdapter = path.join(adapters, 'yne');
+const bundledAdapter = path.join(adapters, 'bundled');
 for await (const file of files(adapters)) {
   if (inside(file, sources)) continue;
   const source = ts.createSourceFile(file, await readFile(file, 'utf8'), ts.ScriptTarget.Latest, true);
-  checkImports(file, source, [sources, path.join(editorRoot, 'blocks'), path.join(editorRoot, 'embeds'), path.join(editorRoot, 'editor')]);
+  if (inside(file, yneAdapter)) {
+    checkImports(file, source, [bundledAdapter, sources, path.join(editorRoot, 'blocks'), path.join(editorRoot, 'embeds'), path.join(editorRoot, 'editor')]);
+    // 独立来源子包不反向依赖通用 HTML/Markdown 转换核。
+    const visitYne = node => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+        const target = dependency(file, node.moduleSpecifier.text);
+        assert.ok(!target || target !== adapters && (!inside(target, adapters) || inside(target, yneAdapter)),
+          `来源子包不应反向依赖通用 adapters 核: ${path.relative(editorRoot, file)} -> ${node.moduleSpecifier.text}`);
+      }
+      ts.forEachChild(node, visitYne);
+    };
+    visitYne(source);
+  } else if (inside(file, bundledAdapter)) {
+    checkImports(file, source, [yneAdapter, sources, path.join(editorRoot, 'blocks'), path.join(editorRoot, 'embeds'), path.join(editorRoot, 'editor')]);
+  } else {
+    checkImports(file, source, [yneAdapter, bundledAdapter, sources, path.join(editorRoot, 'blocks'), path.join(editorRoot, 'embeds'), path.join(editorRoot, 'editor')]);
+  }
 }
 console.log('PASS: 剪贴板核心、通用转换核心与来源集成边界；默认装配归属 editor，旧路径仅作转导出');

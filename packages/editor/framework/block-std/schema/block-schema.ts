@@ -1,5 +1,3 @@
-import {normalizeFontSizePixels, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, normalizeTypographyLineHeight} from '../typography/core';
-import {normalizeParagraphNextStyle, normalizeParagraphTextDefaults} from '../typography/paragraph-style';
 import { Type } from "@angular/core";
 import {
   BlockNodeType,
@@ -10,9 +8,8 @@ import {
   InlineModel,
 } from "../types";
 import { NativeBlockModel } from "../index";
-import { BlockCraftError, ErrorCode } from "../../../global";
-import { generateId } from "../../utils";
 import type {BlockObjectFormatCapability} from '@ccc/blockcraft/framework/block-std/block/object-format'
+import {createEditableBlockSnapshot} from '@ccc/blockcraft/framework/block-std/primitives'
 
 export type EditableBlockCreateSnapshotParams = [(InlineModel | string)?, IBlockProps?];
 
@@ -287,62 +284,6 @@ export interface IBlockSchemaOptions<T extends NativeBlockModel = NativeBlockMod
 }
 
 export const editableBlockCreateSnapShotFn = <M extends NativeBlockModel = NativeBlockModel>(flavour: M['flavour'], defaultProps?: Omit<IEditableBlockProps, 'depth'>): BlockCreateFn<unknown[], M> => {
-  return (...args: unknown[]) => {
-    const [deltas, props] = args
-    const ch = []
-    if (!deltas) {
-    } else if (typeof deltas === 'string') {
-      ch.push({ insert: deltas })
-    } else if (Array.isArray(deltas)) {
-      ch.push(...deltas)
-    } else {
-      throw new BlockCraftError(ErrorCode.ModelCRUDError, `${flavour} block createSnapshot error: deltas must be string or deltas`)
-    }
-
-    if (props !== undefined && typeof props !== 'object') {
-      throw new BlockCraftError(ErrorCode.ModelCRUDError, `${flavour} block createSnapshot error: props must be undefined or object`)
-    }
-
-    const _props = {
-      ...defaultProps,
-    }
-    // @ts-ignore
-    _props['depth'] = props?.['depth'] || 0
-    // @ts-ignore
-    const _textAlign = props?.['textAlign'] || defaultProps?.['textAlign']
-    if (_textAlign) _props['textAlign'] = _textAlign
-    // @ts-ignore
-    const _heading = props?.['heading'] || defaultProps?.['heading'] || undefined
-    if (_heading) _props['heading'] = _heading
-    const typographyProps = props as Record<string, unknown> | undefined
-    for (const key of ['backColor', 'borderColor'] as const) {
-      const value = typographyProps?.[key]
-      if (typeof value === 'string' && value.trim()) _props[key] = value.trim()
-      else if (value === null) _props[key] = null
-    }
-    const fs = normalizeFontSizePixels(typographyProps?.['fs'])
-    const pfs = normalizeParagraphFontScale(typographyProps?.['pfs'])
-    if (fs !== null || typographyProps?.['fs'] === null) _props['fs'] = fs
-    if (pfs !== null || typographyProps?.['pfs'] === null) _props['pfs'] = pfs
-    for (const [key, normalize] of [['lh', normalizeTypographyLineHeight], ['psb', normalizeParagraphSpacing], ['psa', normalizeParagraphSpacing], ['fli', normalizeParagraphFirstLineIndent]] as const) {
-      if (key === 'fli' && !supportsParagraphFirstLineIndent(flavour)) continue
-      const value = normalize(typographyProps?.[key])
-      if (value !== null) _props[key] = value
-    }
-    if (typographyProps?.['textDefaults'] !== undefined) {
-      const defaults = normalizeParagraphTextDefaults(typographyProps['textDefaults'])
-      if (Object.keys(defaults).length) _props['textDefaults'] = defaults
-    }
-    const nextStyle = normalizeParagraphNextStyle(typographyProps?.['nextParagraphStyle'])
-    if (nextStyle) _props['nextParagraphStyle'] = nextStyle
-
-    return {
-      id: generateId(),
-      flavour: flavour,
-      nodeType: BlockNodeType.editable,
-      props: _props,
-      meta: {},
-      children: ch
-    }
-  }
+  return (...args: unknown[]) =>
+    createEditableBlockSnapshot(flavour, defaultProps, ...args) as IBlockSnapshot<M['props'], M['meta']>
 }

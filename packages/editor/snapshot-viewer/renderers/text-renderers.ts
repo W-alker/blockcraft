@@ -1,13 +1,12 @@
-import {paragraphAlignmentStyles} from '../../framework/block-std/typography';
-import {applyParagraphDecoration} from '../../blocks/paragraph-block/decoration';
-import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
-import {InlineModel} from "../../framework/block-std/types/inline.type";
-import {splitDeltaByLineBreak} from '../../global/utils/delta';
+import {paragraphAlignmentStyles} from '@ccc/blockcraft/framework/block-std/typography';
+import type {BlockSnapshot, InlineModel} from "@ccc/blockcraft/framework/model";
+import {splitDeltaByLineBreak} from '@ccc/blockcraft/global/utils';
 import {
-  OrderedMarkerStyleId,
+  applyParagraphDecoration,
+  type OrderedMarkerStyleId,
   resolveOrderedMarker,
   resolveOrderedMarkerDigitScale,
-} from "../../blocks/ordered-block/utils/get-number-prefix";
+} from "@ccc/blockcraft/snapshot-viewer/specs";
 import {renderHighlightedCodeModel} from "../highlight/render-highlighted-code";
 import {createBlockShell} from "../dom/create-block-shell";
 import {createEditableContainer} from "../dom/editable-container";
@@ -58,7 +57,7 @@ export function createTextRenderers(): SnapshotBlockRenderer[] {
   }]
 }
 
-function renderSimpleEditable(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderSimpleEditable(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   applyEditableProps(element, snapshot)
   const content = createEditableContainer(ctx, snapshot, {host: element})
@@ -70,7 +69,7 @@ function renderSimpleEditable(snapshot: IBlockSnapshot, ctx: SnapshotRenderConte
   return {element}
 }
 
-function renderBullet(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderBullet(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   applyListAlignment(element, snapshot)
 
@@ -86,7 +85,7 @@ function renderBullet(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderOrdered(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderOrdered(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   applyListAlignment(element, snapshot)
 
@@ -114,7 +113,7 @@ function renderOrdered(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderTodo(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderTodo(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   applyListAlignment(element, snapshot)
 
@@ -135,7 +134,7 @@ function renderTodo(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderCode(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderCode(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
   if (props["collapse"]) {
@@ -196,7 +195,7 @@ function renderCode(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderMermaidTextarea(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderMermaidTextarea(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   // The live Mermaid textarea is itself the edit-container. An extra inner
   // wrapper inherits Mermaid padding and shifts the block height by 6px.
@@ -209,9 +208,103 @@ function renderMermaidTextarea(snapshot: IBlockSnapshot, ctx: SnapshotRenderCont
   return {element}
 }
 
+export function scheduleCodeBlockHighlight(
+  target: HTMLElement,
+  snapshot: BlockSnapshot,
+  ctx: SnapshotRenderContext,
+): void {
+  const props = snapshot.props as Record<string, unknown>
+  scheduleCodeHighlight(target, snapshot, ctx, {
+    lang: `${props["lang"] || "PlainText"}`,
+    withLineBreak: true,
+  })
+}
+
+export function appendCodeLineText(container: HTMLElement, extra: string): boolean {
+  const lastLine = container.lastElementChild
+  if (!lastLine || lastLine.localName !== 'c-line') {
+    return false
+  }
+  if (!extra) {
+    return true
+  }
+
+  const segments: string[] = []
+  let cursor = 0
+  while (cursor < extra.length) {
+    const newlineIndex = extra.indexOf('\n', cursor)
+    if (newlineIndex === -1) {
+      segments.push(extra.slice(cursor))
+      break
+    }
+    segments.push(extra.slice(cursor, newlineIndex + 1))
+    cursor = newlineIndex + 1
+    if (cursor === extra.length) {
+      segments.push('')
+    }
+  }
+
+  let endBreak = lastLine.lastElementChild
+  if (!endBreak || !endBreak.classList.contains('bc-end-break')) {
+    endBreak = null
+  }
+
+  const firstSegment = segments[0]!
+  if (firstSegment.length > 0) {
+    const prevSibling = endBreak ? endBreak.previousSibling : lastLine.lastChild
+    const canAppendPlain =
+      prevSibling instanceof HTMLElement &&
+      prevSibling.localName === 'c-element' &&
+      prevSibling.attributes.length === 0 &&
+      prevSibling.firstElementChild?.localName === 'c-text' &&
+      prevSibling.firstElementChild.firstChild?.nodeType === Node.TEXT_NODE
+    if (canAppendPlain) {
+      (prevSibling.firstElementChild!.firstChild as Text).appendData(firstSegment)
+    } else {
+      const cEl = createPlainCodeTextElement(firstSegment)
+      if (endBreak) {
+        lastLine.insertBefore(cEl, endBreak)
+      } else {
+        lastLine.append(cEl)
+      }
+    }
+  }
+
+  if (segments.length > 1) {
+    if (endBreak) {
+      endBreak.remove()
+    } else {
+      endBreak = createCodeEndBreak()
+    }
+    const fragment = document.createDocumentFragment()
+    for (let i = 1; i < segments.length; i += 1) {
+      const line = document.createElement('c-line')
+      const seg = segments[i]!
+      if (seg.length > 0) {
+        line.append(createPlainCodeTextElement(seg))
+      }
+      if (i === segments.length - 1) {
+        line.append(endBreak)
+      }
+      fragment.append(line)
+    }
+    container.append(fragment)
+  }
+
+  return true
+}
+
+function createPlainCodeTextElement(text: string): HTMLElement {
+  const element = document.createElement('c-element')
+  const inner = document.createElement('c-text')
+  inner.textContent = text
+  element.append(inner)
+  return element
+}
+
 function scheduleCodeHighlight(
   target: HTMLElement,
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
   ctx: SnapshotRenderContext,
   options: {
     lang: string
@@ -275,7 +368,7 @@ function createCodeEndBreak(): HTMLElement {
   return end
 }
 
-function applyEditableProps(element: HTMLElement, snapshot: IBlockSnapshot) {
+function applyEditableProps(element: HTMLElement, snapshot: BlockSnapshot) {
   const props = snapshot.props as Record<string, unknown>
   if (props["heading"]) {
     element.dataset["heading"] = `${props["heading"]}`
@@ -285,7 +378,7 @@ function applyEditableProps(element: HTMLElement, snapshot: IBlockSnapshot) {
   }
 }
 
-function applyListAlignment(element: HTMLElement, snapshot: IBlockSnapshot) {
+function applyListAlignment(element: HTMLElement, snapshot: BlockSnapshot) {
   const textAlign = `${snapshot.props.textAlign || ""}`
   if (textAlign === "center") {
     element.style.justifyContent = "center"
@@ -294,7 +387,7 @@ function applyListAlignment(element: HTMLElement, snapshot: IBlockSnapshot) {
   }
 }
 
-function getBulletClass(snapshot: IBlockSnapshot): string {
+function getBulletClass(snapshot: BlockSnapshot): string {
   const depth = Number((snapshot.props as Record<string, unknown>)["depth"] || 0)
   const bulletType = (depth + 1) % 3 === 0 ? 2 : (depth & 1)
   if (bulletType === 2) {

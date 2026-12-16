@@ -1,3 +1,5 @@
+export * from './base/ast-walker'
+export * from './base/context'
 export * from './html-adapter'
 export * from './markdown-adapter'
 export * from './types'

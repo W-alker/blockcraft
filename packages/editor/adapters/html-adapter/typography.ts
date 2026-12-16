@@ -1,5 +1,5 @@
-import {readInlineTextFill} from '../../framework/block-std/inline/text-fill';
-import {normalizeObjectPaint, objectPaintCssBackground, objectPaintTextColor} from '../../framework/block-std/block/object-format/object-format';
+import {readInlineTextFill} from '@ccc/blockcraft/framework/block-std/primitives';
+import {normalizeObjectPaint, objectPaintCssBackground, objectPaintTextColor} from '@ccc/blockcraft/framework/block-std/block/object-format';
 import type {Element, Properties} from 'hast'
 import {INLINE_TYPOGRAPHY_ATTRS, IBlockProps, IEditableBlockProps, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
 import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight, paragraphPointsToCss, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';

@@ -1,6 +1,6 @@
-import {BlockNodeType, IBlockSnapshot} from "../../framework/block-std/types/block.type";
-import {resolveBlockSurface} from "../../framework/block-std/block/block-surface";
-import {applyRenderUnitTypography} from "../../blocks/render-unit-block/typography";
+import {BlockNodeType, type BlockSnapshot} from "@ccc/blockcraft/framework/model";
+import {resolveBlockSurface} from "@ccc/blockcraft/framework/block-std/primitives";
+import {applyRenderUnitTypography} from "@ccc/blockcraft/snapshot-viewer/specs";
 import {
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
@@ -9,7 +9,7 @@ import {
   editableBlockFontSizeCss,
 } from "@ccc/blockcraft/framework/block-std/typography";
 
-export function createBlockShell(snapshot: IBlockSnapshot): HTMLElement {
+export function createBlockShell(snapshot: BlockSnapshot): HTMLElement {
   const element = document.createElement(getTagName(snapshot))
   element.dataset["blockId"] = snapshot.id
   element.dataset["nodeType"] = `${snapshot.nodeType}`
@@ -81,42 +81,78 @@ function applyBlockSpacing(element: HTMLElement, props: Record<string, unknown>)
   if (after !== null) element.style.setProperty("--bc-block-sa", paragraphPointsToCss(after))
 }
 
+interface SiblingSpacingState {
+  leading: string | null
+  nextSb: string | null
+}
+
+const siblingSpacingCache = new WeakMap<HTMLElement, SiblingSpacingState>()
+
+export function invalidateParagraphSiblingSpacing(element: Element): void {
+  siblingSpacingCache.delete(element as HTMLElement)
+}
+
 /**
  * Projects the same one-gap rule as the live BaseBlockComponent: the physical
  * gap belongs to the preceding sibling and is max(previous after, next before).
  */
 export function projectParagraphSiblingSpacing(
-  snapshots: readonly IBlockSnapshot[],
+  snapshots: readonly BlockSnapshot[],
   elements: readonly HTMLElement[],
 ): void {
-  elements.forEach((element, index) => {
-    element.style.removeProperty("--bc-next-block-sb")
-    element.style.removeProperty("--bc-block-leading-sb")
-    element.removeAttribute("data-bc-block-leading-sb")
-
+  for (let index = 0; index < elements.length; index += 1) {
+    const element = elements[index]!
     const snapshot = snapshots[index]
-    if (!snapshot) return
-    if (index === 0) {
-      const before = normalizeParagraphSpacing(snapshot.props["psb"])
-      if (before !== null) {
-        element.style.setProperty(
-          "--bc-block-leading-sb",
-          paragraphPointsToCss(before),
-        )
-        element.setAttribute("data-bc-block-leading-sb", "")
+    let leading: string | null = null
+    let nextSb: string | null = null
+
+    if (snapshot) {
+      if (index === 0) {
+        const before = normalizeParagraphSpacing(snapshot.props["psb"])
+        if (before !== null) {
+          leading = paragraphPointsToCss(before)
+        }
+      }
+
+      const next = snapshots[index + 1]
+      if (next) {
+        const nextBefore = normalizeParagraphSpacing(next.props["psb"])
+        if (nextBefore !== null) {
+          nextSb = paragraphPointsToCss(nextBefore)
+        }
       }
     }
 
-    const next = snapshots[index + 1]
-    if (!next) return
-    const nextBefore = normalizeParagraphSpacing(next.props["psb"])
-    if (nextBefore !== null) {
-      element.style.setProperty(
-        "--bc-next-block-sb",
-        paragraphPointsToCss(nextBefore),
-      )
+    const prev = siblingSpacingCache.get(element)
+    if (prev && prev.leading === leading && prev.nextSb === nextSb) {
+      continue
     }
-  })
+
+    if (!prev && leading === null && nextSb === null) {
+      siblingSpacingCache.set(element, {leading: null, nextSb: null})
+      continue
+    }
+
+    if (!prev || prev.leading !== leading) {
+      if (leading !== null) {
+        element.style.setProperty("--bc-block-leading-sb", leading)
+        element.setAttribute("data-bc-block-leading-sb", "")
+      } else {
+        element.style.removeProperty("--bc-block-leading-sb")
+        element.removeAttribute("data-bc-block-leading-sb")
+      }
+    }
+
+    if (!prev || prev.nextSb !== nextSb) {
+      if (nextSb !== null) {
+        element.style.setProperty("--bc-next-block-sb", nextSb)
+      } else {
+        element.style.removeProperty("--bc-next-block-sb")
+      }
+    }
+
+    siblingSpacingCache.set(element, {leading, nextSb})
+  }
 }
 
 function applyRenderUnitAppearance(
@@ -174,7 +210,7 @@ function normalizeAppearanceColor(value: unknown): string | null {
   return color && color.toLowerCase() !== "transparent" ? color : null
 }
 
-function getTagName(snapshot: IBlockSnapshot): string {
+function getTagName(snapshot: BlockSnapshot): string {
   switch (snapshot.flavour) {
     case "paragraph":
       return "p"

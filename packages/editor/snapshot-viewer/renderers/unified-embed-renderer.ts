@@ -1,18 +1,20 @@
-import {resolveEmbedFrameSize} from '../../blocks/embed-blocks/components/embed-sizing'
-import type {IBlockSnapshot} from '../../framework/block-std/types/block.type'
-import {resolveEmbedUrl} from '../../blocks/embed-blocks/embed-block/source'
+import {
+  resolveEmbedFrameSize,
+  resolveEmbedUrl,
+} from '@ccc/blockcraft/snapshot-viewer/specs'
+import type {BlockSnapshot} from '@ccc/blockcraft/framework/model'
 import {createBlockShell} from '../dom/create-block-shell'
 import {createSnapshotIframeElement} from '../enhancers/media-enhancer'
 import type {SnapshotBlockRenderer, SnapshotRenderContext} from '../types'
 
-function size(card: HTMLElement, snapshot: IBlockSnapshot) {
+function size(card: HTMLElement, snapshot: BlockSnapshot) {
   const size = resolveEmbedFrameSize(snapshot.props)
   card.style.width = size.width
   card.style.height = size.height
   card.style.aspectRatio = size.aspectRatio
 }
 
-function enhance(ctx: SnapshotRenderContext, snapshot: IBlockSnapshot, wrapper: HTMLElement) {
+function enhance(ctx: SnapshotRenderContext, snapshot: BlockSnapshot, wrapper: HTMLElement) {
   if (wrapper.querySelector('iframe')) return
   const resolved = resolveEmbedUrl(snapshot.props['url'])
   if (resolved) {
@@ -33,7 +35,7 @@ function enhance(ctx: SnapshotRenderContext, snapshot: IBlockSnapshot, wrapper: 
   }
 }
 
-function render(ctx: SnapshotRenderContext, snapshot: IBlockSnapshot) {
+function render(ctx: SnapshotRenderContext, snapshot: BlockSnapshot) {
   const element = createBlockShell(snapshot)
   element.classList.add('embed-frame-block')
   const card = document.createElement('embed-frame-card')

@@ -1,44 +1,29 @@
-import {applyInlineTextFill} from '../../framework/block-std/inline/text-fill';
-import {InlineModel, IInlineNodeAttrs} from "../../framework/block-std/types/inline.type";
-import {DeltaInsertEmbed, DeltaInsertText} from "../../framework/block-std/types/delta.type";
+import {applyInlineTextFill} from '@ccc/blockcraft/framework/block-std/primitives';
+import type {DeltaInsertEmbed, DeltaInsertText, IInlineNodeAttrs, InlineModel} from "@ccc/blockcraft/framework/model";
 import {applyInlineTypographyAttribute} from "@ccc/blockcraft/framework/block-std/typography";
 import {SnapshotInlineEmbedRenderer} from "../types";
 import {
   INLINE_ICON_EMBED_KEY,
   inlineIconEmbedConverter,
-} from "../../embeds/icon";
-import {
   INLINE_IMAGE_EMBED_KEY,
   inlineImageEmbedConverter,
-} from "../../embeds/image";
-import {
   INLINE_DATE_EMBED_KEY,
   createInlineDateEmbedConverter,
-} from "../../embeds/date";
-import {
   INLINE_LATEX_EMBED_KEY,
   createInlineLatexEmbedConverter,
-} from "../../embeds/latex";
-import {
   INLINE_MENTION_EMBED_KEY,
   createInlineMentionEmbedConverter,
-} from "../../embeds/mention";
-import {
   INLINE_SHAPE_EMBED_KEY,
   createInlineShapeEmbedConverter,
-} from "../../embeds/shape";
-import {
   INLINE_WORD_ART_EMBED_KEY,
   createInlineWordArtEmbedConverter,
-} from "../../embeds/word-art";
-import {
   INLINE_STICKER_EMBED_KEY,
   createInlineStickerEmbedConverter,
-} from "../../embeds/sticker";
-
-import {INLINE_WEATHER_EMBED_KEY, createInlineWeatherEmbedConverter} from "../../embeds/weather";
-
-import {INLINE_PERSON_EMBED_KEY, createInlinePersonEmbedConverter} from "../../embeds/person";
+  INLINE_WEATHER_EMBED_KEY,
+  createInlineWeatherEmbedConverter,
+  INLINE_PERSON_EMBED_KEY,
+  createInlinePersonEmbedConverter,
+} from "@ccc/blockcraft/snapshot-viewer/specs";
 
 const INLINE_ELEMENT_TAG = "c-element";
 

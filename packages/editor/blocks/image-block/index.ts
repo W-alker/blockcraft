@@ -1,23 +1,19 @@
-import {generateId, NoEditableBlockNative} from "../../framework";
 import {
   BlockNodeType,
   BlockObjectSizeProps,
   DeltaInsert,
   IBlockSchemaOptions,
+  type IBlockSnapshot,
+  NoEditableBlockNative,
 } from "../../framework";
-import {normalizeShapeRotation} from '../shape-block/shape.types';
+import {
+  createImageBlockSnapshot,
+  type ImageBlockCreateInput,
+} from '@ccc/blockcraft/framework/block-std/primitives';
 import {ImageBlockComponent} from "./image.block";
 
 export * from './agent'
-import {CaptionBlockSchema} from "../caption-block";
-
-export interface ImageBlockCreateInput {
-  src: string
-  wr?: number
-  ar?: number
-  /** 顺时针旋转角度，单位度；缺省为 0。 */
-  rotation?: number
-}
+export type {ImageBlockCreateInput} from '@ccc/blockcraft/framework/block-std/primitives'
 
 export interface ImageBlockModel extends NoEditableBlockNative {
   flavour: 'image',
@@ -34,39 +30,8 @@ export const ImageBlockSchema: IBlockSchemaOptions<ImageBlockModel> = {
   flavour: "image",
   nodeType: BlockNodeType.block,
   component: ImageBlockComponent,
-  createSnapshot: (source, w, h, title) => {
-    const input: ImageBlockCreateInput = typeof source === 'string'
-      ? {src: source}
-      : source
-    const hasLegacyWidth = Number.isFinite(w) && Number(w) > 0
-    const hasLegacyHeight = Number.isFinite(h) && Number(h) > 0
-    const wr = Number.isFinite(input.wr) && Number(input.wr) > 0
-      ? Number(input.wr)
-      : 100
-    const ar = Number.isFinite(input.ar) && Number(input.ar) > 0
-      ? Number(input.ar)
-      : null
-    return {
-      id: generateId(),
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      meta: {},
-      props: {
-        src: input.src,
-        ...(normalizeShapeRotation(input.rotation) ? {rotation: normalizeShapeRotation(input.rotation)} : {}),
-        ...(hasLegacyWidth
-          ? {
-              width: w,
-              ...(hasLegacyHeight ? {height: h} : {}),
-            }
-          : {
-              wr,
-              ...(ar == null ? {} : {ar}),
-            }),
-      },
-      children: title ? [CaptionBlockSchema.createSnapshot(title)] : []
-    }
-  },
+  createSnapshot: (source, w, h, title) =>
+    createImageBlockSnapshot(source, w, h, title) as IBlockSnapshot<ImageBlockModel['props'], ImageBlockModel['meta']>,
   metadata: {
     version: 1,
     label: "图片",

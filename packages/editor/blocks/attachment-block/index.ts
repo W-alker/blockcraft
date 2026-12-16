@@ -1,6 +1,6 @@
-import {DocAttachmentInfo, generateId, NoEditableBlockNative, BlockNodeType, IBlockSchemaOptions} from "../../framework";
+import {DocAttachmentInfo, NoEditableBlockNative, BlockNodeType, IBlockSchemaOptions, type IBlockSnapshot} from "../../framework";
+import {createAttachmentBlockSnapshot} from '@ccc/blockcraft/framework/block-std/primitives';
 import {AttachmentBlockComponent} from "./attachment.block";
-import {getAttachmentIcon} from "./icons";
 
 export * from './agent'
 
@@ -20,22 +20,8 @@ export const AttachmentBlockSchema: IBlockSchemaOptions<AttachmentBlockModel> = 
   flavour: 'attachment',
   nodeType: BlockNodeType.void,
   component: AttachmentBlockComponent,
-  createSnapshot: (params) => {
-    return {
-      id: generateId(),
-      flavour: 'attachment',
-      nodeType: BlockNodeType.void,
-      props: {
-        name: params.name || '',
-        url: params.url,
-        type: params.type,
-        size: params.size,
-        icon: getAttachmentIcon(params.type),
-      },
-      meta: {},
-      children: []
-    }
-  },
+  createSnapshot: (params) =>
+    createAttachmentBlockSnapshot(params) as IBlockSnapshot<AttachmentBlockModel['props'], AttachmentBlockModel['meta']>,
   metadata: {
     version: 1,
     label: '附件',

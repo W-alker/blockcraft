@@ -1,7 +1,6 @@
 import type {BundledLanguage, ThemedToken} from "shiki";
-import {CodeTokenProjection} from '../../blocks/code-block/code-token-projection';
-import {InlineModel} from "../../framework/block-std/types/inline.type";
-import {SHIKI_LANGUAGE_MAP, shikiService} from "../../blocks/code-block/shiki-config";
+import type {InlineModel} from "@ccc/blockcraft/framework/model";
+import {CodeTokenProjection, SHIKI_LANGUAGE_MAP, shikiService} from "@ccc/blockcraft/snapshot-viewer/specs";
 
 const MERMAID_LANG_SET = new Set<BundledLanguage>(["mermaid", "mmd"]);
 

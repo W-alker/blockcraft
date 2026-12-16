@@ -1,8 +1,9 @@
-import {getAttachmentFileIcon} from '../../blocks/attachment-block/icons';
-import {splitAttachmentName} from '../../blocks/attachment-block/attachment-name';
-import {normalizeShapeRotation} from '../../blocks/shape-block/shape.types';
-import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
-import {InlineModel} from "../../framework/block-std/types/inline.type";
+import {
+  getAttachmentFileIcon,
+  normalizeShapeRotation,
+  splitAttachmentName,
+} from '@ccc/blockcraft/snapshot-viewer/specs';
+import type {BlockSnapshot, InlineModel} from "@ccc/blockcraft/framework/model";
 import katex from "katex";
 import {createBlockShell} from "../dom/create-block-shell";
 import {
@@ -20,10 +21,10 @@ import {
   MountedSnapshotNode,
 } from "../types";
 import {
-  BlockObjectSizeProps,
+  type BlockObjectSizeProps,
+  type BlockObjectSizingCapability,
   normalizeObjectSize,
-} from "../../framework/services";
-import type {BlockObjectSizingCapability} from "../../framework/block-std/schema/block-schema";
+} from "@ccc/blockcraft/framework/block-std/primitives";
 import {
   destroyResourcePlaceholder,
   iframeResourcePlaceholderAdapter,
@@ -94,7 +95,7 @@ export function createMediaRenderers(): SnapshotBlockRenderer[] {
   }]
 }
 
-function renderImage(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderImage(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
 
@@ -145,7 +146,7 @@ function renderImage(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
 
   const childrenContainer = document.createElement("div")
   childrenContainer.classList.add("children-render-container")
-  const imageChildren = snapshot.children as IBlockSnapshot[]
+  const imageChildren = snapshot.children as BlockSnapshot[]
   imageChildren.forEach((child) => childrenContainer.append(ctx.renderBlock(child)))
 
   figure.append(wrapper, childrenContainer)
@@ -153,7 +154,7 @@ function renderImage(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderVideo(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderVideo(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
   const url = resolveUrl(`${props["url"] || ""}`, ctx.options.baseUrl)
@@ -305,7 +306,7 @@ function applySnapshotObjectSizing(
   if (ratioTarget !== widthTarget) ratioTarget.style.width = "100%"
 }
 
-function renderAudio(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderAudio(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
   const url = resolveUrl(`${props["url"] || ""}`, ctx.options.baseUrl)
@@ -410,7 +411,7 @@ function renderAudio(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderAttachment(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderAttachment(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
   const url = `${props["url"] || ""}`
@@ -484,7 +485,7 @@ function createAttachmentIcon(name: string, id: string, ctx: SnapshotRenderConte
   return icon
 }
 
-function renderFormula(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderFormula(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   const props = snapshot.props as Record<string, unknown>
 
@@ -523,7 +524,7 @@ function renderFormula(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function renderMermaid(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function renderMermaid(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   const element = createBlockShell(snapshot)
   element.setAttribute("data-mode", "graph")
 
@@ -543,7 +544,7 @@ function renderMermaid(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext) {
   return {element}
 }
 
-function patchMermaid(current: MountedSnapshotNode, next: IBlockSnapshot, ctx: SnapshotRenderContext) {
+function patchMermaid(current: MountedSnapshotNode, next: BlockSnapshot, ctx: SnapshotRenderContext) {
   const shell = createBlockShell(next)
   for (const name of current.element.getAttributeNames()) current.element.removeAttribute(name)
   for (const name of shell.getAttributeNames()) current.element.setAttribute(name, shell.getAttribute(name)!)
@@ -559,7 +560,7 @@ function patchMermaid(current: MountedSnapshotNode, next: IBlockSnapshot, ctx: S
   scheduleMermaidGraph(next, ctx, graph)
 }
 
-function scheduleMermaidGraph(snapshot: IBlockSnapshot, ctx: SnapshotRenderContext, target: HTMLElement) {
+function scheduleMermaidGraph(snapshot: BlockSnapshot, ctx: SnapshotRenderContext, target: HTMLElement) {
   const source = collectMermaidSource(snapshot)
   const task = createMermaidEnhancementTask(ctx.options, source, target, `mermaid:${snapshot.id}:${source}`)
   if (task) ctx.scheduleEnhancement(task)
@@ -580,8 +581,8 @@ function createEmptyMediaState(kind: "video" | "audio") {
   return wrapper
 }
 
-function collectMermaidSource(snapshot: IBlockSnapshot): string {
-  const children = snapshot.children as IBlockSnapshot[]
+function collectMermaidSource(snapshot: BlockSnapshot): string {
+  const children = snapshot.children as BlockSnapshot[]
   const textarea = children[0]
   if (!textarea) {
     return ""

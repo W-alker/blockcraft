@@ -1,10 +1,10 @@
-import {normalizeParagraphDecoration, type ParagraphDecoration} from './decoration'
-import {EditableBlockNative, BlockNodeType} from "../../framework";
+import type {ParagraphDecoration} from './decoration'
+import {EditableBlockNative, BlockNodeType, type IBlockSnapshot} from "../../framework";
 import {
   IBlockSchemaOptions,
-  editableBlockCreateSnapShotFn,
   EditableBlockCreateSnapshotParams
 } from "../../framework/block-std/schema/block-schema";
+import {createParagraphBlockSnapshot} from '@ccc/blockcraft/framework/block-std/primitives';
 import {ParagraphBlockComponent} from "./paragraph.block";
 
 export * from './agent'
@@ -20,12 +20,8 @@ export const ParagraphBlockSchema: IBlockSchemaOptions<ParagraphBlockModel> = {
   flavour: 'paragraph',
   nodeType: BlockNodeType.editable,
   component: ParagraphBlockComponent,
-  createSnapshot: (...args) => {
-    const snapshot = editableBlockCreateSnapShotFn<ParagraphBlockModel>('paragraph')(...args)
-    const decoration = normalizeParagraphDecoration((args[1] as Record<string, unknown> | undefined)?.['decoration'])
-    if (decoration) snapshot.props['decoration'] = decoration
-    return snapshot
-  },
+  createSnapshot: (...args) =>
+    createParagraphBlockSnapshot(args[0], args[1]) as IBlockSnapshot<ParagraphBlockModel['props'], ParagraphBlockModel['meta']>,
   metadata: {
     version: 1,
     label: "基础段落",

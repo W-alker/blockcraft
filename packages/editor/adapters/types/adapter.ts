@@ -1,6 +1,5 @@
 import type {DocFilePort} from '@ccc/blockcraft/framework/ports';
-import {DeltaInsert, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
-import {IBlockSnapshot} from '../../framework/block-std/types/block.type';
+import {type BlockSnapshot as IBlockSnapshot, DeltaInsert, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
 import {ASTWalker, NodeProps} from "../base/ast-walker";
 import {ASTWalkerContext} from "../base/context";
 

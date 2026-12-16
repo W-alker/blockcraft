@@ -1,35 +1,109 @@
-import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
+import type {BlockSnapshot} from "@ccc/blockcraft/framework/model";
 import {MountedSnapshotNode, SnapshotRenderContext} from "../types";
 
 export function patchChildren(options: {
   parent: HTMLElement
   currentChildren: MountedSnapshotNode[]
-  nextSnapshots: IBlockSnapshot[]
+  nextSnapshots: BlockSnapshot[]
   renderContext: SnapshotRenderContext
-  patchNode: (current: MountedSnapshotNode, next: IBlockSnapshot, renderContext: SnapshotRenderContext) => MountedSnapshotNode
-  mountNode: (snapshot: IBlockSnapshot, renderContext: SnapshotRenderContext) => MountedSnapshotNode
+  patchNode: (current: MountedSnapshotNode, next: BlockSnapshot, renderContext: SnapshotRenderContext) => MountedSnapshotNode
+  mountNode: (snapshot: BlockSnapshot, renderContext: SnapshotRenderContext) => MountedSnapshotNode
 }): MountedSnapshotNode[] {
   const {parent, currentChildren, nextSnapshots, renderContext} = options
 
+  // Fast path: when children align by ID in-order (streaming append / in-place
+  // tail edits / trailing truncation) and parent's live DOM matches the tracked
+  // child count, avoid Map/Set allocations and full childNodes scans.
+  const minLen = Math.min(currentChildren.length, nextSnapshots.length)
+  let prefixLen = 0
+  while (
+    prefixLen < minLen &&
+    currentChildren[prefixLen]!.snapshot.id === nextSnapshots[prefixLen]!.id
+  ) {
+    prefixLen += 1
+  }
+
+  if (prefixLen === minLen && parent.childNodes.length === currentChildren.length) {
+    const nextChildren = new Array<MountedSnapshotNode>(nextSnapshots.length)
+
+    for (let i = 0; i < prefixLen; i += 1) {
+      const current = currentChildren[i]!
+      const next = nextSnapshots[i]!
+      if (current.snapshot === next) {
+        nextChildren[i] = current
+        continue
+      }
+      const patched = options.patchNode(current, next, renderContext)
+      if (patched.element !== current.element) {
+        parent.replaceChild(patched.element, current.element)
+      }
+      nextChildren[i] = patched
+    }
+
+    if (currentChildren.length > nextSnapshots.length) {
+      for (let i = currentChildren.length - 1; i >= nextSnapshots.length; i -= 1) {
+        const removed = currentChildren[i]!.element
+        if (removed.parentNode === parent) {
+          parent.removeChild(removed)
+        }
+      }
+    } else if (nextSnapshots.length > currentChildren.length) {
+      if (nextSnapshots.length - prefixLen === 1) {
+        const mounted = options.mountNode(nextSnapshots[prefixLen]!, renderContext)
+        nextChildren[prefixLen] = mounted
+        parent.appendChild(mounted.element)
+      } else {
+        const fragment = document.createDocumentFragment()
+        for (let i = prefixLen; i < nextSnapshots.length; i += 1) {
+          const mounted = options.mountNode(nextSnapshots[i]!, renderContext)
+          nextChildren[i] = mounted
+          fragment.appendChild(mounted.element)
+        }
+        parent.appendChild(fragment)
+      }
+    }
+
+    return nextChildren
+  }
+
   const currentById = new Map<string, MountedSnapshotNode>()
-  currentChildren.forEach((child) => currentById.set(child.snapshot.id, child))
+  for (let i = prefixLen; i < currentChildren.length; i += 1) {
+    const child = currentChildren[i]!
+    currentById.set(child.snapshot.id, child)
+  }
 
   const usedIds = new Set<string>()
-  const nextChildren: MountedSnapshotNode[] = nextSnapshots.map((snapshot) => {
+  const nextChildren = new Array<MountedSnapshotNode>(nextSnapshots.length)
+
+  for (let i = 0; i < prefixLen; i += 1) {
+    const current = currentChildren[i]!
+    const next = nextSnapshots[i]!
+    usedIds.add(current.snapshot.id)
+    nextChildren[i] = current.snapshot === next
+      ? current
+      : options.patchNode(current, next, renderContext)
+  }
+
+  for (let i = prefixLen; i < nextSnapshots.length; i += 1) {
+    const snapshot = nextSnapshots[i]!
     const current = currentById.get(snapshot.id)
     if (current) {
       usedIds.add(snapshot.id)
-      return options.patchNode(current, snapshot, renderContext)
+      nextChildren[i] = current.snapshot === snapshot
+        ? current
+        : options.patchNode(current, snapshot, renderContext)
+    } else {
+      nextChildren[i] = options.mountNode(snapshot, renderContext)
     }
-    return options.mountNode(snapshot, renderContext)
-  })
+  }
 
   // 1. Detach mounted children that are no longer in the next list.
-  currentChildren.forEach((child) => {
+  for (let i = prefixLen; i < currentChildren.length; i += 1) {
+    const child = currentChildren[i]!
     if (!usedIds.has(child.snapshot.id) && child.element.parentNode === parent) {
       parent.removeChild(child.element)
     }
-  })
+  }
 
   // 2. Reconcile element order in-place: only move/insert what's out of position.
   for (let i = 0; i < nextChildren.length; i += 1) {
@@ -50,7 +124,7 @@ export function patchChildren(options: {
 
 export function resolveChildContainer(
   element: HTMLElement | null | undefined,
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
 ): HTMLElement | null {
   // Editable mounts recurse over inline deltas without elements (see
   // createMountedNode's childElements indexing) — tolerate the missing element
@@ -78,7 +152,7 @@ export function resolveChildContainer(
   return resolveMarkedChildContainer(element)
 }
 
-function resolveBuiltinChildContainer(element: HTMLElement, snapshot: IBlockSnapshot): HTMLElement | null {
+function resolveBuiltinChildContainer(element: HTMLElement, snapshot: BlockSnapshot): HTMLElement | null {
   switch (`${snapshot.flavour}`) {
     case "root":
     case "frame":

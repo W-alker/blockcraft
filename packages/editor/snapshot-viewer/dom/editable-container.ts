@@ -1,6 +1,5 @@
-import {normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, paragraphAlignmentStyles} from '../../framework/block-std/typography';
-import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
-import {InlineModel} from "../../framework/block-std/types/inline.type";
+import {normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, paragraphAlignmentStyles} from '@ccc/blockcraft/framework/block-std/typography';
+import type {BlockSnapshot, InlineModel} from "@ccc/blockcraft/framework/model";
 import {SnapshotRenderContext} from "../types";
 import {projectAlwaysPlaceholder} from "./always-placeholder";
 
@@ -14,7 +13,7 @@ import {projectAlwaysPlaceholder} from "./always-placeholder";
  */
 export function createEditableContainer(
   ctx: SnapshotRenderContext,
-  snapshot: IBlockSnapshot,
+  snapshot: BlockSnapshot,
   options: {tag?: "div" | "pre", host?: HTMLElement} = {},
 ): HTMLElement {
   const content = document.createElement(options.tag ?? "div")

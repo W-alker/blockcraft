@@ -1,10 +1,10 @@
-import {BlockNodeType, IBlockSnapshot} from "../../framework/block-std/types/block.type";
+import {BlockNodeType, type BlockSnapshot} from "@ccc/blockcraft/framework/model";
 import {NormalizedSnapshot, SnapshotViewerOptions} from "../types";
 
 const DEFAULT_ROOT_ID = "snapshot-root"
 
 export function normalizeSnapshot(
-  snapshot: IBlockSnapshot | IBlockSnapshot[],
+  snapshot: BlockSnapshot | BlockSnapshot[],
   options: SnapshotViewerOptions = {}
 ): NormalizedSnapshot {
   if (Array.isArray(snapshot)) {

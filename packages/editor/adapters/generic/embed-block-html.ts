@@ -1,7 +1,6 @@
 import type {Element, ElementContent} from 'hast'
-import {BlockNodeType} from '@ccc/blockcraft/framework/model';
-import {generateId} from '../../framework/utils/id';
-import {type IBlockSnapshot} from '../../framework/block-std/types/block.type';
+import {BlockNodeType, type BlockSnapshot as IBlockSnapshot} from '@ccc/blockcraft/framework/model';
+import {generateId} from '@ccc/blockcraft/framework/block-std/primitives';
 import type {BlockHtmlAdapterMatcher} from '../html-adapter/block-adapter'
 import {HastUtils} from '../utils'
 import {

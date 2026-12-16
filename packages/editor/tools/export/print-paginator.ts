@@ -1,7 +1,7 @@
 // packages/editor/framework/modules/pagination/export/print-paginator.ts
 import {syncContainerPaginationFlow} from '../../framework/modules/pagination/view/container-pagination';
 import {includePlacementPages} from '../../framework/modules/object/block-placement/page-surface';
-import {createSnapshotRenderer} from "../../snapshot-viewer";
+import {createSnapshotRenderer} from "../../editor/snapshot-viewer-assembly";
 import {IBlockSnapshot} from "../../framework/block-std/types/block.type";
 import {
   isManualBreak,

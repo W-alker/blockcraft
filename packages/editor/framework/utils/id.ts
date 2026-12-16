@@ -1,7 +1,1 @@
-import {nanoid} from "nanoid";
-
-export function generateId(size: number = 18) {
-  return nanoid(size)
-}
-
-
+export {generateId} from '@ccc/blockcraft/framework/block-std/primitives';

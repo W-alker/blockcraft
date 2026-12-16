@@ -2,7 +2,44 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-15 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-16 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 拆分 `adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream` 独立子包与流式 Markdown 性能优化（2026-12-16）
+
+- Severity: minor（新增 5 个公开二级子入口与 2 个内部共享基础子入口，主入口 `@ccc/blockcraft` 保持 100% 向后兼容转导出与默认物料装配；不修改现有公共 API 的默认行为）。
+- New APIs:
+  - `@ccc/blockcraft/adapters`：独立 HTML/Markdown ↔ `BlockSnapshot` 转换核（零 Angular / Yjs / DOM / Shiki / KaTeX / Mermaid，纯 Node.js 可运行），补充导出 `parseMarkdownAstWithLineMap`、`walkMarkdownAstToBlockSnapshot` 及 `RemarkDirectiveOptions` / `RemarkMathOptions`（保留 `mdast` directive/math 类型增强）。
+  - `@ccc/blockcraft/adapters/bundled`：独立全量内置适配器注册表子入口，导出 `BUNDLED_ADAPTER_REGISTRY`、`createBundledAdapterRegistry`、`BUNDLED_BLOCK_ADAPTER_CONTRIBUTIONS`、`BUNDLED_INLINE_EMBED_ADAPTER_CONTRIBUTIONS`、`BundledAdapterRegistryOptions` 及全部 35 个块适配器与 10 个行内 Embed 适配器贡献。
+  - `@ccc/blockcraft/adapters/yne`：独立有道云笔记纯解析器子入口，导出 `parseYneJson`、`parseYneImageMap`、`parseYoudaoHtml`、`isYoudaoHtml`、`collectAndStripRehostMarkers`、`YNE_JSON_MIME`、`YNE_IMAGE_JSON_MIME` 等（零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；`parseYneJson` 可纯 Node.js 运行）。编辑器剪贴板胶水（`YNE_CLIPBOARD_SOURCE_ADAPTER`、`parseYneClipboard`、`rehostYneAttachments`）继续归属主包 `editor/sources/yne/`。
+  - `@ccc/blockcraft/snapshot-viewer`：纯 DOM 快照渲染引擎子入口，导出 `createSnapshotRenderer`、`createBlockShell`、`SnapshotRenderEngine` 及全部只读视图类型（零 Angular / Yjs / unified）。
+  - `@ccc/blockcraft/markdown-stream`：纯 DOM 流式 Markdown 渲染器子入口，导出 `createMarkdownStreamViewer`、`MarkdownStreamSession` 及 `BUNDLED_ADAPTER_REGISTRY` 等（零 Angular / Yjs / 编辑器运行时，默认内置全量块与行内 Embed 适配器）。
+  - `@ccc/blockcraft/components/svg-icon`：独立多色图标注册子入口，导出 `BLOCKCRAFT_COLOR_ICONS`、`provideBlockCraftIcons`、`registerBlockCraftIcons`（仅依赖 `@cses/ui`，零 Yjs / 零编辑器运行时 / 零重渲染引擎）。
+  - `@ccc/blockcraft` 主入口新增导出 `createMaterialRenderers()`，供直接消费 `@ccc/blockcraft/snapshot-viewer` 或 `@ccc/blockcraft/markdown-stream` 的 Angular 宿主按需启用 `date-card` / `person-card` / `weather` 卡片渲染；主入口的 `createSnapshotRenderer`、`createMarkdownStreamViewer` 与 `SnapshotViewerComponent` 默认自动装配 `createMaterialRenderers()`。`SnapshotViewerComponent.snapshot` 输入放宽为 `BlockSnapshot | BlockSnapshot[] | null`（向后兼容 `IBlockSnapshot`）。
+  - 内部共享基础子入口：`@ccc/blockcraft/framework/block-std/primitives`（纯数据原语与纯核心块快照工厂）、`@ccc/blockcraft/snapshot-viewer/specs`（跨视图纯块呈现规格与 10 个纯 DOM 行内 Embed）。
+- What changed / Why:
+  - **独立子包解耦**：此前 `adapters`、`snapshot-viewer`、`markdown-stream` 与有道云解析器均耦合在 `@ccc/blockcraft` 主入口内，任一外部消费方哪怕只需 Markdown 转换或流式渲染，都会被迫加载 Angular、Yjs 与全量编辑器组件。本次通过抽离纯原语与纯快照工厂、剥离 `material-renderers.ts` 的唯一 Angular 依赖、解耦全部 35 个块适配器与 10 个行内 Embed，并用 `scripts/check-editor-subpackage-entrypoints.mjs` 在 `build:editor` 中执行严格依赖白名单、纯 Node 隔离运行与无全局命名空间严格类型检查，实现了完整的零 Angular / 零 Yjs 独立子包体系。
+  - **`MarkdownStreamViewer` 流式渲染性能优化**：落地四层组合优化——容器 `patchNode` 在自身属性未变时跳过 `renderBlock`/`syncElement` 并使用浅壳容器、短路 `deepEqual` 替代 `JSON.stringify`、有序前缀快路径与 `WeakMap` 差分间距投影；AST 驱动的安全前缀冻结（零深拷贝，覆盖 `append` / `replace(prev+delta)`、引用定义变更、列表前缀保护与代码/指令/数学围栏配平）；流式代码高亮（200ms 防抖）与 Mermaid（300ms leading+trailing 节流）调度及 `<c-line>` 增量尾行追加；有界 LRU 增强缓存与自适应时间片调度修复。
+- Behavior Changes:
+  - 直接从 `@ccc/blockcraft/snapshot-viewer` 或 `@ccc/blockcraft/markdown-stream` 导入 `createSnapshotRenderer` / `createMarkdownStreamViewer` 时，默认不包含依赖 Angular 的动态物料块（`date-card` / `person-card` / `weather`）渲染器；从主入口 `@ccc/blockcraft` 导入时保持自动包含。
+  - `adapters`、`adapters/bundled`、`adapters/yne`、`snapshot-viewer`、`markdown-stream` 的公开接口统一接受并返回通用 `BlockSnapshot`（编辑器 `IBlockSnapshot` 兼容传入）。
+- Migration Recipe:
+  - 继续从主入口 `@ccc/blockcraft` 导入 `AdapterService` / `SnapshotViewerComponent` / `createSnapshotRenderer` / `createMarkdownStreamViewer` 的宿主应用无需修改；若宿主直接调用 `new MarkdownAdapter().toBlockSnapshot()` / `new HtmlAdapter().toBlockSnapshot()` 或自定义 `createGenericBlockAdapterContribution({ portableText })` 回调且参数/接收方显式标注为 `IBlockSnapshot`，需同步改为通用 `BlockSnapshot`（`IBlockSnapshot` 仍可直接传入所有接收 `BlockSnapshot` 的位置）。
+  - 若宿主仅需转换、只读预览、有道云解析或流式 Markdown，可直接切换至对应子包以摆脱 Angular / Yjs 依赖：
+    ```typescript
+    // 纯 Node / 非 Angular 转换
+    import { MarkdownAdapter, HtmlAdapter } from '@ccc/blockcraft/adapters';
+    import { BUNDLED_ADAPTER_REGISTRY } from '@ccc/blockcraft/adapters/bundled';
+    import { parseYneJson } from '@ccc/blockcraft/adapters/yne';
+
+    // 纯 DOM 快照渲染与流式 Markdown（无需 Angular / Yjs）
+    import { createSnapshotRenderer } from '@ccc/blockcraft/snapshot-viewer';
+    import { createMarkdownStreamViewer } from '@ccc/blockcraft/markdown-stream';
+
+    // 若在使用子包的同时还需要渲染 Angular 动态物料卡：
+    import { createMaterialRenderers } from '@ccc/blockcraft';
+    const renderer = createSnapshotRenderer({ blockRenderers: createMaterialRenderers() });
+    ```
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-adapter.md`（同步更新 `packages/editor/ARCHITECTURE.md`）。
 
 ## 0.12.39-beta.11 — 表格结构完整性根治、单写口收敛与孤儿块诊断 API（2026-12-15）
 

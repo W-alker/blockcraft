@@ -4,7 +4,19 @@
 >
 > Adapters handle HTML ↔ BlockSnapshot and Markdown ↔ BlockSnapshot conversion.
 >
-> Last updated: 2026-12-01
+> Last updated: 2026-12-16
+
+## 独立二级子包入口：`@ccc/blockcraft/adapters` / `adapters/bundled` / `adapters/yne`（未发布）
+
+- `@ccc/blockcraft/adapters`：通用 HTML / Markdown ↔ `BlockSnapshot` 转换核（`HtmlAdapter`、`MarkdownAdapter`、`AdapterRegistry`、`ASTWalker`、`createGenericBlockAdapterContribution` 等）。零 Angular / Yjs / DOM / Shiki / KaTeX / Mermaid，可在纯 Node.js 环境运行；所有 matcher 回调与公开类型使用通用 `BlockSnapshot`（无需加载 `BlockCraft` 全局命名空间）。
+- `@ccc/blockcraft/adapters/bundled`：全量 35 个内置块适配器 + 10 个行内 Embed 适配器与 `BUNDLED_ADAPTER_REGISTRY` / `createBundledAdapterRegistry()`。与 `adapters` 核严格隔离（`adapters` 核不反向依赖 `bundled`），原 `blocks/*/adapter`、`embeds/*/adapter` 与 `editor/bundled-adapter-registry` 路径保留具名转导出。
+- `@ccc/blockcraft/adapters/yne`：有道云笔记独立纯解析器（`parseYneJson`、`parseYoudaoHtml`、`isYoudaoHtml`、`collectAndStripRehostMarkers`、`YNE_JSON_MIME` 等），零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；编辑器剪贴板运行时装配（`YNE_CLIPBOARD_SOURCE_ADAPTER`、`parseYneClipboard`、`rehostYneAttachments`）留在主包 `editor/sources/yne/`。
+
+```typescript
+import { MarkdownAdapter, HtmlAdapter } from '@ccc/blockcraft/adapters';
+import { BUNDLED_ADAPTER_REGISTRY } from '@ccc/blockcraft/adapters/bundled';
+import { parseYneJson } from '@ccc/blockcraft/adapters/yne';
+```
 
 ## 行内文字填充的 HTML 往返（未发布）
 

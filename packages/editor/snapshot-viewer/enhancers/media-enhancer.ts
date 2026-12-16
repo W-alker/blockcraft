@@ -1,5 +1,5 @@
 import {SnapshotEnhancementTask} from "../types";
-import {IFRAME_SANDBOX_FLAGS} from '../../global/env/iframe-sandbox'
+import {IFRAME_SANDBOX_FLAGS} from '@ccc/blockcraft/framework/block-std/primitives'
 
 export function createMediaSourceEnhancementTask(
   target: HTMLMediaElement,

@@ -1,7 +1,3 @@
-import {createTransparentBlockAdapterContribution} from '../../../adapters/generic'
-
-export const placementLayoutBlockAdapters =
-  createTransparentBlockAdapterContribution(
-    'placement-layout',
-    ['placement-layout'],
-  )
+export {
+  placementLayoutBlockAdapters,
+} from '@ccc/blockcraft/adapters/bundled';
