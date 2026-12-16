@@ -4,6 +4,15 @@
 >
 > Last updated: 2026-12-16 | Tracks `@ccc/blockcraft` npm releases.
 
+## 0.12.39-beta.13 — 下沉 `setAttributes` 至 `framework/block-std/primitives`（2026-12-16）
+
+- Severity: patch（向后兼容新增 `@ccc/blockcraft/framework/block-std/primitives` 的 `setAttributes` 导出，与既有 `getAttributesFrom` / `applyInlineTextFill` 对称，原 `framework/block-std/inline/setAttributes.ts` 改为纯转导出，零外部破坏）。
+- New APIs:
+  - `@ccc/blockcraft/framework/block-std/primitives` 新增导出 `setAttributes(element, attributes?)`，供脱离主入口的自定义行内 Embed / 只读渲染器与编辑器共享唯一属性投影实现。
+- What changed / Why:
+  - 此前 `primitives` 已导出 `getAttributesFrom` 与 `applyInlineTextFill`，唯独对称的 `setAttributes` 留在 `framework/block-std/inline/` 下，导致消费子包的自定义行内 Embed 无法直接复用属性写入逻辑。下沉至 `primitives` 后消除跨仓重复实现。
+- Affected ai-skills files: 无额外 skill 变更（子包列表已含 `framework/block-std/primitives`）。
+
 ## 0.12.39-beta.12 — 拆分 `adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream` 独立子包与流式 Markdown 性能优化（2026-12-16）
 
 - Severity: minor（新增 5 个公开二级子入口与 2 个内部共享基础子入口，主入口 `@ccc/blockcraft` 保持 100% 向后兼容转导出与默认物料装配；不修改现有公共 API 的默认行为）。
