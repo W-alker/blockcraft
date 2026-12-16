@@ -215,26 +215,16 @@
       // state. Native-backed ranges never reuse its opaque host fill.
       background-color: var(--bc-select-background-color);
 
-      &::selection,
-      .edit-container::selection,
-      .edit-container c-element::selection,
-      .edit-container c-text::selection,
-      .edit-container c-line::selection,
-      .edit-container a::selection,
-      [data-block-zero-space="true"]::selection {
+      // 屏蔽已选中块内任意后代（含书签/附件/音频及宿主自定义 void 块内非 .edit-container 文字）的
+      // 系统默认反白选区高亮；特异度 (0,3,1) 高于正文 .edit-container c-element::selection (0,2,2)。
+      ::selection {
         background-color: transparent;
         color: inherit;
       }
 
       // Keep this separate from `::selection`: Chromium discards a grouped
       // selector when it does not recognize one of the pseudo-elements.
-      &::-moz-selection,
-      .edit-container::-moz-selection,
-      .edit-container c-element::-moz-selection,
-      .edit-container c-text::-moz-selection,
-      .edit-container c-line::-moz-selection,
-      .edit-container a::-moz-selection,
-      [data-block-zero-space="true"]::-moz-selection {
+      ::-moz-selection {
         background-color: transparent;
         color: inherit;
       }
@@ -496,6 +486,12 @@
 
     input, textarea {
       caret-color: var(--bc-caret-color);
+    }
+
+    // CSS `user-select` 在规范上非继承属性；WebKit/WKWebView 在 contenteditable 根子树内
+    // 必须显式作用于 void 块后代（含宿主自定义 void 块），防止跨块拖选终点落入卡片文字内部。
+    * {
+      @include user-select(none);
     }
 
     [data-block-zero-space="true"] {

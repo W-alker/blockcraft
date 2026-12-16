@@ -7,7 +7,7 @@ import {HostUrlPipe} from "../embed-blocks";
 @Component({
   selector: 'div.bookmark-block',
   template: `
-    <div class="bookmark-content">
+    <div class="bookmark-content" contenteditable="false">
       <div class="bookmark-title">
         <div class="bookmark-icon">
           @if (activeIconUrl; as iconUrl) {
@@ -28,7 +28,7 @@ import {HostUrlPipe} from "../embed-blocks";
       </a>
     </div>
 
-    <div class="bookmark-banner">
+    <div class="bookmark-banner" contenteditable="false">
       @if (activeImageUrl; as imageUrl) {
         <img [src]="imageUrl" alt="" draggable="false" decoding="async"
              (error)="onImageError(imageUrl)" #bannerEle/>
