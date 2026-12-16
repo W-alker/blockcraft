@@ -13,17 +13,7 @@ function loadMermaid(): Promise<MermaidModule> {
 }
 
 function resolveSnapshotMermaidTheme(target?: Element): MermaidSnapshotTheme {
-  const doc = target?.ownerDocument
-  if (doc?.body?.getAttribute("blockcraft-theme") !== "dark") {
-    return "default"
-  }
-  if (target instanceof HTMLElement && target.isConnected) {
-    const bg = doc.defaultView?.getComputedStyle(target)?.getPropertyValue("--bc-bg-primary")?.trim().toLowerCase()
-    if (bg === "white" || bg === "#fff" || bg === "#ffffff" || bg === "rgb(255, 255, 255)") {
-      return "default"
-    }
-  }
-  return "dark"
+  return target?.ownerDocument?.body?.getAttribute("blockcraft-theme") === "dark" ? "dark" : "default"
 }
 
 async function ensureMermaidReady(theme: MermaidSnapshotTheme): Promise<MermaidModule> {

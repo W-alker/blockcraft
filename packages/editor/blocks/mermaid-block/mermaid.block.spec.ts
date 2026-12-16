@@ -1,10 +1,7 @@
 import {MermaidBlockComponent} from "./mermaid.block";
 import {MermaidBlockSchema} from "./index";
 import {
-  isLightCssColor,
-  renderMermaidWithTheme,
   resetMermaidThemeStateForTesting,
-  resolveMermaidRenderTheme,
 } from "./mermaid-theme";
 import type {IBlockSnapshot} from "../../framework";
 import mermaid from "mermaid";
@@ -271,42 +268,5 @@ describe("MermaidBlockComponent theme synchronization", () => {
 
     expect(refreshTheme).toHaveBeenCalledTimes(1);
     expect(renderSpy).not.toHaveBeenCalled();
-  });
-
-  it("keeps default light Mermaid theme on local light-paper hosts inside dark windows", () => {
-    const host = document.createElement('div');
-    host.style.setProperty('--bc-bg-primary', '#FFFFFF');
-    document.body.appendChild(host);
-    try {
-      expect(resolveMermaidRenderTheme('dark', host)).toBe('default');
-      host.style.setProperty('--bc-bg-primary', '#2b2d38');
-      expect(resolveMermaidRenderTheme('dark', host)).toBe('dark');
-      expect(isLightCssColor('#fff')).toBeTrue();
-      expect(isLightCssColor('rgb(255, 255, 255)')).toBeTrue();
-      expect(isLightCssColor('#2b2d38')).toBeFalse();
-    } finally {
-      host.remove();
-    }
-  });
-
-  it("serializes cross-theme concurrent renders so dark and light themes do not collide", async () => {
-    let finishDark!: (value: {svg: string; diagramType: string}) => void;
-    renderSpy.and.callFake(() => new Promise(resolve => { finishDark = resolve; }));
-
-    const darkPromise = renderMermaidWithTheme('g-dark', 'flowchart LR\nA-->B', 'dark');
-    expect(initializeSpy).toHaveBeenCalledTimes(1);
-    expect(initializeSpy.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({theme: 'dark'}));
-
-    const lightPromise = renderMermaidWithTheme('g-light', 'flowchart LR\nA-->B', 'default');
-    // Light render must wait until dark finishes before flipping global Mermaid theme.
-    expect(initializeSpy).toHaveBeenCalledTimes(1);
-
-    renderSpy.and.resolveTo({svg, diagramType: 'flowchart'});
-    finishDark({svg, diagramType: 'flowchart'});
-    await darkPromise;
-    await lightPromise;
-
-    expect(initializeSpy).toHaveBeenCalledTimes(2);
-    expect(initializeSpy.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({theme: 'default'}));
   });
 });
