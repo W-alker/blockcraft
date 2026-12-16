@@ -15,7 +15,7 @@
 | 编辑运行时 | `framework/block-std`、`framework/modules` | Block、Inline、Event、Schema 和输入/选区/剪贴板/分页等能力 |
 | 对象与拖放 | `framework/modules/object`、`drag-drop` | 对象布局/尺寸/格式、拖拽状态与提交 |
 | 转换核与独立来源子包 | `adapters`、`adapters/bundled`、`adapters/yne` | 通用 codec（纯 Node、零 DOM/Angular/Yjs）与默认注册表、有道云纯解析器完全隔离；`adapters` 核不反向依赖 `bundled`/`yne`；原 `blocks/*/adapter`、`embeds/*/adapter` 路径保留转导出 |
-| 只读投影与共享纯规格 | `snapshot-viewer`、`snapshot-viewer/specs` | 纯 DOM 快照渲染引擎与零 Angular/Yjs 的块呈现规格及 10 个行内 Embed；不依赖 `unified`/编辑事务；动态物料（`date-card`/`person-card`/`weather`）Angular 渲染器归属主包 `components/snapshot-viewer/material-renderers.ts` |
+| 只读投影与共享纯规格 | `snapshot-viewer`、`snapshot-viewer/specs`、`components/snapshot-viewer` | 纯 DOM 快照渲染引擎、零 Angular/Yjs 的块呈现规格与 10 个行内 Embed，以及轻量 Angular 宿主组件 `<bc-snapshot-viewer>`（仅依赖 `@angular/core` / `@cses/ui` / `components/svg-icon` / `snapshot-viewer`，支持 `[options]` 与 DI 扩展点）；动态物料（`date-card`/`person-card`/`weather`）Angular 渲染器归属主包 `editor/material-renderers.ts` |
 | 流式 Markdown 视图 | `markdown-stream` | 纯 DOM 流式 Markdown 渲染器（零 Angular/Yjs/编辑器运行时）；默认内置 `@ccc/blockcraft/adapters/bundled` 全量适配器 |
 | 输出 | `tools/export` | 打印、PDF、资源准备、只读导出装配；复用分页能力 |
 | 产品组合根 | `editor`（含 `editor/sources/yne` 剪贴板胶水、`editor/snapshot-viewer-assembly.ts`） | 公共 Doc/Clipboard/Builder、内置能力组合、默认宿主实现，以及主入口自动装配 `createMaterialRenderers()` 的 `createSnapshotRenderer` / `createMarkdownStreamViewer` |
@@ -33,9 +33,10 @@ npm 入口按可独立使用的契约划分：保留主入口、global 聚合及
 - `@ccc/blockcraft/snapshot-viewer`（纯 DOM 快照渲染引擎，零 Angular / Yjs / unified）
 - `@ccc/blockcraft/markdown-stream`（纯 DOM 流式 Markdown 渲染器，零 Angular / Yjs，内置全量默认适配器）
 - `@ccc/blockcraft/components/svg-icon`（独立多色块图标注册入口，仅依赖 `@cses/ui`，零编辑器运行时）
+- `@ccc/blockcraft/components/snapshot-viewer`（轻量 Angular `<bc-snapshot-viewer>` 组件、DI 同步/懒加载扩展点与公共 SVG 图标解析 helper，仅依赖 `@angular/core` / `@cses/ui`，零编辑器/Yjs 运行时）
 - 内部共享基础子入口：`@ccc/blockcraft/framework/block-std/primitives`、`@ccc/blockcraft/snapshot-viewer/specs`
 
-上述独立子入口统一使用无全局注册表约束的 `BlockSnapshot`；编辑器主入口 `@ccc/blockcraft` 继续向后兼容导出全部公共符号，并在主入口的 `createSnapshotRenderer` / `createMarkdownStreamViewer` / `SnapshotViewerComponent` 中默认装配 `createMaterialRenderers()`。
+上述独立子入口统一使用无全局注册表约束的 `BlockSnapshot`；编辑器主入口 `@ccc/blockcraft` 继续向后兼容导出全部公共符号，并在主入口的 `createSnapshotRenderer` / `createMarkdownStreamViewer` 中默认装配 `createMaterialRenderers()`，同时导出 `provideBlockCraftMaterialSnapshotRenderers()` 供 `<bc-snapshot-viewer>` 显式装配动态物料块。
 不通过放宽编辑器 `IBlockSnapshot` 注册表约束、复制类/Token 或全局初始化来规避边界。
 
 仓库应用统一归入 `apps/{playground,docs,desktop}`，发布包保留在 `packages/`。

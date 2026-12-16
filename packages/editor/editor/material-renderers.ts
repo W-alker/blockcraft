@@ -12,24 +12,24 @@ import {
 import {BrowserModule} from '@angular/platform-browser'
 import {DOCUMENT} from '@angular/common'
 import type {BlockSnapshot} from '@ccc/blockcraft/framework/model'
-import {DATE_CARD_BOX_STYLE, readDateCardLook} from '../../blocks/dynamic-material-blocks/date-card/date-card-look.util'
-import {partsOf} from '../../blocks/dynamic-material-blocks/date-card/date-card-parts.util'
-import {DATE_CARD_WATCHED_PROPS} from '../../blocks/dynamic-material-blocks/date-card/date-card-render.component'
-import {readPersonCardLook, PERSON_CARD_WATCHED_PROPS} from '../../blocks/dynamic-material-blocks/person-card/person-card-render.component'
-import {PERSON_CARD_BOX_STYLE} from '../../blocks/dynamic-material-blocks/person-card/person-card-view.util'
-import {personCardContentScale, personCardFonts} from '../../blocks/dynamic-material-blocks/person-card/person-card-layout'
-import {readFrozenPersonCardData} from '../../blocks/dynamic-material-blocks/dynamic-material-data'
-import {readWeatherLook} from '../../blocks/dynamic-material-blocks/weather/weather-look.util'
-import {readFrozenWeather} from '../../blocks/dynamic-material-blocks/weather/weather-anchor.const'
-import {WEATHER_WATCHED_PROPS} from '../../blocks/dynamic-material-blocks/weather/weather-render.component'
-import {WEATHER_STYLES} from '../../blocks/dynamic-material-blocks/weather/weather.styles'
-import {WeatherCardComponent} from '../../blocks/dynamic-material-blocks/weather/weather-card.component'
-import {projectDraftProps} from '../../blocks/dynamic-material-blocks/draft-props'
+import {DATE_CARD_BOX_STYLE, readDateCardLook} from '../blocks/dynamic-material-blocks/date-card/date-card-look.util'
+import {partsOf} from '../blocks/dynamic-material-blocks/date-card/date-card-parts.util'
+import {DATE_CARD_WATCHED_PROPS} from '../blocks/dynamic-material-blocks/date-card/date-card-render.component'
+import {readPersonCardLook, PERSON_CARD_WATCHED_PROPS} from '../blocks/dynamic-material-blocks/person-card/person-card-render.component'
+import {PERSON_CARD_BOX_STYLE} from '../blocks/dynamic-material-blocks/person-card/person-card-view.util'
+import {personCardContentScale, personCardFonts} from '../blocks/dynamic-material-blocks/person-card/person-card-layout'
+import {readFrozenPersonCardData} from '../blocks/dynamic-material-blocks/dynamic-material-data'
+import {readWeatherLook} from '../blocks/dynamic-material-blocks/weather/weather-look.util'
+import {readFrozenWeather} from '../blocks/dynamic-material-blocks/weather/weather-anchor.const'
+import {WEATHER_WATCHED_PROPS} from '../blocks/dynamic-material-blocks/weather/weather-render.component'
+import {WEATHER_STYLES} from '../blocks/dynamic-material-blocks/weather/weather.styles'
+import {WeatherCardComponent} from '../blocks/dynamic-material-blocks/weather/weather-card.component'
+import {projectDraftProps} from '../blocks/dynamic-material-blocks/draft-props'
 import {
   materialStyleFixedSize,
   migrateLegacyMaterialFixedSize,
   type MaterialStyle,
-} from '../../blocks/dynamic-material-blocks/kernel/material-styles.util'
+} from '../blocks/dynamic-material-blocks/kernel/material-styles.util'
 import {createBlockShell, type SnapshotBlockRenderer, type SnapshotRenderContext} from '@ccc/blockcraft/snapshot-viewer'
 
 export function createMaterialRenderers(): SnapshotBlockRenderer[] {

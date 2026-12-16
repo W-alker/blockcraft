@@ -10,9 +10,10 @@
 - `@ccc/blockcraft/adapters`：通用 HTML/Markdown ↔ `BlockSnapshot` 转换核（纯 Node 可跑，零 DOM / Shiki / KaTeX / Mermaid）。
 - `@ccc/blockcraft/adapters/bundled`：内置 35 个块 + 10 个行内 Embed 的默认适配器注册表 `BUNDLED_ADAPTER_REGISTRY` / `createBundledAdapterRegistry`。
 - `@ccc/blockcraft/adapters/yne`：有道云笔记 `text/yne-json`（纯 Node 可跑）与 HTML fallback 纯解析器（零 unified / Shiki / KaTeX / Mermaid）；编辑器剪贴板胶水（`YNE_CLIPBOARD_SOURCE_ADAPTER`、`parseYneClipboard`、`rehostYneAttachments`）留在主包 `editor/sources/yne/`。
-- `@ccc/blockcraft/snapshot-viewer`：纯 DOM 快照渲染引擎 `createSnapshotRenderer` / `createBlockShell` / `SnapshotRenderEngine`（零 Angular / Yjs / unified）。动态物料（`date-card` / `person-card` / `weather`）的 Angular 渲染器拆至主包并导出为 `createMaterialRenderers()`，主入口 `createSnapshotRenderer` / `createMarkdownStreamViewer` / `SnapshotViewerComponent` 默认自动装配，纯子包按需显式传入。
+- `@ccc/blockcraft/snapshot-viewer`：纯 DOM 快照渲染引擎 `createSnapshotRenderer` / `createBlockShell` / `SnapshotRenderEngine`（零 Angular / Yjs / unified）。动态物料（`date-card` / `person-card` / `weather`）的 Angular 渲染器归属主包 `editor/material-renderers.ts` 并导出为 `createMaterialRenderers()`，主入口 `createSnapshotRenderer` / `createMarkdownStreamViewer` 默认自动装配，子包按需显式传入或通过 DI 懒加载注册。
 - `@ccc/blockcraft/markdown-stream`：纯 DOM 流式 Markdown 渲染器 `createMarkdownStreamViewer` / `MarkdownStreamSession`（零 Angular / Yjs / 编辑器运行时，默认内置全量 `BUNDLED_ADAPTER_REGISTRY`），含 AST 驱动前缀冻结、容器浅层 patch 与流式代码高亮/Mermaid 节流优化。详见 `blockcraft-app.md`、`blockcraft-adapter.md` 与 `MIGRATIONS.md`。
 - `@ccc/blockcraft/components/svg-icon`：独立多色图标注册子入口（`BLOCKCRAFT_COLOR_ICONS` / `provideBlockCraftIcons` / `registerBlockCraftIcons`，仅依赖 `@cses/ui`，零编辑器运行时）。
+- `@ccc/blockcraft/components/snapshot-viewer`：独立轻量 Angular `<bc-snapshot-viewer>` 子入口，导出 `SnapshotViewerComponent`、宿主同步/懒加载扩展 DI Token（`provideSnapshotViewerExtensions` / `provideSnapshotViewerAsyncBlockRenderers`）以及公共 SVG 解析与选项合并 helper（零编辑器/Yjs 运行时）。
 
 ## 移除 `@angular/material`、Zoneless 兼容与 DTS 修复（未发布）
 

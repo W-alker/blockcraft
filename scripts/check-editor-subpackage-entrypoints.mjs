@@ -166,6 +166,21 @@ const SUBPACKAGE_BOUNDARIES = {
       '@cses/ui',
     ],
   },
+  'components/snapshot-viewer': {
+    allowUiAndAngular: true,
+    runtime: [
+      '@angular/core',
+      '@ccc/blockcraft/components/svg-icon',
+      '@ccc/blockcraft/snapshot-viewer',
+      '@cses/ui',
+    ],
+    types: [
+      '@angular/core',
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/snapshot-viewer',
+      '@cses/ui',
+    ],
+  },
 };
 
 // 1. Validate direct runtime & type dependency boundaries of all emitted sub-packages.
@@ -229,7 +244,17 @@ for (const symbol of [
   'createMarkdownStreamViewer',
   'MarkdownStreamSession',
   'createMaterialRenderers',
+  'provideBlockCraftMaterialSnapshotRenderers',
   'SnapshotViewerComponent',
+  'SNAPSHOT_VIEWER_EXTENSIONS',
+  'SNAPSHOT_VIEWER_ASYNC_BLOCK_RENDERERS',
+  'provideSnapshotViewerExtensions',
+  'provideSnapshotViewerAsyncBlockRenderers',
+  'resolveSnapshotSvgIcon',
+  'createSnapshotSvgIconResolver',
+  'mergeSnapshotViewerOptions',
+  'snapshotContainsFlavour',
+  'BLOCKCRAFT_MATERIAL_FLAVOURS',
   'BLOCKCRAFT_COLOR_ICONS',
   'provideBlockCraftIcons',
   'registerBlockCraftIcons',

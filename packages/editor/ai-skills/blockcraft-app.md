@@ -432,6 +432,8 @@ Yjs、RxJS、编辑器主入口或 `BlockCraft` 全局类型命名空间（统�
 | `adapters/bundled` | 全量 35 个内置块 + 10 个行内 Embed 适配器及 `BUNDLED_ADAPTER_REGISTRY` / `createBundledAdapterRegistry` | 零 Angular / Yjs / Mermaid，供 `adapters` 离线转换或 `markdown-stream` 按需装配 |
 | `adapters/yne` | 有道云 `parseYneJson` / `parseYoudaoHtml` / `isYoudaoHtml` / `collectAndStripRehostMarkers` 纯解析器 | 零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；`parseYneJson` 可纯 Node 运行，`parseYoudaoHtml` 依赖 `DOMParser`；编辑器剪贴板胶水留在主包 |
 | `snapshot-viewer` | 纯 DOM 快照渲染引擎 `createSnapshotRenderer`、`createBlockShell`、`SnapshotRenderEngine` | 零 Angular / Yjs / unified；不包含 Angular 动态物料卡（`date-card`/`person-card`/`weather`），需要时可从主包显式引入 `createMaterialRenderers()` 传入 `blockRenderers` |
+| `components/snapshot-viewer` | 轻量 Angular `<bc-snapshot-viewer>` 组件、宿主同步/懒加载扩展 DI Token（`provideSnapshotViewerExtensions` / `provideSnapshotViewerAsyncBlockRenderers`）与公共 SVG 图标解析 helper | 仅依赖 `@angular/core` / `@cses/ui` / `components/svg-icon` / `snapshot-viewer`，零 Yjs 与编辑器运行时；支持逐实例 `[options]` 与宿主级 DI 扩展自定义块/行内元素，并可按需懒加载动态物料渲染器 |
+| `components/svg-icon` | 16 个 BlockCraft 多色块图标注册（`BLOCKCRAFT_COLOR_ICONS`、`provideBlockCraftIcons`、`registerBlockCraftIcons`） | 仅依赖 `@cses/ui`，零编辑器运行时 |
 | `markdown-stream` | 纯 DOM 流式 Markdown 渲染器 `createMarkdownStreamViewer`、`MarkdownStreamSession`（同时转导出 `BUNDLED_ADAPTER_REGISTRY`） | 零 Angular / Yjs / 编辑器运行时；默认支持完整 Markdown 及全部 BlockCraft 指令/块；不含 Angular 动态物料卡，主入口同名导出默认自动附带 `createMaterialRenderers()` |
 | `framework/block-std/typography` | 字体目录、字号/字距规范化、段落单位换算、行内排版补丁 | 导入及计算无需 DOM；`applyInlineTypographyAttribute` 需要传入真实 HTMLElement |
 | `framework/block-std/block/object-format` | 对象填充、轮廓、效果、文本框/文字样式的规范化、紧凑存储和 CSS 值计算 | 不包含 Angular 组件、格式管理服务或文档写入 |
@@ -439,7 +441,7 @@ Yjs、RxJS、编辑器主入口或 `BlockCraft` 全局类型命名空间（统�
 | `framework/block-std/types/block-base` | `BlockNodeType` 枚举、`IBlockProps` 基础属性类型的兼容入口 | 转导出共享内容模型；新调用方优先使用 `framework/model` |
 
 > [!NOTE]
-> `framework/block-std/primitives` 与 `snapshot-viewer/specs` 为上述二级子包共享的内部纯基础入口（均零 Angular / Yjs），供包内与高级扩展复用，一般应用优先使用上表公开子入口。主入口 `@ccc/blockcraft` 的 `createSnapshotRenderer`、`createMarkdownStreamViewer` 与 `SnapshotViewerComponent` 默认自动装配 `createMaterialRenderers()`，保留全部既有行为。
+> `framework/block-std/primitives` 与 `snapshot-viewer/specs` 为上述二级子包共享的内部纯基础入口（均零 Angular / Yjs），供包内与高级扩展复用，一般应用优先使用上表公开子入口。主入口 `@ccc/blockcraft` 的 `createSnapshotRenderer`、`createMarkdownStreamViewer` 默认自动装配 `createMaterialRenderers()`；`<bc-snapshot-viewer>` 已独立至 `@ccc/blockcraft/components/snapshot-viewer`（主入口保持同名转导出），如需渲染动态物料块，可通过 `provideSnapshotViewerAsyncBlockRenderers` 懒加载或 `provideBlockCraftMaterialSnapshotRenderers()` 同步装配。
 
 ```typescript
 import {normalizeInlineFontScale} from '@ccc/blockcraft/framework/block-std/typography';

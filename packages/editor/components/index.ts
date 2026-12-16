@@ -8,7 +8,24 @@ export * from './text-box-preset-picker'
 export * from './shape-picker'
 export * from './media-creator'
 export * from './resource-placeholder'
-export * from './snapshot-viewer'
+export {
+  SnapshotViewerComponent,
+  BLOCKCRAFT_MATERIAL_FLAVOURS,
+  SNAPSHOT_VIEWER_EXTENSIONS,
+  SNAPSHOT_VIEWER_ASYNC_BLOCK_RENDERERS,
+  provideSnapshotViewerExtensions,
+  provideSnapshotViewerAsyncBlockRenderers,
+  snapshotContainsFlavour,
+  mergeSnapshotViewerOptions,
+  resolveDomSymbolSvgIcon,
+  resolveSnapshotSvgIcon,
+  createSnapshotSvgIconResolver,
+  resolveAsyncSnapshotBlockRenderers,
+  type SnapshotViewerExtension,
+  type SnapshotAsyncBlockRendererLoader,
+  type ResolvedAsyncSnapshotBlockRenderers,
+} from '@ccc/blockcraft/components/snapshot-viewer'
+export { createMaterialRenderers } from '../editor/material-renderers'
 export * from './ordered-marker-picker'
 export * from './revision-review'
 export * from './floating-toolbar'

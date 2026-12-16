@@ -1,6 +1,6 @@
 import {createSnapshotRenderer} from "./index";
 import {createSnapshotRenderer as createMainSnapshotRenderer} from "../editor/snapshot-viewer-assembly";
-import {createMaterialRenderers} from "../components/snapshot-viewer/material-renderers";
+import {createMaterialRenderers} from "../editor/material-renderers";
 import {BlockNodeType, IBlockSnapshot} from "../framework/block-std/types/block.type";
 import {InlineModel} from "../framework/block-std/types/inline.type";
 import {

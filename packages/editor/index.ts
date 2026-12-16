@@ -35,5 +35,6 @@ export {
 export {
   createSnapshotRenderer,
   createMarkdownStreamViewer,
+  provideBlockCraftMaterialSnapshotRenderers,
 } from './editor/snapshot-viewer-assembly'
 export * from './builtin-agent-capabilities'

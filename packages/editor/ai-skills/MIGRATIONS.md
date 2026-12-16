@@ -4,6 +4,44 @@
 >
 > Last updated: 2026-12-16 | Tracks `@ccc/blockcraft` npm releases.
 
+## 0.12.39-beta.14 — 拆分 `@ccc/blockcraft/components/snapshot-viewer` 独立轻量组件子包与宿主扩展 DI 点（2026-12-16）
+
+- Severity: minor（新增轻量二级入口 `@ccc/blockcraft/components/snapshot-viewer` 与宿主扩展 DI API；主入口 `@ccc/blockcraft` 继续向后兼容转导出全部符号）。
+- New APIs:
+  - `@ccc/blockcraft/components/snapshot-viewer` 独立导出：
+    - `SnapshotViewerComponent`（`<bc-snapshot-viewer [snapshot] [options] (renderError)>`）：脱离 `@ccc/blockcraft` 编辑器主入口，仅依赖 `@angular/core`、`@cses/ui`、`@ccc/blockcraft/components/svg-icon` 与 `@ccc/blockcraft/snapshot-viewer`，并支持 `snapshot = null` 时清空 DOM。
+    - 宿主同步扩展 DI：`SNAPSHOT_VIEWER_EXTENSIONS`、`provideSnapshotViewerExtensions(optionsOrFactory)`、`SnapshotViewerExtension`，支持宿主按应用/路由/组件维度统一注册自定义 `blockRenderers` / `inlineEmbeds` / `resolveSvgIcon` / `enhancers`（组件 `[options]` 仍保持最高优先级覆盖）。
+    - 宿主懒加载块渲染器 DI：`SNAPSHOT_VIEWER_ASYNC_BLOCK_RENDERERS`、`provideSnapshotViewerAsyncBlockRenderers(loader)`、`SnapshotAsyncBlockRendererLoader`、`BLOCKCRAFT_MATERIAL_FLAVOURS`、`snapshotContainsFlavour`、`resolveAsyncSnapshotBlockRenderers`，支持仅当快照包含目标块时按需异步加载并缓存重渲染器。
+    - 公共组合工具：`mergeSnapshotViewerOptions`、`resolveSnapshotSvgIcon`、`createSnapshotSvgIconResolver`、`resolveDomSymbolSvgIcon`，供自定义纸面/流式宿主直接复用，避免重复手写图标与选项合并样板代码。
+  - `@ccc/blockcraft` 主入口新增 `provideBlockCraftMaterialSnapshotRenderers()`，供已静态加载主包的宿主一键注册动态物料块渲染器；原 `createMaterialRenderers` 移至 `editor/material-renderers.ts` 并在主入口保留同名导出。
+- What changed / Why:
+  - 此前 `SnapshotViewerComponent` 静态引用了位于编辑器主包的 `createMaterialRenderers()`，导致只想渲染只读快照的 Angular 宿主（如消息、文档缩略卡、AI 会话）无法直接复用 `<bc-snapshot-viewer>` 而被迫各自重复封装壳组件与 SVG 解析逻辑。拆分为 `@ccc/blockcraft/components/snapshot-viewer` 并补齐同步/懒加载 DI 扩展点后，所有 Angular 宿主可零主包回流地共享同一组件并自由扩展自定义块与行内元素。
+- Behavior Changes:
+  - `SnapshotViewerComponent` 不再静态内置 `createMaterialRenderers()`；若快照需展示 `date-card` / `person-card` / `weather` 动态物料块，轻量宿主请通过 `provideSnapshotViewerAsyncBlockRenderers` 按需懒加载（或已引主包的宿主通过 `provideBlockCraftMaterialSnapshotRenderers()` 同步装配）；主入口的 `createSnapshotRenderer` 与 `createMarkdownStreamViewer` 仍保持默认内置 `createMaterialRenderers()`。
+- Migration Recipe:
+  ```typescript
+  import {
+    SnapshotViewerComponent,
+    BLOCKCRAFT_MATERIAL_FLAVOURS,
+    provideSnapshotViewerExtensions,
+    provideSnapshotViewerAsyncBlockRenderers,
+    snapshotContainsFlavour,
+  } from '@ccc/blockcraft/components/snapshot-viewer';
+
+  // 宿主级扩展自定义块 / 行内元素，并按需懒加载内置动态物料块（零静态主包依赖）
+  export const SNAPSHOT_HOST_PROVIDERS = [
+    provideSnapshotViewerExtensions({
+      blockRenderers: [/* 宿主自定义块渲染器 */],
+      inlineEmbeds: {/* 宿主自定义行内元素渲染器 */},
+    }),
+    provideSnapshotViewerAsyncBlockRenderers({
+      matches: snapshot => snapshotContainsFlavour(snapshot, BLOCKCRAFT_MATERIAL_FLAVOURS),
+      load: () => import('@ccc/blockcraft').then(m => m.createMaterialRenderers()),
+    }),
+  ];
+  ```
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`（同步更新 `packages/editor/ARCHITECTURE.md`）。
+
 ## 0.12.39-beta.13 — 下沉 `setAttributes` 至 `framework/block-std/primitives`（2026-12-16）
 
 - Severity: patch（向后兼容新增 `@ccc/blockcraft/framework/block-std/primitives` 的 `setAttributes` 导出，与既有 `getAttributesFrom` / `applyInlineTextFill` 对称，原 `framework/block-std/inline/setAttributes.ts` 改为纯转导出，零外部破坏）。
