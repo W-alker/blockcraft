@@ -1,5 +1,11 @@
 import {MermaidBlockComponent} from "./mermaid.block";
 import {MermaidBlockSchema} from "./index";
+import {
+  isLightCssColor,
+  renderMermaidWithTheme,
+  resetMermaidThemeStateForTesting,
+  resolveMermaidRenderTheme,
+} from "./mermaid-theme";
 import type {IBlockSnapshot} from "../../framework";
 import mermaid from "mermaid";
 
@@ -10,6 +16,7 @@ describe("MermaidBlockComponent preview errors", () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>valid graph</text></svg>';
 
   beforeEach(() => {
+    resetMermaidThemeStateForTesting();
     source = 'flowchart TD\nA-->B';
     block = Object.create(MermaidBlockComponent.prototype);
     spyOnProperty(block, 'props', 'get').and.returnValue({mode: 'graph'});
@@ -18,8 +25,10 @@ describe("MermaidBlockComponent preview errors", () => {
     block.previewGeneration = 0;
     block.graphScale = 1;
     block._renderedTextContent = '';
+    block._renderedTheme = null;
     block.previewRenderFailed = false;
     spyOn(block, 'getGraphDefinition').and.callFake(() => source);
+    spyOn(mermaid, 'initialize');
     render = spyOn(mermaid, 'render').and.resolveTo({svg, diagramType: 'flowchart'});
   });
 
@@ -190,5 +199,114 @@ describe("MermaidBlockComponent fullscreen delegation", () => {
     expect(block.isFullscreen).toBe(true);
     block.toggleFullscreen();
     expect(block.expansionController.toggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MermaidBlockComponent theme synchronization", () => {
+  let block: any;
+  let initializeSpy: jasmine.Spy;
+  let renderSpy: jasmine.Spy;
+  let currentTheme: string;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>themed graph</text></svg>';
+
+  beforeEach(() => {
+    resetMermaidThemeStateForTesting();
+    currentTheme = 'light';
+    block = Object.create(MermaidBlockComponent.prototype);
+    spyOnProperty(block, 'props', 'get').and.returnValue({mode: 'graph'});
+    block.doc = {
+      get theme() { return currentTheme; },
+    };
+    block.zone = {runOutsideAngular: (fn: () => void) => fn()};
+    block.graphContainer = document.createElement('div');
+    block.cdr = {markForCheck: jasmine.createSpy('markForCheck')};
+    block.previewGeneration = 0;
+    block.graphScale = 1;
+    block.isIntersecting = true;
+    block._renderedTextContent = '';
+    block._renderedTheme = null;
+    block.previewRenderFailed = false;
+    spyOn(block, 'getGraphDefinition').and.returnValue('flowchart LR\nA-->B');
+    initializeSpy = spyOn(mermaid, 'initialize');
+    renderSpy = spyOn(mermaid, 'render').and.resolveTo({svg, diagramType: 'flowchart'});
+  });
+
+  afterEach(() => {
+    resetMermaidThemeStateForTesting();
+  });
+
+  it("initializes Mermaid with dark theme when doc is dark and rerenders on theme toggle", async () => {
+    currentTheme = 'dark';
+    await block.renderGraph(true);
+
+    expect(initializeSpy).toHaveBeenCalledWith(jasmine.objectContaining({
+      startOnLoad: false,
+      suppressErrorRendering: true,
+      theme: 'dark',
+    }));
+    expect(renderSpy).toHaveBeenCalledTimes(1);
+
+    // Same source and same theme hits the render cache without re-rendering.
+    await block.renderGraph(true);
+    expect(renderSpy).toHaveBeenCalledTimes(1);
+
+    // Switching back to light re-initializes Mermaid with default theme and re-renders.
+    currentTheme = 'light';
+    block.onThemeChange();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(initializeSpy).toHaveBeenCalledWith(jasmine.objectContaining({
+      theme: 'default',
+    }));
+    expect(renderSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes the active visual editor session when theme changes while expanded", () => {
+    const refreshTheme = jasmine.createSpy('refreshTheme');
+    block.visualSession = {refreshTheme};
+
+    currentTheme = 'dark';
+    block.onThemeChange();
+
+    expect(refreshTheme).toHaveBeenCalledTimes(1);
+    expect(renderSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps default light Mermaid theme on local light-paper hosts inside dark windows", () => {
+    const host = document.createElement('div');
+    host.style.setProperty('--bc-bg-primary', '#FFFFFF');
+    document.body.appendChild(host);
+    try {
+      expect(resolveMermaidRenderTheme('dark', host)).toBe('default');
+      host.style.setProperty('--bc-bg-primary', '#2b2d38');
+      expect(resolveMermaidRenderTheme('dark', host)).toBe('dark');
+      expect(isLightCssColor('#fff')).toBeTrue();
+      expect(isLightCssColor('rgb(255, 255, 255)')).toBeTrue();
+      expect(isLightCssColor('#2b2d38')).toBeFalse();
+    } finally {
+      host.remove();
+    }
+  });
+
+  it("serializes cross-theme concurrent renders so dark and light themes do not collide", async () => {
+    let finishDark!: (value: {svg: string; diagramType: string}) => void;
+    renderSpy.and.callFake(() => new Promise(resolve => { finishDark = resolve; }));
+
+    const darkPromise = renderMermaidWithTheme('g-dark', 'flowchart LR\nA-->B', 'dark');
+    expect(initializeSpy).toHaveBeenCalledTimes(1);
+    expect(initializeSpy.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({theme: 'dark'}));
+
+    const lightPromise = renderMermaidWithTheme('g-light', 'flowchart LR\nA-->B', 'default');
+    // Light render must wait until dark finishes before flipping global Mermaid theme.
+    expect(initializeSpy).toHaveBeenCalledTimes(1);
+
+    renderSpy.and.resolveTo({svg, diagramType: 'flowchart'});
+    finishDark({svg, diagramType: 'flowchart'});
+    await darkPromise;
+    await lightPromise;
+
+    expect(initializeSpy).toHaveBeenCalledTimes(2);
+    expect(initializeSpy.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({theme: 'default'}));
   });
 });

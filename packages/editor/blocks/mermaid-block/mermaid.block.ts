@@ -16,6 +16,7 @@ import { isFormatOnlyDelta } from "../code-block/color-merge";
 import { BlockFullscreenController } from "../../framework/doc/view/block-fullscreen-controller";
 
 import type {MermaidVisualSession} from './mermaid-visual-session';
+import {type MermaidRenderTheme, renderMermaidWithTheme, resolveMermaidRenderTheme} from './mermaid-theme';
 import {BLOCK_EXPANSION_HOST, type BlockExpansionController} from '../../framework/doc/view/block-expansion-host';
 import type {TextEdit} from '@visimer/core';
 
@@ -154,6 +155,10 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
       }
     })
 
+    this.doc.themeChange$?.pipe(takeUntil(this.onDestroy$)).subscribe(() => {
+      this.onThemeChange()
+    })
+
     this.textObserverFrame = requestAnimationFrame(() => {
       this.textObserverFrame = null
       if (this.destroyed) return
@@ -203,7 +208,15 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
       this.visualSession = this.zone.runOutsideAngular(() => new MermaidVisualSession(container, {
         // 使用文档已有的 Mermaid 配置，避免第三方 initialize 改写全局配置。
         initialize: () => undefined,
-        render: (id, code) => mermaid.render(id, code),
+        render: (id, code) => {
+          const theme = this.resolveMermaidTheme()
+          return renderMermaidWithTheme(id, code, theme).then(result => {
+            if (generation === this.visualGeneration && !this.destroyed) {
+              this._visualRenderedTheme = theme
+            }
+            return result
+          })
+        },
         parse: (code) => mermaid.parse(code),
       }, {
         read: () => this.getGraphDefinition(),
@@ -258,7 +271,9 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
     // 将最后一次成功渲染的原始 SVG 交给普通预览，再卸载交互 DOM。
     // 最新文本仍在渲染或语法暂时无效时，保留这个可见结果。
     const preview = session?.snapshot()
-    if (preview && !this.destroyed) this.commitPreview(preview.svg, preview.code)
+    const previewTheme = this._visualRenderedTheme
+    this._visualRenderedTheme = null
+    if (preview && !this.destroyed) this.commitPreview(preview.svg, preview.code, previewTheme)
     this.visualReady = false
     this.visualRenderFailed = false
     this.visualSession = undefined
@@ -303,6 +318,24 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
   }
 
   private _renderedTextContent = ''
+  private _renderedTheme: MermaidRenderTheme | null = null
+  private _visualRenderedTheme: MermaidRenderTheme | null = null
+
+  private resolveMermaidTheme(): MermaidRenderTheme {
+    return resolveMermaidRenderTheme(this.doc?.theme, this.hostElement)
+  }
+
+  private onThemeChange(): void {
+    if (this.destroyed) return
+    const nextTheme = this.resolveMermaidTheme()
+    if (this.visualSession) {
+      this.zone.runOutsideAngular(() => this.visualSession?.refreshTheme())
+      return
+    }
+    if (this.props.mode !== 'text' && this._renderedTheme !== nextTheme) {
+      void this.renderGraph()
+    }
+  }
 
   protected onFocus($event: MouseEvent) {
     $event.stopPropagation()
@@ -318,21 +351,27 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
     if (!graphDefinition.trim()) {
       this.graphContainer.replaceChildren()
       this._renderedTextContent = ''
+      this._renderedTheme = null
       this.previewRenderFailed = false
       this.cdr.markForCheck()
       return
     }
-    if (graphDefinition === this._renderedTextContent && this.graphContainer.querySelector('svg')) {
+    const renderTheme = this.resolveMermaidTheme()
+    if (
+      graphDefinition === this._renderedTextContent &&
+      this._renderedTheme === renderTheme &&
+      this.graphContainer.querySelector('svg')
+    ) {
       this.previewRenderFailed = false
       this.cdr.markForCheck()
       return
     }
     try {
       // 不把可见预览容器交给 Mermaid：render 会先清空容器，失败时造成空白。
-      const {svg} = await mermaid.render('graph' + generateId(11), graphDefinition)
+      const {svg} = await renderMermaidWithTheme('graph' + generateId(11), graphDefinition, renderTheme)
       if (this.destroyed || this.visualSession || generation !== this.previewGeneration ||
-          graphDefinition !== this.getGraphDefinition()) return
-      this.commitPreview(svg, graphDefinition)
+          graphDefinition !== this.getGraphDefinition() || renderTheme !== this.resolveMermaidTheme()) return
+      this.commitPreview(svg, graphDefinition, renderTheme)
     } catch {
       if (this.destroyed || this.visualSession || generation !== this.previewGeneration ||
           graphDefinition !== this.getGraphDefinition()) return
@@ -342,9 +381,10 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
     }
   }
 
-  private commitPreview(svg: string, code: string): void {
+  private commitPreview(svg: string, code: string, theme: MermaidRenderTheme | null): void {
     this.graphContainer.innerHTML = svg
     this._renderedTextContent = code
+    this._renderedTheme = theme
     this.previewRenderFailed = false
     this.cdr.markForCheck()
     const element = this.graphContainer.querySelector('svg')
@@ -524,14 +564,19 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
   }
 
   private async createExportSvg(graphDefinition: string) {
+    const renderTheme = this.resolveMermaidTheme()
     const renderedSvg = this.graphContainer.firstElementChild
-    if (renderedSvg instanceof SVGElement && graphDefinition === this._renderedTextContent) {
+    if (
+      renderedSvg instanceof SVGElement &&
+      graphDefinition === this._renderedTextContent &&
+      this._renderedTheme === renderTheme
+    ) {
       return this.createPreviewSvg(renderedSvg)
     }
 
     try {
       const container = document.createElement('div')
-      const { svg } = await mermaid.render('graph' + generateId(11), graphDefinition, container)
+      const { svg } = await renderMermaidWithTheme('graph' + generateId(11), graphDefinition, renderTheme, container)
       const parsedSvg = this.parseSvgMarkup(svg)
       if (!parsedSvg) {
         throw new Error('invalid svg')

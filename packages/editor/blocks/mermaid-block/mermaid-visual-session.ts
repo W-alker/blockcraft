@@ -110,6 +110,11 @@ export class MermaidVisualSession {
 
   zoomBy(factor: number): void { this.view?.zoomBy(factor) }
 
+  refreshTheme(): void {
+    if (this.disposed) return
+    this.view?.setMermaidConfig({})
+  }
+
   flush(): void {
     const input = this.surface?.querySelector<HTMLElement>('[contenteditable="true"]')
     // 上游的公开交互以 Enter 完成标签编辑；先提交尚未到防抖时间的输入。

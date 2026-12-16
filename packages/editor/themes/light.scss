@@ -16,6 +16,7 @@ body[blockcraft-theme="light"] {
   --bc-bg-elevated: #FFFFFF;
   --bc-bg-hover: #F1F1EF;
   --bc-bg-muted: #f8fbfe;
+  --bc-table-fullscreen-bg: var(--bc-bg-elevated);
 
   // Block 级只读状态
   --bc-readonly-border-color: #a8b5c2;

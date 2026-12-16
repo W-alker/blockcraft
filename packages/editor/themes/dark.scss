@@ -67,6 +67,8 @@ body[blockcraft-theme="dark"] {
 
   // 表格相关颜色
   --bc-table-head-bg: #252525;
+  --bc-table-border-color: var(--bc-border-color);
+  --bc-table-fullscreen-bg: var(--bc-bg-elevated);
 
   // 代码块相关颜色
   --bc-code-btn-hover-bg: rgba(255, 255, 255, 0.08);

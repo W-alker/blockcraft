@@ -1,8 +1,9 @@
 import {SnapshotEnhancementTask, SnapshotViewerOptions} from "../types";
 
 type MermaidModule = typeof import("mermaid").default
+type MermaidSnapshotTheme = "dark" | "default"
 let mermaidModulePromise: Promise<MermaidModule> | null = null
-let mermaidInitialized = false
+let appliedSnapshotTheme: MermaidSnapshotTheme | null = null
 
 function loadMermaid(): Promise<MermaidModule> {
   if (!mermaidModulePromise) {
@@ -11,15 +12,37 @@ function loadMermaid(): Promise<MermaidModule> {
   return mermaidModulePromise
 }
 
-async function ensureMermaidReady(): Promise<MermaidModule> {
+function resolveSnapshotMermaidTheme(target?: Element): MermaidSnapshotTheme {
+  const doc = target?.ownerDocument
+  if (doc?.body?.getAttribute("blockcraft-theme") !== "dark") {
+    return "default"
+  }
+  if (target instanceof HTMLElement && target.isConnected) {
+    const bg = doc.defaultView?.getComputedStyle(target)?.getPropertyValue("--bc-bg-primary")?.trim().toLowerCase()
+    if (bg === "white" || bg === "#fff" || bg === "#ffffff" || bg === "rgb(255, 255, 255)") {
+      return "default"
+    }
+  }
+  return "dark"
+}
+
+async function ensureMermaidReady(theme: MermaidSnapshotTheme): Promise<MermaidModule> {
   const mermaid = await loadMermaid()
-  if (!mermaidInitialized) {
+  const siteConfig = mermaid.mermaidAPI?.getSiteConfig?.()
+  const currentTheme = typeof siteConfig?.theme === "string" ? siteConfig.theme : null
+  if (appliedSnapshotTheme !== theme || (currentTheme !== null && currentTheme !== theme)) {
     try {
-      mermaid.initialize({startOnLoad: false, suppressErrorRendering: true})
+      const {
+        theme: _theme,
+        themeVariables: _themeVariables,
+        darkMode: _darkMode,
+        ...preserved
+      } = siteConfig ?? {}
+      mermaid.initialize({...preserved, startOnLoad: false, suppressErrorRendering: true, theme})
     } catch {
       // mermaid may have been initialized elsewhere; ignore.
     }
-    mermaidInitialized = true
+    appliedSnapshotTheme = theme
   }
   return mermaid
 }
@@ -30,8 +53,9 @@ function nextRenderId() {
   return `bc-snapshot-mermaid-${Date.now().toString(36)}-${renderCounter}`
 }
 
-async function defaultMermaidRender(source: string, signal: AbortSignal): Promise<string> {
-  const mermaid = await ensureMermaidReady()
+async function defaultMermaidRender(source: string, signal: AbortSignal, target?: Element): Promise<string> {
+  const theme = resolveSnapshotMermaidTheme(target)
+  const mermaid = await ensureMermaidReady(theme)
   if (signal.aborted) {
     throw new DOMException("Aborted", "AbortError")
   }
@@ -49,13 +73,13 @@ export function createMermaidEnhancementTask(
     return null
   }
 
-  const render = options.enhancers?.mermaid?.render ?? defaultMermaidRender
+  const customRender = options.enhancers?.mermaid?.render
 
   return {
     key,
     target,
     policy: "eager",
-    load: (signal) => render(source, signal),
+    load: (signal) => customRender ? customRender(source, signal) : defaultMermaidRender(source, signal, target),
     apply: (value) => {
       (target as HTMLElement).innerHTML = value
     },

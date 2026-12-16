@@ -63,6 +63,7 @@
       overflow: hidden;
       border: 0;
       border-radius: 0;
+      color: var(--bc-color);
       background: var(--bc-table-fullscreen-bg);
 
       .head {
@@ -196,7 +197,7 @@
     margin-bottom: 0;
     padding: 6px;
     font-family: Menlo, Monaco, "Courier New", monospace;
-    color: var(--bc-mermaid-btn-color);
+    color: var(--bc-mermaid-btn-color, var(--bc-color));
     font-size: calc(var(--bc-fs) * 0.85);
     tab-size: 1em;
     @include code-highlight-theme;
@@ -214,6 +215,7 @@
   .visual-con {
     --mw-chrome-bg: var(--bc-bg-primary);
     --mw-chrome-fg: var(--bc-color);
+    --mw-chrome-dim: var(--bc-color-light);
     --mw-chrome-border: var(--bc-border-color);
     --mw-chrome-hover: var(--bc-bg-hover);
     --mw-editor-bg: var(--bc-bg-primary);
