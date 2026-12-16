@@ -4,7 +4,7 @@
 >
 > Last updated: 2026-12-16 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
-## 独立二级子包拆分：`adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream`（未发布）
+## 独立二级子包拆分：`adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream`（0.12.39-beta.12）
 
 `@ccc/blockcraft` 新增 5 个零 Angular / 零 Yjs 公开二级子入口（以及 2 个跨子包共享内部基础入口 `framework/block-std/primitives`、`snapshot-viewer/specs`），支持在非 Angular 前端、跨框架应用或纯 Node.js 环境中按需独立引入，主入口 `@ccc/blockcraft` 保持 100% 向后兼容转导出：
 - `@ccc/blockcraft/adapters`：通用 HTML/Markdown ↔ `BlockSnapshot` 转换核（纯 Node 可跑，零 DOM / Shiki / KaTeX / Mermaid）。

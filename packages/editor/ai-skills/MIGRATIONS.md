@@ -4,7 +4,7 @@
 >
 > Last updated: 2026-12-16 | Tracks `@ccc/blockcraft` npm releases.
 
-## 未发布 — 拆分 `adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream` 独立子包与流式 Markdown 性能优化（2026-12-16）
+## 0.12.39-beta.12 — 拆分 `adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream` 独立子包与流式 Markdown 性能优化（2026-12-16）
 
 - Severity: minor（新增 5 个公开二级子入口与 2 个内部共享基础子入口，主入口 `@ccc/blockcraft` 保持 100% 向后兼容转导出与默认物料装配；不修改现有公共 API 的默认行为）。
 - New APIs:
