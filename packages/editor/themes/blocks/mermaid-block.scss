@@ -142,7 +142,8 @@
           background-color: var(--bc-bg-hover);
         }
 
-        > * {
+        > .bc_icon,
+        > cs-icon {
           pointer-events: none;
         }
       }

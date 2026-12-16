@@ -107,7 +107,14 @@
     }
   }
 
-  * {
+  cursor: default !important;
+
+  [data-block-id],
+  .edit-container,
+  c-element,
+  a,
+  button,
+  .callout-block-prefix {
     cursor: default !important;
   }
 

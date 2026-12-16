@@ -90,7 +90,9 @@
     text-shadow: none;
   }
 
-  .word-art-block__editor * {
+  .word-art-block__editor c-element,
+  .word-art-block__editor c-text,
+  .word-art-block__editor a {
     color: inherit;
     -webkit-text-fill-color: inherit;
     font: inherit;
@@ -116,8 +118,8 @@
 // editor root。WordArt 是 plain-text block；强制内容 blot 继承唯一 CSS 视觉层，
 // 避免遗留 c-element 行内格式或拖拽容器的默认 color 再绘制一层黑字。
 .word-art-block__editor c-element:not([data-cursor-blot]),
-.word-art-block__editor c-element:not([data-cursor-blot]) *,
-.bc-inline-word-art__text * {
+.word-art-block__editor c-element:not([data-cursor-blot]) c-text,
+.word-art-block__editor c-element:not([data-cursor-blot]) a {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
   font: inherit !important;
@@ -128,9 +130,10 @@
 }
 
 .word-art-block__editor[data-bc-word-art-print-props]::selection,
-.word-art-block__editor[data-bc-word-art-print-props] *::selection,
-.bc-inline-word-art__text[data-bc-word-art-print-props]::selection,
-.bc-inline-word-art__text[data-bc-word-art-print-props] *::selection {
+.word-art-block__editor[data-bc-word-art-print-props] c-element::selection,
+.word-art-block__editor[data-bc-word-art-print-props] c-text::selection,
+.word-art-block__editor[data-bc-word-art-print-props] a::selection,
+.bc-inline-word-art__text[data-bc-word-art-print-props]::selection {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
   -webkit-text-stroke: inherit !important;
@@ -139,9 +142,10 @@
 
 // Firefox 伪元素必须单列；Chromium 会丢弃含未知 ::-moz-selection 的整组规则。
 .word-art-block__editor[data-bc-word-art-print-props]::-moz-selection,
-.word-art-block__editor[data-bc-word-art-print-props] *::-moz-selection,
-.bc-inline-word-art__text[data-bc-word-art-print-props]::-moz-selection,
-.bc-inline-word-art__text[data-bc-word-art-print-props] *::-moz-selection {
+.word-art-block__editor[data-bc-word-art-print-props] c-element::-moz-selection,
+.word-art-block__editor[data-bc-word-art-print-props] c-text::-moz-selection,
+.word-art-block__editor[data-bc-word-art-print-props] a::-moz-selection,
+.bc-inline-word-art__text[data-bc-word-art-print-props]::-moz-selection {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
   -webkit-text-stroke: inherit !important;

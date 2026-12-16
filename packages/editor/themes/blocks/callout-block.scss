@@ -1,12 +1,4 @@
 [data-blockcraft-root="true"] {
-  &.dragging {
-    .callout-block {
-      > * {
-        pointer-events: unset;
-      }
-    }
-  }
-
   .callout-block {
     --bc-callout-background-color: transparent;
     position: relative;

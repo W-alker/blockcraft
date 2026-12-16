@@ -93,8 +93,13 @@
     [data-node-type="block"],
     [data-node-type="void"] {
       //@include user-modify(read-only);
+      @include user-select(none);
+      @include user-modify(read-only);
 
-      * {
+      .edit-container,
+      .text-box-block__content,
+      .shape-text-block,
+      [contenteditable="true"] {
         @include user-select(none);
         @include user-modify(read-only);
       }
@@ -115,12 +120,42 @@
     margin: 0;
   }
 
-  ::selection {
+  // 块级容器自身显式 transparent，避免 WKWebView 跨块拖选时在块间距绘制深色 selection gap 横条；
+  // 精准命中容器与正文节点，避免后代通配 `::selection` 落入通用桶拖慢全站样式解析。
+  &::selection,
+  .children-render-container::selection,
+  .bc-block-content::selection,
+  .text-box-block__content::selection,
+  .render-unit-content::selection,
+  [data-block-id]::selection {
+    background-color: transparent;
+  }
+
+  &::-moz-selection,
+  .children-render-container::-moz-selection,
+  .bc-block-content::-moz-selection,
+  .text-box-block__content::-moz-selection,
+  .render-unit-content::-moz-selection,
+  [data-block-id]::-moz-selection {
+    background-color: transparent;
+  }
+
+  .edit-container::selection,
+  .edit-container c-element::selection,
+  .edit-container c-text::selection,
+  .edit-container c-line::selection,
+  .edit-container a::selection,
+  .mermaid-visual-surface [contenteditable="true"]::selection {
     background-color: var(--bc-select-background-color);
     color: var(--bc-color);
   }
 
-  ::-moz-selection {
+  .edit-container::-moz-selection,
+  .edit-container c-element::-moz-selection,
+  .edit-container c-text::-moz-selection,
+  .edit-container c-line::-moz-selection,
+  .edit-container a::-moz-selection,
+  .mermaid-visual-surface [contenteditable="true"]::-moz-selection {
     background-color: var(--bc-select-background-color);
     color: var(--bc-color);
   }
@@ -180,14 +215,26 @@
       // state. Native-backed ranges never reuse its opaque host fill.
       background-color: var(--bc-select-background-color);
 
-      ::selection {
+      &::selection,
+      .edit-container::selection,
+      .edit-container c-element::selection,
+      .edit-container c-text::selection,
+      .edit-container c-line::selection,
+      .edit-container a::selection,
+      [data-block-zero-space="true"]::selection {
         background-color: transparent;
         color: inherit;
       }
 
       // Keep this separate from `::selection`: Chromium discards a grouped
       // selector when it does not recognize one of the pseudo-elements.
-      ::-moz-selection {
+      &::-moz-selection,
+      .edit-container::-moz-selection,
+      .edit-container c-element::-moz-selection,
+      .edit-container c-text::-moz-selection,
+      .edit-container c-line::-moz-selection,
+      .edit-container a::-moz-selection,
+      [data-block-zero-space="true"]::-moz-selection {
         background-color: transparent;
         color: inherit;
       }
@@ -313,11 +360,24 @@
     // In reading mode, local absolute members of a flow group are part of the
     // visible prose. Only independent overlays (including an absolute group
     // and all of its descendants) should become pointer-transparent.
+    // `pointer-events` is inherited; override only descendants that explicitly
+    // re-enable `pointer-events: auto` so this stays out of the universal bucket.
     &:not(.readonly) [data-block-id][data-bc-placement='absolute'],
-    &:not(.readonly) [data-block-id][data-bc-placement='absolute'] *,
-    &.readonly [data-block-id][data-bc-placement='absolute']:not([data-bc-object-group] *),
-    &.readonly [data-block-id][data-bc-placement='absolute']:not([data-bc-object-group] *) * {
+    &.readonly [data-block-id][data-bc-placement='absolute']:not([data-bc-object-group] *) {
       pointer-events: none !important;
+
+      [data-block-id],
+      .shape-block__text-frame,
+      .shape-resizer__handle,
+      .shape-resizer__move-edge,
+      .shape-resizer__rotate,
+      .object-group-block__move-edge,
+      shape-resizer,
+      shape-adjustment-editor,
+      shape-geometry-editor,
+      iframe {
+        pointer-events: none !important;
+      }
     }
   }
 
@@ -436,10 +496,6 @@
 
     input, textarea {
       caret-color: var(--bc-caret-color);
-    }
-
-    * {
-      @include user-select(none);
     }
 
     [data-block-zero-space="true"] {
@@ -713,11 +769,6 @@
     pointer-events: none;
     @include user-select(none);
     @include user-modify(read-only);
-
-    > * {
-      @include user-select(none);
-      @include user-modify(read-only);
-    }
 
     span {
       position: absolute;

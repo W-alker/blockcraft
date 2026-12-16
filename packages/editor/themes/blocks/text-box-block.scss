@@ -238,7 +238,11 @@
     // through descendant wrappers so a legacy inline color cannot repaint
     // opaque text over the gradient/stroke presentation.
     [data-node-type="editable"],
-    [data-node-type="editable"] * {
+    [data-node-type="editable"] .edit-container,
+    [data-node-type="editable"] c-element,
+    [data-node-type="editable"] c-text,
+    [data-node-type="editable"] c-line,
+    [data-node-type="editable"] a {
       color: inherit !important;
       -webkit-text-fill-color: inherit !important;
       background-color: transparent !important;

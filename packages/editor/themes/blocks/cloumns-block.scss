@@ -60,48 +60,48 @@
       align-items: stretch;
 
       /* column-block 使用 CSS 变量控制宽度 */
-      >* {
+      > .column-block {
         min-width: 0;
         flex: 0 0 auto;
       }
 
       /* 为每列设置宽度变量 */
-      >*:nth-child(1) {
+      > .column-block:nth-child(1) {
         width: var(--column-width-0, 50%);
         max-width: var(--column-width-0, 50%);
       }
 
-      >*:nth-child(2) {
+      > .column-block:nth-child(2) {
         width: var(--column-width-1, 50%);
         max-width: var(--column-width-1, 50%);
       }
 
-      >*:nth-child(3) {
+      > .column-block:nth-child(3) {
         width: var(--column-width-2, 33.33%);
         max-width: var(--column-width-2, 33.33%);
       }
 
-      >*:nth-child(4) {
+      > .column-block:nth-child(4) {
         width: var(--column-width-3, 25%);
         max-width: var(--column-width-3, 25%);
       }
 
-      >*:nth-child(5) {
+      > .column-block:nth-child(5) {
         width: var(--column-width-4, 20%);
         max-width: var(--column-width-4, 20%);
       }
 
-      >*:nth-child(6) {
+      > .column-block:nth-child(6) {
         width: var(--column-width-5, 16.66%);
         max-width: var(--column-width-5, 16.66%);
       }
 
-      >*:nth-child(7) {
+      > .column-block:nth-child(7) {
         width: var(--column-width-6, 14.28%);
         max-width: var(--column-width-6, 14.28%);
       }
 
-      >*:nth-child(8) {
+      > .column-block:nth-child(8) {
         width: var(--column-width-7, 12.5%);
         max-width: var(--column-width-7, 12.5%);
       }

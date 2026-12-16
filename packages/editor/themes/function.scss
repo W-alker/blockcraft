@@ -51,164 +51,164 @@
 }
 
 @mixin code-highlight-theme() {
-  [type="variable"] {
+  c-element[type="variable"] {
     color: var(--bc-code-hl-variable)
   }
-  [type="keyword"] {
+  c-element[type="keyword"] {
     color: var(--bc-code-hl-keyword)
   }
-  [type="title"] {
+  c-element[type="title"] {
     color: var(--bc-code-hl-title)
   }
-  [type="string"] {
+  c-element[type="string"] {
     color: var(--bc-code-hl-string)
   }
-  [type="number"] {
+  c-element[type="number"] {
     color: var(--bc-code-hl-number)
   }
-  [type="function"] {
+  c-element[type="function"] {
     color: var(--bc-code-hl-function)
   }
-  [type="comment"] {
+  c-element[type="comment"] {
     color: var(--bc-code-hl-comment)
   }
-  [type="operator"] {
+  c-element[type="operator"] {
     color: var(--bc-code-hl-operator)
   }
-  [type="tag"] {
+  c-element[type="tag"] {
     color: var(--bc-code-hl-tag)
   }
-  [type="attr"] {
+  c-element[type="attr"] {
     color: var(--bc-code-hl-attr)
   }
-  [type="attr-name"] {
+  c-element[type="attr-name"] {
     color: var(--bc-code-hl-attr-name)
   }
-  [type="attr-value"] {
+  c-element[type="attr-value"] {
     color: var(--bc-code-hl-attr-value)
   }
-  [type="property"] {
+  c-element[type="property"] {
     color: var(--bc-code-hl-property)
   }
-  [type="selector"] {
+  c-element[type="selector"] {
     color: var(--bc-code-hl-selector)
   }
-  [type="builtin"] {
+  c-element[type="builtin"] {
     color: var(--bc-code-hl-builtin)
   }
-  [type="class"] {
+  c-element[type="class"] {
     color: var(--bc-code-hl-class)
   }
-  [type="constant"] {
+  c-element[type="constant"] {
     color: var(--bc-code-hl-constant)
   }
-  [type="regex"] {
+  c-element[type="regex"] {
     color: var(--bc-code-hl-regex)
   }
-  [type="important"] {
+  c-element[type="important"] {
     color: var(--bc-code-hl-important)
   }
-  [type="literal"] {
+  c-element[type="literal"] {
     color: var(--bc-code-hl-literal)
   }
-  [type="arrow"] {
+  c-element[type="arrow"] {
     color: var(--bc-code-hl-arrow)
   }
-  [type="punctuation"] {
+  c-element[type="punctuation"] {
     color: var(--bc-code-hl-punctuation)
   }
 
   // 补充 Prism.js 剩余标签类型 - Craft 配色
-  [type="prolog"],
-  [type="doctype"],
-  [type="cdata"] {
+  c-element[type="prolog"],
+  c-element[type="doctype"],
+  c-element[type="cdata"] {
     color: #9B9B9B;
     font-style: italic;
   }
 
-  [type="namespace"] {
+  c-element[type="namespace"] {
     opacity: 0.7;
   }
 
-  [type="boolean"] {
+  c-element[type="boolean"] {
     color: #EB5757;
   }
 
-  [type="symbol"],
-  [type="deleted"] {
+  c-element[type="symbol"],
+  c-element[type="deleted"] {
     color: #EB5757;
   }
 
-  [type="char"],
-  [type="inserted"] {
+  c-element[type="char"],
+  c-element[type="inserted"] {
     color: #27AE60;
   }
 
-  [type="atrule"] {
+  c-element[type="atrule"] {
     color: #2F80ED;
   }
 
-  [type="class-name"] {
+  c-element[type="class-name"] {
     color: #F2994A;
   }
 
-  [type="bold"] {
+  c-element[type="bold"] {
     font-weight: bold;
   }
 
-  [type="italic"] {
+  c-element[type="italic"] {
     font-style: italic;
   }
 
   // Markdown 特定类型
-  [type="bullet"],
-  [type="list"],
-  [type="hr"] {
+  c-element[type="bullet"],
+  c-element[type="list"],
+  c-element[type="hr"] {
     color: #7c7c7c;
   }
 
-  [type="table"],
-  [type="table-row"],
-  [type="table-cell"] {
+  c-element[type="table"],
+  c-element[type="table-row"],
+  c-element[type="table-cell"] {
     color: #7c7c7c;
   }
 
-  [type="heading"],
-  [type="header"] {
+  c-element[type="heading"],
+  c-element[type="header"] {
     color: #EB5757;
     font-weight: bold;
   }
 
-  [type="blockquote"] {
+  c-element[type="blockquote"] {
     color: #9B9B9B;
     font-style: italic;
   }
 
-  [type="entity"],
-  [type="url"] {
+  c-element[type="entity"],
+  c-element[type="url"] {
     color: #2F80ED;
   }
 
-  [type="image"],
-  [type="image-alt"] {
+  c-element[type="image"],
+  c-element[type="image-alt"] {
     color: #27AE60;
   }
 
-  [type="emphasis"],
-  [type="strong"] {
+  c-element[type="emphasis"],
+  c-element[type="strong"] {
     color: #BB6BD9;
   }
 
-  [type="strikethrough"] {
+  c-element[type="strikethrough"] {
     text-decoration: line-through;
     color: #9B9B9B;
   }
 
-  [type="code-language"] {
+  c-element[type="code-language"] {
     color: #7c7c7c;
   }
   
-  [type="code-block"] {
+  c-element[type="code-block"] {
     color: #F2994A;
   }
 

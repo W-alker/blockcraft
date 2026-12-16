@@ -84,7 +84,10 @@
         > .shape-resizer__frame {
           outline-style: solid;
           outline-color: var(--bc-active-color);
-          > * { display: none; }
+          > .shape-resizer__move-edge,
+          > .shape-resizer__handle,
+          > .shape-resizer__rotation-stem,
+          > .shape-resizer__rotate { display: none; }
         }
       }
     }
