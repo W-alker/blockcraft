@@ -133,9 +133,6 @@ export class DocumentRevisionManager {
     this.yRevisionMap = this.doc.yDoc.getMap<RevisionRecord>(Y_REVISION_MAP_NAME)
     this.yDecisionMap = this.doc.yDoc.getMap<RevisionDecision>(Y_REVISION_DECISION_MAP_NAME)
     this.yMetaMap = this.doc.yDoc.getMap(Y_REVISION_META_MAP_NAME)
-    if (!this.yMetaMap.has(REVISION_EPOCH_KEY)) {
-      this.doc.yDoc.transact(() => this.yMetaMap.set(REVISION_EPOCH_KEY, 0), ORIGIN_NO_RECORD)
-    }
 
     if (config?.actor) this.setActor(config.actor)
     if (config?.mode) this.setMode(config.mode)
@@ -1143,7 +1140,10 @@ export class DocumentRevisionManager {
       this.doc.yDoc.transact(() => {
         this.yRevisionMap.clear()
         this.yDecisionMap.clear()
-        this.yMetaMap.set(REVISION_EPOCH_KEY, normalizeEpoch(snapshot.revisionEpoch))
+        const nextEpoch = normalizeEpoch(snapshot.revisionEpoch)
+        if (nextEpoch > 0 || this.yMetaMap.has(REVISION_EPOCH_KEY)) {
+          this.yMetaMap.set(REVISION_EPOCH_KEY, nextEpoch)
+        }
         for (const record of snapshot.revisions) {
           const target = this.deserializeTarget(record.target, record.kind)
           if (!target) continue

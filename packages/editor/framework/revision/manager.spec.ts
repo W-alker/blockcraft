@@ -774,6 +774,81 @@ describe('DocumentRevisionManager', () => {
     expect(() => restored.manager.get(revisionId)).toThrowError(/修订不存在/)
     expect(snapshotText(restored.manager.projectFinalSnapshot(), FIRST_ID)).toBe('abc')
   })
+
+  it('does not mutate Y.Doc or serialize bc:revision-meta on idle initialization', () => {
+    const yDoc = new Y.Doc({gc: false})
+    const updates: Uint8Array[] = []
+    yDoc.on('update', (update: Uint8Array) => updates.push(update))
+
+    const doc: any = {
+      yDoc,
+      yBlockMap: yDoc.getMap<YBlock>('blocks'),
+      rootId: ROOT_ID,
+      isInitialized: false,
+      onDestroy: () => undefined,
+      vm: {get: () => undefined},
+      model: {
+        exists: () => false,
+        getParentId: () => null,
+        getChildrenIds: () => [],
+        toSnapshot: () => null,
+      },
+      crud: {
+        undoManager: null,
+        transact: (callback: () => void, origin: unknown = null) =>
+          yDoc.transact(callback, origin),
+        deleteBlockById: () => undefined,
+      },
+      exportSnapshot: () => null,
+    }
+
+    const manager = new DocumentRevisionManager(doc)
+    try {
+      expect(updates.length).toBe(0)
+      expect(Array.from(Y.encodeStateAsUpdate(yDoc))).toEqual([0, 0])
+      expect(manager.epoch).toBe(0)
+      expect(manager.state$.value.epoch).toBe(0)
+
+      const peer = new Y.Doc()
+      try {
+        Y.applyUpdate(peer, Y.encodeStateAsUpdate(yDoc))
+        expect(peer.share.has('bc:revision-meta')).toBe(false)
+      } finally {
+        peer.destroy()
+      }
+    } finally {
+      manager.destroy()
+      yDoc.destroy()
+    }
+  })
+
+  it('keeps bc:revision-meta clean on epoch-0 snapshot import and resets non-zero epochs', () => {
+    const source = createHarness('abc', '', false)
+    const snapshot = source.manager.exportDocumentSnapshot()
+    expect(snapshot.revisionEpoch).toBe(0)
+
+    const clean = createHarness('abc', '', false)
+    clean.manager.importDocumentSnapshot(snapshot)
+    const cleanPeer = new Y.Doc()
+    try {
+      Y.applyUpdate(cleanPeer, Y.encodeStateAsUpdate(clean.yDoc))
+      expect(cleanPeer.share.has('bc:revision-meta')).toBe(false)
+    } finally {
+      cleanPeer.destroy()
+    }
+
+    const compacted = createHarness('abc', '')
+    const revisionId = compacted.manager.deleteText(FIRST_ID, 1, 1)!
+    compacted.manager.accept(revisionId)
+    compacted.manager.compactResolved({
+      epoch: 0,
+      stateVector: Y.encodeStateVector(compacted.yDoc),
+    })
+    expect(compacted.manager.epoch).toBe(1)
+
+    compacted.manager.importDocumentSnapshot(snapshot)
+    expect(compacted.manager.epoch).toBe(0)
+  })
 })
 
 function createHarness(firstText: string, secondText: string, withActor = true) {
