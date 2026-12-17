@@ -1173,14 +1173,22 @@ export class DocCRUD {
     }
 
     assertCompositionInsertion(this.doc, parentId, validSnapshots)
-    this.transact(() => {
-      this._insertBySnapshots(parentYBlock, index, validSnapshots)
-      this.doc.revisions?.recordBlockInsertion(
-        validSnapshots.map(snapshot => snapshot.id),
-        parentId,
-      )
-    })
-    return validSnapshots.map(snapshot => snapshot.id)
+    const preparedUploads = this.doc.uploads?.prepareSnapshotsForInsert(validSnapshots) ?? null
+    const snapshotsToInsert = preparedUploads ? preparedUploads.snapshots : validSnapshots
+    try {
+      this.transact(() => {
+        this._insertBySnapshots(parentYBlock, index, snapshotsToInsert)
+        this.doc.revisions?.recordBlockInsertion(
+          snapshotsToInsert.map(snapshot => snapshot.id),
+          parentId,
+        )
+      })
+      preparedUploads?.commit()
+    } catch (error) {
+      preparedUploads?.rollback()
+      throw error
+    }
+    return snapshotsToInsert.map(snapshot => snapshot.id)
   }
 
   insertBlocks(parentId: string, index: number, snapshots: IBlockSnapshot[]): BlockCraft.BlockComponent[] {
@@ -1440,24 +1448,34 @@ export class DocCRUD {
       }
     }
     assertCompositionInsertion(this.doc, parentId, snapshots)
-    this.transact(() => {
-      if (this.doc.revisions?.isTracking) {
-        this.doc.revisions.runInGroup(() => {
-          if (snapshots?.length) {
-            this._insertBySnapshots(parentYBlock, index + 1, snapshots)
-            this.doc.revisions.recordBlockInsertion(
-              snapshots.map(snapshot => snapshot.id),
-              parentId,
-            )
-          }
-          this.doc.revisions.recordBlockDeletion([blockId], parentId)
-        })
-        return
-      }
-      this._delete(parentYBlock, index, 1)
-      if (snapshots?.length) this._insertBySnapshots(parentYBlock, index, snapshots)
-    })
-    return snapshots.map(snapshot => snapshot.id)
+    const preparedUploads = snapshots?.length
+      ? (this.doc.uploads?.prepareSnapshotsForInsert(snapshots) ?? null)
+      : null
+    const snapshotsToInsert = preparedUploads ? preparedUploads.snapshots : snapshots
+    try {
+      this.transact(() => {
+        if (this.doc.revisions?.isTracking) {
+          this.doc.revisions.runInGroup(() => {
+            if (snapshotsToInsert?.length) {
+              this._insertBySnapshots(parentYBlock, index + 1, snapshotsToInsert)
+              this.doc.revisions.recordBlockInsertion(
+                snapshotsToInsert.map(snapshot => snapshot.id),
+                parentId,
+              )
+            }
+            this.doc.revisions.recordBlockDeletion([blockId], parentId)
+          })
+          return
+        }
+        this._delete(parentYBlock, index, 1)
+        if (snapshotsToInsert?.length) this._insertBySnapshots(parentYBlock, index, snapshotsToInsert)
+      })
+      preparedUploads?.commit()
+    } catch (error) {
+      preparedUploads?.rollback()
+      throw error
+    }
+    return snapshotsToInsert.map(snapshot => snapshot.id)
   }
 
   replaceWithSnapshots(blockId: string, snapshots: IBlockSnapshot[]): BlockCraft.BlockComponent[] {

@@ -111,6 +111,44 @@
       transition: width .2s ease-out;
     }
   }
+
+  &__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  &__action {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: var(--bc-color-light, #666);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    &--primary {
+      color: var(--bc-active-color, #4857e2);
+    }
+
+    &:hover {
+      background: var(--bc-hover-bg-color, rgba(0, 0, 0, 0.06));
+      color: var(--bc-active-color, #4857e2);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--bc-active-color, #4857e2);
+      outline-offset: 1px;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,11 +1,15 @@
 import {storeBlockPosition} from '../../framework/modules/object/block-placement/state'
 import {focusAfterImageInsertion} from '../../framework/modules/selection/after-insertion';
 import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core';
+import {CsTooltipDirective} from '@cses/ui';
 import {
   BaseBlockComponent,
   deriveObjectSizeFromPixels,
   DOC_FILE_SERVICE_TOKEN,
   DocFileService,
+  formatPeerUploadLabel,
+  IDLE_DOC_BLOCK_UPLOAD_STATE,
+  type DocBlockUploadState,
 } from '../../framework';
 import {ImageBlockModel} from './index';
 // Avoid the components barrel: snapshot-viewer imports the block registry back.
@@ -65,23 +69,18 @@ export function deriveInitialImageObjectSize(
         [style.transform]="rotationTransform"
         [attr.data-bc-resize-preview-anchor]="isAbsolute ? null : 'layout'"
         [attr.data-bc-object-sizing]="usesRatioSizing ? '' : null">
-        @if (!props.src) {
-          <div class="upload-hint" data-bc-placement-pick-ignore contenteditable="false" (click)="!isReadonly && inputLocalFile()">
-            <i class="bc_icon bc_tianjiatupian"></i>
-            <span>点击插入图片</span>
-          </div>
-        } @else if (isPeerUploading) {
+        @if (isPeerUploading) {
           <div class="peer-uploading" contenteditable="false">
             <div class="peer-uploading__spinner"></div>
-            <span>同步中...</span>
+            <span>{{ peerUploadLabel }}</span>
           </div>
-        } @else {
-          <img [src]="_previewUri || props.src"
+        } @else if (isReady || hasLocalPreview) {
+          <img [src]="resourcePreviewUrl"
                [style.object-fit]="props.fit === 'fill' ? 'fill' : 'contain'"
                loading="lazy"
                contenteditable="false"
                draggable="false"/>
-          @if (!isReadonly) {
+          @if (!isReadonly && isReady) {
             <shape-resizer
               data-bc-selection-interaction-ignore
               [target]="imgWrapper"
@@ -96,12 +95,61 @@ export function deriveInitialImageObjectSize(
               (resizeEnd)="onResizeEnd()"
               (resizeCommit)="onShapeResized($event)"/>
           }
+        } @else {
+          <div class="upload-hint" data-bc-placement-pick-ignore contenteditable="false" (click)="!isReadonly && inputLocalFile()">
+            <i class="bc_icon bc_tianjiatupian"></i>
+            <span>点击插入图片</span>
+          </div>
         }
-        @if (uploadProgress !== 100) {
-          <div class="upload-progress-overlay" contenteditable="false">
+        @if (isLocalUploading) {
+          <div class="upload-progress-overlay" contenteditable="false" data-bc-selection-interaction-ignore>
             <div class="upload-progress-bar">
-              <div class="upload-progress-fill" [style.width.%]="uploadProgress"></div>
+              <div class="upload-progress-fill" [style.width.%]="displayProgress"></div>
             </div>
+            @if (!isReadonly && uploadState.canCancel) {
+              <button type="button" class="upload-overlay-action"
+                      csTooltip="取消上传" csTooltipPlacement="top" #cancelTip="csTooltip"
+                      aria-label="取消上传"
+                      (pointerdown)="cancelTip.hide()"
+                      (mousedown)="$event.stopPropagation()"
+                      (click)="$event.stopPropagation(); cancelTip.hide(); cancelUpload()">
+                <i class="bc_icon bc_guanbi" aria-hidden="true"></i>
+              </button>
+            }
+          </div>
+        } @else if (isLocalFailed) {
+          <div class="upload-progress-overlay upload-progress-overlay--failed" contenteditable="false" data-bc-selection-interaction-ignore>
+            <span class="upload-overlay-status">图片上传失败</span>
+            @if (!isReadonly) {
+              <div class="upload-overlay-actions">
+                @if (uploadState.canRetry) {
+                  <button type="button" class="upload-overlay-action upload-overlay-action--primary"
+                          csTooltip="重试上传" csTooltipPlacement="top" #retryTip="csTooltip"
+                          aria-label="重试上传"
+                          (pointerdown)="retryTip.hide()"
+                          (mousedown)="$event.stopPropagation()"
+                          (click)="$event.stopPropagation(); retryTip.hide(); retryUpload()">
+                    <i class="bc_icon bc_huanyige" aria-hidden="true"></i>
+                  </button>
+                }
+                <button type="button" class="upload-overlay-action"
+                        csTooltip="重新上传" csTooltipPlacement="top" #reuploadTip="csTooltip"
+                        aria-label="重新上传"
+                        (pointerdown)="reuploadTip.hide()"
+                        (mousedown)="$event.stopPropagation()"
+                        (click)="$event.stopPropagation(); reuploadTip.hide(); inputLocalFile()">
+                  <i class="bc_icon bc_shangchuan" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="upload-overlay-action"
+                        csTooltip="取消上传" csTooltipPlacement="top" #cancelTip="csTooltip"
+                        aria-label="取消上传"
+                        (pointerdown)="cancelTip.hide()"
+                        (mousedown)="$event.stopPropagation()"
+                        (click)="$event.stopPropagation(); cancelTip.hide(); cancelUpload()">
+                  <i class="bc_icon bc_guanbi" aria-hidden="true"></i>
+                </button>
+              </div>
+            }
           </div>
         }
       </div>
@@ -110,7 +158,7 @@ export function deriveInitialImageObjectSize(
     </figure>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ShapeResizerComponent, BcResourcePlaceholderDirective],
+  imports: [ShapeResizerComponent, BcResourcePlaceholderDirective, CsTooltipDirective],
   host: {
     '[attr.data-align]': 'props.align',
     '[attr.data-bc-image-empty]': "resourcePreviewUrl ? null : ''",
@@ -201,9 +249,11 @@ export function deriveInitialImageObjectSize(
       right: 0;
       bottom: 0;
       display: flex;
+      flex-direction: column;
+      gap: 8px;
       align-items: center;
       justify-content: center;
-      background: rgba(0, 0, 0, 0.3);
+      background: rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(2px);
       z-index: 10;
 
@@ -220,6 +270,49 @@ export function deriveInitialImageObjectSize(
           border-radius: 3px;
           transition: width 0.2s;
         }
+      }
+
+      .upload-overlay-status {
+        color: #fff;
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .upload-overlay-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      .upload-overlay-action {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.45);
+        color: #fff;
+        font-size: 14px;
+        line-height: 1;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .upload-overlay-action:hover {
+        background: rgba(0, 0, 0, 0.65);
+        border-color: rgba(255, 255, 255, 0.8);
+      }
+
+      .upload-overlay-action--primary {
+        background: var(--bc-active-color, #4857e2);
+        border-color: var(--bc-active-color, #4857e2);
+      }
+
+      .upload-overlay-action--primary:hover {
+        background: var(--bc-active-color, #4857e2);
+        border-color: #fff;
       }
     }
   `]
@@ -251,6 +344,7 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
 
   protected uploadProgress = 100;
   protected _previewUri = '';
+  protected uploadState: DocBlockUploadState = IDLE_DOC_BLOCK_UPLOAD_STATE;
 
   private _fileService?: DocFileService;
   private _awaitingLocalPreviewSize = false
@@ -260,7 +354,42 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
     return this._fileService ??= this.doc.injector.get<DocFileService>(DOC_FILE_SERVICE_TOKEN);
   }
 
+  private get hasLegacyLocalSrc(): boolean {
+    const src = this.props.src;
+    return !!src && this.fileService.isLocalObjectURL(src);
+  }
+
+  protected get isReady(): boolean {
+    return !!this.props.src && !this.hasLegacyLocalSrc;
+  }
+
+  protected get hasLocalPreview(): boolean {
+    return !this.isReady && Boolean(this.uploadState?.previewUrl || this._previewUri);
+  }
+
+  protected get isLocalUploading(): boolean {
+    if (this.isReady) return false;
+    return this.uploadState?.phase === 'queued' || this.uploadState?.phase === 'uploading' || this.uploadProgress !== 100;
+  }
+
+  protected get isLocalFailed(): boolean {
+    return !this.isReady && this.uploadState?.phase === 'failed';
+  }
+
+  protected get displayProgress(): number {
+    if (this.uploadState?.phase === 'queued' || this.uploadState?.phase === 'uploading') {
+      return this.uploadState.progress;
+    }
+    return this.uploadProgress;
+  }
+
+  protected get peerUploadLabel(): string {
+    return formatPeerUploadLabel(this.uploadState?.peer, '同步中...');
+  }
+
   get isPeerUploading(): boolean {
+    if (this.isReady) return false;
+    if (this.uploadState?.phase === 'peer-uploading') return true;
     const src = this.props.src;
     return !!src && this.fileService.isLocalObjectURL(src) && !this.fileService.getFileByObjectURL(src);
   }
@@ -318,11 +447,40 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
   }
 
   get resourcePreviewUrl(): string {
-    return this._previewUri || this.props.src
+    if (this.isReady) return this.props.src;
+    return this.uploadState?.previewUrl || this._previewUri || this.props.src;
+  }
+
+  private armInitialPreviewSizeCapture(): void {
+    const hasLegacyWidth =
+      typeof this.props.width === 'number' &&
+      Number.isFinite(this.props.width) &&
+      this.props.width > 0
+    const hasCustomWr =
+      typeof this.props.wr === 'number' &&
+      Number.isFinite(this.props.wr) &&
+      this.props.wr > 0 &&
+      this.props.wr !== 100
+    this._awaitingLocalPreviewSize =
+      this.props.ar == null && !hasLegacyWidth && !hasCustomWr
+    this._pendingIntrinsicSize = null
   }
 
   override ngOnInit() {
     super.ngOnInit();
+
+    this.doc.uploads?.observeBlock(this.id)
+      .pipe(takeUntil(this.onDestroy$))
+      .subscribe(state => {
+        const hadPreview = Boolean(this.uploadState.previewUrl);
+        this.uploadState = state;
+        this.uploadProgress = state.phase === 'queued' || state.phase === 'uploading' ? state.progress : 100;
+        if (state.previewUrl && !hadPreview) {
+          this.armInitialPreviewSizeCapture();
+        }
+        this.changeDetectorRef.markForCheck();
+      });
+
     if (!this.props.src) return;
 
     if (!this.props.src.startsWith('http') && !this.props.src.startsWith('data:')) {
@@ -361,7 +519,7 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
   }
 
   inputLocalFile = async () => {
-    if (this.isReadonly) return;
+    if (this.isReadonly || this.uploadState.phase === 'peer-uploading') return;
     try {
       const files = await this.fileService.inputFiles('image/*');
       if (this._isGone() || this.isReadonly) return;
@@ -369,7 +527,27 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
       const file = files[0];
 
       if (this.fileService.isOverMaxSize(file.size)) {
-        this.doc.messageService.warn('图片过大，最大支持 60MB');
+        this.doc.messageService.warn('图片过大');
+        return;
+      }
+
+      if (this.doc.uploads) {
+        this.setInitProps({
+          src: '',
+          wr: 100,
+          ar: null,
+          width: null,
+          height: null,
+        });
+        this.armInitialPreviewSizeCapture();
+        void this.doc.uploads.enqueueBlockUpload({
+          blockId: this.id,
+          addressKey: 'src',
+          kind: 'image',
+          file,
+          expectedAddress: '',
+        });
+        focusAfterImageInsertion(this.doc, this);
         return;
       }
 
@@ -388,38 +566,55 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
     }
   };
 
+  retryUpload(): void {
+    if (this.isReadonly) return;
+    void this.doc.uploads?.retry(this.id);
+  }
+
+  cancelUpload(): void {
+    if (this.isReadonly) return;
+    this._awaitingLocalPreviewSize = false;
+    this._pendingIntrinsicSize = null;
+    this.doc.uploads?.cancel(this.id);
+  }
+
   uploadImage(url: string) {
     if (!this.fileService.isLocalObjectURL(url)) return;
 
     const file = this.fileService.getFileByObjectURL(url);
     if (!file) return;
 
+    if (this.doc.uploads) {
+      this.armInitialPreviewSizeCapture();
+      void this.doc.uploads.adoptLegacyLocalUpload({
+        blockId: this.id,
+        addressKey: 'src',
+        kind: 'image',
+        file,
+        legacyUrl: url,
+      }).finally(() => {
+        try {
+          this.fileService.removeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      });
+      return;
+    }
+
     const upload = trackPendingFileUpload(this.doc, this.id, 'src', url);
     const canApply = () => !upload.cancelled && !this._isGone() && !this.isReadonly && this.props.src === url;
-    const hasLegacyWidth =
-      typeof this.props.width === 'number' &&
-      Number.isFinite(this.props.width) &&
-      this.props.width > 0
-    const hasCustomWr =
-      typeof this.props.wr === 'number' &&
-      Number.isFinite(this.props.wr) &&
-      this.props.wr > 0 &&
-      this.props.wr !== 100
-    this._awaitingLocalPreviewSize =
-      this.props.ar == null && !hasLegacyWidth && !hasCustomWr
-    this._pendingIntrinsicSize = null
+    this.armInitialPreviewSizeCapture();
     this._previewUri = this.fileService.getFilePreviewURLByObjectURL(url);
     this.uploadProgress = 0;
     this.changeDetectorRef.markForCheck();
 
     Promise.resolve().then(() => this.fileService.uploadImg(file, (p) => {
-      // 上传期间块可能被本地/远端删除：detectChanges on destroyed view 会抛错
       if (!canApply()) return;
       this.uploadProgress = p;
       this.changeDetectorRef.detectChanges();
     }, {signal: upload.signal})).then(resultUrl => {
       this.fileService.removeObjectURL(url);
-      // 块已删：跳过 setInitProps（否则写入 detached Y.Map，undo 时复活孤儿块）
       if (!canApply()) return;
       this.setInitProps({src: resultUrl});
       upload.complete();

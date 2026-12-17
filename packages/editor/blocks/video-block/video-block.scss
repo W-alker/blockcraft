@@ -268,6 +268,58 @@
       color: #666;
       font-size: 12px;
     }
+
+    .upload-progress-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .upload-progress-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .upload-progress-action {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 1px solid var(--bc-border-color, #d9d9d9);
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      color: var(--bc-color, #333);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+      &:hover {
+        background: var(--bc-hover-bg-color, rgba(0, 0, 0, 0.05));
+        border-color: var(--bc-active-color, #1890FF);
+        color: var(--bc-active-color, #1890FF);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--bc-active-color, #1890FF);
+        outline-offset: 1px;
+      }
+
+      &--primary {
+        border-color: var(--bc-active-color, #1890FF);
+        background: var(--bc-active-color, #1890FF);
+        color: #fff;
+
+        &:hover {
+          background: var(--bc-active-color, #1890FF);
+          color: #fff;
+          opacity: 0.9;
+        }
+      }
+    }
   }
 
   .video-link-preview {

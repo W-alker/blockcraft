@@ -1087,6 +1087,7 @@ export class BlockCraftAwareness {
   private _geometryEpoch = 0;
 
   private _localUser?: IAwarenessState['user'];
+  private _detachUploadAwareness: (() => void) | null = null;
 
   get localUser() {
     return this._localUser;
@@ -1247,6 +1248,10 @@ export class BlockCraftAwareness {
         }
       };
     this.awareness.on('change', this._awarenessChangeHandler);
+    this._detachUploadAwareness = this.doc.uploads?.attachAwareness(
+      this.awareness,
+      () => this._localUser,
+    ) ?? null;
 
   }
 
@@ -1531,6 +1536,8 @@ export class BlockCraftAwareness {
     this._destroy$.next();
     this._destroy$.complete();
     this.awareness.off('change', this._awarenessChangeHandler);
+    this._detachUploadAwareness?.();
+    this._detachUploadAwareness = null;
     document.removeEventListener('scroll', this._handleScroll, true);
     window.removeEventListener('resize', this._handleResize);
     this._detachPointerListeners();

@@ -4,6 +4,14 @@
 >
 > Last updated: 2026-12-17 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
+## 文档级媒体上传架构 `DocUploadManager`（未发布）
+
+`CoreBlockCraftDoc` 新增文档级聚合根 `doc.uploads: DocUploadManager`（支持可选 `DocConfig.upload?: DocUploadConfig`），取代此前分散在 `ImageBlock` / `AttachmentBlock` / `VideoBlock` / `AudioBlock` 组件内部的上传状态机：
+- **零 `blob:` 污染 Yjs**：`DocCRUD.insertBlockSnapshots` 与 `replaceBlockSnapshots` 在写入 Yjs 前自动剥离快照中的 `localObjectURL` 移交 `doc.uploads`，先广播 `Awareness` 再落盘空地址块；上传完成后先以 `ORIGIN_NO_RECORD` 写回远端 URL 再清 `Awareness`。
+- **与虚拟滚动解耦 & 防脏写回**：上传任务与本地预览归属 `DocUploadManager`；写回前原子核验块在 `doc.model.exists(blockId)` 可达、非只读且 CAS 地址未被他人覆写；监听 `model.structureChange$` 在块被本机或协作者删除时立即 `abort()`。
+- **失败原位续传 & 主动取消**：上传失败保留本地 `File` 句柄与预览，4 类媒体块统一提供「取消」与「重试」（直连宿主断点续传）。
+- **协同存活判定**：`BlockCraftAwareness` 自动绑定 `doc.uploads.attachAwareness(...)`，采用发送端单调 `beat` 心跳（默认 5s）+ 接收端本机时钟超时巡检（默认 15s）+ 正常退出即时广播，彻底区分“正在上传”与“已中断/掉线”。详见 `blockcraft-app.md` 与 `MIGRATIONS.md`。
+
 ## 独立二级子包拆分：`adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream`（0.12.39-beta.12）
 
 `@ccc/blockcraft` 新增 5 个零 Angular / 零 Yjs 公开二级子入口（以及 2 个跨子包共享内部基础入口 `framework/block-std/primitives`、`snapshot-viewer/specs`），支持在非 Angular 前端、跨框架应用或纯 Node.js 环境中按需独立引入，主入口 `@ccc/blockcraft` 保持 100% 向后兼容转导出：

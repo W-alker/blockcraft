@@ -3,6 +3,9 @@ export interface DocAttachmentInfo {
   type: string
   url: string
   size: number
+  width?: number
+  height?: number
+  duration?: number
 }
 
 export type UploadProgressCallback = (progress: number) => void

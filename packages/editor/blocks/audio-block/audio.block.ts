@@ -1,27 +1,35 @@
 import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core';
-import {CsButtonComponent} from '@cses/ui';
-import {BaseBlockComponent, DOC_FILE_SERVICE_TOKEN, DocFileService} from '../../framework';
+import {takeUntil} from 'rxjs';
+import {CsButtonComponent, CsTooltipDirective} from '@cses/ui';
+import {
+  BaseBlockComponent,
+  DOC_FILE_SERVICE_TOKEN,
+  DocFileService,
+  formatPeerUploadLabel,
+  IDLE_DOC_BLOCK_UPLOAD_STATE,
+  type DocBlockUploadState,
+} from '../../framework';
 import {AudioBlockModel} from './index';
 import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
 
 @Component({
   selector: 'div.audio-block',
   template: `
-    @if (!props.url) {
-      <div class="upload-hint" contenteditable="false" data-bc-selection-interaction-frame (click)="!isReadonly && inputLocalFile()">
-        <i class="bc_icon bc_yinpin" aria-hidden="true"></i>
-        <span>点击插入音频</span>
-      </div>
-    } @else if (isPeerUploading) {
+    @if (isPeerUploading) {
       <div class="peer-uploading" contenteditable="false" data-bc-selection-interaction-frame>
         <div class="peer-uploading__spinner"></div>
         <div class="peer-uploading__copy">
           <div class="audio-heading">
             <i class="audio-heading__icon bc_icon bc_yinpin" aria-hidden="true"></i>
-            <span class="audio-name">{{ props.name || '音频' }}</span>
+            <span class="audio-name">{{ displayFileName }}</span>
           </div>
-          <span class="audio-status">正在同步音频</span>
+          <span class="audio-status">{{ peerUploadLabel }}</span>
         </div>
+      </div>
+    } @else if (!isReady && !hasLocalPreview) {
+      <div class="upload-hint" contenteditable="false" data-bc-selection-interaction-frame (click)="!isReadonly && inputLocalFile()">
+        <i class="bc_icon bc_yinpin" aria-hidden="true"></i>
+        <span>{{ isInterrupted ? '音频上传已中断，点击重新上传' : '点击插入音频' }}</span>
       </div>
     } @else {
       <div
@@ -31,7 +39,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
         [attr.aria-busy]="isUploading ? 'true' : null">
         <div class="audio-heading">
           <i class="audio-heading__icon bc_icon bc_yinpin" aria-hidden="true"></i>
-          <span class="audio-name" [title]="props.name || '音频'">{{ props.name || '音频' }}</span>
+          <span class="audio-name" [title]="displayFileName">{{ displayFileName }}</span>
           <span class="audio-status" [class.audio-status--error]="hasAudioError">
             {{ hasAudioError ? '无法播放' : formatTime(duration) }}
           </span>
@@ -106,16 +114,69 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
             aria-label="音频上传进度"
             aria-valuemin="0"
             aria-valuemax="100"
-            [attr.aria-valuenow]="uploadProgress">
+            [attr.aria-valuenow]="displayProgress"
+            data-bc-selection-interaction-ignore>
             <div class="upload-overlay__content">
               <span class="upload-overlay__spinner" aria-hidden="true"></span>
               <div class="upload-overlay__body">
                 <div class="upload-overlay__row">
-                  <span>正在上传音频</span>
-                  <span>{{ uploadProgress }}%</span>
+                  <span>{{ uploadState.phase === 'queued' ? '等待上传音频' : '正在上传音频' }}</span>
+                  <div class="upload-overlay__actions">
+                    <span>{{ displayProgress }}%</span>
+                    @if (!isReadonly && uploadState.canCancel) {
+                      <button type="button" class="upload-overlay__action"
+                              csTooltip="取消上传" csTooltipPlacement="top" #cancelTip="csTooltip"
+                              aria-label="取消上传"
+                              (pointerdown)="cancelTip.hide()"
+                              (mousedown)="$event.stopPropagation()"
+                              (click)="$event.stopPropagation(); cancelTip.hide(); cancelUpload()">
+                        <i class="bc_icon bc_guanbi" aria-hidden="true"></i>
+                      </button>
+                    }
+                  </div>
                 </div>
                 <div class="upload-overlay__track" aria-hidden="true">
-                  <span [style.width.%]="uploadProgress"></span>
+                  <span [style.width.%]="displayProgress"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        } @else if (isLocalFailed) {
+          <div class="upload-overlay upload-overlay--failed" data-bc-selection-interaction-ignore>
+            <div class="upload-overlay__content">
+              <div class="upload-overlay__body">
+                <div class="upload-overlay__row">
+                  <span>音频上传失败</span>
+                  @if (!isReadonly) {
+                    <div class="upload-overlay__actions">
+                      @if (uploadState.canRetry) {
+                        <button type="button" class="upload-overlay__action upload-overlay__action--primary"
+                                csTooltip="重试上传" csTooltipPlacement="top" #retryTip="csTooltip"
+                                aria-label="重试上传"
+                                (pointerdown)="retryTip.hide()"
+                                (mousedown)="$event.stopPropagation()"
+                                (click)="$event.stopPropagation(); retryTip.hide(); retryUpload()">
+                          <i class="bc_icon bc_huanyige" aria-hidden="true"></i>
+                        </button>
+                      }
+                      <button type="button" class="upload-overlay__action"
+                              csTooltip="重新上传" csTooltipPlacement="top" #reuploadTip="csTooltip"
+                              aria-label="重新上传"
+                              (pointerdown)="reuploadTip.hide()"
+                              (mousedown)="$event.stopPropagation()"
+                              (click)="$event.stopPropagation(); reuploadTip.hide(); inputLocalFile()">
+                        <i class="bc_icon bc_shangchuan" aria-hidden="true"></i>
+                      </button>
+                      <button type="button" class="upload-overlay__action"
+                              csTooltip="取消上传" csTooltipPlacement="top" #cancelTip="csTooltip"
+                              aria-label="取消上传"
+                              (pointerdown)="cancelTip.hide()"
+                              (mousedown)="$event.stopPropagation()"
+                              (click)="$event.stopPropagation(); cancelTip.hide(); cancelUpload()">
+                        <i class="bc_icon bc_guanbi" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  }
                 </div>
               </div>
             </div>
@@ -125,13 +186,14 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
     }
   `,
   styleUrls: ['./audio-block.scss'],
-  imports: [CsButtonComponent],
+  imports: [CsButtonComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
   readonly audioElement = viewChild<unknown, ElementRef<HTMLAudioElement>>('audioElement', { read: ElementRef });
 
   protected uploadProgress = 100;
+  protected uploadState: DocBlockUploadState = IDLE_DOC_BLOCK_UPLOAD_STATE;
   private uploadInProgress = false;
   protected currentTime = 0;
   protected duration = 0;
@@ -145,12 +207,54 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
     return this._fileService ??= this.doc.injector.get<DocFileService>(DOC_FILE_SERVICE_TOKEN);
   }
 
+  private get hasLegacyLocalUrl(): boolean {
+    const url = this.props.url;
+    return !!url && this.fileService.isLocalObjectURL(url);
+  }
+
+  protected get isReady(): boolean {
+    return !!this.props.url && !this.hasLegacyLocalUrl;
+  }
+
+  protected get hasLocalPreview(): boolean {
+    if (this.isReady) return false;
+    if (this.uploadState?.previewUrl) return true;
+    return this.hasLegacyLocalUrl && Boolean(this.fileService.getFileByObjectURL(this.props.url));
+  }
+
+  protected get isLocalFailed(): boolean {
+    return !this.isReady && this.uploadState?.phase === 'failed';
+  }
+
+  protected get isInterrupted(): boolean {
+    return !this.isReady && !this.hasLocalPreview && !this.isPeerUploading && !!this.props.name;
+  }
+
+  protected get displayFileName(): string {
+    return this.props.name || this.uploadState?.fileName || this.uploadState?.peer?.fileName || '音频';
+  }
+
+  protected get displayProgress(): number {
+    if (this.uploadState?.phase === 'queued' || this.uploadState?.phase === 'uploading') {
+      return this.uploadState.progress;
+    }
+    return this.uploadProgress;
+  }
+
+  protected get peerUploadLabel(): string {
+    return formatPeerUploadLabel(this.uploadState?.peer, '正在同步音频');
+  }
+
   get isPeerUploading(): boolean {
+    if (this.isReady) return false;
+    if (this.uploadState?.phase === 'peer-uploading') return true;
     const url = this.props.url;
     return !!url && this.fileService.isLocalObjectURL(url) && !this.fileService.getFileByObjectURL(url);
   }
 
   protected get resourcePreviewUrl(): string {
+    if (this.isReady) return this.props.url;
+    if (this.uploadState?.previewUrl) return this.uploadState.previewUrl;
     const url = this.props.url;
     return url && this.fileService.isLocalObjectURL(url)
       ? this.fileService.getFilePreviewURLByObjectURL(url)
@@ -158,11 +262,12 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
   }
 
   protected get isUploading(): boolean {
-    return this.uploadInProgress;
+    if (this.isReady) return false;
+    return this.uploadState?.phase === 'queued' || this.uploadState?.phase === 'uploading' || this.uploadInProgress;
   }
 
   protected get playerDisabled(): boolean {
-    return this.isUploading || this.hasAudioError;
+    return this.isUploading || this.isLocalFailed || this.hasAudioError;
   }
 
   protected get playbackPercent(): number {
@@ -228,6 +333,14 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
   override ngOnInit() {
     super.ngOnInit();
 
+    this.doc.uploads?.observeBlock(this.id)
+      .pipe(takeUntil(this.onDestroy$))
+      .subscribe(state => {
+        this.uploadState = state;
+        this.uploadProgress = state.phase === 'queued' || state.phase === 'uploading' ? state.progress : 100;
+        this.changeDetectorRef.markForCheck();
+      });
+
     if (this.props.url && this.props.sourceType === 'local') {
       if (!this.props.url.startsWith('http')) {
         this.uploadFile(this.props.url);
@@ -236,7 +349,7 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
   }
 
   async inputLocalFile() {
-    if (this.isReadonly) return;
+    if (this.isReadonly || this.uploadState.phase === 'peer-uploading') return;
     try {
       const files = await this.fileService.inputFiles('audio/*');
       if (this._isGone() || this.isReadonly) return;
@@ -244,8 +357,25 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
       const file = files[0];
 
       const maxSize = 50 * 1024 * 1024; // 50MB
-      if (file.size > maxSize) {
+      if (file.size > maxSize || this.fileService.isOverMaxSize(file.size)) {
         this.doc.messageService.warn('音频文件过大，最大支持 50MB');
+        return;
+      }
+
+      if (this.doc.uploads) {
+        this.setInitProps({
+          name: file.name,
+          size: file.size,
+          sourceType: 'local',
+          url: ''
+        });
+        void this.doc.uploads.enqueueBlockUpload({
+          blockId: this.id,
+          addressKey: 'url',
+          kind: 'audio',
+          file,
+          expectedAddress: '',
+        });
         return;
       }
 
@@ -262,11 +392,38 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
     }
   }
 
+  retryUpload(): void {
+    if (this.isReadonly) return;
+    void this.doc.uploads?.retry(this.id);
+  }
+
+  cancelUpload(): void {
+    if (this.isReadonly) return;
+    this.doc.uploads?.cancel(this.id);
+  }
+
   uploadFile(url: string) {
     if (!this.fileService.isLocalObjectURL(url)) return;
 
     const file = this.fileService.getFileByObjectURL(url);
     if (!file) return; // 协同端上传，不处理
+
+    if (this.doc.uploads) {
+      void this.doc.uploads.adoptLegacyLocalUpload({
+        blockId: this.id,
+        addressKey: 'url',
+        kind: 'audio',
+        file,
+        legacyUrl: url,
+      }).finally(() => {
+        try {
+          this.fileService.removeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      });
+      return;
+    }
 
     const upload = trackPendingFileUpload(this.doc, this.id, 'url', url);
     const canApply = () => !upload.cancelled && !this._isGone() && !this.isReadonly && this.props.url === url;

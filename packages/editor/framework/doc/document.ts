@@ -1,5 +1,6 @@
 import { DocCRUD } from "./crud";
 import {clearPendingFileUploads} from './pending-file-uploads';
+import {DocUploadManager, type DocUploadConfig} from './upload-manager';
 import {DocumentInteraction} from './interaction-mode'
 import type {EditorInteractionMode, EditorInteractionConfig} from './interaction-policy'
 import type {DocumentCompositionSession} from './composition'
@@ -115,6 +116,8 @@ export interface DocConfig {
   blockMutationPolicy?: BlockMutationPolicy
   /** Optional track-changes identity snapshot and initial mode. Authorization remains host-owned. */
   revision?: RevisionConfig
+  /** Optional document-level media/attachment upload scheduler and peer-awareness config. */
+  upload?: DocUploadConfig
 }
 
 export const Y_BLOCK_MAP_NAME = 'blocks'
@@ -138,6 +141,7 @@ export class CoreBlockCraftDoc {
   readonly themeChange$ = new Subject<string>()
 
   readonly model = new BlockModelGraph(this)
+  readonly uploads = new DocUploadManager(this, this.config.upload)
   readonly crud = new DocCRUD(this)
   readonly vm = new DocVM(this)
   readonly interaction = new DocumentInteraction(this)
@@ -503,6 +507,7 @@ export class CoreBlockCraftDoc {
   }
 
   destroy() {
+    this.uploads.dispose();
     clearPendingFileUploads(this);
     this.blockNavigation.destroy()
     if (!this._root) {

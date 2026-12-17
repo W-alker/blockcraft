@@ -834,6 +834,10 @@ export class DocDndService {
       if (this.doc.schemas.get('video') && this.doc.canInsertChild(targetParent.id, 'video')) {
         if (!this._tryAssertInsertable(targetParent.id, BlockReadonlyOperation.Insert)) return
         const fileService = this.doc.injector.get(DOC_FILE_SERVICE_TOKEN)
+        if (fileService.isOverMaxSize(files[0].size)) {
+          this.doc.messageService.warn('视频文件过大')
+          return
+        }
         const url = fileService.createObjectURL(files[0])
         const snapshot = this.doc.schemas.createSnapshot('video', [{
           url,
@@ -852,6 +856,10 @@ export class DocDndService {
       if (this.doc.schemas.get('audio') && this.doc.canInsertChild(targetParent.id, 'audio')) {
         if (!this._tryAssertInsertable(targetParent.id, BlockReadonlyOperation.Insert)) return
         const fileService = this.doc.injector.get(DOC_FILE_SERVICE_TOKEN)
+        if (files[0].size > 50 * 1024 * 1024 || fileService.isOverMaxSize(files[0].size)) {
+          this.doc.messageService.warn('音频文件过大，最大支持 50MB')
+          return
+        }
         const url = fileService.createObjectURL(files[0])
         const snapshot = this.doc.schemas.createSnapshot('audio', [{
           url,
@@ -875,15 +883,20 @@ export class DocDndService {
     if (!_files.length) return
     if (!this._tryAssertInsertable(targetParent.id, BlockReadonlyOperation.Insert)) return
     const fileService = this.doc.injector.get(DOC_FILE_SERVICE_TOKEN)
-    const _blocks: IBlockSnapshot[] = _files.map(f => {
+    const _blocks: IBlockSnapshot[] = []
+    for (const f of _files) {
+      if (fileService.isOverMaxSize(f.size)) {
+        this.doc.messageService.warn(`文件过大：${f.name}`)
+        continue
+      }
       const url = fileService.createObjectURL(f)
-      return this.doc.schemas.createSnapshot('attachment', [{
+      _blocks.push(this.doc.schemas.createSnapshot('attachment', [{
         name: f.name,
         size: f.size,
         type: f.type,
         url,
-      }])
-    })
+      }]))
+    }
 
     if (!_blocks.length) return
     // TAG: Depth

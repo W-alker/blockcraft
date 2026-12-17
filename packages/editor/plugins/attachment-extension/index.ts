@@ -121,6 +121,7 @@ export class AttachmentExtensionPlugin extends DocPlugin {
   @EventListen('mouseDown', {flavour: 'attachment'})
   onClick(state: UIEventStateContext) {
     const target = state.getDefaultEvent().target
+    if (target instanceof Element && target.closest('button')) return
     const content = target instanceof Element
       ? target.closest(ATTACHMENT_CONTENT_SELECTOR)
       : null
@@ -131,7 +132,22 @@ export class AttachmentExtensionPlugin extends DocPlugin {
     const block = this._getLiveAttachmentBlockById(blockId)
     if (!block) return
 
-    // 空附件：编辑模式下打开文件选择
+    const uploadState = this.doc.uploads?.getBlockState(blockId)
+    if (
+      uploadState &&
+      (uploadState.phase === 'queued' || uploadState.phase === 'uploading' || uploadState.phase === 'peer-uploading')
+    ) {
+      state.preventDefault()
+      this.doc.messageService.warn(this.options?.uploadingTip ?? '文件正在上传中，暂不可用')
+      return true
+    }
+
+    if (uploadState?.phase === 'failed') {
+      state.preventDefault()
+      return true
+    }
+
+    // 空附件或已中断附件：编辑模式下打开文件选择
     if (!block.props.url) {
       state.preventDefault()
       if (!this._isReadonly(block)) {
@@ -510,7 +526,7 @@ export class AttachmentExtensionPlugin extends DocPlugin {
       for (const file of Array.from(files)) {
         if (this.fileService.isOverMaxSize(file.size)) {
           this.doc.messageService.warn(
-            file.type.startsWith('image/') ? '图片过大，最大支持 60MB' : '文件过大',
+            file.type.startsWith('image/') ? '图片过大' : '文件过大',
           );
           continue;
         }

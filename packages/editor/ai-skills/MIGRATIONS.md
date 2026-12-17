@@ -4,6 +4,39 @@
 >
 > Last updated: 2026-12-17 | Tracks `@ccc/blockcraft` npm releases.
 
+## 0.12.39-beta.20 — 文档级媒体上传架构 `DocUploadManager` 与协同 `Awareness` 存活判定（2026-12-17）
+
+- Severity: minor（新增文档级 `doc.uploads: DocUploadManager` 与 `DocConfig.upload` 公共 API，扩展 `DocAttachmentInfo` 可选媒体元数据字段；4 类内置媒体块全面迁移至文档级上传调度，同时保持对既有 `DocFilePort` 与旧式 `localObjectURL` 挂载路径的向后兼容）。
+- What changed / Why:
+  - 此前 `ImageBlock` / `AttachmentBlock` / `VideoBlock` / `AudioBlock` 在各自组件内独立维护上传与回写逻辑，将 `__blockcraft_local__:blob:...` 写入 Yjs，导致虚拟滚动卸载丢回写、失败即销毁 `File` 无法复用断点续传、断线/崩溃残留永久“同步中”脏数据以及多文件拖拽并发打满。
+  - 本次将媒体/附件上传收敛至 `CoreBlockCraftDoc.uploads`（`DocUploadManager`），与 `DocCRUD`、`BlockModelGraph` 及 `BlockCraftAwareness` 深度协同，实现 Yjs 零 `blob:` 残留、删块实时中止、原子 CAS 回写、原地重试续传与协同精确存活判定。
+- New APIs:
+  - `@ccc/blockcraft` 主入口新增导出：
+    - `DocUploadManager`、`IDLE_DOC_BLOCK_UPLOAD_STATE`、`formatPeerUploadLabel`
+    - 类型：`DocUploadConfig`、`DocUploadMediaKind`、`DocUploadAddressKey`、`DocBlockUploadPhase`、`DocBlockUploadState`、`DocPeerUploadState`、`DocUploadAwarenessPort`、`DocUploadUserInfo`、`DocUploadedMediaResult`、`DocBlockUploadRequest`、`DocBlockPostUploadContext`、`DocBlockPostUploadHandler`、`DocPreparedUploadBatch`
+  - `CoreBlockCraftDoc` 新增属性 `readonly uploads: DocUploadManager`；`DocConfig` 新增可选配置 `upload?: DocUploadConfig`。
+  - `DocAttachmentInfo` 新增可选字段 `width?: number`、`height?: number`、`duration?: number`。
+- Behavior Changes:
+  - `DocCRUD.insertBlockSnapshots` 与 `replaceBlockSnapshots` 会自动剥离 incoming 媒体快照中的 `localObjectURL` 并移交 `doc.uploads`，在写 Yjs 前广播 `Awareness`，写回远端 URL 后再清除 `Awareness`。
+  - `BlockCraftAwareness` 构造时自动调用 `doc.uploads.attachAwareness(awareness, () => this._localUser)`，无需宿主额外接线。
+  - `ImageBlock` / `AttachmentBlock` / `VideoBlock` / `AudioBlock` 在上传中提供「取消上传」图标按钮 + Tooltip，失败时保留本地 `File` 与预览并提供「重试上传」图标按钮（直连宿主断点续传）；协作者离开或失联（默认 15s 无单调心跳续期）时自动退出“正在上传”并展示可恢复的“上传已中断”状态与「重新上传」图标按钮。
+  - `DocDndService.onInsertFiles` 补齐对拖拽视频、音频与多附件的 `isOverMaxSize` 校验；`ImageBlock` 与 `AttachmentExtensionPlugin` 移除硬编码 `60MB` 文案。
+- Migration Recipe:
+  ```typescript
+  // 1. 宿主关闭文档时确保先销毁 doc / doc.uploads，再销毁协同 Provider 与 Y.Doc：
+  this.doc?.uploads?.dispose();
+  this.awareness?.destroy();
+  this.provider?.destroy();
+  this.doc?.destroy();
+  this.doc?.yDoc?.destroy();
+
+  // 2. 可选：离开页面前检查是否有进行中的上传
+  if (this.doc?.uploads?.hasActiveLocalUploads()) {
+    // 弹确认框提示用户
+  }
+  ```
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`。
+
 ## 0.12.39-beta.18 — 全 Zoneless 架构与 Angular 20 最佳实践全面升级（2026-12-17）
 
 - Severity: major（破坏性移除 `doc.ngZone` / `NgZone`、`zone.js` 与 `@angular/animations`；`@angular/core` peerDependency 最低版本提升至 `>=20.2.0 <23.0.0`；全面迁至 Angular 20 Signal API、函数式 Provider 与纯 Zoneless 门禁）。

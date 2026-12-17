@@ -28,6 +28,19 @@
 - **多色 SVG 图标**：内置工具栏、块菜单、抓手与斜杠菜单直接使用 `@cses/ui` 的 `<cs-icon [csType]="..." useSvg>` 渲染，并通过 `provideBlockCraftIcons()` / `registerBlockCraftIcons()` 自动注册 16 个 BlockCraft 多色块图标到 `CsIconRegistry`（未注册时由 `CsIconComponent` 自动回退到全局 DOM `<symbol id="...">`）；`SnapshotViewerComponent` 也同步移除 `MatIconRegistry` 依赖。宿主无需再为 BlockCraft 注册 `MatIconRegistry`。
 - **DTS 类型**：核心基类已正式命名为 `CoreBlockCraftDoc` 与 `CoreClipboardManager` 并公开导出，发布包 `index.d.ts` 不再出现未导出的 `BlockCraftDoc$1` / `ClipboardManager$1`，宿主可移除 postinstall 声明修补脚本。
 
+## 文档级上传管理器 `DocUploadManager` 与协同 `Awareness` 存活判定（未发布）
+
+`CoreBlockCraftDoc` 新增 `doc.uploads: DocUploadManager`（可通过 `DocConfig.upload?: DocUploadConfig` 配置 `maxConcurrent`、`awarenessHeartbeatMs`、`peerStaleTimeoutMs`、`awarenessProgressThrottleMs`），将 `image` / `attachment` / `video` / `audio` 的上传调度、失败重试与协同状态同步从块组件上收到文档级：
+
+- **Yjs 零 `blob:` 残留**：`DocCRUD.insertBlockSnapshots` / `replaceBlockSnapshots` 与 4 类媒体块的 `inputLocalFile()` 不再向 Yjs 写入 `__blockcraft_local__:blob:...`；快照中的本地临时地址在入库前被剥离为空字符串并移交 `doc.uploads`，本机预览完全由 `doc.uploads.observeBlock(blockId)` 提供的 `previewUrl` 驱动。
+- **协同状态精确判定**：`BlockCraftAwareness` 构造时自动调用 `doc.uploads.attachAwareness(awareness, () => this._localUser)`（亦支持自定义宿主直接传入满足 `DocUploadAwarenessPort` 的对象）。
+  - 插入前先广播本地 `Awareness.uploads[blockId]`，完成后先以 `ORIGIN_NO_RECORD` 写回远端 URL 再清 `Awareness`；
+  - 发送端活跃上传期间每 `5s` 递增单调 `beat`，接收端按**本机时钟**判定 `15s` 无续期即视为失联，正常关闭则随 `Awareness` 移除毫秒级退出 `peer-uploading`，后进入协作者可直接将「有 `name` 无 `url` 且无在线 `Awareness`」识别为「上传已中断」。
+- **防脏写回与删除即时中止**：`DocUploadManager` 监听 `doc.model.structureChange$` 与 `contentChange$`，块被本机或协作者删除/外部替换时立刻 `abort()`；回写前原子校验 `doc.model.exists(blockId)`、非只读与 CAS 地址匹配，绝不写入 detached `Y.Map` 或覆盖协作者的新值，并完全免疫 `RootVirtualizationManager` 组件回收。
+- **失败保留 `File` 原地重试与主动取消**：非中止失败保留 `File` 与本地预览，供块内「重试」按钮调用 `doc.uploads.retry(blockId)` 直接命中宿主底层断点续传；「取消」调用 `doc.uploads.cancel(blockId)` 中止传输并清理 `Awareness`。
+- **宿主关闭顺序要求**：宿主在销毁文档前须调用 `doc.uploads.dispose()`（或先调 `doc.destroy()`），**再**销毁协同 `Provider`、`Awareness`、`IndexedDB` 与 `Y.Doc`，以确保中止在途上传并即时广播 `uploads = null` 给协作者；可通过 `doc.uploads.hasActiveLocalUploads()` 判断离开前是否需要二次确认。
+- **富媒体元数据扩展**：`DocAttachmentInfo` 新增可选字段 `width?: number`、`height?: number`、`duration?: number`。
+
 ## 关闭文档时的本机未完成上传（0.12.26）
 
 `doc.destroy()` 在销毁块视图、模型与 CRUD 前，以不进入 Undo 的 Yjs 事务清空已登记的本机未完成上传地址。
