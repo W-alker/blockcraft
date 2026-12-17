@@ -1,3 +1,4 @@
+import {outputToObservable} from '@angular/core/rxjs-interop'
 import {Subject, Subscription, takeUntil} from 'rxjs'
 import {
   closetBlockId,
@@ -82,11 +83,11 @@ export class PersonInlineExtensionPlugin extends DocPlugin {
 
     componentRef.setInput('delta', delta)
 
-    componentRef.instance.close
+    outputToObservable(componentRef.instance.close)
       .pipe(takeUntil(this._closeDialog$))
       .subscribe(() => this.closeDialog())
 
-    componentRef.instance.update
+    outputToObservable(componentRef.instance.update)
       .pipe(takeUntil(this._closeDialog$))
       .subscribe(result => {
         this._applyUpdate(block, personEl, result)

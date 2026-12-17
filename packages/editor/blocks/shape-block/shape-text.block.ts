@@ -5,7 +5,6 @@ import type {ShapeTextBlockModel} from './index'
 @Component({
   selector: 'div.shape-text-block',
   template: '',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.edit-container]': 'true',

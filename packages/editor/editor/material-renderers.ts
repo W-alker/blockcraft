@@ -1,16 +1,16 @@
 import {
   createComponent,
   createEnvironmentInjector,
+  DOCUMENT,
   EnvironmentInjector,
   importProvidersFrom,
   Injector,
-  NgZone,
+  inputBinding,
   PLATFORM_ID,
   provideZonelessChangeDetection,
   Type,
 } from '@angular/core'
 import {BrowserModule} from '@angular/platform-browser'
-import {DOCUMENT} from '@angular/common'
 import type {BlockSnapshot} from '@ccc/blockcraft/framework/model'
 import {DATE_CARD_BOX_STYLE, readDateCardLook} from '../blocks/dynamic-material-blocks/date-card/date-card-look.util'
 import {partsOf} from '../blocks/dynamic-material-blocks/date-card/date-card-parts.util'
@@ -53,15 +53,12 @@ let mountedCardCount = 0
 
 function acquireCardEnvironment(): EnvironmentInjector {
   if (!cardEnvironment) {
-    const hasZone = typeof (globalThis as {Zone?: unknown}).Zone !== 'undefined'
     cardEnvironment = createEnvironmentInjector(
       [
         importProvidersFrom(BrowserModule),
         {provide: DOCUMENT, useValue: document},
         {provide: PLATFORM_ID, useValue: 'browser'},
-        hasZone
-          ? {provide: NgZone, useFactory: () => new NgZone({enableLongStackTrace: false})}
-          : provideZonelessChangeDetection(),
+        provideZonelessChangeDetection(),
       ],
       Injector.NULL as EnvironmentInjector,
     )
@@ -239,11 +236,12 @@ function mountCardComponent(
   const host = document.createElement(component === WeatherCardComponent ? 'bc-weather-card' : 'div')
   let ref: ReturnType<typeof createComponent> | null = null
   try {
-    const mounted = createComponent(component, {environmentInjector: environment, hostElement: host})
+    const mounted = createComponent(component, {
+      environmentInjector: environment,
+      hostElement: host,
+      bindings: Object.entries(inputs).map(([name, value]) => inputBinding(name, () => value)),
+    })
     ref = mounted
-    for (const [name, value] of Object.entries(inputs)) {
-      ;(mounted.instance as Record<string, unknown>)[name] = value
-    }
     mounted.changeDetectorRef.detectChanges()
     container.append(host)
     ctx.registerDisposable?.(host, () => {

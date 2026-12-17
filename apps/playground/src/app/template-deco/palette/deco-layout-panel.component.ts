@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, NgZone, OnDestroy, OnInit, inject, signal } from '@angular/core'
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject, input, signal } from '@angular/core'
 import {
   BlockCraftDoc,
   BlockLockError,
@@ -119,7 +119,6 @@ const toVM = (doc: BlockCraftDoc, blockId: string, b: DecoBlockRef): PanelVM => 
  */
 @Component({
   selector: 'deco-layout-panel',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="tpl-layout">
@@ -284,7 +283,7 @@ const toVM = (doc: BlockCraftDoc, blockId: string, b: DecoBlockRef): PanelVM => 
   `],
 })
 export class DecoLayoutPanelComponent implements OnInit, OnDestroy {
-  @Input({ required: true }) doc!: BlockCraftDoc
+  readonly doc = input.required<BlockCraftDoc>()
 
   private readonly active = inject(ActiveDecoService)
   /** 视图状态只有这一个 signal（VM 整体重建）；块引用是私有字段，模板不直接碰块。 */
@@ -292,21 +291,21 @@ export class DecoLayoutPanelComponent implements OnInit, OnDestroy {
   private currentBlock: DecoBlockRef | null = null
   private currentId: string | null = null
   private readonly sub = new Subscription()
-  private readonly onYUpdate = (): void => this.zone.run(() => { this.resolve(); this.cdr.markForCheck() })
-
-  constructor(private readonly zone: NgZone, private readonly cdr: ChangeDetectorRef) {}
+  private readonly onYUpdate = (): void => { this.resolve(); this.cdr.markForCheck() }
+  private readonly cdr = inject(ChangeDetectorRef)
 
   ngOnInit(): void {
-    this.sub.add(this.active.active$.subscribe(id => this.zone.run(() => {
+    const doc = this.doc()
+    this.sub.add(this.active.active$.subscribe(id => {
       this.currentId = id
       this.resolve()
       this.cdr.markForCheck()
-    })))
-    this.sub.add(this.doc.readonlyManager.stateChange$.subscribe(() => this.zone.run(() => {
+    }))
+    this.sub.add(doc.readonlyManager.stateChange$.subscribe(() => {
       this.resolve()
       this.cdr.markForCheck()
-    })))
-    this.sub.add(this.doc.selection.changeObserve().subscribe(selection => this.zone.run(() => {
+    }))
+    this.sub.add(doc.selection.changeObserve().subscribe(selection => {
       const id =
         selection?.isInSameBlock &&
         selection.anchor.type === 'selected' &&
@@ -318,36 +317,38 @@ export class DecoLayoutPanelComponent implements OnInit, OnDestroy {
       } else if (selection) {
         this.active.set(null)
       }
-    })))
-    this.doc.yDoc.on('afterAllTransactions', this.onYUpdate)   // 迁移/拖动改了 props → 重解析回显
+    }))
+    doc.yDoc.on('afterAllTransactions', this.onYUpdate)   // 迁移/拖动改了 props → 重解析回显
   }
   ngOnDestroy(): void {
     this.sub.unsubscribe()
-    this.doc.yDoc.off('afterAllTransactions', this.onYUpdate)
+    this.doc().yDoc.off('afterAllTransactions', this.onYUpdate)
   }
 
   // 按当前 id 解析出装饰物料 → 存块引用（写入口用）+ 整体重建 VM（回显用）
   private resolve(): void {
+    const doc = this.doc()
     let b: DecoBlockRef | null = null
-    if (this.currentId) { try { b = this.doc.getBlockById(this.currentId) as unknown as DecoBlockRef } catch { b = null } }
+    if (this.currentId) { try { b = doc.getBlockById(this.currentId) as unknown as DecoBlockRef } catch { b = null } }
     this.currentBlock = b && isPlaceableDeco(b.flavour) ? b : null
-    this.vm.set(this.currentBlock && this.currentId ? toVM(this.doc, this.currentId, this.currentBlock) : null)
+    this.vm.set(this.currentBlock && this.currentId ? toVM(doc, this.currentId, this.currentBlock) : null)
   }
 
   // 对象布局切换：浮于/衬于自动绝对定位，上下型自动回流；四周型是模板特有的 float。
   protected setLayout(layout: 'top-bottom' | 'float' | BlockPlacementLayer): void {
     if (!this.canEditCurrent()) return
+    const doc = this.doc()
     if (layout === 'top-bottom') {
-      applyPlacement(this.doc, this.currentId!, 'block')
+      applyPlacement(doc, this.currentId!, 'block')
       return
     }
     if (layout === 'float') {
-      applyPlacement(this.doc, this.currentId!, 'float')
+      applyPlacement(doc, this.currentId!, 'float')
       return
     }
-    this.doc.crud.transact(() => {
+    doc.crud.transact(() => {
       this.currentBlock!.updateProps({float: null})
-      this.doc.placement.setObjectLayout(this.currentId!, layout)
+      doc.placement.setObjectLayout(this.currentId!, layout)
     })
   }
   // 环绕换边：已在 float 模式，改 float 值即可
@@ -378,12 +379,12 @@ export class DecoLayoutPanelComponent implements OnInit, OnDestroy {
   // 输入框改 x/y（仅悬浮态显示）：两个一起写，避免只设一个 → 另一个 top/left 变 auto 的怪状态
   protected setX(e: Event): void {
     if (this.canEditCurrent()) {
-      this.doc.placement.updateAbsolute(this.currentId!, {x: this.num(e)})
+      this.doc().placement.updateAbsolute(this.currentId!, {x: this.num(e)})
     }
   }
   protected setY(e: Event): void {
     if (this.canEditCurrent()) {
-      this.doc.placement.updateAbsolute(this.currentId!, {y: this.num(e)})
+      this.doc().placement.updateAbsolute(this.currentId!, {y: this.num(e)})
     }
   }
 
@@ -397,35 +398,36 @@ export class DecoLayoutPanelComponent implements OnInit, OnDestroy {
   /** 冻结状态不进普通内容 undo；所有权、继承锁和缺失身份错误统一翻译成模板文案。 */
   protected toggleFreeze(): void {
     if (!this.currentId) return
-    const manager = this.doc.readonlyManager
+    const doc = this.doc()
+    const manager = doc.readonlyManager
     const explicit = manager.isExplicitReadonly(this.currentId)
     const allowed = explicit
       ? manager.canUnlock(this.currentId)
       : manager.canLock(this.currentId)
     if (!allowed) return
     try {
-      this.doc.setBlockReadonly(
+      doc.setBlockReadonly(
         this.currentId,
         !explicit,
         explicit ? undefined : {kind: 'template'},
       )
     } catch (error) {
       if (!(error instanceof BlockLockError)) throw error
-      this.doc.messageService.warn(this.lockErrorMessage(error))
+      doc.messageService.warn(this.lockErrorMessage(error))
     }
   }
 
   // 删除当前物料（悬浮物料键盘删不着，这是它唯一删除入口）
   protected removeCurrent(): void {
     if (!this.canEditCurrent()) return
-    this.doc.crud.deleteBlockById(this.currentId!)
+    this.doc().crud.deleteBlockById(this.currentId!)
     this.active.set(null)
   }
 
   private canEditCurrent(): boolean {
     return !!this.currentId
       && !!this.currentBlock
-      && !this.doc.isBlockReadonly(this.currentId)
+      && !this.doc().isBlockReadonly(this.currentId)
   }
 
   private lockErrorMessage(error: BlockLockError): string {
@@ -440,7 +442,7 @@ export class DecoLayoutPanelComponent implements OnInit, OnDestroy {
 
   private safeFlavour(blockId: string): string | undefined {
     try {
-      return this.doc.getBlockById(blockId).flavour
+      return this.doc().getBlockById(blockId).flavour
     } catch {
       return undefined
     }

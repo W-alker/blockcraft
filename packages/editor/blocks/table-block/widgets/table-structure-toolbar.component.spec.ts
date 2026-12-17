@@ -1,4 +1,5 @@
-import { ChangeDetectorRef } from '@angular/core'
+import { ChangeDetectorRef, EnvironmentInjector, Injector, runInInjectionContext } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
 import { TableStructureToolbarComponent } from './table-structure-toolbar.component'
 
 describe('TableStructureToolbarComponent', () => {
@@ -10,7 +11,11 @@ describe('TableStructureToolbarComponent', () => {
     cells: Array<{ props: any }>
   }> = {}) {
     const cdr = { markForCheck: jasmine.createSpy('markForCheck') } as unknown as ChangeDetectorRef
-    const component = new TableStructureToolbarComponent(cdr)
+    const injector = Injector.create({
+      providers: [{ provide: ChangeDetectorRef, useValue: cdr }],
+      parent: TestBed.inject(EnvironmentInjector),
+    })
+    const component = runInInjectionContext(injector, () => new TableStructureToolbarComponent())
     const cells = overrides.cells ?? []
     component.table = {
       // 结构动作经协同安全的 menu* 入口委托（索引按锚点在 table.block 内重算）

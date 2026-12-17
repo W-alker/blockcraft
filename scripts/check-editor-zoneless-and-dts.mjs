@@ -9,14 +9,9 @@ import ts from 'typescript'
 const workspaceRoot = fileURLToPath(new URL('../', import.meta.url))
 
 /**
- * framework/ 底层暂保留的既有 ngZone.run 桥接点（仅用于 Yjs 同步 / 离 Zone 键盘微调 / 自动适配合并）。
- * 组件、块与插件层（blocks/、components/、plugins/、editor/）禁止再引入 ngZone.run()。
+ * 全 Zoneless 架构下不再保留任何 NgZone 白名单（保留空集合导出以兼容历史脚本导入）。
  */
-export const ALLOWED_FRAMEWORK_NG_ZONE_RUN_FILES = new Set([
-  'framework/doc/crud.ts',
-  'framework/modules/object/block-placement/keyboard-nudge.ts',
-  'framework/modules/object/text-content-auto-fit.ts',
-])
+export const ALLOWED_FRAMEWORK_NG_ZONE_RUN_FILES = new Set()
 
 const IGNORED_SOURCE_DIRS = new Set([
   'node_modules',
@@ -58,14 +53,18 @@ export function checkEditorZonelessSource(sourceRoot) {
       const rel = path.relative(sourceRoot, fullPath).split(path.sep).join('/')
       if (entry.name.endsWith('.html')) {
         const html = stripHtmlComments(readFileSync(fullPath, 'utf8'))
-        const match = html.match(/\*ng(?:If|For|Switch)\b/)
-        if (match) {
-          errors.push(`${rel}: 禁止回流旧结构指令 ${match[0]}，请使用 @if/@for/@switch`)
+        const legacy = html.match(/\*ng(?:If|For|Switch)\b/)
+        if (legacy) {
+          errors.push(`${rel}: 禁止回流旧结构指令 ${legacy[0]}，请使用 @if/@for/@switch`)
+        }
+        const legacyAttr = html.match(/\[ng(?:Class|Style)\]/)
+        if (legacyAttr) {
+          errors.push(`${rel}: 禁止回流 ${legacyAttr[0]}，请使用原生 [class] / [style] 绑定`)
         }
         continue
       }
 
-      if (!entry.name.endsWith('.ts') || entry.name.endsWith('.spec.ts')) continue
+      if (!entry.name.endsWith('.ts') || entry.name.endsWith('.spec.ts') || rel === 'test.ts') continue
       const sourceText = readFileSync(fullPath, 'utf8')
       const sf = ts.createSourceFile(fullPath, sourceText, ts.ScriptTarget.Latest, true)
 
@@ -76,8 +75,26 @@ export function checkEditorZonelessSource(sourceRoot) {
           ts.isStringLiteral(node.moduleSpecifier)
         ) {
           const spec = node.moduleSpecifier.text
+          const line = getLineNumber(sf, node.getStart(sf))
           if (spec === '@angular/material' || spec.startsWith('@angular/material/')) {
-            errors.push(`${rel}:${getLineNumber(sf, node.getStart(sf))}: 禁止重新引入 ${spec}`)
+            errors.push(`${rel}:${line}: 禁止重新引入 ${spec}`)
+          }
+          if (spec === '@angular/animations' || spec.startsWith('@angular/animations/')) {
+            errors.push(`${rel}:${line}: 禁止重新引入已废弃的 ${spec}`)
+          }
+          if (spec === 'zone.js' || spec.startsWith('zone.js/')) {
+            errors.push(`${rel}:${line}: 禁止引入 ${spec}（纯 Zoneless 架构）`)
+          }
+          if (ts.isImportDeclaration(node) && node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
+            for (const el of node.importClause.namedBindings.elements) {
+              const importedName = (el.propertyName ?? el.name).text
+              if (spec === '@angular/core' && importedName === 'NgZone') {
+                errors.push(`${rel}:${line}: 禁止引入 NgZone（全 Zoneless 架构已彻底移除 NgZone）`)
+              }
+              if (spec === '@angular/common' && importedName === 'DOCUMENT') {
+                errors.push(`${rel}:${line}: 禁止从 @angular/common 引入 DOCUMENT，请改为从 @angular/core 引入`)
+              }
+            }
           }
         }
 
@@ -88,45 +105,69 @@ export function checkEditorZonelessSource(sourceRoot) {
           ts.isStringLiteral(node.arguments[0])
         ) {
           const spec = node.arguments[0].text
+          const line = getLineNumber(sf, node.getStart(sf))
           if (spec === '@angular/material' || spec.startsWith('@angular/material/')) {
-            errors.push(`${rel}:${getLineNumber(sf, node.getStart(sf))}: 禁止动态引入 ${spec}`)
+            errors.push(`${rel}:${line}: 禁止动态引入 ${spec}`)
+          }
+          if (spec === '@angular/animations' || spec.startsWith('@angular/animations/')) {
+            errors.push(`${rel}:${line}: 禁止动态引入已废弃的 ${spec}`)
           }
         }
 
-        if (
-          ts.isDecorator(node) &&
-          ts.isCallExpression(node.expression) &&
-          ts.isIdentifier(node.expression.expression) &&
-          node.expression.expression.text === 'Component'
-        ) {
-          componentCount++
-          const arg = node.expression.arguments[0]
-          let hasOnPush = false
-          if (arg && ts.isObjectLiteralExpression(arg)) {
-            for (const prop of arg.properties) {
-              if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue
-              if (prop.name.text === 'changeDetection') {
-                const initText = prop.initializer.getText(sf)
-                if (/\bChangeDetectionStrategy\.OnPush\b/.test(initText)) {
-                  hasOnPush = true
+        if (ts.isDecorator(node) && ts.isCallExpression(node.expression) && ts.isIdentifier(node.expression.expression)) {
+          const decName = node.expression.expression.text
+          const line = getLineNumber(sf, node.getStart(sf))
+
+          if (decName === 'HostBinding' || decName === 'HostListener') {
+            errors.push(`${rel}:${line}: 禁止使用 @${decName}，请收敛至 @Component/@Directive 的 host 元数据`)
+          }
+
+          if (decName === 'Component' || decName === 'Directive' || decName === 'Pipe') {
+            if (decName === 'Component') componentCount++
+            const arg = node.expression.arguments[0]
+            let hasOnPush = false
+            if (arg && ts.isObjectLiteralExpression(arg)) {
+              for (const prop of arg.properties) {
+                if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue
+                const propName = prop.name.text
+                if (propName === 'standalone' && prop.initializer.kind === ts.SyntaxKind.TrueKeyword) {
+                  errors.push(`${rel}:${getLineNumber(sf, prop.getStart(sf))}: Angular 20 默认 standalone，禁止声明冗余的 standalone: true`)
                 }
-              }
-              if (prop.name.text === 'template') {
-                const tpl = stripHtmlComments(prop.initializer.getText(sf))
-                const legacy = tpl.match(/\*ng(?:If|For|Switch)\b/)
-                if (legacy) {
-                  errors.push(
-                    `${rel}:${getLineNumber(sf, prop.getStart(sf))}: 内联模板禁止回流旧结构指令 ${legacy[0]}`,
-                  )
+                if (decName === 'Component' && propName === 'changeDetection') {
+                  const initText = prop.initializer.getText(sf)
+                  if (/\bChangeDetectionStrategy\.OnPush\b/.test(initText)) {
+                    hasOnPush = true
+                  }
+                }
+                if (decName === 'Component' && propName === 'template') {
+                  const tpl = stripHtmlComments(prop.initializer.getText(sf))
+                  const legacy = tpl.match(/\*ng(?:If|For|Switch)\b/)
+                  if (legacy) {
+                    errors.push(
+                      `${rel}:${getLineNumber(sf, prop.getStart(sf))}: 内联模板禁止回流旧结构指令 ${legacy[0]}`,
+                    )
+                  }
+                  const legacyAttr = tpl.match(/\[ng(?:Class|Style)\]/)
+                  if (legacyAttr) {
+                    errors.push(
+                      `${rel}:${getLineNumber(sf, prop.getStart(sf))}: 内联模板禁止回流 ${legacyAttr[0]}，请使用原生 [class] / [style]`,
+                    )
+                  }
                 }
               }
             }
+            if (decName === 'Component' && !hasOnPush) {
+              errors.push(
+                `${rel}:${line}: @Component 必须声明 ChangeDetectionStrategy.OnPush`,
+              )
+            }
           }
-          if (!hasOnPush) {
-            errors.push(
-              `${rel}:${getLineNumber(sf, node.getStart(sf))}: @Component 必须声明 ChangeDetectionStrategy.OnPush`,
-            )
-          }
+        }
+
+        if (ts.isPropertyAccessExpression(node) && node.name.text === 'ngZone') {
+          errors.push(
+            `${rel}:${getLineNumber(sf, node.getStart(sf))}: 禁止访问 ${node.getText(sf)}（全 Zoneless 架构已移除 doc.ngZone）`,
+          )
         }
 
         if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
@@ -136,13 +177,16 @@ export function checkEditorZonelessSource(sourceRoot) {
             errors.push(
               `${rel}:${getLineNumber(sf, node.getStart(sf))}: 禁止使用 NgZone.isInAngularZone()（不兼容纯 Zoneless）`,
             )
+          } else if (methodName === 'runOutsideAngular') {
+            errors.push(
+              `${rel}:${getLineNumber(sf, node.getStart(sf))}: 禁止使用 ${receiverText}.runOutsideAngular()（全 Zoneless 架构不再需要 Zone 隔离）`,
+            )
           } else if (
             methodName === 'run' &&
-            /(?:^|\.)_?ngZone$|(?:^|\.)zone$/i.test(receiverText) &&
-            !ALLOWED_FRAMEWORK_NG_ZONE_RUN_FILES.has(rel)
+            /(?:^|\.)_?ngZone$|(?:^|\.)zone$/i.test(receiverText)
           ) {
             errors.push(
-              `${rel}:${getLineNumber(sf, node.getStart(sf))}: 禁止新增 ${receiverText}.run()，请改用 Signal 或 cdr.markForCheck()`,
+              `${rel}:${getLineNumber(sf, node.getStart(sf))}: 禁止使用 ${receiverText}.run()，请改用 Signal 或 cdr.markForCheck()`,
             )
           }
         }
@@ -163,8 +207,10 @@ export function checkEditorPackagePeers(packageJsonPath) {
   const peers = manifest.peerDependencies ?? {}
   const errors = []
 
-  if ('@angular/material' in peers) {
-    errors.push(`${packageJsonPath}: peerDependencies 禁止回流 @angular/material`)
+  for (const forbidden of ['@angular/material', '@angular/animations', 'zone.js']) {
+    if (forbidden in peers) {
+      errors.push(`${packageJsonPath}: peerDependencies 禁止回流 ${forbidden}`)
+    }
   }
 
   for (const pkg of REQUIRED_ANGULAR_PEERS) {
@@ -173,9 +219,10 @@ export function checkEditorPackagePeers(packageJsonPath) {
       errors.push(`${packageJsonPath}: 缺少必需 peerDependency ${pkg}`)
       continue
     }
-    if (!range.includes('>=20.0.0') || !range.includes('<23.0.0')) {
+    const expectedMin = pkg === '@angular/core' ? '>=20.2.0' : '>=20.0.0'
+    if (!range.includes(expectedMin) || !range.includes('<23.0.0')) {
       errors.push(
-        `${packageJsonPath}: ${pkg} 版本范围应保持 Angular 20-22 兼容 (>=20.0.0 <23.0.0)，当前为 "${range}"`,
+        `${packageJsonPath}: ${pkg} 版本范围应为 ${expectedMin} <23.0.0，当前为 "${range}"`,
       )
     }
   }
@@ -330,8 +377,11 @@ import {
   ClipboardManager,
   CoreBlockCraftDoc,
   CoreClipboardManager,
+  provideBlockCraft,
   provideBlockCraftIcons,
+  provideBlockCraftProviders,
   registerBlockCraftIcons,
+  type BlockCraftProviderOptions,
   type DocConfig,
 } from '${packageName}';
 
@@ -347,6 +397,13 @@ export function createConsumerDoc(config: DocConfig): BlockCraftDoc {
 
 export function getConsumerClipboard(doc: BlockCraftDoc) {
   return doc.clipboard;
+}
+
+export function getBlockCraftProviders(config: BlockCraftProviderOptions) {
+  return {
+    env: provideBlockCraft(config),
+    list: provideBlockCraftProviders(config),
+  };
 }
 
 export function getBlockCraftIconProviders() {
@@ -421,7 +478,7 @@ export function runGate(rootDir = workspaceRoot, packageRootArg = 'dist/editor')
   assert.equal(allErrors.length, 0, allErrors.join('\n'))
 
   console.log(
-    `PASS: Zoneless/OnPush 与 DTS 门禁通过 (${sourceResult.componentCount} 组件全 OnPush · 0 旧控制流 · 0 @angular/material · ${dtsResult.entryCount} 个 DTS 入口外部 declaration emit 洁净)`,
+    `PASS: 纯 Zoneless / Angular 20 最佳实践与 DTS 门禁通过 (${sourceResult.componentCount} 组件全 OnPush · 0 NgZone · 0 standalone:true · 0 @HostBinding/@HostListener · 0 旧控制流/ngClass/ngStyle · ${dtsResult.entryCount} 个 DTS 入口外部 declaration emit 洁净)`,
   )
 }
 

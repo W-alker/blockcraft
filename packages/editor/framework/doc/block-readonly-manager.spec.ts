@@ -1,5 +1,4 @@
 import {ErrorCode} from "../../global";
-import {fakeAsync, flushMicrotasks} from "@angular/core/testing";
 import {BlockNodeType, NativeBlockModel, YBlock, native2YBlock} from "../block-std";
 import {BehaviorSubject, Subject} from "rxjs";
 import * as Y from "yjs";
@@ -191,8 +190,14 @@ describe("Block readonly public contract", () => {
   });
 });
 
+async function drainMicrotasks(turns = 4) {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
+
 describe("BlockReadonlyManager", () => {
-  it("publishes structural state changes after model-to-view observers finish", fakeAsync(() => {
+  it("publishes structural state changes after model-to-view observers finish", async () => {
     const {manager, yDoc, yBlockMap} = createReadonlyHarness();
     let viewSynced = false;
     const observedViewStates: boolean[] = [];
@@ -210,14 +215,14 @@ describe("BlockReadonlyManager", () => {
     });
 
     expect(observedViewStates).toEqual([]);
-    flushMicrotasks();
+    await drainMicrotasks();
     expect(observedViewStates).toEqual([true]);
 
     subscription.unsubscribe();
     yBlockMap.unobserveDeep(viewObserver);
-  }));
+  });
 
-  it("does not walk mounted subtrees for structure changes when no block lock exists", fakeAsync(() => {
+  it("does not walk mounted subtrees for structure changes when no block lock exists", async () => {
     const {doc, manager, yDoc, yBlockMap} = createReadonlyHarness();
     const applyReadonlyViewState = jasmine.createSpy("applyReadonlyViewState");
     doc.vm.has = jasmine.createSpy("vm.has").and.returnValue(true);
@@ -235,10 +240,10 @@ describe("BlockReadonlyManager", () => {
     });
 
     expect(applyReadonlyViewState).not.toHaveBeenCalled();
-    flushMicrotasks();
+    await drainMicrotasks();
     expect(stateChanges).toBe(1);
     subscription.unsubscribe();
-  }));
+  });
 
   it("still refreshes affected mounted subtrees when block locks exist", () => {
     const {doc, manager, yDoc, yBlockMap} = createReadonlyHarness();

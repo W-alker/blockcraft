@@ -1,9 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  Output,
+  output,
+  input
 } from '@angular/core'
 import {CsTooltipDirective} from '@cses/ui'
 import {
@@ -14,11 +13,10 @@ import {
 /** Word-like numbering library used by the fixed toolbar's split-button panel. */
 @Component({
   selector: 'bc-ordered-marker-picker',
-  standalone: true,
   imports: [CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[class.embedded]': 'embedded',
+    '[class.embedded]': 'embedded()',
     '(mousedown)': 'onMouseDown($event)',
   },
   template: `
@@ -26,7 +24,7 @@ import {
       <div class="ordered-marker-picker__title">编号库</div>
       <button type="button"
               class="ordered-marker-picker__auto"
-              [class.is-active]="current === null"
+              [class.is-active]="current() === null"
               (click)="select(null)">
         <span class="ordered-marker-picker__auto-preview">1.&nbsp;&nbsp; a.&nbsp;&nbsp; I.</span>
         <span>按层级自动编号</span>
@@ -35,7 +33,7 @@ import {
         @for (style of styles; track style.id) {
           <button type="button"
                   class="ordered-marker-picker__option"
-                  [class.is-active]="current === style.id"
+                  [class.is-active]="current() === style.id"
                   [csTooltip]="style.label"
                   [attr.aria-label]="style.label"
                   (click)="select(style.id)">
@@ -176,9 +174,9 @@ import {
 })
 export class BcOrderedMarkerPickerComponent {
   /** null = legacy automatic depth cycle; undefined = mixed/not applicable. */
-  @Input() current: OrderedMarkerStyleId | null | undefined = undefined
-  @Input() embedded = false
-  @Output() pick = new EventEmitter<OrderedMarkerStyleId | null>()
+  readonly current = input<OrderedMarkerStyleId | null>();
+  readonly embedded = input(false);
+  readonly pick = output<OrderedMarkerStyleId | null>()
 
   protected readonly styles = ORDERED_MARKER_STYLES
 

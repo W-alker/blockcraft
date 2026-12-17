@@ -2,7 +2,6 @@ import {Pipe} from "@angular/core";
 
 @Pipe({
   name: 'fileSize',
-  standalone: true
 })
 export class FileSizePipe {
   transform(bytes: number): string {

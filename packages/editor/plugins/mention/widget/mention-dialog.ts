@@ -1,12 +1,11 @@
 import {
-  ChangeDetectionStrategy, ChangeDetectorRef,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
-  EventEmitter,
-  HostBinding,
-  HostListener,
-  Input,
-  Output,
+  inject,
+  output,
+  input
 } from "@angular/core";
 import {CsButtonComponent, CsEmptyComponent} from "@cses/ui";
 import {IMentionData, MentionType} from "../types";
@@ -29,42 +28,38 @@ const MENTION_TABS: {
   selector: 'mention-dialog',
   templateUrl: './mention-dialog.html',
   styleUrls: ['./mention-dialog.scss'],
-  standalone: true,
   imports: [
     CsButtonComponent,
     CsEmptyComponent,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.top.px]': 'top()',
+    '[style.left.px]': 'left()',
+    '(mousedown)': 'mousedown($event)',
+  }
 })
 export class MentionDialog {
-  @HostBinding('style.top.px')
-  @Input()
-  top = 0
+  private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  public readonly cdr = inject(ChangeDetectorRef);
 
-  @HostBinding('style.left.px')
-  @Input()
-  left = 0
+  readonly top = input(0);
 
-  @Input()
-  list: IMentionData[] = []
+  readonly left = input(0);
 
-  @Output() tabChange = new EventEmitter<MentionType>()
-  @Output() confirm = new EventEmitter<IMentionData>()
-  @Output() close = new EventEmitter<boolean>()
+  readonly list = input<IMentionData[]>([]);
+
+  readonly tabChange = output<MentionType>()
+  readonly confirm = output<IMentionData>()
+  readonly close = output<boolean>()
 
   protected readonly MENTION_TABS = MENTION_TABS
 
-  @HostListener('mousedown', ['$event'])
   mousedown(event: MouseEvent) {
     event.stopPropagation()
     event.preventDefault()
   }
 
-  constructor(
-    private elementRef: ElementRef<HTMLElement>,
-    public readonly cdr: ChangeDetectorRef
-  ) {
-  }
 
   activeTabIndex = 0
   protected selectIndex = 0
@@ -73,7 +68,7 @@ export class MentionDialog {
     if (direction === 'up') {
       this.selectIndex = Math.max(0, this.selectIndex - 1)
     } else {
-      this.selectIndex = Math.min(this.list.length - 1, this.selectIndex + 1)
+      this.selectIndex = Math.min(this.list().length - 1, this.selectIndex + 1)
     }
     this.elementRef.nativeElement.querySelector('.mention-dialog__content__item.active')?.scrollIntoView({block: 'center'})
     this.cdr.detectChanges()
@@ -91,14 +86,15 @@ export class MentionDialog {
     if (!(target instanceof HTMLElement)) return
     const itemElement = target.closest('.mention-dialog__content__item')
     if (!itemElement) return
-    const item = this.list.find(i => i.id === itemElement.getAttribute('data-id'))
+    const item = this.list().find(i => i.id === itemElement.getAttribute('data-id'))
     if (!item) return;
     this.confirm.emit(item)
   }
 
   onSure() {
-    if (!this.list.length) return
-    this.confirm.emit(this.list[this.selectIndex])
+    const list = this.list();
+    if (!list.length) return
+    this.confirm.emit(list[this.selectIndex])
   }
 
   onTabChange(index: number) {

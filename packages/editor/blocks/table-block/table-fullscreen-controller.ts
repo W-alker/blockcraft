@@ -1,4 +1,3 @@
-import type {NgZone} from '@angular/core'
 import {BehaviorSubject, Subscription} from 'rxjs'
 import {BlockFullscreenController} from '../../framework/doc/view/block-fullscreen-controller'
 import type {BlockExpansionController} from '../../framework/doc/view/block-expansion-host'
@@ -20,13 +19,11 @@ export class HostedTableExpansionController {
     this.setZoom(this.zoom$.value + (event.deltaY < 0 ? 1 : -1) * BlockFullscreenController.ZOOM_STEP)
   }
 
-  constructor(private readonly host: HTMLElement, private readonly delegate: BlockExpansionController, zone: NgZone) {
+  constructor(private readonly host: HTMLElement, private readonly delegate: BlockExpansionController) {
     this.state$ = delegate.state$
     this.stateSubscription = this.state$.subscribe(expanded => {
-      zone.runOutsideAngular(() => {
-        this.host.ownerDocument.removeEventListener('wheel', this.wheel, true)
-        if (expanded) this.host.ownerDocument.addEventListener('wheel', this.wheel, {capture: true, passive: false})
-      })
+      this.host.ownerDocument.removeEventListener('wheel', this.wheel, true)
+      if (expanded) this.host.ownerDocument.addEventListener('wheel', this.wheel, {capture: true, passive: false})
       if (!expanded) this.resetZoom()
     })
   }

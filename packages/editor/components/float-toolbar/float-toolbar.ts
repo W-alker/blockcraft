@@ -1,59 +1,48 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ContentChildren,
+  contentChildren,
   ElementRef,
-  EventEmitter,
-  HostBinding,
-  HostListener,
-  Input,
-  Output,
-  QueryList
+  inject,
+  output,
+  input
 } from '@angular/core';
 import { BcFloatToolbarItemComponent } from "./float-toolbar-item";
 
 @Component({
   selector: 'bc-float-toolbar',
   template: `
-    <div class="bc-float-toolbar__wrapper" [style]="styles"
-         [attr.data-direction]="direction">
+    <div class="bc-float-toolbar__wrapper" [style]="styles()"
+         [attr.data-direction]="direction()">
       <ng-content></ng-content>
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[style.padding.px]': 'gapAround'
+    '[style.padding.px]': 'gapAround()',
+    '[attr.data-direction]': 'direction()',
+    '(mousedown)': 'onMouseDown($event)',
   }
 })
 export class BcFloatToolbarComponent {
-  @Input()
-  gapAround = 0
+  private el = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  @Input()
-  @HostBinding('attr.data-direction')
-  direction: 'row' | 'column' = 'row'
+  readonly gapAround = input(0);
 
-  @Input()
-  styles: string = ''
+  readonly direction = input<'row' | 'column'>('row');
 
-  @Output()
-  onItemClick = new EventEmitter<BcFloatToolbarItemComponent>()
+  readonly styles = input<string>('');
 
-  @ContentChildren(BcFloatToolbarItemComponent)
-  items!: QueryList<BcFloatToolbarItemComponent>
+  readonly onItemClick = output<BcFloatToolbarItemComponent>()
 
-  constructor(
-    private el: ElementRef<HTMLElement>
-  ) {
-  }
+  readonly items = contentChildren(BcFloatToolbarItemComponent)
+
 
   ngAfterViewInit() {
   }
 
   timestamp: number = 0
 
-  @HostListener('mousedown', ['$event'])
   onMouseDown(event: MouseEvent) {
     event.stopPropagation()
     event.preventDefault()
@@ -66,7 +55,7 @@ export class BcFloatToolbarComponent {
     const targetEle = target instanceof HTMLElement ? target : target.parentElement!
     const closetItem = targetEle.closest('bc-float-toolbar-item')
     if (!closetItem) return
-    const item = this.items.find(i => i.hostEle === closetItem)
+    const item = this.items().find(i => i.hostEle === closetItem)
     if (!item) return
     this.onItemClick.emit(item)
   }

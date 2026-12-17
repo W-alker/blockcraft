@@ -19,7 +19,7 @@ describe('Shape geometry gestures', () => {
     const host = fixture.nativeElement as HTMLElement
     host.style.cssText = 'display:block;position:fixed;left:40px;top:40px;width:200px;height:200px'
     fixture.detectChanges()
-    const handle = fixture.componentInstance.handles.find(item => item.commandIndex === 1 && item.point === 'node')!
+    const handle = fixture.componentInstance.handles().find(item => item.commandIndex === 1 && item.point === 'node')!
     const button = host.querySelector<HTMLButtonElement>(`[data-geometry-handle-id="${handle.id}"]`)!
     spyOn(button, 'setPointerCapture').and.stub()
     const box = button.getBoundingClientRect()

@@ -13,7 +13,6 @@ import type {RevisionReviewPopoverIntent} from './revision-review.types'
 
 @Component({
   selector: 'bc-revision-review-popover',
-  standalone: true,
   imports: [DatePipe, CsTooltipDirective],
   templateUrl: './revision-review-popover.component.html',
   styleUrl: './revision-review-popover.component.scss',

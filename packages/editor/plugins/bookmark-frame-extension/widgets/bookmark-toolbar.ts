@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input, computed } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, input, untracked } from "@angular/core";
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
 import { AsyncPipe } from "@angular/common";
 import { HostUrlPipe } from "../../../blocks";
@@ -8,9 +8,9 @@ import {LinkBlockMenuState, resolveLinkBlockTarget, runLinkViewChange} from '../
   selector: "div.iframe-toolbar",
   template: `
     <bc-float-toolbar (onItemClick)="onItemClick($event)" direction="row">
-      <a class="link" [href]="block.props.url"
-         target="_blank">{{ block.props.url | hostUrl }}</a>
-      @if (!(doc.readonlySwitch$ | async) && !block.isReadonly) {
+      <a class="link" [href]="block().props.url"
+         target="_blank">{{ block().props.url | hostUrl }}</a>
+      @if (!(doc().readonlySwitch$ | async) && !block().isReadonly) {
         <span class="bc-float-toolbar__divider"></span>
         <bc-float-toolbar-item [expandable]="true" [bcOverlayTrigger]="viewModeTpl"
                                [positions]="['bottom-left', 'bottom-right', 'top-right', 'top-left']" [offsetY]="8">
@@ -45,7 +45,6 @@ import {LinkBlockMenuState, resolveLinkBlockTarget, runLinkViewChange} from '../
       white-space: nowrap;
     }
   `],
-  standalone: true,
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
@@ -56,11 +55,9 @@ import {LinkBlockMenuState, resolveLinkBlockTarget, runLinkViewChange} from '../
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class BookmarkBlockToolbar {
-  @Input()
-  block!: BlockCraft.IBlockComponents['bookmark']
+  readonly block = input.required<BlockCraft.IBlockComponents['bookmark']>()
 
-  @Input()
-  doc!: BlockCraft.Doc
+  readonly doc = input.required<BlockCraft.Doc>()
 
   readonly blockView = new LinkBlockMenuState()
   private conversionAbort?: AbortController
@@ -71,60 +68,67 @@ export class BookmarkBlockToolbar {
     return modes
   })
 
-  ngOnChanges() {
-    this.conversionAbort?.abort()
-    if (this.doc && this.block && !this.doc.isReadonly && !this.block.isReadonly) {
-      this.blockView.load(this.block.props.url, this.doc)
-    } else this.blockView.cancel()
-  }
-
-  ngOnDestroy() {
-    this.conversionAbort?.abort()
-    this.blockView.cancel()
-  }
+  private readonly _syncBlockViewEffect = effect(onCleanup => {
+    const block = this.block()
+    const doc = this.doc()
+    untracked(() => {
+      this.conversionAbort?.abort()
+      if (doc && block && !doc.isReadonly && !block.isReadonly) {
+        this.blockView.load(block.props.url, doc)
+      } else this.blockView.cancel()
+    })
+    onCleanup(() => {
+      this.conversionAbort?.abort()
+      this.blockView.cancel()
+    })
+  })
 
   async switchViewMode($event: BcFloatToolbarItemComponent): Promise<void> {
-    if (!this.isCurrent(this.block)) return
-    const source = this.block
-    if ($event.value === 'embed') {
-      const url = this.block.props.url
+    const block = this.block()
+    const doc = this.doc()
+    if (!this.isCurrent(block)) return
+    const source = block
+    const value = $event.value;
+    if (value === 'embed') {
+      const url = block.props.url
       const expectedFlavour = this.blockView.target()?.flavour
       this.conversionAbort?.abort()
       const controller = new AbortController()
       this.conversionAbort = controller
       try {
-        const resolved = await resolveLinkBlockTarget(url, this.doc, {phase: 'convert', signal: controller.signal})
+        const resolved = await resolveLinkBlockTarget(url, doc, {phase: 'convert', signal: controller.signal})
         if (!resolved || controller.signal.aborted || !this.isCurrent(source) || source.props.url !== url
           || (expectedFlavour && resolved.flavour !== expectedFlavour)) return
-        const parent = this.block.parentBlock
-        if (!parent || !this.doc.canInsertChild(parent.id, resolved.flavour)) {
-          this.doc.messageService.warn('当前位置无法转换为该视图')
+        const parent = block.parentBlock
+        if (!parent || !doc.canInsertChild(parent.id, resolved.flavour)) {
+          doc.messageService.warn('当前位置无法转换为该视图')
           return
         }
-        const target = this.doc.schemas.createSnapshot(resolved.flavour, resolved.params)
-        await runLinkViewChange(this.doc, this.block, target.id, () => this.doc.crud.replaceWithSnapshots(this.block.id, [target]))
+        const target = doc.schemas.createSnapshot(resolved.flavour, resolved.params)
+        await runLinkViewChange(doc, block, target.id, () => doc.crud.replaceWithSnapshots(block.id, [target]))
       } catch {
-        if (!controller.signal.aborted) this.doc.messageService.warn('链接转换失败，请重试')
+        if (!controller.signal.aborted) doc.messageService.warn('链接转换失败，请重试')
       } finally {
         if (this.conversionAbort === controller) this.conversionAbort = undefined
       }
-    } else if ($event.value === 'inline') {
+    } else if (value === 'inline') {
       this.conversionAbort?.abort()
-      if (!this.block.parentId || !this.doc.canInsertChild(this.block.parentId, 'paragraph')) {
-        this.doc.messageService.warn('当前位置无法插入行内链接')
+      if (!block.parentId || !doc.canInsertChild(block.parentId, 'paragraph')) {
+        doc.messageService.warn('当前位置无法插入行内链接')
         return
       }
-      const paragraph = this.doc.schemas.createSnapshot('paragraph', [
-        [{ insert: this.block.props.url, attributes: { 'a:link': this.block.props.url } }], this.block.props]
+      const paragraph = doc.schemas.createSnapshot('paragraph', [
+        [{ insert: block.props.url, attributes: { 'a:link': block.props.url } }], block.props]
       )
-      await runLinkViewChange(this.doc, this.block, paragraph.id, () => this.doc.crud.replaceWithSnapshots(this.block.id, [paragraph]))
+      await runLinkViewChange(doc, block, paragraph.id, () => doc.crud.replaceWithSnapshots(block.id, [paragraph]))
     }
   }
 
   private isCurrent(source: BlockCraft.BlockComponent): boolean {
     try {
-      return !this.doc.isReadonly && this.block === source
-        && !source.isReadonly && this.doc.getBlockById(source.id) === source
+      const doc = this.doc()
+      return !doc.isReadonly && this.block() === source
+        && !source.isReadonly && doc.getBlockById(source.id) === source
     } catch { return false }
   }
 

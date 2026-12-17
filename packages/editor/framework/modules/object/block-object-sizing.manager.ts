@@ -56,21 +56,19 @@ export class BlockObjectSizingManager {
     )?.ResizeObserver
     if (!ResizeObserverCtor) return
 
-    this.doc.ngZone.runOutsideAngular(() => {
-      this._observer = new ResizeObserverCtor(entries => {
-        const entry = entries.find(candidate => candidate.target === container)
-        if (!entry) return
-        const contentBox = Array.isArray(entry.contentBoxSize)
-          ? entry.contentBoxSize[0]
-          : entry.contentBoxSize as unknown as ResizeObserverSize | undefined
-        this.publishWidth(
-          contentBox?.inlineSize ??
-          entry.contentRect?.width ??
-          this.measureContentWidth(container),
-        )
-      })
-      this._observer.observe(container)
+    this._observer = new ResizeObserverCtor(entries => {
+      const entry = entries.find(candidate => candidate.target === container)
+      if (!entry) return
+      const contentBox = Array.isArray(entry.contentBoxSize)
+        ? entry.contentBoxSize[0]
+        : entry.contentBoxSize as unknown as ResizeObserverSize | undefined
+      this.publishWidth(
+        contentBox?.inlineSize ??
+        entry.contentRect?.width ??
+        this.measureContentWidth(container),
+      )
     })
+    this._observer.observe(container)
   }
 
   getCapability(flavour: string): BlockObjectSizingCapability | null {

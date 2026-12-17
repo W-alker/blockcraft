@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, inject, output } from "@angular/core";
+import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { BcFloatToolbarItemComponent, FloatingToolbarComponent, FloatingToolbarState } from "../../../components";
 import { CsTooltipDirective } from "@cses/ui";
 import {
@@ -126,15 +127,16 @@ const ALIGN_LIST = [
 
   `,
   imports: [BcFloatToolbarItemComponent, CsTooltipDirective, FloatingToolbarComponent],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ImageToolbar {
+  public readonly cdr = inject(ChangeDetectorRef);
+
 
   @Input() toolbarState = new FloatingToolbarState();
   @Input() side: 'left' | 'right' = 'right';
   readonly popup = new ObjectFormatPopupState<'layout'>();
-  @Output() readonly panelChange = this.popup.panelChange;
+  readonly panelChange = outputFromObservable(this.popup.panelChange);
 
   activate(item: BcFloatToolbarItemComponent): void {
     if (item.disabled || (item.name === 'align' && this.isAbsolute)) return;
@@ -183,13 +185,8 @@ export class ImageToolbar {
   @Input()
   extraItems: IImageToolbarItem[] = []
 
-  @Output()
-  readonly onItemClicked = new EventEmitter<BcFloatToolbarItemComponent>();
+  readonly onItemClicked = output<BcFloatToolbarItemComponent>();
 
-  constructor(
-    public readonly cdr: ChangeDetectorRef
-  ) {
-  }
 
   protected readonly ALIGN_LIST = ALIGN_LIST;
   protected readonly LAYOUT_OPTIONS = [

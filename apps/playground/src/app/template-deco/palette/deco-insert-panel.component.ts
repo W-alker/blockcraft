@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnDestroy, OnInit, Output, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, input, output, signal } from '@angular/core'
 import {
   BUNDLED_EDITOR_BLOCK_MATERIAL_GROUPS,
   BlockCraftDoc,
@@ -30,7 +30,6 @@ function groupByKind(materials: Material[]): PanelGroup[] {
  */
 @Component({
   selector: 'deco-insert-panel',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="insert-sidebar">
@@ -107,8 +106,8 @@ function groupByKind(materials: Material[]): PanelGroup[] {
                   <button
                     type="button"
                     class="insert-item insert-item--button"
-                    [class.is-active]="paginationEnabled"
-                    [attr.aria-pressed]="paginationEnabled"
+                    [class.is-active]="paginationEnabled()"
+                    [attr.aria-pressed]="paginationEnabled()"
                     title="开启或关闭 A4 分页布局"
                     (mousedown)="$event.preventDefault()"
                     (click)="paginationToggle.emit()">
@@ -134,8 +133,8 @@ function groupByKind(materials: Material[]): PanelGroup[] {
                   <button
                     type="button"
                     class="insert-item insert-item--button insert-item--clear"
-                    [disabled]="!hasPageBackground"
-                    [title]="hasPageBackground ? '取消当前背景图片' : '当前没有背景图片'"
+                    [disabled]="!hasPageBackground()"
+                    [title]="hasPageBackground() ? '取消当前背景图片' : '当前没有背景图片'"
                     (mousedown)="$event.preventDefault()"
                     (click)="clearPageBackground.emit()">
                     <span class="insert-item__icon">
@@ -181,13 +180,13 @@ function groupByKind(materials: Material[]): PanelGroup[] {
   `],
 })
 export class DecoInsertPanelComponent implements OnInit, OnDestroy {
-  @Input({ required: true }) doc!: BlockCraft.Doc       // 模板编辑 surface 的 doc
-  @Input() paginationEnabled = false
-  @Input() hasPageBackground = false
+  readonly doc = input.required<BlockCraft.Doc>()       // 模板编辑 surface 的 doc
+  readonly paginationEnabled = input(false)
+  readonly hasPageBackground = input(false)
   /** 点「背景图」→ 通知父页：用编辑 surface 选图并设为整页背景（背景不是块，不走 doc 插入）。 */
-  @Output() pickPageBackground = new EventEmitter<void>()
-  @Output() clearPageBackground = new EventEmitter<void>()
-  @Output() paginationToggle = new EventEmitter<void>()
+  readonly pickPageBackground = output<void>()
+  readonly clearPageBackground = output<void>()
+  readonly paginationToggle = output<void>()
   protected readonly activeTab = signal<InsertPanelTab>('content')
   protected readonly contentGroups = BUNDLED_EDITOR_BLOCK_MATERIAL_GROUPS
   protected readonly dynamicGroups = groupByKind(MATERIALS)
@@ -201,7 +200,7 @@ export class DecoInsertPanelComponent implements OnInit, OnDestroy {
   private dragStateSub: Subscription | null = null
 
   ngOnInit(): void {
-    this.dragStateSub = this.doc.dragController.state$.subscribe(state => {
+    this.dragStateSub = this.doc().dragController.state$.subscribe(state => {
       if (state === 'dragging' && this.contentPointer) {
         this.contentPointer.dragged = true
       }
@@ -220,8 +219,9 @@ export class DecoInsertPanelComponent implements OnInit, OnDestroy {
   // block：pointerdown 起拖，框架接管 ghost/dropLine/落点/插入。
   onPointerDown(evt: PointerEvent, m: Material): void {
     if (m.kind !== MaterialKind.Block) return
-    if (evt.button !== 0 || this.doc.isReadonly) return
-    this.doc.dragController.startDrag(
+    const doc = this.doc()
+    if (evt.button !== 0 || doc.isReadonly) return
+    doc.dragController.startDrag(
       evt,
       {
         kind: 'new-block',
@@ -236,14 +236,15 @@ export class DecoInsertPanelComponent implements OnInit, OnDestroy {
     evt: PointerEvent,
     material: BundledBlockMaterial,
   ): void {
-    if (evt.button !== 0 || this.doc.isReadonly) return
+    const doc = this.doc()
+    if (evt.button !== 0 || doc.isReadonly) return
     this.contentPointer = {
       pointerId: evt.pointerId,
       startX: evt.clientX,
       startY: evt.clientY,
       dragged: false,
     }
-    this.doc.dragController.startDrag(
+    doc.dragController.startDrag(
       evt,
       {kind: 'new-block', flavour: material.flavour},
       {ghostLabel: material.label},
@@ -260,7 +261,7 @@ export class DecoInsertPanelComponent implements OnInit, OnDestroy {
     const dx = evt.clientX - pointer.startX
     const dy = evt.clientY - pointer.startY
     if (dx * dx + dy * dy > 64) return
-    insertContentBlock(this.doc as BlockCraftDoc, material)
+    insertContentBlock(this.doc() as BlockCraftDoc, material)
   }
 
   clearContentPointer(evt: PointerEvent): void {
@@ -274,19 +275,20 @@ export class DecoInsertPanelComponent implements OnInit, OnDestroy {
   }
 
   protected insertRegion(): void {
-    insertTemplateRegion(this.doc as BlockCraftDoc)
+    insertTemplateRegion(this.doc() as BlockCraftDoc)
   }
 
   // page-bg：交给父页（编辑 surface 选图 + 设整页背景）。embed：点击在当前光标处插 embed delta，没有光标就兜底落到最后一个段落末尾。
   onClick(m: Material): void {
     if (m.kind === MaterialKind.PageBg) { this.pickPageBackground.emit(); return }
     if (m.kind !== MaterialKind.Embed) return
-    let sel = this.doc.selection.value
+    const doc = this.doc()
+    let sel = doc.selection.value
     if (!sel || sel.start.type !== 'text') {
-      const last = this.doc.root.lastChildren
+      const last = doc.root.lastChildren
       if (last?.flavour === 'paragraph') {
-        this.doc.selection.setCursorAtBlock(last, false)
-        sel = this.doc.selection.value
+        doc.selection.setCursorAtBlock(last, false)
+        sel = doc.selection.value
       }
     }
     if (!sel || sel.start.type !== 'text') return

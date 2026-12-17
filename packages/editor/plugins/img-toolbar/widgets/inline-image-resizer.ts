@@ -3,10 +3,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  EventEmitter,
-  Input,
   OnDestroy,
-  Output,
+  inject,
+  output,
+  input
 } from '@angular/core';
 import type {InlineImageResizeSide} from '../inline-image-resize';
 
@@ -17,7 +17,6 @@ export interface InlineImageResizeHandleEvent {
 
 @Component({
   selector: 'inline-image-resizer',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'contenteditable': 'false',
@@ -101,21 +100,21 @@ export interface InlineImageResizeHandleEvent {
   `],
 })
 export class InlineImageResizerComponent implements AfterViewInit, OnDestroy {
-  @Input({required: true})
-  container!: HTMLElement;
+  private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  @Output()
-  handlePointerDown = new EventEmitter<InlineImageResizeHandleEvent>();
+  readonly container = input.required<HTMLElement>();
+
+  readonly handlePointerDown = output<InlineImageResizeHandleEvent>();
 
   private _hoverTarget?: HTMLElement;
   private _hoverEnter?: () => void;
   private _hoverLeave?: () => void;
 
-  constructor(private readonly _host: ElementRef<HTMLElement>) {}
 
   ngAfterViewInit(): void {
     const host = this._host.nativeElement;
-    this._hoverTarget = this.container.parentElement ?? this.container;
+    const container = this.container();
+    this._hoverTarget = container.parentElement ?? container;
     this._hoverEnter = () => host.classList.add('visible');
     this._hoverLeave = () => host.classList.remove('visible');
     this._hoverTarget.addEventListener('mouseenter', this._hoverEnter);

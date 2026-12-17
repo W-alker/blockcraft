@@ -1,10 +1,9 @@
-import {ChangeDetectionStrategy, Component, Input} from '@angular/core'
+import {ChangeDetectionStrategy, Component, input} from '@angular/core'
 import {CsTooltipDirective} from '@cses/ui'
 
 /** 对象的轻量选择入口；边缘移动仍交给 ObjectDragPlugin。 */
 @Component({
   selector: 'bc-object-corner-controls',
-  standalone: true,
   imports: [CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -13,19 +12,19 @@ import {CsTooltipDirective} from '@cses/ui'
     'data-bc-selection-interaction-ignore': '',
   },
   template: `
-    @if (movable) {
+    @if (movable()) {
       @for (edge of edges; track edge) {
         <span [attr.data-bc-object-entry-edge]="edge"
-          [attr.data-bc-object-drag-handle]="edgeMovable ? '' : null"
-          [attr.data-bc-object-select-handle]="edgeMovable ? null : ''"
-          [attr.data-bc-nodrag]="edgeMovable ? null : ''"
+          [attr.data-bc-object-drag-handle]="edgeMovable() ? '' : null"
+          [attr.data-bc-object-select-handle]="edgeMovable() ? null : ''"
+          [attr.data-bc-nodrag]="edgeMovable() ? null : ''"
           (pointerdown)="selectEdge($event)" aria-hidden="true"></span>
       }
     }
     <button type="button" data-bc-object-floating-handle data-bc-object-select-handle
-      [attr.data-bc-object-drag-handle]="movable ? '' : null"
-      [attr.data-bc-nodrag]="movable ? null : ''"
-      [attr.aria-label]="'选中' + label + (movable ? '并拖动' : '')"
+      [attr.data-bc-object-drag-handle]="movable() ? '' : null"
+      [attr.data-bc-nodrag]="movable() ? null : ''"
+      [attr.aria-label]="'选中' + label() + (movable() ? '并拖动' : '')"
       [attr.aria-description]="interactionHint"
       [csTooltip]="interactionHint" csTooltipPlacement="top" #tooltip="csTooltip"
       (pointerdown)="tooltip.hide(); pressFloatingHandle($event)"
@@ -88,20 +87,23 @@ import {CsTooltipDirective} from '@cses/ui'
   `],
 })
 export class ObjectCornerControlsComponent {
-  @Input({required: true}) block!: BlockCraft.BlockComponent
-  @Input() label = '整个对象'
-  @Input() movable = false
+  readonly block = input.required<BlockCraft.BlockComponent>();
+  readonly label = input('整个对象');
+  readonly movable = input(false
+/** Floating-handle movement can be enabled without turning the four edges into drag surfaces. */
+);
   /** Floating-handle movement can be enabled without turning the four edges into drag surfaces. */
-  @Input() edgeMovable = true
+  readonly edgeMovable = input(true);
 
   protected readonly edges = ['north', 'east', 'south', 'west']
   protected selectEdge(event: PointerEvent): void {
-    if (this.edgeMovable || event.button !== 0 || !event.isPrimary || this.block.isReadonly) return
+    const block = this.block();
+    if (this.edgeMovable() || event.button !== 0 || !event.isPrimary || block.isReadonly) return
     this.preserveEditingSelection(event)
-    this.block.doc.selection.selectBlock(this.block)
+    block.doc.selection.selectBlock(block)
   }
   protected get interactionHint(): string {
-    return `点击选中${this.label}${this.movable ? '，拖拽移动' : ''}`
+    return `点击选中${this.label()}${this.movable() ? '，拖拽移动' : ''}`
   }
   protected preserveEditingSelection(event: PointerEvent): void {
     if (event.button !== 0 || !event.isPrimary) return
@@ -110,13 +112,13 @@ export class ObjectCornerControlsComponent {
   }
 
   protected pressFloatingHandle(event: PointerEvent): void {
-    if (!this.movable) this.preserveEditingSelection(event)
+    if (!this.movable()) this.preserveEditingSelection(event)
   }
 
   protected activateFloatingHandle(event: MouseEvent): void {
     // 可移动对象的指针手势由 ObjectDragPlugin 完整处理，拖动后不能再重选旧落点。
     // 键盘激活不经过 pointerdown，仍由按钮直接完成选择。
-    if (!this.movable || event.detail === 0) {
+    if (!this.movable() || event.detail === 0) {
       this.selectObject(event)
     } else {
       event.preventDefault()
@@ -125,9 +127,10 @@ export class ObjectCornerControlsComponent {
   }
 
   protected selectObject(event: MouseEvent): void {
-    if (event.button !== 0 || this.block.isReadonly) return
+    const block = this.block();
+    if (event.button !== 0 || block.isReadonly) return
     event.preventDefault()
     event.stopPropagation()
-    this.block.doc.selection.selectBlock(this.block)
+    block.doc.selection.selectBlock(block)
   }
 }

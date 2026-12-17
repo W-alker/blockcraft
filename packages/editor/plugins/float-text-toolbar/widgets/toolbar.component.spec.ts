@@ -1,5 +1,9 @@
 import {provideZonelessChangeDetection} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
+
+function createFloatTextToolbar(): FloatTextToolbarComponent {
+  return TestBed.runInInjectionContext(() => new FloatTextToolbarComponent());
+}
 import {By} from '@angular/platform-browser';
 import {BcOverlayTriggerDirective, BUILTIN_BG_COLOR_LIST, BUILTIN_COLOR_LIST} from '../../../components';
 import {FloatTextToolbarComponent} from "./toolbar.component";
@@ -12,7 +16,7 @@ describe("FloatTextToolbarComponent selection replay", () => {
   };
 
   it("does not replay a saved selection after destroy", () => {
-    const component = new FloatTextToolbarComponent();
+    const component = createFloatTextToolbar();
     const doc = {
       selection: {
         value: null,
@@ -29,7 +33,7 @@ describe("FloatTextToolbarComponent selection replay", () => {
   });
 
   it("reports replay failure when the restored selection is cleared as stale", () => {
-    const component = new FloatTextToolbarComponent();
+    const component = createFloatTextToolbar();
     const doc = {
       selection: {
         value: null,
@@ -45,7 +49,7 @@ describe("FloatTextToolbarComponent selection replay", () => {
   });
 
   it("returns the restored live selection after replay", () => {
-    const component = new FloatTextToolbarComponent();
+    const component = createFloatTextToolbar();
     const block = {id: "p1"};
     const selection = {
       anchor: {blockId: "p1", type: "text", offset: 0},
@@ -72,7 +76,7 @@ describe("FloatTextToolbarComponent selection replay", () => {
   });
 
   it("returns null when replay restores a selection with missing blocks", () => {
-    const component = new FloatTextToolbarComponent();
+    const component = createFloatTextToolbar();
     const block = {id: "p1"};
     const selection = {
       anchor: {blockId: "p1", type: "text", offset: 0},
@@ -99,7 +103,7 @@ describe("FloatTextToolbarComponent selection replay", () => {
   });
 
   it("formats picked colors without resampling the native selection", () => {
-    const component = new FloatTextToolbarComponent();
+    const component = createFloatTextToolbar();
     const recalculate = jasmine.createSpy("recalculate");
     const formatText = jasmine.createSpy("formatText");
     component.doc = {selection: {recalculate}} as any;
@@ -116,7 +120,7 @@ describe("FloatTextToolbarComponent selection replay", () => {
   });
 
   it("formats picked backgrounds without resampling the native selection", () => {
-    const component = new FloatTextToolbarComponent();
+    const component = createFloatTextToolbar();
     const recalculate = jasmine.createSpy("recalculate");
     const formatText = jasmine.createSpy("formatText");
     component.doc = {selection: {recalculate}} as any;
@@ -153,7 +157,7 @@ describe('FloatTextToolbarComponent readonly surface', () => {
   });
 
   it('rejects direct format commands when readonly', () => {
-    const component = new FloatTextToolbarComponent();
+    const component = createFloatTextToolbar();
     component.readonly = true;
     component.utils = {formatText: jasmine.createSpy(), updateBlockProps: jasmine.createSpy(), transformBlocks: jasmine.createSpy()} as any;
     component.onItemClicked({name: 'bold', value: true} as any);

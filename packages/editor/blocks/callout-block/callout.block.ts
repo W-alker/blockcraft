@@ -24,7 +24,6 @@ import { Subject, takeUntil } from "rxjs";
       <div class="callout-content children-render-container"></div>
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     "[style.--bc-callout-background-color]": "props.backColor",

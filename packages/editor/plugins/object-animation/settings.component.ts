@@ -1,16 +1,15 @@
 import {Subscription} from 'rxjs';
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, Output, OnInit, OnDestroy} from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnInit, OnDestroy, inject, output } from '@angular/core';
 import {CsButtonComponent, CsInputNumberComponent, CsOptionComponent, CsSelectComponent} from '@cses/ui';
 import {OBJECT_ANIMATION_EFFECTS, normalizeObjectAnimation, type ObjectAnimationConfig} from '../../framework/modules/object/animation/config';
 
 @Component({
   selector: 'bc-object-animation-settings',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CsButtonComponent, CsInputNumberComponent, CsSelectComponent, CsOptionComponent],
   template: `
     <section [class.embedded]="embedded" role="dialog" aria-label="块动画设置">
-      <header><strong>动画</strong><button cs-button csType="text" csSize="sm" aria-label="关闭动画设置" (click)="dismiss.emit()"><i class="bc_icon bc_guanbi"></i></button></header>
+      <header><strong>动画</strong><button cs-button csType="text" csSize="sm" aria-label="关闭动画设置" (click)="dismiss.emit(undefined)"><i class="bc_icon bc_guanbi"></i></button></header>
       @if (mixed) { <p>多个动画效果</p> }
       <div class="categories" role="group" aria-label="动画分类">
         <button cs-button csType="text" [class.active]="category === 'entrance'" [attr.aria-pressed]="category === 'entrance'" (click)="category = 'entrance'">进入</button>
@@ -74,6 +73,8 @@ import {OBJECT_ANIMATION_EFFECTS, normalizeObjectAnimation, type ObjectAnimation
   `],
 })
 export class ObjectAnimationSettingsComponent implements OnInit, OnDestroy {
+  private readonly cdr = inject(ChangeDetectorRef);
+
   private readonly subscriptions = new Subscription();
   private releaseEditing?: () => void;
   ngOnInit(): void {
@@ -87,7 +88,7 @@ export class ObjectAnimationSettingsComponent implements OnInit, OnDestroy {
   @Input({required: true}) doc!: BlockCraft.Doc;
   @Input({required: true}) blockIds: readonly string[] = [];
   @Input() embedded = false;
-  @Output() readonly dismiss = new EventEmitter<'confirm' | undefined>();
+  readonly dismiss = output<'confirm' | undefined>();
   readonly effects = OBJECT_ANIMATION_EFFECTS;
   private dirty = false;
   private finiteIterations = 2;
@@ -99,7 +100,6 @@ export class ObjectAnimationSettingsComponent implements OnInit, OnDestroy {
   private previewTimer?: ReturnType<typeof setTimeout>;
   config: ObjectAnimationConfig | null = null;
   mixed = false;
-  constructor(private readonly cdr: ChangeDetectorRef) {}
 
   get writableIds(): string[] {
     return this.blockIds.filter(id => this.doc.model.exists(id) && !this.doc.readonlyManager.isReadonly(id));
@@ -148,12 +148,10 @@ export class ObjectAnimationSettingsComponent implements OnInit, OnDestroy {
     this.mixed = false;
     this.dirty = true;
     if (this.config) {
-      this.doc.ngZone.runOutsideAngular(() => {
-        this.previewTimer = setTimeout(() => {
-          this.previewTimer = undefined;
-          this.preview();
-        }, 180);
-      });
+      this.previewTimer = setTimeout(() => {
+        this.previewTimer = undefined;
+        this.preview();
+      }, 180);
     }
     this.cdr.markForCheck();
   }

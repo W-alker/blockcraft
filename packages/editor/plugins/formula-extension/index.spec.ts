@@ -1,4 +1,3 @@
-import {fakeAsync} from "@angular/core/testing";
 import {Subject} from "rxjs";
 import {BlockNodeType, EditableBlockComponent, INLINE_ELEMENT_TAG} from "../../framework";
 import {FormulaBlockExtensionPlugin} from "./index";
@@ -171,7 +170,7 @@ describe("FormulaBlockExtensionPlugin inline range handling", () => {
     expect(readonlySub.unsubscribe).toHaveBeenCalledTimes(1);
   });
 
-  it("does not restore cursor when the inline formula block is deleted before animation frame", fakeAsync(() => {
+  it("does not restore cursor when the inline formula block is deleted before animation frame", () => {
     const {formula} = createInlineFormula();
     const confirm = new Subject<string>();
     const componentRef = {
@@ -214,7 +213,7 @@ describe("FormulaBlockExtensionPlugin inline range handling", () => {
 
     expect(block.applyDeltaOperations).toHaveBeenCalled();
     expect(doc.selection.setCursorAt).not.toHaveBeenCalled();
-  }));
+  });
 });
 
 describe("FormulaBlockExtensionPlugin block hit area", () => {

@@ -1,4 +1,4 @@
-import {Injectable, Injector} from "@angular/core";
+import {Injectable, Injector, inject} from "@angular/core";
 import {BlockCreatorService} from "../../framework";
 import {IBlockSchemaOptions} from "../../framework/block-std/schema/block-schema";
 import {DOC_FILE_SERVICE_TOKEN} from "../../framework";
@@ -6,18 +6,17 @@ import {Overlay} from "@angular/cdk/overlay";
 import {EmbedFrameCreator} from "./embed-frame-creator";
 import {MediaCreatorComponent, MediaCreatorResult} from "../../components/media-creator";
 import {ComponentPortal} from "@angular/cdk/portal";
-import {takeUntilDestroyed} from "@angular/core/rxjs-interop";
+import {takeUntilDestroyed, outputToObservable} from "@angular/core/rxjs-interop";
 import {CsModalService} from '@cses/ui';
 import {take, takeUntil} from 'rxjs';
 
 @Injectable()
 export class MyBlockCreatorService extends BlockCreatorService {
+  private injector = inject(Injector);
+
 
   fileService = this.injector.get(DOC_FILE_SERVICE_TOKEN)
 
-  constructor(private injector: Injector) {
-    super()
-  }
 
   async getParamsByScheme<T extends IBlockSchemaOptions>(schema: T): Promise<BlockCraft.BlockCreateParameters<T['flavour']> | null> {
     const params: any = []
@@ -76,8 +75,8 @@ export class MyBlockCreatorService extends BlockCreatorService {
     })
     return new Promise<string | null>(resolve => {
       ref.afterClose.pipe(take(1)).subscribe(url => resolve(typeof url === 'string' ? url : null))
-      ref.componentInstance!.onSubmit.pipe(take(1), takeUntil(ref.afterClose)).subscribe(url => ref.close(url))
-      ref.componentInstance!.onCancel.pipe(take(1), takeUntil(ref.afterClose)).subscribe(() => ref.close())
+      outputToObservable(ref.componentInstance!.onSubmit).pipe(take(1), takeUntil(ref.afterClose)).subscribe(url => ref.close(url))
+      outputToObservable(ref.componentInstance!.onCancel).pipe(take(1), takeUntil(ref.afterClose)).subscribe(() => ref.close())
     })
   }
 
@@ -103,7 +102,7 @@ export class MyBlockCreatorService extends BlockCreatorService {
       ovr.backdropClick()
         .pipe(takeUntilDestroyed(cpr.instance.destroyer))
         .subscribe(() => finish(null))
-      cpr.instance.onSubmit.pipe(takeUntilDestroyed(cpr.instance.destroyer)).subscribe((result: MediaCreatorResult) => {
+      outputToObservable(cpr.instance.onSubmit).pipe(takeUntilDestroyed(cpr.instance.destroyer)).subscribe((result: MediaCreatorResult) => {
         if (mediaType === 'image') {
           switch (result.type) {
             case 'link':
@@ -147,7 +146,7 @@ export class MyBlockCreatorService extends BlockCreatorService {
         finish(params)
       })
 
-      cpr.instance.onCancel.pipe(takeUntilDestroyed(cpr.instance.destroyer)).subscribe(() => {
+      outputToObservable(cpr.instance.onCancel).pipe(takeUntilDestroyed(cpr.instance.destroyer)).subscribe(() => {
         finish(null)
       })
     })

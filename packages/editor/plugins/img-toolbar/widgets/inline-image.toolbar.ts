@@ -1,9 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  Output,
+  output,
+  input
 } from '@angular/core';
 import {CsTooltipDirective} from '@cses/ui';
 import {
@@ -30,7 +29,7 @@ const INLINE_IMAGE_LAYOUT_OPTIONS = [
   selector: 'bc-inline-image-toolbar',
   template: `
     <bc-float-toolbar (onItemClick)="onItemClicked.emit($event)">
-      <span class="bc-inline-image-toolbar__size">{{width}} × {{height}}</span>
+      <span class="bc-inline-image-toolbar__size">{{width()}} × {{height()}}</span>
       <span class="bc-float-toolbar__divider"></span>
       @for (item of LAYOUT_OPTIONS; track item.value) {
         <bc-float-toolbar-item
@@ -58,20 +57,19 @@ const INLINE_IMAGE_LAYOUT_OPTIONS = [
     BcFloatToolbarItemComponent,
     CsTooltipDirective,
   ],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InlineImageToolbar {
-  @Input({required: true}) width = 0;
-  @Input({required: true}) height = 0;
-  @Input() layout: InlineImageToolbarLayout = 'inline';
+  readonly width = input(0);
+  readonly height = input(0);
+  readonly layout = input<InlineImageToolbarLayout>('inline');
 
   protected get normalizedLayout(): 'inline' | InlineWrapLayoutValue {
-    return this.layout === 'wrap' ? 'wrap-left' : this.layout;
+    const layout = this.layout();
+    return layout === 'wrap' ? 'wrap-left' : layout;
   }
 
-  @Output()
-  readonly onItemClicked = new EventEmitter<BcFloatToolbarItemComponent>();
+  readonly onItemClicked = output<BcFloatToolbarItemComponent>();
 
   protected readonly LAYOUT_OPTIONS = INLINE_IMAGE_LAYOUT_OPTIONS;
 }

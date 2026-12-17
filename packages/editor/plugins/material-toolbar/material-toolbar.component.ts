@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, inject} from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, inject, output, viewChild, input } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {auditTime, merge} from 'rxjs';
 import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
@@ -14,13 +14,13 @@ import {OBJECT_FORMAT_POPUP_STYLES, ObjectFormatPopupState} from '../object-form
 
 /** 块外迷你工具栏：布局、层级和已有的物料设置共享同一个浮层。 */
 @Component({
-  selector: 'bc-material-toolbar', standalone: true,
+  selector: 'bc-material-toolbar', 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FloatingToolbarComponent, CsButtonComponent, CsIconComponent, CsTooltipDirective, DateCardSettingsComponent, WeatherSettingsComponent],
-  host: {'data-bc-native-input': '', '(keydown.escape)': 'onEscape($event)', '[attr.data-testid]': "block.flavour === 'weather' ? 'weather-toolbar' : 'material-toolbar'"},
+  host: {'data-bc-native-input': '', '(keydown.escape)': 'onEscape($event)', '[attr.data-testid]': "block().flavour === 'weather' ? 'weather-toolbar' : 'material-toolbar'"},
   template: `
-    <bc-floating-toolbar [state]="toolbarState" label="物料工具栏" (collapsedChange)="$event && collapseToolbar()">
-    @if (!toolbarState.collapsed()) {
+    <bc-floating-toolbar [state]="toolbarState()" label="物料工具栏" (collapsedChange)="$event && collapseToolbar()">
+    @if (!toolbarState().collapsed()) {
     <div class="object-format">
     <nav class="object-format__rail" aria-label="物料工具栏">
       @if (layoutOptions.length) {
@@ -75,7 +75,7 @@ import {OBJECT_FORMAT_POPUP_STYLES, ObjectFormatPopupState} from '../object-form
       <div class="object-format__panel material-toolbar__settings" (keydown.escape)="closeSettings($event)">
         @if (dateBlock; as date) {
           <bc-date-card-settings [props]="dateProps" [scale]="date.contentScale"
-            [returnFocusTo]="settingsTrigger?.nativeElement ?? null"
+            [returnFocusTo]="settingsTrigger()?.nativeElement ?? null"
             (apply)="applyDateSettings($event)" (cancel)="closeSettings()" />
         }
         @if (weatherBlock; as weather) {
@@ -95,11 +95,11 @@ import {OBJECT_FORMAT_POPUP_STYLES, ObjectFormatPopupState} from '../object-form
   `],
 })
 export class MaterialToolbarComponent implements OnInit {
-  @Input({required: true}) block!: BlockCraft.BlockComponent;
-  @Output() readonly layoutChange = new EventEmitter<void>();
-  @ViewChild('settingsTrigger', {read: ElementRef}) protected settingsTrigger?: ElementRef<HTMLButtonElement>;
-  @Input() toolbarState = new FloatingToolbarState();
-  @ViewChild('layoutTrigger', {read: ElementRef}) private layoutTrigger?: ElementRef<HTMLButtonElement>;
+  readonly block = input.required<BlockCraft.BlockComponent>();
+  readonly layoutChange = output<void>();
+  protected readonly settingsTrigger = viewChild<unknown, ElementRef<HTMLButtonElement>>('settingsTrigger', { read: ElementRef });
+  readonly toolbarState = input(new FloatingToolbarState());
+  private readonly layoutTrigger = viewChild<unknown, ElementRef<HTMLButtonElement>>('layoutTrigger', { read: ElementRef });
   protected readonly popup = new ObjectFormatPopupState<'layout' | 'settings'>();
   get settingsOpen(): boolean { return this.popup.activePanel === 'settings'; }
   get panelOpen(): boolean { return this.popup.activePanel !== null; }
@@ -119,30 +119,34 @@ export class MaterialToolbarComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected get dateBlock(): DateCardRenderComponent | null {
-    return this.block.flavour === 'date-card' ? this.block as DateCardRenderComponent : null;
+    const block = this.block();
+    return block.flavour === 'date-card' ? block as DateCardRenderComponent : null;
   }
   protected get weatherBlock(): WeatherBlockComponent | null {
-    return this.block.flavour === 'weather' ? this.block as WeatherBlockComponent : null;
+    const block = this.block();
+    return block.flavour === 'weather' ? block as WeatherBlockComponent : null;
   }
   protected get settingsLabel(): string {
     return this.dateBlock ? '日期设置' : this.weatherBlock ? '天气样式与配色' : '';
   }
-  protected get objectLayout() { return this.block.doc.placement.getObjectLayout(this.block); }
+  protected get objectLayout() { return this.block().doc.placement.getObjectLayout(this.block()); }
   protected get layoutOptions() {
-    return BLOCK_OBJECT_LAYOUT_OPTIONS.filter(item => this.block.doc.placement.supportsObjectLayout(this.block, item.value));
+    return BLOCK_OBJECT_LAYOUT_OPTIONS.filter(item => this.block().doc.placement.supportsObjectLayout(this.block(), item.value));
   }
   protected get showsLayers(): boolean {
-    const placement = this.block.doc.placement;
-    return !placement.isInObjectGroup(this.block) && placement.getState(this.block).mode === 'absolute';
+    const placement = this.block().doc.placement;
+    const block = this.block();
+    return !placement.isInObjectGroup(block) && placement.getState(block).mode === 'absolute';
   }
   protected get writable(): boolean {
-    const {block} = this, doc = block.doc;
+    const block = this.block();
+    const doc = block.doc;
     return !doc.isReadonly && doc.model.exists(block.id)
       && doc.vm.get(block.id)?.instance === block && !block.isReadonly;
   }
 
   ngOnInit(): void {
-    const doc = this.block.doc;
+    const doc = this.block().doc;
     merge(doc.onChildrenUpdate$, doc.onPropsUpdate$, doc.readonlyManager.stateChange$)
       .pipe(auditTime(0), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => { this.refresh(); this.cdr.markForCheck(); });
@@ -150,25 +154,26 @@ export class MaterialToolbarComponent implements OnInit {
   }
   private refresh(): void {
     const movable = this.writable && this.showsLayers;
-    this.canMoveForward = movable && this.block.doc.placement.canMoveForward(this.block);
-    this.canMoveBackward = movable && this.block.doc.placement.canMoveBackward(this.block);
+    this.canMoveForward = movable && this.block().doc.placement.canMoveForward(this.block());
+    this.canMoveBackward = movable && this.block().doc.placement.canMoveBackward(this.block());
   }
   protected setLayout(layout: BlockObjectLayout): void {
-    const {doc} = this.block;
-    if (!this.writable || !doc.placement.supportsObjectLayout(this.block, layout)) return;
+    const {doc} = this.block();
+    const block = this.block();
+    if (!this.writable || !doc.placement.supportsObjectLayout(block, layout)) return;
     doc.crud.undoManager.stopCapturing();
-    doc.placement.setObjectLayout(this.block, layout);
+    doc.placement.setObjectLayout(block, layout);
     doc.crud.undoManager.stopCapturing();
     this.refresh();
     this.layoutChange.emit();
   }
   protected move(direction: 'forward' | 'backward'): void {
     if (!this.writable || !this.showsLayers) return;
-    const {doc} = this.block;
-    if (!(direction === 'forward' ? doc.placement.canMoveForward(this.block) : doc.placement.canMoveBackward(this.block))) return;
+    const {doc} = this.block();
+    if (!(direction === 'forward' ? doc.placement.canMoveForward(this.block()) : doc.placement.canMoveBackward(this.block()))) return;
     doc.crud.undoManager.stopCapturing();
-    if (direction === 'forward') doc.placement.moveForward(this.block);
-    else doc.placement.moveBackward(this.block);
+    if (direction === 'forward') doc.placement.moveForward(this.block());
+    else doc.placement.moveBackward(this.block());
     doc.crud.undoManager.stopCapturing();
     this.refresh();
   }
@@ -179,8 +184,8 @@ export class MaterialToolbarComponent implements OnInit {
       this.dateDraft = hasDraftProps(date.meta);
       this.dateProps = projectDraftProps(date.props, date.meta, DATE_CARD_WATCHED_PROPS);
     }
-    this.settingsTrigger?.nativeElement.focus({preventScroll: true});
-    this.toolbarState.setCollapsed(false);
+    this.settingsTrigger()?.nativeElement.focus({preventScroll: true});
+    this.toolbarState().setCollapsed(false);
     this.popup.activePanel = 'settings';
     this.cdr.markForCheck();
     this.layoutChange.emit();
@@ -188,7 +193,7 @@ export class MaterialToolbarComponent implements OnInit {
   closeSettings(event?: Event): void {
     event?.preventDefault(); event?.stopPropagation();
     if (!this.panelOpen) return;
-    const trigger = this.settingsOpen ? this.settingsTrigger : this.layoutTrigger;
+    const trigger = this.settingsOpen ? this.settingsTrigger() : this.layoutTrigger();
     trigger?.nativeElement.focus({preventScroll: true});
     this.popup.close();
     this.cdr.markForCheck();

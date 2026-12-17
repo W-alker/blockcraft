@@ -1,4 +1,4 @@
-import { Component, HostBinding } from '@angular/core'
+import { ChangeDetectionStrategy, Component } from '@angular/core'
 import { BaseBlockComponent, NoEditableBlockNative } from '@ccc/blockcraft'
 import { takeUntil } from 'rxjs'
 import { PlaceableProps } from '../../core/placement'
@@ -8,19 +8,32 @@ import { PlaceableProps } from '../../core/placement'
  * 编辑态 / 渲染态组件都继承它、template 各写各的——排版规则不再在两个组件里复制
  * （weather 等物料接三态时同样继承，不许再抄 host 绑定）。
  *
- * 用 @HostBinding 装饰器而不是 @Component 的 host 元数据：host 元数据**不随继承传递**，装饰器属性会。
+ * 使用 Angular 20 `host` 元数据（Ivy 通过 InheritDefinitionFeature 随继承传递到子类）。
  * 必须是 @Component（空 template、不直接使用）而非 @Directive：BaseBlockComponent 本身是 @Component，
  * Angular 禁止 Directive 继承 Component（NG0903），且这个错 ng build 不报、只在运行时炸。
  * 三态判定遵循同一结构语义：块在 placement-layout 中就是 absolute；
  * 其余流式块再由 float 区分环绕与独占。
  */
-@Component({ selector: 'placeable-deco-base', template: ``, standalone: true })
+@Component({
+  selector: 'placeable-deco-base',
+  template: ``,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.float]': 'hostFloat',
+    '[style.display]': 'hostDisplay',
+    '[style.clear]': 'hostClear',
+    '[style.margin]': 'hostMargin',
+    '[style.width]': 'hostWidth',
+    '[style.aspect-ratio]': 'hostAspectRatio',
+    '[style.transform]': 'hostRotate',
+  },
+})
 export abstract class PlaceableDecoBase<M extends NoEditableBlockNative & { props: PlaceableProps }> extends BaseBlockComponent<M> {
   protected get isAbsolutePlacement(): boolean {
     return this.doc.placement.isInAbsoluteLayout(this.id)
   }
   /** 环绕（有 float 且非悬浮）才 float 左/右。 */
-  @HostBinding('style.float') get hostFloat(): 'left' | 'right' | null { return !this.isAbsolutePlacement && this.props.float ? this.props.float : null }
+  get hostFloat(): 'left' | 'right' | null { return !this.isAbsolutePlacement && this.props.float ? this.props.float : null }
   /**
    * 独占（流内非浮动）自成 BFC：普通块盒的顶端贴着上一个块的下沿（CSS 浮动只推**行盒**、不推块盒），
    * 而盒内图片是行内内容、行盒要避让前面的环绕浮动被压到浮动下方——块盒被内容拉高成
@@ -29,7 +42,7 @@ export abstract class PlaceableDecoBase<M extends NoEditableBlockNative & { prop
    * 重新贴回图片（同 styles.scss 给分栏块治"分栏上方超出"的药方）；图片落点不变——
    * 行盒避让和 BFC 避让同一套"放得下并排、放不下下移"判定。环绕/悬浮不用：float/absolute 本身就建 BFC。
    */
-  @HostBinding('style.display') get hostDisplay(): string | null {
+  get hostDisplay(): string | null {
     return !this.isAbsolutePlacement && !this.props.float ? 'flow-root' : null
   }
   /**
@@ -38,7 +51,7 @@ export abstract class PlaceableDecoBase<M extends NoEditableBlockNative & { prop
    * clear 强制流内物料跌到所有在前浮动之下：独占名副其实独占一行，环绕永远从自己的新行起绕。
    * 悬浮脱流 clear 无意义；前面没有浮动时 clear 是无操作，零风险。
    */
-  @HostBinding('style.clear') get hostClear(): string | null {
+  get hostClear(): string | null {
     return !this.isAbsolutePlacement ? 'both' : null
   }
   /**
@@ -51,7 +64,7 @@ export abstract class PlaceableDecoBase<M extends NoEditableBlockNative & { prop
    * 单位：上下 px（垂直间距是绝对量）；**左右 %**（水平空间相对列宽，页面宽度变了间距比例不变）。
    * 全部没设时返回 null 走 base.scss / 预设默认——不产生无谓内联样式。
    */
-  @HostBinding('style.margin') get hostMargin(): string | null {
+  get hostMargin(): string | null {
     if (this.isAbsolutePlacement) return '0'
     const { float, align, y, mb, ml, mr } = this.props
     if (float) {
@@ -75,18 +88,18 @@ export abstract class PlaceableDecoBase<M extends NoEditableBlockNative & { prop
    * 独占的 margin:auto 对齐才有空间可挪（满宽盒子谈不上左中右）；给它 width% 是错工具——
    * 卡片视觉大小由 zoom 决定，% 只会造一个和内容无关的空壳。悬浮 absolute 本就 shrink-wrap，返 null。
    */
-  @HostBinding('style.width') get hostWidth(): string | null {
+  get hostWidth(): string | null {
     const dimensions = this.objectDimensions
     if (dimensions) return `${dimensions.width}px`
     return !this.isAbsolutePlacement ? 'fit-content' : null
   }
-  @HostBinding('style.aspect-ratio') get hostAspectRatio(): string | null {
+  get hostAspectRatio(): string | null {
     const dimensions = this.objectDimensions
     return dimensions ? `${dimensions.ar}` : null
   }
   /**
    * absolute 层级完全沿用 BaseBlock 的标准 placementLayer 投影；模板只补充流内 float
-   * 的点击保障。覆盖同名 getter可复用继承的 HostBinding，不再维护第二套 props.z。
+   * 的点击保障。覆盖同名 getter 可复用继承的 host 绑定，不再维护第二套 props.z。
    */
   override get placementZIndex(): number | null {
     if (this.isAbsolutePlacement) return super.placementZIndex
@@ -97,7 +110,7 @@ export abstract class PlaceableDecoBase<M extends NoEditableBlockNative & { prop
    * 所以只在悬浮生效、回流时由 applyPlacement 随 placement 一并清除。围绕中心旋转（CSS 默认
    * transform-origin:center）——由核心 placement Pointer 拖拽保留旋转并提交坐标。
    */
-  @HostBinding('style.transform') get hostRotate(): string | null {
+  get hostRotate(): string | null {
     return this.isAbsolutePlacement && this.props.deg ? `rotate(${this.props.deg}deg)` : null
   }
 

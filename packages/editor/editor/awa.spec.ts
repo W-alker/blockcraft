@@ -1084,7 +1084,6 @@ describe('BlockCraftAwareness cursor label auto-hide and hover reveal', () => {
         destroy: () => overlay.remove(),
       }
     })
-    const runOutsideAngular = jasmine.createSpy('runOutsideAngular').and.callFake((fn: () => any) => fn())
     const point = {blockId: 'p1', type: 'text' as const, offset: 2}
     const editableBlock = {id: 'p1', textLength: 10, runtime: {textLength: 10}}
     const doc = {
@@ -1103,7 +1102,6 @@ describe('BlockCraftAwareness cursor label auto-hide and hover reveal', () => {
         createFakeRange,
       },
       crud: {onTextUpdate$},
-      ngZone: {runOutsideAngular},
       onDestroy$,
       afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
       scrollContainer,
@@ -1126,7 +1124,6 @@ describe('BlockCraftAwareness cursor label auto-hide and hover reveal', () => {
     try {
       manager = new BlockCraftAwareness(doc as any, awareness as any)
       manager.setLocalUser({id: 'local', name: 'Local'})
-      expect(runOutsideAngular).toHaveBeenCalled()
 
       awareness.states.set(15, {
         user: {id: 'remote', name: 'Alice'},

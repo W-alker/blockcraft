@@ -1,5 +1,5 @@
 import {parseBlockPosition, storeBlockPosition} from '../../../framework/modules/object/block-placement/state'
-import { ChangeDetectionStrategy, Component, HostBinding, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BaseBlockComponent } from '../../../framework';
 import type { BlockObjectSizeProps, NativeBlockModel } from '../../../framework';
@@ -58,7 +58,12 @@ const finitePositive = (value: unknown): number | null => {
  * 给 selector 不是因为它会被用到（这类永远不会被直接实例化），是为了别再多一个 `ng-component`
  * 去凑 NG0912 组件 ID 撞车的热闹。子类各自带 `@Component` 会整个覆盖掉这里的元数据。
  */
-@Component({ selector: 'object-block', standalone: true, template: '', changeDetection: ChangeDetectionStrategy.OnPush })
+@Component({ selector: 'object-block', template: '', changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.width.px]': 'hostWidth',
+    '[style.height.px]': 'hostHeight',
+    '[style.maxWidth]': 'hostMaxWidth',
+  } })
 export abstract class ObjectBlockComponent<M extends NativeBlockModel = NativeBlockModel> extends BaseBlockComponent<M> {
     private projectedProps: M['props'] | null = null;
 
@@ -90,10 +95,10 @@ export abstract class ObjectBlockComponent<M extends NativeBlockModel = NativeBl
      * 宿主一收缩、上限就恒等于当前宽，缩放变成只降不升的棘轮（那个 bug 浮动态踩过一次，
      * 记在 object-size.util 的长注释里）。
      */
-    @HostBinding('style.width.px') protected get hostWidth(): number { return this.renderedWidth; }
-    @HostBinding('style.height.px') protected get hostHeight(): number { return this.renderedHeight; }
+protected get hostWidth(): number { return this.renderedWidth; }
+protected get hostHeight(): number { return this.renderedHeight; }
     /** 卡片自己也带 `max-width:100%`，这里是宿主侧的同一道闸：拖再大也不许越过正文列。 */
-    @HostBinding('style.maxWidth') protected readonly hostMaxWidth = '100%';
+protected readonly hostMaxWidth = '100%';
 
     // ───── 固定几何口（全家同一个答案，物料侧一行都不用再写） ─────
 

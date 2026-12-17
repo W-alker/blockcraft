@@ -156,7 +156,7 @@ describe('AudioBlockComponent local preview', () => {
       ended: false,
       muted: true,
     } as HTMLAudioElement
-    ;(component as any).audioElement = {nativeElement: audio}
+    ;(component as any).audioElement = () => ({nativeElement: audio})
 
     ;(component as any).syncAudioState()
 
@@ -178,7 +178,7 @@ describe('AudioBlockComponent local preview', () => {
       pause: jasmine.createSpy('pause'),
       play: jasmine.createSpy('play').and.resolveTo(),
     } as unknown as HTMLAudioElement
-    ;(component as any).audioElement = {nativeElement: audio}
+    ;(component as any).audioElement = () => ({nativeElement: audio})
 
     ;(component as any).togglePlay()
     expect(audio.pause).toHaveBeenCalled()

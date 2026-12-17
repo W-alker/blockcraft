@@ -2,7 +2,66 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-16 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-17 | Tracks `@ccc/blockcraft` npm releases.
+
+## 0.12.39-beta.18 — 全 Zoneless 架构与 Angular 20 最佳实践全面升级（2026-12-17）
+
+- Severity: major（破坏性移除 `doc.ngZone` / `NgZone`、`zone.js` 与 `@angular/animations`；`@angular/core` peerDependency 最低版本提升至 `>=20.2.0 <23.0.0`；全面迁至 Angular 20 Signal API、函数式 Provider 与纯 Zoneless 门禁）。
+- Breaking Changes:
+  - **彻底移除 `NgZone` 与 `doc.ngZone`**：`CoreBlockCraftDoc` / `BlockCraftDoc` 不再注入或暴露 `ngZone` 属性；包内全部 48 处生产文件清零 `NgZone`、`runOutsideAngular()`、`ngZone.run()` 与 `NgZone.isInAngularZone()`。
+    - `HostedTableExpansionController(host, delegate)` 移除第 3 个 `NgZone` 构造参数。
+    - `positionObjectToolbar(options)` 移除 `zone` 可选字段。
+    - `ShapeResizerComponent`、`ResizeContainerComponent` 等所有原带 `NgZone` 构造参数的组件与服务已移除 `NgZone` 并迁至 `inject()`。
+  - **peerDependency 下限提升**：`@angular/core` 范围由 `>=20.0.0 <23.0.0` 收紧为 `>=20.2.0 <23.0.0`（使用 Angular 20.2+ 稳定版 `provideZonelessChangeDetection()` 与动态组件 `inputBinding`/`outputBinding`）；强制禁止回流 `@angular/material`、`@angular/animations`、`zone.js`。
+  - **组件 Output / Query / 构造器 DI 现代化**：
+    - 包内 134 处 `@Output()` 已迁移为 `output()` / `outputFromObservable()`（仅保留 `BaseBlockComponent.onPropsChange` 与 `SnapshotViewerComponent.renderError` 强契约兼容）；外部代码若对非保留组件输出调用 RxJS `.pipe(...)`，需改用 `outputToObservable(instance.xxx).pipe(...)`（来自 `@angular/core/rxjs-interop`）或直接 `.subscribe(...)`。
+    - 包内全部 62 处 `@ViewChild` / `@ViewChildren` / `@ContentChildren` 已迁至 Signal Queries (`viewChild` / `viewChildren` / `contentChildren`)，公开访问属性保留兼容 getter。
+    - 包内 39 个 Angular DI 类（组件/指令/服务）已迁移至 `inject()`，不再接受位置参数构造；单测若直接 `new MyComponent(...)` 需改为 `runInInjectionContext(Injector.create(...), () => new MyComponent())`。
+    - 内部组件（动态物料卡片、各类 picker、对话框、内部设置面板等）已迁至 Signal `input()` / `linkedSignal()` / `computed()`；公开基类（`BaseBlockComponent`、`EditableBlockComponent`、`BcFloatToolbarItemComponent`、`FixedTextToolbarComponent`、`FloatTextToolbarComponent`、`SnapshotViewerComponent` 等）保留既有 `@Input()` 公共契约。
+- New APIs:
+  - `@ccc/blockcraft` 主入口新增功能性 Provider：
+    - `provideBlockCraft(options?: BlockCraftProviderOptions): EnvironmentProviders`（用于 `bootstrapApplication` 或路由级 `providers`）
+    - `provideBlockCraftProviders(options?: BlockCraftProviderOptions): Provider[]`（用于组件级 `providers`）
+    - 导出类型 `BlockCraftProviderOptions`、`BlockCraftServiceProvider<T>`。
+- Behavior Changes:
+  - `createMaterialRenderers()` 中的临时 Angular 应用固定使用 `provideZonelessChangeDetection()` 与 `inputBinding(...)` 挂载卡片组件，不再探测全局 `Zone`。
+  - 全部 10 个使用 `ngOnChanges` 的编辑器组件已迁移至 `input()` / setter-signal + `effect()` 响应式模型。
+  - 全部 162 个组件均为 `OnPush`、省略 Angular 20 默认的冗余 `standalone: true`、收敛 `@HostBinding`/`@HostListener` 至 `host: {}`、从 `@angular/core` 导入 `DOCUMENT`、消除 `[ngClass]`/`[ngStyle]`；动态浮层挂载优先使用 `inputBinding`/`outputBinding`，修复纯 Zoneless 下右键菜单与字体/段落设置弹框的聚焦时序。
+  - 构建门禁 `scripts/check-editor-zoneless-and-dts.mjs` 升级为硬门禁（清零 `ALLOWED_FRAMEWORK_NG_ZONE_RUN_FILES` 白名单，拦截 `NgZone`、`doc.ngZone`、`runOutsideAngular`、`standalone: true`、`@HostBinding`/`@HostListener`、`@angular/common` `DOCUMENT`、`[ngClass]`/`[ngStyle]`、`@angular/animations` 与 `zone.js`）。
+  - `DocumentViewScaleStageController` 与 `RootVirtualizationManager` 改由共享引用计数锁协调 `scrollContainer` 的 `overflow-anchor: none`：100% 静态视图下缩放舞台不再占锁，保留分页模式原生滚动锚定，非 100% 缩放或锚点过渡期间加锁并在复位/卸载时精确还原。
+  - `BookmarkBlockSchema` 补齐 `selectionInteraction: { frame: 'selectable' }`，模板内容区与横幅声明 `data-bc-selection-interaction-frame`、外链 `a.bookmark-link` 声明 `data-bc-selection-interaction-ignore`，恢复点击卡片选中并保留跨块拖选隔离与外链跳转。
+- Migration Recipe:
+  ```typescript
+  // 1. 宿主启动切换纯 Zoneless 并使用功能性 Provider（移除 zone.js 与 provideAnimations）
+  import {provideZonelessChangeDetection} from '@angular/core';
+  import {bootstrapApplication} from '@angular/platform-browser';
+  import {provideBlockCraft, provideBlockCraftIcons} from '@ccc/blockcraft';
+
+  bootstrapApplication(AppComponent, {
+    providers: [
+      provideZonelessChangeDetection(),
+      provideBlockCraft({
+        fileService: HostFileService,
+        messageService: HostMessageService,
+      }),
+      provideBlockCraftIcons(),
+    ],
+  });
+
+  // 2. 宿主/插件侧移除 doc.ngZone.run(...) 与 runOutsideAngular(...)
+  // Before:
+  //   doc.ngZone.run(() => { this.state = next; this.cdr.markForCheck(); });
+  // After:
+  //   this.state.set(next); // 或 this.state = next; this.cdr.markForCheck();
+
+  // 3. 命令式以 RxJS pipe 订阅内置组件 output() 时包装 outputToObservable()
+  import {outputToObservable} from '@angular/core/rxjs-interop';
+  // Before:
+  //   componentRef.instance.confirm.pipe(takeUntil(close$)).subscribe(...);
+  // After:
+  //   outputToObservable(componentRef.instance.confirm).pipe(takeUntil(close$)).subscribe(...);
+  ```
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-block.md`、`blockcraft-plugin.md`、`blockcraft-toolbar.md`、`blockcraft-perf.md`、`blockcraft-test.md`（并同步更新仓库根 `AGENTS.md`）。
 
 ## 0.12.39-beta.14 — 拆分 `@ccc/blockcraft/components/snapshot-viewer` 独立轻量组件子包与宿主扩展 DI 点（2026-12-16）
 

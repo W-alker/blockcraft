@@ -12,7 +12,6 @@ import { EditorViewState } from './debug-panel/editor-view-state'
  */
 @Component({
   selector: 'template-use-page',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [EditorViewState],                       // 本页内：调试面板的宽度滑块与使用 surface 共享同一实例
   imports: [TemplateUseSurfaceComponent, TemplateDebugAsideComponent, RouterLink],

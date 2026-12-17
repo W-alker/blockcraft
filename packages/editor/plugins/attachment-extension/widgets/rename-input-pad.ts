@@ -1,13 +1,13 @@
-import {ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, Output, ViewChild} from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, ElementRef, input, linkedSignal, output, viewChild } from "@angular/core";
 
 @Component({
   selector: "rename-input-pad",
   template: `
-    <div class="input-wrapper" [class.is-error]="isError">
-      <input placeholder="输入文件名" [value]="value" (keydown.enter)="$event.preventDefault(); onSubmit()"
+    <div class="input-wrapper" [class.is-error]="isError()">
+      <input placeholder="输入文件名" [value]="displayValue()" (keydown.enter)="$event.preventDefault(); onSubmit()"
              (keydown.escape)="cancel.emit()"
              #inputEle/>
-      <span>{{ '.' + suffix }}</span>
+      <span>{{ '.' + suffix() }}</span>
     </div>
 
     <i class="bc_icon bc_xuanzhong icon-confirm" (mousedown)="$event.preventDefault(); onSubmit()"></i>
@@ -76,55 +76,44 @@ import {ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, Out
       }
     }
   `],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class RenameInputPad {
+  readonly value = input<string>('');
 
-  private _value = ''
-  @Input()
-  set value(value: string) {
-    const point = value.lastIndexOf('.')
-    if (point) {
-      this._value = value.substring(0, point)
-      this.suffix = value.substring(point)
-    } else {
-      this.suffix = ''
-      this._value = value
-    }
-    this.isError = false;
-    this.suffix = value ? (value.split('.').pop() || '') : '';
-  }
+  protected readonly displayValue = computed(() => {
+    const raw = this.value();
+    const point = raw.lastIndexOf('.');
+    return point ? raw.substring(0, point) : raw;
+  });
 
-  get value() {
-    return this._value;
-  }
+  readonly suffix = computed(() => {
+    const raw = this.value();
+    return raw ? (raw.split('.').pop() || '') : '';
+  });
 
-  @Output()
-  valueChange: EventEmitter<string> = new EventEmitter<string>();
+  readonly isError = linkedSignal(() => {
+    this.value();
+    return false;
+  });
 
-  @Output()
-  cancel: EventEmitter<void> = new EventEmitter<void>();
+  readonly valueChange = output<string>();
 
-  @ViewChild('inputEle', {read: ElementRef}) inputEle!: ElementRef<HTMLInputElement>;
+  readonly cancel = output<void>();
 
-  isError: boolean = false;
-  suffix: string = '';
-
-  constructor() {
-  }
+  readonly inputEle = viewChild<unknown, ElementRef<HTMLInputElement>>('inputEle', { read: ElementRef });
 
   focus() {
-    this.inputEle.nativeElement.focus()
+    this.inputEle()!.nativeElement.focus()
   }
 
   onSubmit() {
-    const value = this.inputEle.nativeElement.value;
+    const value = this.inputEle()!.nativeElement.value;
     if (!value) {
-      this.isError = true;
+      this.isError.set(true);
       return;
     }
 
-    this.valueChange.emit(value + '.' + this.suffix);
+    this.valueChange.emit(value + '.' + this.suffix());
   }
 }

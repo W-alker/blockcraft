@@ -62,7 +62,6 @@ import { takeUntil } from 'rxjs';
       }
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CsTooltipDirective],
   host: {
@@ -213,51 +212,49 @@ export class ColumnsBlockComponent extends BaseBlockComponent<ColumnsBlockModel>
     const rightWidth = widths[dividerIndex + 1];
 
     // 性能优化：在 zone 外执行
-    this.doc.ngZone.runOutsideAngular(() => {
-      const onMouseMove = (e: MouseEvent) => {
-        const deltaX = e.clientX - startX;
-        const deltaPercent = (deltaX / wrapperWidth) * 100;
+    const onMouseMove = (e: MouseEvent) => {
+      const deltaX = e.clientX - startX;
+      const deltaPercent = (deltaX / wrapperWidth) * 100;
 
-        // 计算新宽度（限制最小宽度为 10%）
-        let newLeftWidth = leftWidth + deltaPercent;
-        let newRightWidth = rightWidth - deltaPercent;
+      // 计算新宽度（限制最小宽度为 10%）
+      let newLeftWidth = leftWidth + deltaPercent;
+      let newRightWidth = rightWidth - deltaPercent;
 
-        // 限制最小宽度
-        const minWidth = 10;
-        if (newLeftWidth < minWidth) {
-          newLeftWidth = minWidth;
-          newRightWidth = leftWidth + rightWidth - minWidth;
-        } else if (newRightWidth < minWidth) {
-          newRightWidth = minWidth;
-          newLeftWidth = leftWidth + rightWidth - minWidth;
-        }
+      // 限制最小宽度
+      const minWidth = 10;
+      if (newLeftWidth < minWidth) {
+        newLeftWidth = minWidth;
+        newRightWidth = leftWidth + rightWidth - minWidth;
+      } else if (newRightWidth < minWidth) {
+        newRightWidth = minWidth;
+        newLeftWidth = leftWidth + rightWidth - minWidth;
+      }
 
-        // 实时更新 CSS 变量
-        wrapper.style.setProperty(`--column-width-${dividerIndex}`, `${newLeftWidth}%`);
-        wrapper.style.setProperty(`--column-width-${dividerIndex + 1}`, `${newRightWidth}%`);
-      };
+      // 实时更新 CSS 变量
+      wrapper.style.setProperty(`--column-width-${dividerIndex}`, `${newLeftWidth}%`);
+      wrapper.style.setProperty(`--column-width-${dividerIndex + 1}`, `${newRightWidth}%`);
+    };
 
-      const onMouseUp = () => {
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
 
-        // 保存到数据模型
-        if (this.isReadonly) return
-        const newWidths = [...widths];
+      // 保存到数据模型
+      if (this.isReadonly) return
+      const newWidths = [...widths];
 
-        // 从 CSS 变量读取最终宽度（保留两位小数）
-        const leftWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex}`);
-        const rightWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex + 1}`);
+      // 从 CSS 变量读取最终宽度（保留两位小数）
+      const leftWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex}`);
+      const rightWidth = wrapper.style.getPropertyValue(`--column-width-${dividerIndex + 1}`);
 
-        newWidths[dividerIndex] = parseFloat(parseFloat(leftWidth).toFixed(2));
-        newWidths[dividerIndex + 1] = parseFloat(parseFloat(rightWidth).toFixed(2));
+      newWidths[dividerIndex] = parseFloat(parseFloat(leftWidth).toFixed(2));
+      newWidths[dividerIndex + 1] = parseFloat(parseFloat(rightWidth).toFixed(2));
 
-        this.updateProps({ columnWidths: newWidths });
-        this.changeDetectorRef.markForCheck();
-      };
+      this.updateProps({ columnWidths: newWidths });
+      this.changeDetectorRef.markForCheck();
+    };
 
-      document.addEventListener('mousemove', onMouseMove);
-      document.addEventListener('mouseup', onMouseUp);
-    });
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
   }
 }

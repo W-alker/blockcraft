@@ -18,7 +18,6 @@ import {PageDividerBlockModel} from "./index";
       <span class="page-divider-seg"></span>
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `

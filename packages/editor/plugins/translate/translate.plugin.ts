@@ -1,8 +1,10 @@
 import {
   ApplicationRef,
+  type Binding,
   ComponentRef,
   createComponent,
-  EnvironmentInjector
+  EnvironmentInjector,
+  outputBinding,
 } from "@angular/core";
 import { Subject, Subscription, take, takeUntil } from "rxjs";
 import {
@@ -244,7 +246,35 @@ export class TranslatePlugin extends DocPlugin {
 
     this._activeEditableBlock = block;
     this._closePreview$ = new Subject<void>();
-    const mounted = this.mountInlinePreview(block);
+    const mounted = this.mountInlinePreview(block, [
+      outputBinding("close", () => {
+        this.closePreview();
+      }),
+      outputBinding<string>("targetLangChange", code => {
+        const nextCode = this.findLanguageCode(code) || code;
+        if (
+          !nextCode
+          || nextCode === this._selectedTargetLang
+          || !this._activeEditableBlock
+          || !this.isBlockAlive(this._activeEditableBlock)
+        ) {
+          if (this._activeEditableBlock && !this.isBlockAlive(this._activeEditableBlock)) {
+            this.closePreview();
+          }
+          return;
+        }
+        this._selectedTargetLang = nextCode;
+        this.persistLastTargetLang(nextCode);
+        this._previewRef?.setInput("selectedTargetLang", this._selectedTargetLang);
+        void this.translateParagraph(this._activeEditableBlock, { reusePreview: true });
+      }),
+      outputBinding("apply", () => {
+        this.replaceOriginalText();
+      }),
+      outputBinding("append", () => {
+        this.appendTranslatedText();
+      }),
+    ]);
     if (!mounted) {
       this.doc.messageService.warn("无法创建翻译区域");
       this.resetPreviewState();
@@ -264,37 +294,6 @@ export class TranslatePlugin extends DocPlugin {
     this._previewRef.setInput("translatedText", "");
     this._previewRef.setInput("errorText", "");
     this.syncPreviewLanguageInputs();
-
-    this._previewRef.instance.close.pipe(takeUntil(this._closePreview$)).subscribe(() => {
-      this.closePreview();
-    });
-
-    this._previewRef.instance.targetLangChange.pipe(takeUntil(this._closePreview$)).subscribe(code => {
-      const nextCode = this.findLanguageCode(code) || code;
-      if (
-        !nextCode
-        || nextCode === this._selectedTargetLang
-        || !this._activeEditableBlock
-        || !this.isBlockAlive(this._activeEditableBlock)
-      ) {
-        if (this._activeEditableBlock && !this.isBlockAlive(this._activeEditableBlock)) {
-          this.closePreview();
-        }
-        return;
-      }
-      this._selectedTargetLang = nextCode;
-      this.persistLastTargetLang(nextCode);
-      this._previewRef?.setInput("selectedTargetLang", this._selectedTargetLang);
-      void this.translateParagraph(this._activeEditableBlock, { reusePreview: true });
-    });
-
-    this._previewRef.instance.apply.pipe(takeUntil(this._closePreview$)).subscribe(() => {
-      this.replaceOriginalText();
-    });
-
-    this._previewRef.instance.append.pipe(takeUntil(this._closePreview$)).subscribe(() => {
-      this.appendTranslatedText();
-    });
 
     block.onDestroy$.pipe(takeUntil(this._closePreview$)).subscribe(() => {
       this.closePreview();
@@ -472,7 +471,7 @@ export class TranslatePlugin extends DocPlugin {
     }
   }
 
-  private mountInlinePreview(block: EditableBlockComponent): {
+  private mountInlinePreview(block: EditableBlockComponent, bindings: Binding[] = []): {
     componentRef: ComponentRef<TranslationPreviewComponent>;
     hostElement: HTMLElement;
   } | null {
@@ -489,7 +488,8 @@ export class TranslatePlugin extends DocPlugin {
     const componentRef = createComponent(TranslationPreviewComponent, {
       environmentInjector,
       elementInjector: this.doc.injector,
-      hostElement
+      hostElement,
+      bindings,
     });
     const appRef = this.doc.injector.get(ApplicationRef);
     appRef.attachView(componentRef.hostView);

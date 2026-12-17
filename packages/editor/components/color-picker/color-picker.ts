@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, HostBinding, HostListener, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, HostBinding, Input, output, input } from "@angular/core";
 import { BUILTIN_BG_COLOR_LIST, BUILTIN_COLOR_LIST, IColorItem } from "./const";
 
 export interface ColorGroup {
@@ -12,7 +12,7 @@ export interface ColorGroup {
   selector: 'bc-color-picker',
   template: `
     <div class="bc-color-group__wrapper">
-      @for (colorGroup of colorGroups; track colorGroup.title) {
+      @for (colorGroup of colorGroups(); track colorGroup.title) {
         <div class="bc-color-group">
           <div class="bc-color-group-title">{{ colorGroup.title }}</div>
           <div class="bc-color-group-list">
@@ -51,31 +51,29 @@ export interface ColorGroup {
       <ng-content></ng-content>
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[style.padding.px]': 'gapAround'
+    '[style.padding.px]': 'gapAround()',
+    '(mousedown)': 'onMouseDown($event)',
   }
 })
 export class ColorPickerComponent {
-  @Input()
-  gapAround = 0
+  readonly gapAround = input(0);
 
-  @Input()
-  colorGroups: ColorGroup[] = [
+  readonly colorGroups = input<ColorGroup[]>([
     {
-      title: '字体颜色',
-      type: 'color',
-      list: BUILTIN_COLOR_LIST,
-      templateUse: 'font'
+        title: '字体颜色',
+        type: 'color',
+        list: BUILTIN_COLOR_LIST,
+        templateUse: 'font'
     },
     {
-      title: '背景颜色',
-      type: 'backColor',
-      list: BUILTIN_BG_COLOR_LIST,
-      templateUse: 'fill'
+        title: '背景颜色',
+        type: 'backColor',
+        list: BUILTIN_BG_COLOR_LIST,
+        templateUse: 'fill'
     }
-  ]
+]);
 
   activeList: Record<string, string | null> = {
     color: null,
@@ -101,14 +99,12 @@ export class ColorPickerComponent {
     return !!normalizedActive && normalizedItem === normalizedActive
   }
 
-  @Output()
-  colorPicked = new EventEmitter<{ type: string, color: string | null, group: ColorGroup }>()
+  readonly colorPicked = output<{ type: string, color: string | null, group: ColorGroup }>()
 
   pickColor(type: string, color: string | null, group: ColorGroup) {
     this.colorPicked.emit({ type, color, group })
   }
 
-  @HostListener('mousedown', ['$event'])
   onMouseDown(event: MouseEvent) {
     event.preventDefault()
     event.stopPropagation()

@@ -1,7 +1,7 @@
 import {InteractionModeDebugComponent} from './interaction-mode-debug.component';
 import {createFloatingLayoutExample} from './floating-layout.example';
 import {createParagraphAlignmentExamples} from './paragraph-alignment.examples';
-import { AfterViewInit, ChangeDetectorRef, Component, ComponentRef, ElementRef, NgZone, OnDestroy, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ComponentRef, ElementRef, OnDestroy, inject, viewChild } from '@angular/core';
 import { OverlayRef } from '@angular/cdk/overlay';
 import {
   BlockSelection,
@@ -318,7 +318,7 @@ const ACTION_SECTIONS: DebugSection[] = [
 
 @Component({
   selector: 'playground-home',
-  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EditorComponent,
     FixedTextToolbarComponent,
@@ -1719,13 +1719,20 @@ const ACTION_SECTIONS: DebugSection[] = [
   `]
 })
 export class AppComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('editor') editor?: EditorComponent;
-  @ViewChild('markdownStreamHost') markdownStreamHost?: ElementRef<HTMLElement>;
+  private readonly editorRef = viewChild<EditorComponent>('editor');
+  private readonly markdownStreamHostRef = viewChild<ElementRef<HTMLElement>>('markdownStreamHost');
+
+  get editor(): EditorComponent | undefined {
+    return this.editorRef();
+  }
+
+  get markdownStreamHost(): ElementRef<HTMLElement> | undefined {
+    return this.markdownStreamHostRef();
+  }
 
   readonly actionSections = ACTION_SECTIONS;
 
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly zone = inject(NgZone);
   private _markdownStreamRenderer?: MarkdownStreamRenderer;
   private _markdownTestTimer: number | null = null;
   private _markdownTestRunId = 0;
@@ -1862,11 +1869,11 @@ graph TD
   }
 
   get isReadonly() {
-    return this.editor?.doc.isReadonly ?? true;
+    return this.editor?.doc?.isReadonly ?? true;
   }
 
   get revisionTrackingEnabled(): boolean {
-    return this.editor?.doc.revisions.mode === 'track';
+    return this.editor?.doc?.revisions.mode === 'track';
   }
 
   get editorDoc() {
@@ -1874,13 +1881,13 @@ graph TD
   }
 
   get revisionReviewPlugin(): RevisionReviewPlugin | null {
-    return this.editor?.doc.plugins.find(
+    return this.editor?.doc?.plugins.find(
       plugin => plugin instanceof RevisionReviewPlugin,
     ) ?? null;
   }
 
   get paginationPlugin(): PaginationPlugin | null {
-    return this.editor?.doc.plugins.find(
+    return this.editor?.doc?.plugins.find(
       plugin => plugin instanceof PaginationPlugin,
     ) ?? null;
   }
@@ -1902,7 +1909,7 @@ graph TD
   }
 
   get currentTheme() {
-    return this.editor?.doc.theme ?? 'light';
+    return this.editor?.doc?.theme ?? 'light';
   }
 
   get collabStatus() {
@@ -1987,7 +1994,7 @@ graph TD
 
   private getFocusedEditableBlock(): EditableBlockComponent | null {
     const editor = this.editor;
-    if (!editor?.doc.isInitialized) return null;
+    if (!editor?.doc?.isInitialized) return null;
     const sel = editor.doc.selection.value;
     if (!sel) return null;
     const block = sel.firstBlock;
@@ -2002,9 +2009,7 @@ graph TD
 
     this._selectionSub?.unsubscribe();
     this._selectionSub = editor.doc.selection.changeObserve().subscribe(selection => {
-      this.zone.run(() => {
-        this._syncSelectionData(selection);
-      });
+      this._syncSelectionData(selection);
     });
     this._syncSelectionData(editor.doc.selection.value);
   }
@@ -2282,12 +2287,10 @@ graph TD
       markdown: {adapterRegistry, profile: 'hybrid'},
     });
     this._agentContextSub = plugin.contextChange$.subscribe(context => {
-      this.zone.run(() => {
-        this.agentContext = context;
-        if (context) this.agentError = null;
-        this.syncAgentDialogState();
-        this.cdr.markForCheck();
-      });
+      this.agentContext = context;
+      if (context) this.agentError = null;
+      this.syncAgentDialogState();
+      this.cdr.markForCheck();
     });
     this.agentContext = plugin.getContext();
   }
@@ -2402,7 +2405,7 @@ graph TD
       this.agentReview = {
         ...this.agentReview,
         canRevertAll: !!this._agentReviewUndoToken &&
-          this.editor?.doc.crud.undoManager.canUndoCapturedItem(this._agentReviewUndoToken) === true,
+          this.editor?.doc?.crud.undoManager.canUndoCapturedItem(this._agentReviewUndoToken) === true,
       };
     }
     componentRef.setInput('review', this.agentReview);
@@ -2511,7 +2514,7 @@ graph TD
 
   async insertAgentMarkdown(markdown: string): Promise<void> {
     const editor = this.editor;
-    if (!editor?.doc.isInitialized || !markdown.trim()) return;
+    if (!editor?.doc?.isInitialized || !markdown.trim()) return;
     if (editor.doc.isReadonly) {
       editor.doc.messageService.warn('文档当前为只读状态，无法插入 AI 回复');
       return;
@@ -2666,8 +2669,8 @@ graph TD
 
   toggleVirtualization() {
     const editor = this.editor;
-    if (this.provider || editor?.doc.isInitialized) {
-      editor?.doc.messageService.warn('虚拟渲染模式只能在文档初始化前切换');
+    if (this.provider || editor?.doc?.isInitialized) {
+      editor?.doc?.messageService.warn('虚拟渲染模式只能在文档初始化前切换');
       return;
     }
     this.virtualizationEnabled = !this.virtualizationEnabled;
@@ -3436,7 +3439,7 @@ graph TD
     this.isMonitorActive = true;
     this.refreshMonitor();
     this._monitorTimer = setInterval(() => {
-      this.zone.run(() => this.refreshMonitor());
+      this.refreshMonitor();
     }, 300);
   }
 
@@ -3677,7 +3680,7 @@ graph TD
   private performRandomOp() {
     const editor = this.editor;
     const session = this._shadowSession;
-    if (!session || !editor?.doc.isInitialized) return;
+    if (!session || !editor?.doc?.isInitialized) return;
     const shadowDoc = session.shadowDoc;
 
     const activeEditableIds = new Set<string>();

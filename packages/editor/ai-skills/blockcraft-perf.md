@@ -2,20 +2,22 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-27
+> Last updated: 2026-12-17
 
 ## Core Performance Principles
 
 BlockCraft is designed for large documents. Key performance mechanisms:
 
-### 1. OnPush Change Detection
+### 1. Pure Zoneless & OnPush Change Detection
 
-ALL block components use `ChangeDetectionStrategy.OnPush`. Angular only re-renders when:
-- `@Input()` references change
-- An event handler runs within the component
-- `changeDetectorRef.markForCheck()` is explicitly called
+BlockCraft runs in **pure Zoneless mode** (zero `NgZone` / zero `zone.js` across the entire package). ALL 162 components use `ChangeDetectionStrategy.OnPush`. Angular re-renders only when:
+- A Signal read in the template (`signal()`, `computed()`, `input()`, `linkedSignal()`) changes
+- An `@Input()` reference changes or a template event handler fires
+- `changeDetectorRef.markForCheck()` is explicitly called (e.g., from Yjs/RxJS observers)
 
-**Rule**: Never use `Default` change detection in block components.
+**Rules**:
+- Never use `Default` change detection in block or UI components.
+- Never inject `NgZone` or call `runOutsideAngular()` / `ngZone.run()`. High-frequency DOM listeners (`pointermove`, `scroll`, `resize`, `requestAnimationFrame`) naturally do not trigger Angular change detection in Zoneless mode; write DOM directly and only notify Angular via Signal updates or `cdr.markForCheck()` when view state actually changes.
 
 Whole-document scaling is applied once at the host surface by
 `doc.viewScale`; do not rewrite font sizes or per-block transforms. Scale
@@ -25,24 +27,16 @@ values back to layout pixels. Host fit-width/fit-page observers should coalesce
 their own resize callbacks (for example with one `requestAnimationFrame`) before
 calling `setScale()`.
 
-### 2. NgZone Optimization
+### 2. Signal-First Reactivity & Zero-Zone High-Frequency Paths
 
-Performance-critical code runs outside Angular's zone:
-
-```typescript
-this.ngZone.runOutsideAngular(() => {
-  // High-frequency operations (mousemove, scroll, etc.)
-  // DOM reads, requestAnimationFrame, setTimeout
-});
-```
-
-Re-enter the zone only when Angular needs to know about changes:
+Prefer Angular 20 Signal APIs (`input()`, `linkedSignal()`, `computed()`, `viewChild()`, `output()`) for component state so Zoneless change detection schedules fine-grained updates automatically:
 
 ```typescript
-this.ngZone.run(() => {
-  // Trigger change detection
-  this.someSignal.set(newValue);
-});
+// High-frequency DOM gestures stay pure DOM — no NgZone needed
+document.addEventListener('pointermove', this.onMove);
+
+// Notify Angular only on committed state changes
+this.committedWidth.set(nextWidth);
 ```
 
 ### 3. Incremental Blot Patching

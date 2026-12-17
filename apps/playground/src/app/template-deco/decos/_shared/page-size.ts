@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, DestroyRef, ElementRef, NgZone, afterNextRender, inject } from '@angular/core'
+import { ChangeDetectorRef, DestroyRef, ElementRef, afterNextRender, inject } from '@angular/core'
 
 /**
  * 物料尺寸的「页宽百分比」换算工具（可缩放块共用）。
@@ -78,13 +78,12 @@ export function observeColumnScale(fromEl: HTMLElement, cb: (scale: number) => v
  * 复合卡片 zoom 的组合式接线：组件字段初始化器 / constructor 里调一行，替代原 WeatherChipBase 的
  * 继承接入（基类继承位让给了排版链，"能力"接线走函数组合）。内部封装三件时序/生命周期事：
  * afterNextRender 后才挂观察器（ngOnInit 时 host 未进 DOM，closest 抓不到列 → zoom 卡 1）、
- * 停止函数交 DestroyRef 成对释放、回调回 zone 并 markForCheck（OnPush 下外部 ResizeObserver 不触发变更检测）。
+ * 停止函数交 DestroyRef 成对释放、回调显式 markForCheck（OnPush / Zoneless 下外部 ResizeObserver 不触发变更检测）。
  * 必须在注入上下文调用——内部依赖 inject()。
  */
 export function wireColumnZoom(apply: (scale: number) => void): void {
-  const zone = inject(NgZone)
   const cdr = inject(ChangeDetectorRef)
   const destroyRef = inject(DestroyRef)
   const el = inject(ElementRef).nativeElement as HTMLElement
-  afterNextRender(() => destroyRef.onDestroy(observeColumnScale(el, s => zone.run(() => { apply(s); cdr.markForCheck() }))))
+  afterNextRender(() => destroyRef.onDestroy(observeColumnScale(el, s => { apply(s); cdr.markForCheck() })))
 }

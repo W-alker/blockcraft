@@ -1,10 +1,12 @@
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  Component, ElementRef,
-  EventEmitter,
+  Component,
+  ElementRef,
   Input,
-  Output, OnDestroy
+  OnDestroy,
+  inject,
+  output,
 } from "@angular/core";
 import {fromEvent, merge, Subject, take, takeUntil} from "rxjs";
 
@@ -54,13 +56,15 @@ export interface ColReorderEndEvent {
     @keyframes bc-table-handle-in {from{opacity:0}to{opacity:1}}
     @media(prefers-reduced-motion:reduce){.handle{animation:none}.handle-line,.handle-grip{transition:none}}
   `],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'contenteditable': 'false',
   }
 })
 export class TableColBarComponent implements OnDestroy {
+  public readonly changeDetectionRef = inject(ChangeDetectorRef);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   private readonly destroy$ = new Subject<void>()
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete() }
 
@@ -84,35 +88,25 @@ export class TableColBarComponent implements OnDestroy {
     this.changeDetectionRef.markForCheck()
   }
 
-  @Output()
-  selectedRangeChange = new EventEmitter<[number, number]>()
+  readonly selectedRangeChange = output<[number, number]>()
 
-  @Output() menuKeyboardFocus = new EventEmitter<void>()
+  readonly menuKeyboardFocus = output<void>()
   onKeyboardClick(event: MouseEvent) {
     if (event.detail !== 0 || this.visibleHandleIndex == null) return
     this.selectedRangeChange.emit([this.visibleHandleIndex, this.visibleHandleIndex])
     this.menuKeyboardFocus.emit()
   }
 
-  @Output()
-  hoveredHandleChange = new EventEmitter<number | null>()
+  readonly hoveredHandleChange = output<number | null>()
 
-  @Output()
-  reorderStart = new EventEmitter<ColReorderStartEvent>()
+  readonly reorderStart = output<ColReorderStartEvent>()
 
-  @Output()
-  reorderMove = new EventEmitter<ColReorderMoveEvent>()
+  readonly reorderMove = output<ColReorderMoveEvent>()
 
-  @Output()
-  reorderEnd = new EventEmitter<ColReorderEndEvent>()
+  readonly reorderEnd = output<ColReorderEndEvent>()
 
   protected _hoveredIndex: number | null = null
 
-  constructor(
-    public readonly changeDetectionRef: ChangeDetectorRef,
-    private host: ElementRef<HTMLElement>
-  ) {
-  }
 
   onHandleEnter(idx: number) {
     if (this.host.nativeElement.classList.contains('reordering')) return

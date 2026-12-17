@@ -5,6 +5,7 @@ import {
   DocPlugin,
   EventListen, getPositionWithOffset
 } from "../../framework";
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {UIEventStateContext, IBlockSnapshot} from "../../framework";
 import {BlockCraftError, downloadFile, ErrorCode, nextTick} from "../../global";
 import {checkIncomingContentSize} from '../../framework/doc/incoming-content';
@@ -179,44 +180,42 @@ export class AttachmentExtensionPlugin extends DocPlugin {
     this._sub.add(this.doc.selection.selectionChange$.subscribe(() => this.syncSelectionToolbar()))
     this.syncSelectionToolbar()
     // Delegated boundary events avoid a listener per attachment and DOM layout reads.
-    this.doc.ngZone.runOutsideAngular(() => {
-      const root = this.doc.root.hostElement
-      this._sub!.add(fromEvent<PointerEvent>(root, 'pointerover').subscribe(event => {
-        if (!this.hoverToolbarEnabled || event.pointerType === 'touch' || event.buttons) return
-        const target = event.target
-        if (!(target instanceof Element)) return
-        const block = this._getAttachmentFromTarget(target)
-        if (!block || this._hoveredBlock === block || (this._selectedBlock && this._selectedBlock !== block)) return
-        if (this._activeBlock === block && this._toolbarRef) {
-          this.clearTimer()
-          this._hoveredBlock = block
-          return
-        }
-        this.closeToolbar()
+    const root = this.doc.root.hostElement
+    this._sub!.add(fromEvent<PointerEvent>(root, 'pointerover').subscribe(event => {
+      if (!this.hoverToolbarEnabled || event.pointerType === 'touch' || event.buttons) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const block = this._getAttachmentFromTarget(target)
+      if (!block || this._hoveredBlock === block || (this._selectedBlock && this._selectedBlock !== block)) return
+      if (this._activeBlock === block && this._toolbarRef) {
+        this.clearTimer()
         this._hoveredBlock = block
-        this._timer = setTimeout(() => {
-          this._timer = null
-          if (!this.hoverToolbarEnabled || this._hoveredBlock !== block || !this._isBlockAlive(block)) return
-          this._openToolbar(block)
-        }, 200)
-      }))
-      // 触屏没有 hover，保留原有点击访问入口。
-      this._sub!.add(fromEvent<PointerEvent>(root, 'pointerup').subscribe(event => {
-        if (event.pointerType !== 'touch' || !(event.target instanceof Element)) return
-        const block = this._getAttachmentFromTarget(event.target)
-        if (!block?.props.url) return
-        this.closeToolbar()
+        return
+      }
+      this.closeToolbar()
+      this._hoveredBlock = block
+      this._timer = setTimeout(() => {
+        this._timer = null
+        if (!this.hoverToolbarEnabled || this._hoveredBlock !== block || !this._isBlockAlive(block)) return
         this._openToolbar(block)
-      }))
-      this._sub!.add(fromEvent<PointerEvent>(root, 'pointerout').subscribe(event => {
-        if (event.pointerType === 'touch') return
-        const block = this._hoveredBlock
-        if (!block || !(event.target instanceof Node) || !block.hostElement.contains(event.target)) return
-        if (event.relatedTarget instanceof Node && block.hostElement.contains(event.relatedTarget)) return
-        this._hoveredBlock = null
-        this._scheduleClose()
-      }))
-    })
+      }, 200)
+    }))
+    // 触屏没有 hover，保留原有点击访问入口。
+    this._sub!.add(fromEvent<PointerEvent>(root, 'pointerup').subscribe(event => {
+      if (event.pointerType !== 'touch' || !(event.target instanceof Element)) return
+      const block = this._getAttachmentFromTarget(event.target)
+      if (!block?.props.url) return
+      this.closeToolbar()
+      this._openToolbar(block)
+    }))
+    this._sub!.add(fromEvent<PointerEvent>(root, 'pointerout').subscribe(event => {
+      if (event.pointerType === 'touch') return
+      const block = this._hoveredBlock
+      if (!block || !(event.target instanceof Node) || !block.hostElement.contains(event.target)) return
+      if (event.relatedTarget instanceof Node && block.hostElement.contains(event.relatedTarget)) return
+      this._hoveredBlock = null
+      this._scheduleClose()
+    }))
     const stateChange$ = this.doc.readonlyManager?.stateChange$
     if (stateChange$) {
       this._sub.add(stateChange$.subscribe(() => {
@@ -287,13 +286,14 @@ export class AttachmentExtensionPlugin extends DocPlugin {
       this._closeToolbar$.next()
     })
 
-    componentRef.instance.onItemClick.pipe(takeUntil(this._closeToolbar$)).subscribe(v => {
+    outputToObservable(componentRef.instance.onItemClick).pipe(takeUntil(this._closeToolbar$)).subscribe(v => {
       if (!this._isBlockAlive(attachmentBlock)) {
         this.closeToolbar()
         return
       }
       const readonly = this._isReadonly(attachmentBlock)
-      switch (v.name) {
+      const name = v.name;
+      switch (name) {
         case 'rename':
           if (readonly || !this._isCanUse(attachmentBlock)) return
           this.closeToolbar()
@@ -312,26 +312,24 @@ export class AttachmentExtensionPlugin extends DocPlugin {
           this.doc.crud.deleteBlockById(attachmentBlock.id)
           break
         default:
-          void this.runExtraAction(v.name, attachmentBlock)
+          void this.runExtraAction(name, attachmentBlock)
           break
       }
     })
-    this.doc.ngZone.runOutsideAngular(() => {
-      fromEvent(overlayRef.overlayElement, 'pointerenter').pipe(takeUntil(this._closeToolbar$))
-        .subscribe(() => this.clearTimer())
-      fromEvent(overlayRef.overlayElement, 'pointerleave').pipe(takeUntil(this._closeToolbar$))
-        .subscribe(() => this._scheduleClose())
-      fromEvent<PointerEvent>(overlayRef.overlayElement.ownerDocument, 'pointerdown')
-        .pipe(takeUntil(this._closeToolbar$)).subscribe(event => {
-          if (!(event.target instanceof Node) || overlayRef.overlayElement.contains(event.target) ||
-            attachmentBlock.hostElement.contains(event.target)) return
-          this.closeToolbar()
-        })
-      fromEvent<KeyboardEvent>(overlayRef.overlayElement.ownerDocument, 'keydown')
-        .pipe(takeUntil(this._closeToolbar$)).subscribe(event => {
-          if (event.key === 'Escape') this.closeToolbar()
-        })
-    })
+    fromEvent(overlayRef.overlayElement, 'pointerenter').pipe(takeUntil(this._closeToolbar$))
+      .subscribe(() => this.clearTimer())
+    fromEvent(overlayRef.overlayElement, 'pointerleave').pipe(takeUntil(this._closeToolbar$))
+      .subscribe(() => this._scheduleClose())
+    fromEvent<PointerEvent>(overlayRef.overlayElement.ownerDocument, 'pointerdown')
+      .pipe(takeUntil(this._closeToolbar$)).subscribe(event => {
+        if (!(event.target instanceof Node) || overlayRef.overlayElement.contains(event.target) ||
+          attachmentBlock.hostElement.contains(event.target)) return
+        this.closeToolbar()
+      })
+    fromEvent<KeyboardEvent>(overlayRef.overlayElement.ownerDocument, 'keydown')
+      .pipe(takeUntil(this._closeToolbar$)).subscribe(event => {
+        if (event.key === 'Escape') this.closeToolbar()
+      })
   }
 
   private _scheduleClose() {
@@ -460,11 +458,11 @@ export class AttachmentExtensionPlugin extends DocPlugin {
       this._setRenamingHighlight(block, true)
     })
 
-    merge(overlayRef.backdropClick(), componentRef.instance.cancel).pipe(takeUntil(close$)).subscribe(() => {
+    merge(overlayRef.backdropClick(), outputToObservable(componentRef.instance.cancel)).pipe(takeUntil(close$)).subscribe(() => {
       close()
     })
 
-    componentRef.instance.valueChange.pipe(takeUntil(close$)).subscribe(v => {
+    outputToObservable(componentRef.instance.valueChange).pipe(takeUntil(close$)).subscribe(v => {
       close()
       if (!this._isBlockAlive(block)) return
       if (this._isReadonly(block)) return

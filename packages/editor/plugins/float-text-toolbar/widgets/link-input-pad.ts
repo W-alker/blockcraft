@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  Component, DestroyRef,
+  Component,
+  DestroyRef,
   ElementRef,
-  EventEmitter, HostListener, Input,
-  Output,
-  ViewChild
+  inject,
+  output,
+  viewChild,
+  input
 } from "@angular/core";
 import {CsButtonComponent} from "@cses/ui";
 import {isUrl} from "../../../global";
@@ -13,7 +15,7 @@ import {isUrl} from "../../../global";
 @Component({
   selector: 'link-input-pad',
   template: `
-    @if (showTextInput) {
+    @if (showTextInput()) {
       <label>显示文本
         <input #textElement type="text" [value]="textValue" (input)="textValue = $any($event.target).value"
           placeholder="输入链接文本" (keydown.enter)="submitValue($event)" (keydown.escape)="closePad($event)" />
@@ -64,30 +66,29 @@ import {isUrl} from "../../../global";
       }
     }
   `],
-  standalone: true,
   imports: [
     CsButtonComponent,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(mousedown)': 'onMouseDown($event)',
+  }
 })
 export class LinkInputPad {
-  constructor(
-    private cdr: ChangeDetectorRef,
-    public readonly destroyRef: DestroyRef
-  ) {
-  }
+  private cdr = inject(ChangeDetectorRef);
+  public readonly destroyRef = inject(DestroyRef);
 
-  @Output() onCancel = new EventEmitter<void>()
-  @Output() onConfirm = new EventEmitter<string>()
+
+  readonly onCancel = output<void>()
+  readonly onConfirm = output<string>()
 
   // Optional insertion fields; range callers keep their URL-only event contract.
-  @Input() showTextInput = false
+  readonly showTextInput = input(false);
   textValue = ''
 
-  @ViewChild('inputElement', {read: ElementRef}) inputElement!: ElementRef<HTMLInputElement>;
-  @ViewChild('textElement', {read: ElementRef}) textElement?: ElementRef<HTMLInputElement>;
+  readonly inputElement = viewChild<unknown, ElementRef<HTMLInputElement>>('inputElement', { read: ElementRef });
+  readonly textElement = viewChild<unknown, ElementRef<HTMLInputElement>>('textElement', { read: ElementRef });
 
-  @HostListener('mousedown', ['$event'])
   onMouseDown($event: MouseEvent) {
     if($event.eventPhase !== 2) return
     $event.preventDefault()
@@ -97,21 +98,21 @@ export class LinkInputPad {
   isValid = true
 
   ngAfterViewInit() {
-    (this.textElement ?? this.inputElement).nativeElement.focus()
+    (this.textElement() ?? this.inputElement())?.nativeElement.focus()
   }
 
   onInput($event: Event) {
-    this.isValid = isUrl(this.inputElement.nativeElement.value)
+    this.isValid = isUrl(this.inputElement()!.nativeElement.value)
     this.cdr.markForCheck()
   }
 
   submitValue(e: Event) {
     e.preventDefault()
     e.stopPropagation()
-    const url = this.inputElement.nativeElement.value.trim()
+    const url = this.inputElement()!.nativeElement.value.trim()
     this.isValid = isUrl(url)
     this.cdr.markForCheck()
-    if (!this.isValid || (this.showTextInput && !this.textValue.trim())) return
+    if (!this.isValid || (this.showTextInput() && !this.textValue.trim())) return
     this.onConfirm.emit(url)
   }
 

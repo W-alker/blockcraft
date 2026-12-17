@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, output } from "@angular/core";
 import { BcFloatToolbarComponent } from '../../../components/float-toolbar/float-toolbar';
 import { BcFloatToolbarItemComponent } from '../../../components/float-toolbar/float-toolbar-item';
 import { IMermaidType, MermaidViewMode } from "../types";
@@ -8,11 +8,10 @@ import { IMermaidType, MermaidViewMode } from "../types";
   template: `
     <bc-float-toolbar (onItemClick)="onItemClicked($event)" direction="column">
       @for (item of viewModes; track item) {
-        <bc-float-toolbar-item [name]="item" [active]="viewMode===item">{{ viewModeMap[item] }}</bc-float-toolbar-item>
+        <bc-float-toolbar-item [name]="item" [active]="viewMode()===item">{{ viewModeMap[item] }}</bc-float-toolbar-item>
       }
     </bc-float-toolbar>
   `,
-  standalone: true,
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent
@@ -20,11 +19,9 @@ import { IMermaidType, MermaidViewMode } from "../types";
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MermaidViewSwitchComponent {
-  @Input()
-  viewMode?: MermaidViewMode
+  readonly viewMode = input<MermaidViewMode | undefined>(undefined)
 
-  @Output()
-  itemClicked = new EventEmitter<MermaidViewMode>()
+  readonly itemClicked = output<MermaidViewMode>()
 
   viewModes: MermaidViewMode[] = ['text', 'graph', 'default'];
 

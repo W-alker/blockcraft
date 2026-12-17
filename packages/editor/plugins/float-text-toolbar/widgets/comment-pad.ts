@@ -3,10 +3,10 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  EventEmitter, inject,
-  Input,
-  Output,
-  ViewChild
+  inject,
+  output,
+  viewChild,
+  input
 } from "@angular/core";
 import {FormsModule} from "@angular/forms";
 import {ISelectionJSON} from "../../../framework";
@@ -92,7 +92,6 @@ import {ISelectionJSON} from "../../../framework";
       }
     }
   `],
-  standalone: true,
   imports: [
     FormsModule,
   ],
@@ -105,25 +104,19 @@ export class CommentPad {
     return this._value;
   }
 
-  @Input()
-  commentId?: string
+  readonly commentId = input<string>();
 
-  @Input()
-  selection!: ISelectionJSON
+  readonly selection = input.required<ISelectionJSON>();
 
-  @Input({required: true})
-  doc!: BlockCraft.Doc
+  readonly doc = input.required<BlockCraft.Doc>();
 
-  @Input()
-  close!: () => void
+  readonly close = input.required<() => void>();
 
-  @Output()
-  addComment: EventEmitter<string> = new EventEmitter<string>();
+  readonly addComment = output<string>();
 
-  @Output()
-  onCancel: EventEmitter<void> = new EventEmitter<void>();
+  readonly onCancel = output<void>();
 
-  @ViewChild('inputEle', {read: ElementRef}) inputEle!: ElementRef<HTMLInputElement>;
+  readonly inputEle = viewChild<unknown, ElementRef<HTMLInputElement>>('inputEle', { read: ElementRef });
 
   public readonly destroyRef = inject(DestroyRef)
 
@@ -135,7 +128,7 @@ export class CommentPad {
   }
 
   focus() {
-    this.inputEle.nativeElement.focus()
+    this.inputEle()!.nativeElement.focus()
   }
 
   onSubmit() {

@@ -82,42 +82,42 @@ const THUMB_STYLES = [`
     :host(.is-none) .mtl-border-thumb { border-color: var(--cs-color-border, #dee0e3); }
 `];
 
-@Component({ selector: 'mtl-bd-none', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-none', changeDetection: ChangeDetectionStrategy.OnPush,
     host: { class: 'is-none' }, template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderNoneThumb {
     /** 唯一一个不画自己取值的缩略图：`0px` 画出来就是一片空白（理由见 THUMB_STYLES 上方）。 */
     protected readonly b = { bw: '1px', bs: 'dashed' };
 }
 
-@Component({ selector: 'mtl-bd-thin', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-thin', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderThinThumb { protected readonly b = splitBorder(BORDER_LOOKS.Thin); }
 
-@Component({ selector: 'mtl-bd-medium', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-medium', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderMediumThumb { protected readonly b = splitBorder(BORDER_LOOKS.Medium); }
 
-@Component({ selector: 'mtl-bd-thick', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-thick', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderThickThumb { protected readonly b = splitBorder(BORDER_LOOKS.Thick); }
 
-@Component({ selector: 'mtl-bd-dashed-thin', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-dashed-thin', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderDashedThinThumb { protected readonly b = splitBorder(BORDER_LOOKS.DashedThin); }
 
-@Component({ selector: 'mtl-bd-dashed', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-dashed', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderDashedThumb { protected readonly b = splitBorder(BORDER_LOOKS.Dashed); }
 
-@Component({ selector: 'mtl-bd-dotted-thin', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-dotted-thin', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderDottedThinThumb { protected readonly b = splitBorder(BORDER_LOOKS.DottedThin); }
 
-@Component({ selector: 'mtl-bd-dotted', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-dotted', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderDottedThumb { protected readonly b = splitBorder(BORDER_LOOKS.Dotted); }
 
-@Component({ selector: 'mtl-bd-double', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'mtl-bd-double', changeDetection: ChangeDetectionStrategy.OnPush,
     template: THUMB_TEMPLATE, styles: THUMB_STYLES })
 export class BorderDoubleThumb { protected readonly b = splitBorder(BORDER_LOOKS.Double); }
 

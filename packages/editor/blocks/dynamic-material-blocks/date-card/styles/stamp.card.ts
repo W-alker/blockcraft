@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { todayParts } from '../date-card-parts.util';
 import type { DateParts } from '../date-card-parts.util';
 import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
@@ -17,30 +17,29 @@ import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
  */
 @Component({
     selector: 'dc-stamp',
-    standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
     styleUrl: './stamp.card.scss',
     template: `
         <div class="card">
             <span class="card__ring">
                 <span class="card__mon">
-                    <span>{{ parts['MMM'] }}</span>
-                    @if (year) { <span>{{ parts['YYYY'] }}</span> }
+                    <span>{{ parts()['MMM'] }}</span>
+                    @if (year) { <span>{{ parts()['YYYY'] }}</span> }
                 </span>
-                <span class="card__day">{{ parts['D'] }}</span>
+                <span class="card__day">{{ parts()['D'] }}</span>
                 <!-- 星期没了整行消失，但**卡片不变矮**：外圈是 aspect-ratio: 1 钉死的正圆，
                      内容少一行只是更居中一点。所以这一档不需要 arByVariant。 -->
-                @if (week) { <span class="card__week">{{ parts['EEE'] }}</span> }
+                @if (week) { <span class="card__week">{{ parts()['EEE'] }}</span> }
             </span>
         </div>
     `
 })
 export class StampCardComponent {
     /** 缺省画当天：模板态、缩略图两条路径都靠它，渲染态才会由宿主传定格值。 */
-    @Input() parts: DateParts = todayParts();
+    readonly parts = input<DateParts>(todayParts());
     /** 格式档。缺省完整档——同上，缩略图那条路径一个 input 都不传。 */
-    @Input() format: string = DATE_FORMATS.Full;
+    readonly format = input<string>(DATE_FORMATS.Full);
     /** 模板里的两个显隐口。走 getter 而不是在模板里调函数：脏值回落的口径收在 util 一处。 */
-    protected get week(): boolean { return showsWeek(this.format); }
-    protected get year(): boolean { return showsYear(this.format); }
+    protected get week(): boolean { return showsWeek(this.format()); }
+    protected get year(): boolean { return showsYear(this.format()); }
 }

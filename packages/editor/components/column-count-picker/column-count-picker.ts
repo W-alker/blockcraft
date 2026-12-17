@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, EventEmitter, Input, Output} from "@angular/core";
+import { ChangeDetectionStrategy, Component, output, input } from "@angular/core";
 
 export interface IColumnCountPickedEvent {
   count: number
@@ -20,7 +20,6 @@ export interface IColumnCountPickedEvent {
       <div class="bc-column-count-picker-hint">{{ hintText }}</div>
     </div>
   `,
-  standalone: true,
   styles: [`
     :host {
       display: block;
@@ -75,44 +74,41 @@ export interface IColumnCountPickedEvent {
   }
 })
 export class BcColumnCountPickerComponent {
-  @Input()
-  minCount = 1
+  readonly minCount = input(1);
 
-  @Input()
-  maxCount = 8
+  readonly maxCount = input(8);
 
-  @Input()
-  emptyHint = '拖动选择分栏列数'
+  readonly emptyHint = input('拖动选择分栏列数'
+/** 当前栏数（打开时回显高亮）；0 表示无当前值 */
+);
 
   /** 当前栏数（打开时回显高亮）；0 表示无当前值 */
-  @Input()
-  current = 0
+  readonly current = input(0);
 
-  @Output()
-  pick = new EventEmitter<IColumnCountPickedEvent>()
+  readonly pick = output<IColumnCountPickedEvent>()
 
   /** 鼠标悬停预览的栏数；0 表示未悬停 */
   private _hovering = 0
 
   /** 高亮栏数：悬停时取悬停值，否则回显当前值 */
   get activeCount() {
-    return this._hovering || this.current
+    return this._hovering || this.current()
   }
 
   get counts() {
-    const min = Math.max(1, Math.floor(this.minCount) || 1)
-    const max = Math.max(min, Math.floor(this.maxCount) || min)
+    const min = Math.max(1, Math.floor(this.minCount()) || 1)
+    const max = Math.max(min, Math.floor(this.maxCount()) || min)
     return Array.from({length: max - min + 1}, (_, i) => min + i)
   }
 
   get hintText() {
     if (this._hovering) {
       // 已有分栏（current ≥ 2）内悬停到 1 列时，提示这是"取消分栏"
-      if (this._hovering === 1 && this.current >= 2) return '取消分栏'
+      if (this._hovering === 1 && this.current() >= 2) return '取消分栏'
       return `${this._hovering} 列`
     }
-    if (this.current > 0) return `当前 ${this.current} 列`
-    return this.emptyHint
+    if (this.current() > 0) return `当前 ${this.current()} 列`
+    return this.emptyHint()
   }
 
   onMouseDown(evt: MouseEvent) {

@@ -161,7 +161,6 @@ export interface DemoCoverBlockModel extends NoEditableBlockNative {
 
     }
   `],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DemoCoverBlockComponent extends BaseBlockComponent<DemoCoverBlockModel> {

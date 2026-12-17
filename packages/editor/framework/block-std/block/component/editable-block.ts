@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostBinding } from "@angular/core";
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import { BaseBlockComponent } from "./base-block";
 import { EditableBlockNative } from "../../reactive";
 import * as Y from 'yjs'
@@ -14,8 +14,14 @@ import {BlockReadonlyOperation} from "../../../doc/block-readonly.types";
   selector: 'editable-block',
   template: ``,
   styles: [``],
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.text-align]': 'textAlign',
+    '[style.text-align-last]': 'textAlignLast',
+    '[style.text-justify]': 'textJustify',
+    '[attr.data-bc-text-align]': 'justifiedTextAlignment',
+    '[attr.data-heading]': 'heading',
+  }
 })
 export class EditableBlockComponent<Model extends EditableBlockNative = EditableBlockNative> extends BaseBlockComponent<Model> {
   plainTextOnly = false
@@ -143,30 +149,25 @@ export class EditableBlockComponent<Model extends EditableBlockNative = Editable
     }
   }
 
-  @HostBinding('style.text-align')
   get textAlign() {
     const align = this.props.textAlign
     if (this.plainTextOnly) return align === 'justify' || align === 'distributed' ? '' : align
     return paragraphAlignmentStyles(align).textAlign
   }
 
-  @HostBinding('style.text-align-last')
   get textAlignLast() {
     return paragraphAlignmentStyles(this.plainTextOnly ? undefined : this.props.textAlign).textAlignLast
   }
 
-  @HostBinding('style.text-justify')
   get textJustify() {
     return paragraphAlignmentStyles(this.plainTextOnly ? undefined : this.props.textAlign).textJustify
   }
 
-  @HostBinding('attr.data-bc-text-align')
   get justifiedTextAlignment() {
     const align = this.plainTextOnly ? undefined : this.props.textAlign
     return align === 'justify' || align === 'distributed' ? align : null
   }
 
-  @HostBinding('attr.data-heading')
   get heading() {
     return this.plainTextOnly ? undefined : this._native.props['heading']
   }

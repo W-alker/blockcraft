@@ -1,6 +1,14 @@
 import {
-  AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component,
-  ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild,
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  OnDestroy,
+  inject,
+  output,
+  viewChild,
+  input
 } from "@angular/core";
 import {CsButtonComponent} from "@cses/ui";
 // @ts-ignore
@@ -78,36 +86,36 @@ import katex from 'katex';
       color: var(--bc-color-lighter);
     }
   `],
-  standalone: true,
   imports: [CsButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class FormulaBlockToolbar implements AfterViewInit, OnDestroy {
-  @Input() block!: BlockCraft.IBlockComponents['formula'];
-  @Input() doc!: BlockCraft.Doc;
-  @Input() initialLatex = '';
-  @Output() confirm = new EventEmitter<string>();
+  private cdr = inject(ChangeDetectorRef);
 
-  @ViewChild('preview') preview!: ElementRef<HTMLElement>;
-  @ViewChild('latexInput') latexInput!: ElementRef<HTMLTextAreaElement>;
+  readonly block = input.required<BlockCraft.IBlockComponents['formula']>();
+  readonly doc = input.required<BlockCraft.Doc>();
+  readonly initialLatex = input('');
+  readonly confirm = output<string>();
+
+  readonly preview = viewChild<ElementRef<HTMLElement>>('preview');
+  readonly latexInput = viewChild<ElementRef<HTMLTextAreaElement>>('latexInput');
 
   latex = '';
   private _destroyed = false;
   private _focusTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private cdr: ChangeDetectorRef) {}
 
   ngAfterViewInit() {
     this._destroyed = false;
-    this.latex = this.initialLatex || this.block?.props?.latex || '';
+    this.latex = this.initialLatex() || this.block()?.props?.latex || '';
     this.cdr.detectChanges();
     this.renderPreview();
     this._focusTimer = setTimeout(() => {
       this._focusTimer = null;
       if (this._destroyed) return;
-      this.latexInput?.nativeElement.focus();
-      const len = this.latexInput?.nativeElement.value.length || 0;
-      this.latexInput?.nativeElement.setSelectionRange(len, len);
+      this.latexInput()?.nativeElement.focus();
+      const len = this.latexInput()?.nativeElement.value.length || 0;
+      this.latexInput()?.nativeElement.setSelectionRange(len, len);
     });
   }
 
@@ -129,8 +137,8 @@ export class FormulaBlockToolbar implements AfterViewInit, OnDestroy {
   }
 
   private renderPreview() {
-    if (!this.preview?.nativeElement) return;
-    const el = this.preview.nativeElement;
+    if (!this.preview()?.nativeElement) return;
+    const el = this.preview()!.nativeElement;
     if (!this.latex) { el.innerHTML = ''; return; }
     try {
       katex.render(this.latex, el, { displayMode: true, throwOnError: false, output: 'mathml' });

@@ -1,5 +1,5 @@
 import {normalizeWordArtSnapshotProps} from "./word-art.types";
-import { Component, CUSTOM_ELEMENTS_SCHEMA } from "@angular/core";
+import { Component, CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import * as Y from "yjs";
 import {
@@ -30,7 +30,7 @@ import {
     <div data-blockcraft-root="true" style="--bc-active-color: #1677ff; --bc-bg-primary: white">
       <div
         class="word-art-block"
-        [class.word-art-block--object-selected]="objectSelected"
+        [class.word-art-block--object-selected]="objectSelected()"
       >
         <div #surface class="word-art-block__surface">
           <bc-object-corner-controls [block]="block" [movable]="true" />
@@ -43,7 +43,7 @@ import {
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 class WordArtTransformVisibilityHarness {
-  objectSelected = true;
+  objectSelected = signal(true);
   block = {} as BlockCraft.BlockComponent;
 }
 
@@ -197,7 +197,7 @@ describe("Word art block domain", () => {
     expect(getComputedStyle(resizer).display).toBe("block");
     expect(getComputedStyle(corners).display).toBe("none");
 
-    fixture.componentInstance.objectSelected = false;
+    fixture.componentInstance.objectSelected.set(false);
     fixture.detectChanges();
     // 模型正文聚焦时入口一同出现，选中缩放控件仍保持隐藏。
     corners.closest('.word-art-block')!.classList.add('focused');

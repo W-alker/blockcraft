@@ -1,4 +1,4 @@
-import {TestBed, fakeAsync, tick} from '@angular/core/testing';
+import {TestBed} from '@angular/core/testing';
 import {Subject} from 'rxjs';
 import {MaterialToolbarComponent} from './material-toolbar.component';
 
@@ -41,20 +41,31 @@ describe('MaterialToolbarComponent', () => {
     expect(fixture.nativeElement.querySelector('[aria-label="日期设置"]')).toBeNull();
   });
 
-  it('refreshes limits after sibling reorder and releases subscriptions on destroy', fakeAsync(() => {
-    const {fixture, placement, updates} = setup();
-    fixture.nativeElement.querySelector('[aria-label="布局"]').click();
-    fixture.detectChanges();
-    const button = fixture.nativeElement.querySelector('[aria-label="上移一层"]') as HTMLButtonElement;
-    expect(button.disabled).toBeFalse();
-    placement.canMoveForward = () => false;
-    updates.next();
-    tick();
-    fixture.detectChanges();
-    expect(button.disabled).toBeTrue();
-    fixture.destroy();
-    expect(updates.observed).toBeFalse();
-  }));
+  it('refreshes limits after sibling reorder and releases subscriptions on destroy', () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate();
+    let fixture: ReturnType<typeof setup>['fixture'] | undefined;
+    try {
+      const h = setup();
+      fixture = h.fixture;
+      const {placement, updates} = h;
+      fixture.nativeElement.querySelector('[aria-label="布局"]').click();
+      fixture.detectChanges();
+      const button = fixture.nativeElement.querySelector('[aria-label="上移一层"]') as HTMLButtonElement;
+      expect(button.disabled).toBeFalse();
+      placement.canMoveForward = () => false;
+      updates.next();
+      jasmine.clock().tick(0);
+      fixture.detectChanges();
+      expect(button.disabled).toBeTrue();
+      fixture.destroy();
+      fixture = undefined;
+      expect(updates.observed).toBeFalse();
+    } finally {
+      fixture?.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
   for (const boundary of ['readonly', 'locked', 'deleted', 'replaced', 'grouped', 'flow', 'edge']) {
     it(`rejects a stale action after target becomes ${boundary}`, () => {

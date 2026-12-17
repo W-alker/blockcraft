@@ -3,8 +3,9 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
-  ViewChild,
   AfterViewInit,
+  inject,
+  viewChild,
 } from "@angular/core";
 import {BaseBlockComponent} from "../../framework";
 import {FormulaBlockModel} from "./index";
@@ -17,15 +18,13 @@ import katex from 'katex';
       <div class="formula-display" #formulaDisplay></div>
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class FormulaBlockComponent extends BaseBlockComponent<FormulaBlockModel> implements AfterViewInit {
-  @ViewChild('formulaDisplay') formulaDisplay!: ElementRef<HTMLElement>;
+  private cdr = inject(ChangeDetectorRef);
 
-  constructor(private cdr: ChangeDetectorRef) {
-    super();
-  }
+  readonly formulaDisplay = viewChild<ElementRef<HTMLElement>>('formulaDisplay');
+
 
   override ngAfterViewInit() {
     super.ngAfterViewInit();
@@ -37,20 +36,20 @@ export class FormulaBlockComponent extends BaseBlockComponent<FormulaBlockModel>
   }
 
   renderFormula() {
-    if (!this.formulaDisplay?.nativeElement) return;
+    if (!this.formulaDisplay()?.nativeElement) return;
     const latex = this.props.latex || '';
     if (!latex) {
-      this.formulaDisplay.nativeElement.innerHTML = '<span class="formula-placeholder"><span class="formula-placeholder-icon">T<sub>E</sub>X</span> 添加数学公式</span>';
+      this.formulaDisplay()!.nativeElement.innerHTML = '<span class="formula-placeholder"><span class="formula-placeholder-icon">T<sub>E</sub>X</span> 添加数学公式</span>';
       return;
     }
     try {
-      katex.render(latex, this.formulaDisplay.nativeElement, {
+      katex.render(latex, this.formulaDisplay()!.nativeElement, {
         displayMode: true,
         throwOnError: false,
         output: 'mathml',
       });
     } catch {
-      this.formulaDisplay.nativeElement.textContent = latex;
+      this.formulaDisplay()!.nativeElement.textContent = latex;
     }
   }
 }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { todayParts } from '../date-card-parts.util';
 import type { DateParts } from '../date-card-parts.util';
 import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
@@ -16,24 +16,23 @@ import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
  */
 @Component({
     selector: 'dc-calendar',
-    standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="card">
             <div class="card__sheet">
                 <div class="card__band"></div>
                 <div class="card__body">
-                    <div class="card__day">{{ parts['D'] }}</div>
+                    <div class="card__day">{{ parts()['D'] }}</div>
                     <!-- 月份恒在，星期跟着格式档走。拆成两个 span 而不是拼一个插值串：
                          分隔线由 CSS 的相邻兄弟规则画（见 scss），星期没了分隔线自然一起没，
                          不会留下一个孤零零的「Aug /」。 -->
                     <div class="card__sub">
-                        <span>{{ parts['MMM'] }}</span>
+                        <span>{{ parts()['MMM'] }}</span>
                         <!-- ddd（周四）而非 dddd（星期四）：原型这一行是短式，且这个字号下长式会顶到卡片边 -->
-                        @if (week) { <span>{{ parts['ddd'] }}</span> }
+                        @if (week) { <span>{{ parts()['ddd'] }}</span> }
                     </div>
                     @if (year) {
-                        <div class="card__ym">{{ parts['YYYY'] }} 年 {{ parts['M'] }} 月</div>
+                        <div class="card__ym">{{ parts()['YYYY'] }} 年 {{ parts()['M'] }} 月</div>
                     }
                 </div>
             </div>
@@ -43,11 +42,11 @@ import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
 })
 export class CalendarCardComponent {
     /** 缺省当天：面板 outlet 缩略图时不传任何 input，示例数据只能由组件自己兜。 */
-    @Input() parts: DateParts = todayParts();
+    readonly parts = input<DateParts>(todayParts());
     /** 格式档。缺省完整档——同上，缩略图那条路径一个 input 都不传。 */
-    @Input() format: string = DATE_FORMATS.Full;
+    readonly format = input<string>(DATE_FORMATS.Full);
 
     /** 模板里的两个显隐口。走 getter 而不是在模板里调函数：脏值回落的口径收在 util 一处。 */
-    protected get week(): boolean { return showsWeek(this.format); }
-    protected get year(): boolean { return showsYear(this.format); }
+    protected get week(): boolean { return showsWeek(this.format()); }
+    protected get year(): boolean { return showsYear(this.format()); }
 }

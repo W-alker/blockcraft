@@ -1,4 +1,5 @@
 import {STICKER_TOOLBAR_INTERACTION} from './interaction-config'
+import { outputToObservable } from '@angular/core/rxjs-interop';
 export {STICKER_TOOLBAR_INTERACTION} from './interaction-config'
 import {fromEvent, Subject, Subscription, takeUntil, type Observable} from 'rxjs'
 import {DocPlugin, getPositionWithOffset} from '../../framework'
@@ -110,7 +111,7 @@ export class StickerToolbarPlugin extends DocPlugin {
     const options = INLINE_OBJECT_LAYOUT_OPTIONS.filter(({value}) =>
       this.doc.placement.supportsObjectLayout(block, isInlineWrapLayoutValue(value) ? 'inline' : value))
     componentRef.setInput('layoutOptions', options)
-    componentRef.instance.onItemClicked.pipe(takeUntil(this.close$)).subscribe(item => {
+    outputToObservable(componentRef.instance.onItemClicked).pipe(takeUntil(this.close$)).subscribe(item => {
       const layout = options.find(option => option.value === item.value)?.value
       if (item.name !== 'object-layout' || !layout) return
       if (!this.isWritable(block)) { this.close(); return }

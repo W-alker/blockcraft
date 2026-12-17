@@ -1,6 +1,14 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input,
-  Output, ViewChild, signal, inject, NgZone, type OnChanges, type OnInit, type OnDestroy, type SimpleChanges, type AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  ElementRef,
+  Input,
+  signal,
+  untracked,
+  output,
+  viewChild,
+  input
 } from '@angular/core';
 import {CsTooltipDirective} from '@cses/ui';
 import {Subject, type Subscription} from 'rxjs';
@@ -34,17 +42,16 @@ export class FloatingToolbarState {
 /** 可投影任意工具条；收起时保留一个可键盘操作的展开入口。 */
 @Component({
   selector: 'bc-floating-toolbar',
-  standalone: true,
   imports: [CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {contenteditable: 'false'},
   template: `
-    <div class="floating-toolbar" [class.floating-toolbar--left]="side === 'left'"
+    <div class="floating-toolbar" [class.floating-toolbar--left]="side() === 'left'"
          [class.floating-toolbar--constrained]="constrainHeight"
          [attr.data-bc-toolbar-collapsed]="state.collapsed()">
       <button #toggle type="button" class="floating-toolbar__toggle"
-              [attr.aria-label]="(state.collapsed() ? '展开' : '收起') + label"
-              [csTooltip]="(state.collapsed() ? '展开' : '收起') + label"
+              [attr.aria-label]="(state.collapsed() ? '展开' : '收起') + label()"
+              [csTooltip]="(state.collapsed() ? '展开' : '收起') + label()"
               [attr.aria-expanded]="!state.collapsed()" (click)="state.toggle()">
         <i class="bc_icon" [class.bc_plus]="state.collapsed()"
            [class.bc_minus]="!state.collapsed()" aria-hidden="true"></i>
@@ -70,48 +77,57 @@ export class FloatingToolbarState {
     @media(pointer:coarse){.floating-toolbar{gap:3px}.floating-toolbar__toggle{width:34px;height:34px;margin:0}.floating-toolbar__toggle::before{inset:0}}
   `,
 })
-export class FloatingToolbarComponent implements OnChanges, OnInit, AfterViewInit, OnDestroy {
-  @Input() state = new FloatingToolbarState();
-  @Input() label = '对象工具栏';
-  @Input() side: 'left' | 'right' = 'right';
+export class FloatingToolbarComponent {
+  private readonly _state = signal(new FloatingToolbarState());
+  @Input()
+  set state(value: FloatingToolbarState) { this._state.set(value); }
+  get state(): FloatingToolbarState { return this._state(); }
+
+  readonly label = input('对象工具栏');
+  readonly side = input<'left' | 'right'>('right');
+
+  private readonly _constrainHeight = signal(false);
   /** 接入按可用空间限高的 Overlay 时，仅内容区滚动，保留顶部开关。 */
-  @Input() constrainHeight = false;
+  @Input()
+  set constrainHeight(value: boolean) { this._constrainHeight.set(value); }
+  get constrainHeight(): boolean { return this._constrainHeight(); }
+
   /** 包括程序切换，宿主可在此提交输入、关闭面板并清理临时预览。 */
-  @Output() readonly collapsedChange = new EventEmitter<boolean>();
-  @ViewChild('toggle') private toggleButton?: ElementRef<HTMLButtonElement>;
-  @ViewChild('content') private content?: ElementRef<HTMLElement>;
-  private subscription?: Subscription;
-  private readonly zone = inject(NgZone);
+  readonly collapsedChange = output<boolean>();
+  private readonly toggleButton = viewChild<ElementRef<HTMLButtonElement>>('toggle');
+  private readonly content = viewChild<ElementRef<HTMLElement>>('content');
   private boundsOwner?: HTMLElement;
   private boundsObserver?: MutationObserver;
   private boundsFrame: number | null = null;
-  private viewReady = false;
 
-  ngOnInit(): void {
-    if (!this.subscription) this.bindState();
-  }
+  private readonly _bindStateEffect = effect(onCleanup => {
+    const state = this._state();
+    const sub: Subscription = state.changes$.subscribe(collapsed => this.onCollapsedChange(collapsed));
+    untracked(() => {
+      if (state.collapsed()) this.onCollapsedChange(true);
+    });
+    onCleanup(() => sub.unsubscribe());
+  });
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['state']) this.bindState();
-    if (changes['constrainHeight'] && this.viewReady) this.bindBounds();
-  }
-
-  ngAfterViewInit(): void {
-    this.viewReady = true;
-    this.bindBounds();
-  }
+  private readonly _bindBoundsEffect = effect(onCleanup => {
+    const constrain = this._constrainHeight();
+    const contentEl = this.content()?.nativeElement;
+    untracked(() => {
+      this.releaseBounds();
+      if (constrain && contentEl) this.bindBounds();
+    });
+    onCleanup(() => this.releaseBounds());
+  });
 
   private bindBounds(): void {
     this.releaseBounds();
     if (!this.constrainHeight) return;
-    this.boundsOwner = this.content?.nativeElement.closest<HTMLElement>('.cdk-overlay-pane') ?? undefined;
+    this.boundsOwner = this.content()?.nativeElement.closest<HTMLElement>('.cdk-overlay-pane') ?? undefined;
     if (!this.boundsOwner) return;
-    this.zone.runOutsideAngular(() => {
-      // Overlay 已负责计算可用高度，这里只投影预算，不增加第二层滚动容器。
-      this.boundsObserver = new MutationObserver(this.scheduleBoundsUpdate);
-      this.boundsObserver.observe(this.boundsOwner!, {attributes: true, attributeFilter: ['style']});
-      this.scheduleBoundsUpdate();
-    });
+    // Overlay 已负责计算可用高度，这里只投影预算，不增加第二层滚动容器。
+    this.boundsObserver = new MutationObserver(this.scheduleBoundsUpdate);
+    this.boundsObserver.observe(this.boundsOwner!, {attributes: true, attributeFilter: ['style']});
+    this.scheduleBoundsUpdate();
   }
 
   private readonly scheduleBoundsUpdate = (): void => {
@@ -119,8 +135,8 @@ export class FloatingToolbarComponent implements OnChanges, OnInit, AfterViewIni
     if (!view || this.boundsFrame !== null) return;
     this.boundsFrame = view.requestAnimationFrame(() => {
       this.boundsFrame = null;
-      const content = this.content?.nativeElement;
-      const toggle = this.toggleButton?.nativeElement;
+      const content = this.content()?.nativeElement;
+      const toggle = this.toggleButton()?.nativeElement;
       if (!content || !toggle || !this.boundsOwner) return;
       const limit = parseFloat(this.boundsOwner.style.maxHeight);
       if (this.state.collapsed() || !Number.isFinite(limit)) {
@@ -141,26 +157,15 @@ export class FloatingToolbarComponent implements OnChanges, OnInit, AfterViewIni
     if (this.boundsFrame !== null) this.boundsOwner?.ownerDocument.defaultView?.cancelAnimationFrame(this.boundsFrame);
     this.boundsFrame = null;
     this.boundsOwner = undefined;
-    this.content?.nativeElement.style.removeProperty('--bc-floating-toolbar-content-height');
-  }
-
-  private bindState(): void {
-    this.subscription?.unsubscribe();
-    this.subscription = this.state.changes$.subscribe(collapsed => this.onCollapsedChange(collapsed));
-    if (this.state.collapsed()) this.onCollapsedChange(true);
+    this.content()?.nativeElement.style.removeProperty('--bc-floating-toolbar-content-height');
   }
 
   private onCollapsedChange(collapsed: boolean): void {
-    const content = this.content?.nativeElement;
+    const content = this.content()?.nativeElement;
     if (collapsed && content?.contains(content.ownerDocument.activeElement)) {
-      this.toggleButton?.nativeElement.focus({preventScroll: true});
+      this.toggleButton()?.nativeElement.focus({preventScroll: true});
     }
     this.collapsedChange.emit(collapsed);
     this.scheduleBoundsUpdate();
-  }
-
-  ngOnDestroy(): void {
-    this.subscription?.unsubscribe();
-    this.releaseBounds();
   }
 }

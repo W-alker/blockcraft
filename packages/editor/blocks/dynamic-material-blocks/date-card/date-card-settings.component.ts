@@ -1,6 +1,6 @@
 import {NgComponentOutlet} from '@angular/common';
 import {A11yModule, CdkTrapFocus} from '@angular/cdk/a11y';
-import {AfterViewInit, ChangeDetectionStrategy, Component, computed, ElementRef, EventEmitter, inject, Input, OnDestroy, Output, signal, viewChild} from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, linkedSignal, OnDestroy, untracked, viewChild, output } from '@angular/core';
 import {CsButtonComponent, CsColorPickerComponent, CsInputNumberComponent, CsOptionComponent, CsSelectComponent} from '@cses/ui';
 import {TYPOGRAPHY_FONT_FAMILIES} from '../../../framework/block-std/typography/core';
 import {defineBorderConfigs} from '../kernel/material-border.util';
@@ -15,7 +15,7 @@ type Props = DateCardModel['props'];
 
 /** 独立于宿主侧栏；只在确认时提交改过的字段，预览不产生撤销记录。 */
 @Component({
-    selector: 'bc-date-card-settings', standalone: true,
+    selector: 'bc-date-card-settings', 
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [NgComponentOutlet, CsColorPickerComponent, CsSelectComponent, CsOptionComponent, CsInputNumberComponent, CsButtonComponent, A11yModule],
     host: {contenteditable: 'false', '(keydown.escape)': 'cancel.emit()'},
@@ -28,21 +28,21 @@ export class DateCardSettingsComponent implements AfterViewInit, OnDestroy {
     private previouslyFocusedElement: HTMLElement | null = null;
     private focusFrame: number | null = null;
     private destroyed = false;
-    private initialStyle = '';
     private readonly dirty = new Set<string>();
-    protected readonly value = signal<Props>({});
-    @Input() set props(props: Props) {
-        this.value.set({...props});
-        this.initialStyle = DATE_CARD_STYLES.resolve(props.style).id;
-        this.dirty.clear();
-    }
-    @Input() scale = 1;
-    @Input() returnFocusTo: HTMLElement | null = null;
-    @Output() readonly apply = new EventEmitter<Partial<Props>>();
-    @Output() readonly cancel = new EventEmitter<void>();
+    readonly props = input<Props>({});
+    protected readonly value = linkedSignal<Props>(() => ({...this.props()}));
+    private readonly initialStyle = computed(() => DATE_CARD_STYLES.resolve(this.props().style).id);
+    private readonly _resetDirtyEffect = effect(() => {
+        this.props();
+        untracked(() => this.dirty.clear());
+    });
+    readonly scale = input(1);
+    readonly returnFocusTo = input<HTMLElement | null>(null);
+    readonly apply = output<Partial<Props>>();
+    readonly cancel = output<void>();
     ngAfterViewInit(): void {
         this.destroyed = false;
-        this.previouslyFocusedElement = this.returnFocusTo ?? (this.element.nativeElement.ownerDocument.activeElement as HTMLElement | null);
+        this.previouslyFocusedElement = this.returnFocusTo() ?? (this.element.nativeElement.ownerDocument.activeElement as HTMLElement | null);
         this.focusInitialWhenVisible();
     }
     ngOnDestroy(): void {
@@ -53,7 +53,8 @@ export class DateCardSettingsComponent implements AfterViewInit, OnDestroy {
         }
         // CDK 自动恢复使用普通 focus()，会把编辑宿主滚到顶部。
         // 保留原来的焦点归属，关闭设置时不触发浏览器滚动。
-        const restoreTarget = this.returnFocusTo?.isConnected ? this.returnFocusTo : this.previouslyFocusedElement;
+        const returnFocusTo = this.returnFocusTo();
+        const restoreTarget = returnFocusTo?.isConnected ? returnFocusTo : this.previouslyFocusedElement;
         if (restoreTarget?.isConnected) {
             restoreTarget.focus({preventScroll: true});
         }
@@ -95,7 +96,7 @@ export class DateCardSettingsComponent implements AfterViewInit, OnDestroy {
         return {width: size.width * scale, height: size.height * scale, scale};
     });
     protected readonly fonts = computed(() => dateCardFonts(this.value().style, this.value(), this.value().format).filter(font => font.visible));
-    protected get fontScale(): number { return this.look().style.id === this.initialStyle ? this.scale : 1; }
+    protected get fontScale(): number { return this.look().style.id === this.initialStyle() ? this.scale() : 1; }
     protected displaySize(size: number): number { return Math.round(size * this.fontScale * 10) / 10; }
     protected set(key: string, value: unknown): void {
         if (value !== null && typeof value !== 'string') return;

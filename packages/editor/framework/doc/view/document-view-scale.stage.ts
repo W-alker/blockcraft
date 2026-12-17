@@ -1,4 +1,5 @@
 import type {DocumentViewScalePoint} from './document-view-scale.manager'
+import {acquireOverflowAnchorNone} from '../../utils/scroll-anchoring'
 
 export type DocumentViewScaleSurfaceSizing = 'viewport' | 'intrinsic'
 export type DocumentViewScaleScrollAnchorMode = boolean | 'top' | 'center'
@@ -62,10 +63,10 @@ export class DocumentViewScaleStageController {
   private readonly scrollAnchorMode: 'none' | 'top' | 'center'
   private readonly surfaceSizing: DocumentViewScaleSurfaceSizing
   private readonly flowMinHeightCssVar: string | null
-  private readonly originalViewportOverflowAnchor: InlineStyleSnapshot | null
   private readonly originalStageStyles: ReadonlyArray<readonly [string, InlineStyleSnapshot | null]>
   private readonly originalSurfaceStyles: ReadonlyArray<readonly [string, InlineStyleSnapshot | null]>
 
+  private releaseViewportOverflowAnchor: (() => void) | null = null
   private resizeObserver: ResizeObserver | null = null
   private layoutFrame = 0
   private layoutGeneration = 0
@@ -91,7 +92,6 @@ export class DocumentViewScaleStageController {
     this.surfaceSizing = options.surfaceSizing ?? 'viewport'
     this.flowMinHeightCssVar = options.flowMinHeightCssVar ?? null
 
-    this.originalViewportOverflowAnchor = captureInlineStyle(this.viewport, 'overflow-anchor')
     this.originalStageStyles = STAGE_STYLE_PROPERTIES.map(
       property => [property, captureInlineStyle(this.stage, property)] as const,
     )
@@ -105,11 +105,7 @@ export class DocumentViewScaleStageController {
       property => [property, captureInlineStyle(this.surface, property)] as const,
     )
 
-    if (this.scrollAnchorMode !== 'none') {
-      // 禁用浏览器原生 scroll anchoring，避免与缩放锚点同步补偿互相拉扯。
-      this.viewport.style.setProperty('overflow-anchor', 'none')
-    }
-
+    this.syncOverflowAnchorLock()
     this.recordViewportMetrics()
     this.bindResizeObserver()
     this.flushLayout()
@@ -142,6 +138,7 @@ export class DocumentViewScaleStageController {
       viewportX,
       viewportY,
     }
+    this.syncOverflowAnchorLock()
   }
 
   /** 将布局同步合并到下一帧（适合切换视图模式、页宽或内容高度微调）。 */
@@ -162,6 +159,7 @@ export class DocumentViewScaleStageController {
     this.cancelScheduledLayout()
     if (!this.canLayout()) {
       this.needsLayoutOnVisible = true
+      this.syncOverflowAnchorLock()
       return
     }
     this.refreshBaseMetricsIfOuterResized()
@@ -176,7 +174,8 @@ export class DocumentViewScaleStageController {
     this.resizeObserver = null
     this.pendingAnchor = null
 
-    restoreInlineStyle(this.viewport, 'overflow-anchor', this.originalViewportOverflowAnchor)
+    this.releaseViewportOverflowAnchor?.()
+    this.releaseViewportOverflowAnchor = null
     for (const [property, snapshot] of this.originalStageStyles) {
       restoreInlineStyle(this.stage, property, snapshot)
     }
@@ -290,7 +289,26 @@ export class DocumentViewScaleStageController {
     }
 
     this.restoreAnchor()
+    this.syncOverflowAnchorLock()
     this.options.onLayout?.()
+  }
+
+  private syncOverflowAnchorLock(): void {
+    // 仅在缩放非 100% 或正在执行锚点同步补偿期间禁用原生 scroll anchoring，
+    // 100% 静态视图下将 overflow-anchor 控制权交还给宿主与分页/虚拟渲染。
+    const needsLock = !this.destroyed
+      && this.scrollAnchorMode !== 'none'
+      && (Math.abs(this.options.getScale() - 1) >= 0.0001 || this.pendingAnchor !== null)
+    if (needsLock) {
+      if (!this.releaseViewportOverflowAnchor) {
+        this.releaseViewportOverflowAnchor = acquireOverflowAnchorNone(this.viewport)
+      }
+      return
+    }
+    if (this.releaseViewportOverflowAnchor) {
+      this.releaseViewportOverflowAnchor()
+      this.releaseViewportOverflowAnchor = null
+    }
   }
 
   private restoreAnchor(): void {

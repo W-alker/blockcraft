@@ -13,7 +13,6 @@ import type {PlacementLayoutBlockModel} from './index'
  */
 @Component({
   selector: 'div.placement-layout-block',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[attr.contenteditable]': "'false'",

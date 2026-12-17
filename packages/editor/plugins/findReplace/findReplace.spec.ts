@@ -1,3 +1,4 @@
+import {ChangeDetectorRef, Injector, runInInjectionContext} from '@angular/core'
 import {Subject} from 'rxjs'
 import {FindReplacePlugin} from './findReplace'
 import {FindReplaceDialog} from './widgets/find-replace-dialog'
@@ -20,7 +21,10 @@ describe('FindReplacePlugin host-rendered UI mode', () => {
       destroy: jasmine.createSpy('destroy'),
     }
     const markForCheck = jasmine.createSpy('markForCheck')
-    const dialog = new FindReplaceDialog({markForCheck} as any)
+    const injector = Injector.create({
+      providers: [{provide: ChangeDetectorRef, useValue: {markForCheck}}],
+    })
+    const dialog = runInInjectionContext(injector, () => new FindReplaceDialog())
     dialog.doc = {} as BlockCraft.Doc
     dialog.helper = helper as any
 

@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-16 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-17 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 ## 独立二级子包拆分：`adapters` / `adapters/bundled` / `adapters/yne` / `snapshot-viewer` / `markdown-stream`（0.12.39-beta.12）
 
@@ -1890,8 +1890,9 @@ onBold(ctx: UIEventStateContext) { ... }
 
 ## Conventions
 
-- All block components use `ChangeDetectionStrategy.OnPush`
-- All block components are `standalone: true`
+- All block components use `ChangeDetectionStrategy.OnPush` under pure Zoneless runtime (no `NgZone` / `zone.js`)
+- Angular 20 components/directives/pipes are standalone by default — do NOT declare redundant `standalone: true`; use `host: {}` metadata instead of `@HostBinding` / `@HostListener`, prefer `inject()` and Signal APIs (`input`, `output`, `viewChild`, `computed`, `linkedSignal`, `effect`)
+- Host apps register BlockCraft DI tokens via functional `provideBlockCraft(options)` / `provideBlockCraftProviders(options)` alongside `provideZonelessChangeDetection()`
 - Block selectors use element+class: `div.my-block`, `p.paragraph-block`
 - Void blocks use `contenteditable="false"` on inner content
 - Native `input` / `textarea` / `select` inside void or container blocks are treated as isolated "input islands" and bypass editor hotkeys / `beforeInput`; custom widgets can opt in with `data-bc-native-input`

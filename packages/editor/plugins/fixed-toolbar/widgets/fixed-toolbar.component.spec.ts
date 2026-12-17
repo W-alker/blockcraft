@@ -1,4 +1,11 @@
-import { ChangeDetectorRef, provideZonelessChangeDetection } from "@angular/core";
+import { ChangeDetectorRef, Injector, provideZonelessChangeDetection, runInInjectionContext } from "@angular/core";
+
+function createFixedToolbar(cdr: ChangeDetectorRef): FixedTextToolbarComponent {
+  const injector = Injector.create({
+    providers: [{ provide: ChangeDetectorRef, useValue: cdr }],
+  });
+  return runInInjectionContext(injector, () => new FixedTextToolbarComponent());
+}
 import { TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import { CsDropdownDirective } from "@cses/ui";
@@ -18,7 +25,7 @@ describe("FixedTextToolbarComponent responsive layout", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    return new FixedTextToolbarComponent(cdr);
+    return createFixedToolbar(cdr);
   };
 
   it("accepts a host mode without echoing it and emits only user changes", () => {
@@ -174,7 +181,7 @@ describe("FixedTextToolbarComponent boundary selections", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = doc as any;
     const selection = (from: number, to: number) =>
       new BlockSelection(
@@ -448,7 +455,7 @@ describe('FixedTextToolbarComponent selected containers', () => {
     );
     doc.selection.value = selection;
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>('ChangeDetectorRef', ['markForCheck']);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = doc;
 
     expect((component as any).canTransformSelection(selection)).toBeTrue();
@@ -497,7 +504,7 @@ describe('FixedTextToolbarComponent selected containers', () => {
     const selection = new BlockSelection(point, point, 'table', doc.getBlockById, () => 0);
     doc.selection.value = selection;
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>('ChangeDetectorRef', ['markForCheck']);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = doc;
 
     expect((component as any).canFormatTextSelection(selection)).toBeTrue();
@@ -615,7 +622,7 @@ describe("FixedTextToolbarComponent block insertion placement", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     let currentSelection: BlockCraft.Selection | null = null;
     const tableSnapshot = {
       id: "new-table",
@@ -1327,7 +1334,7 @@ describe("FixedTextToolbarComponent link pad", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = doc as any;
     component.ngOnDestroy();
 
@@ -1352,7 +1359,7 @@ describe("FixedTextToolbarComponent link pad", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = doc as any;
 
     const result = (component as any).replaySelection({
@@ -1392,7 +1399,7 @@ describe("FixedTextToolbarComponent link pad", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = doc as any;
 
     const result = (component as any).replaySelection(selection.toJSON());
@@ -1442,7 +1449,7 @@ describe("FixedTextToolbarComponent link pad", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = doc as any;
     component.selectionJSON = selectionJSON;
     component.hasTextSelection = true;
@@ -1464,7 +1471,7 @@ describe("FixedTextToolbarComponent model-owned commands", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = {
       selection: {
         value: selection,
@@ -1490,7 +1497,7 @@ describe("FixedTextToolbarComponent model-owned commands", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.selectionJSON = {} as any;
     component.doc = {
       selection: {
@@ -1522,7 +1529,7 @@ describe("FixedTextToolbarComponent model-owned commands", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     const selection = {
       anchor: { blockId: "p1", type: "text", offset: 1 },
       head: { blockId: "p2", type: "text", offset: 2 },
@@ -1551,7 +1558,7 @@ describe("FixedTextToolbarComponent model-owned commands", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     const selection = {
       anchor: { blockId: "deleted", type: "text", offset: 0 },
       head: { blockId: "deleted", type: "text", offset: 0 },
@@ -1574,7 +1581,7 @@ describe("FixedTextToolbarComponent typography ownership", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    return new FixedTextToolbarComponent(cdr);
+    return createFixedToolbar(cdr);
   };
 
   for (const [handler, target] of [
@@ -1782,7 +1789,7 @@ describe("FixedTextToolbarComponent extension actions", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = {
       selection: {
         get value() {
@@ -1817,7 +1824,7 @@ describe("FixedTextToolbarComponent extension actions", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = {
       selection: {
         get value() {
@@ -1850,7 +1857,7 @@ describe("FixedTextToolbarComponent extension actions", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     component.doc = {
       selection: { value: null, replay: jasmine.createSpy("replay") },
     } as any;
@@ -1878,7 +1885,7 @@ describe("FixedTextToolbarComponent extension actions", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", [
       "markForCheck",
     ]);
-    const component = new FixedTextToolbarComponent(cdr);
+    const component = createFixedToolbar(cdr);
     const crud: any = {};
     component.doc = {
       selection: {

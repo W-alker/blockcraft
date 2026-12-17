@@ -1,4 +1,5 @@
 import {BindHotKey, DocPlugin, UIEventStateContext} from "../../framework";
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {FindReplaceDialog} from "./widgets/find-replace-dialog";
 import {Subject, takeUntil} from "rxjs";
 import {OverlayRef} from "@angular/cdk/overlay";
@@ -50,7 +51,7 @@ export class FindReplacePlugin extends DocPlugin {
 
     cpr.setInput('doc', this.doc)
     cpr.setInput('helper', this.helper)
-    cpr.instance.onClose.pipe(takeUntil((this._closeDialog$))).subscribe(() => {
+    outputToObservable(cpr.instance.onClose).pipe(takeUntil((this._closeDialog$))).subscribe(() => {
       this._closeDialog$.next(true)
     })
 

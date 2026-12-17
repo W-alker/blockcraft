@@ -1,9 +1,16 @@
-import {fakeAsync, tick} from "@angular/core/testing";
 import {Subject} from "rxjs";
 import {createBlockGapSpace} from "../../framework";
 import {DividerExtensionPlugin} from "./index";
 
 describe("DividerExtensionPlugin delayed toolbar", () => {
+  const withFakeClock = (fn: () => void) => () => {
+    jasmine.clock().install();
+    try {
+      fn();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  };
   const makeHarness = () => {
     const selection$ = new Subject<any>();
     const policyChanges$ = new Subject<void>();
@@ -243,20 +250,20 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     overlayElement.remove();
   });
 
-  it("rechecks the current selection before opening", fakeAsync(() => {
+  it("rechecks the current selection before opening", withFakeClock(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection} = makeHarness();
     plugin.init();
 
     selectionValue.current = dividerSelection;
     selection$.next(dividerSelection);
     selectionValue.current = null;
-    tick(250);
+    jasmine.clock().tick(250);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("does not open for a mixed divider selection endpoint", fakeAsync(() => {
+  it("does not open for a mixed divider selection endpoint", withFakeClock(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection} = makeHarness();
     plugin.init();
     const mixedSelection = {
@@ -266,46 +273,46 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
 
     selectionValue.current = mixedSelection;
     selection$.next(mixedSelection);
-    tick(250);
+    jasmine.clock().tick(250);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("does not open when the captured divider block is stale", fakeAsync(() => {
+  it("does not open when the captured divider block is stale", withFakeClock(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection} = makeHarness();
     plugin.init();
 
     selectionValue.current = dividerSelection;
     selection$.next(dividerSelection);
     doc.getBlockById.and.returnValue({...dividerSelection.firstBlock});
-    tick(250);
+    jasmine.clock().tick(250);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("cancels delayed toolbar open on destroy", fakeAsync(() => {
+  it("cancels delayed toolbar open on destroy", withFakeClock(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection} = makeHarness();
     plugin.init();
 
     selectionValue.current = dividerSelection;
     selection$.next(dividerSelection);
     plugin.destroy();
-    tick(250);
+    jasmine.clock().tick(250);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
   }));
 
-  it("cancels a pending open when disabled", fakeAsync(() => {
+  it("cancels a pending open when disabled", withFakeClock(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection, config, policyChanges$} = makeHarness();
     plugin.init();
     selectionValue.current = dividerSelection;
     selection$.next(dividerSelection);
-    tick(100);
+    jasmine.clock().tick(100);
     config.enabled = false;
     policyChanges$.next();
-    tick(250);
+    jasmine.clock().tick(250);
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
   }));
@@ -321,37 +328,37 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     plugin.destroy();
   });
 
-  it("rechecks the policy before opening even without a policy event", fakeAsync(() => {
+  it("rechecks the policy before opening even without a policy event", withFakeClock(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection, config} = makeHarness();
     plugin.init();
     selectionValue.current = dividerSelection;
     selection$.next(dividerSelection);
     config.enabled = false;
-    tick(250);
+    jasmine.clock().tick(250);
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("readonly cancels pending work and cannot be bypassed by the enabled override", fakeAsync(() => {
+  it("readonly cancels pending work and cannot be bypassed by the enabled override", withFakeClock(() => {
     const {plugin, doc, selection$, selectionValue, dividerSelection, readonlyChanges$} = makeHarness();
     plugin.init();
     selectionValue.current = dividerSelection;
     selection$.next(dividerSelection);
     doc.isReadonly = true;
     readonlyChanges$.next();
-    tick(250);
+    jasmine.clock().tick(250);
     selection$.next(dividerSelection);
-    tick(250);
+    jasmine.clock().tick(250);
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it('creates only the button until explicitly toggled, then closes settings without closing the button', fakeAsync(() => {
+  it('creates only the button until explicitly toggled, then closes settings without closing the button', withFakeClock(() => {
     const h = makeOpeningHarness();
     h.plugin.init();
     h.selectionValue.current = h.dividerSelection;
     h.selection$.next(h.dividerSelection);
-    tick(250);
+    jasmine.clock().tick(250);
     expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
     h.toggle.next();
     expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
@@ -364,12 +371,12 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     h.plugin.destroy();
   }));
 
-  it('auto-opens settings in design and respects manual dismissal during the same selection', fakeAsync(() => {
+  it('auto-opens settings in design and respects manual dismissal during the same selection', withFakeClock(() => {
     const h = makeOpeningHarness(true);
     h.plugin.init();
     h.selectionValue.current = h.dividerSelection;
     h.selection$.next(h.dividerSelection);
-    tick(250);
+    jasmine.clock().tick(250);
     expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
     h.settings.overlayElement.querySelector('input')!.focus();
     h.selection$.next(null);
@@ -378,17 +385,17 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     expect(h.settings.dispose).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(h.toolbar.overlayElement.querySelector('button'));
     h.selection$.next(h.dividerSelection);
-    tick(250);
+    jasmine.clock().tick(250);
     expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
     h.plugin.destroy();
   }));
 
-  it('updates the current button when auto-open changes and ignores unrelated policy notifications', fakeAsync(() => {
+  it('updates the current button when auto-open changes and ignores unrelated policy notifications', withFakeClock(() => {
     const h = makeOpeningHarness();
     h.plugin.init();
     h.selectionValue.current = h.dividerSelection;
     h.selection$.next(h.dividerSelection);
-    tick(250);
+    jasmine.clock().tick(250);
     h.config.autoOpen = true;
     h.policyChanges$.next();
     expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
@@ -401,18 +408,18 @@ describe("DividerExtensionPlugin delayed toolbar", () => {
     h.plugin.destroy();
   }));
 
-  it('restores the currently selected divider when re-enabled using the latest auto-open policy', fakeAsync(() => {
+  it('restores the currently selected divider when re-enabled using the latest auto-open policy', withFakeClock(() => {
     const h = makeOpeningHarness();
     h.config.enabled = false;
     h.plugin.init();
     h.selectionValue.current = h.dividerSelection;
     h.selection$.next(h.dividerSelection);
-    tick(250);
+    jasmine.clock().tick(250);
     expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     h.config.enabled = true;
     h.config.autoOpen = true;
     h.policyChanges$.next();
-    tick(250);
+    jasmine.clock().tick(250);
     expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
     h.config.enabled = false;
     h.policyChanges$.next();

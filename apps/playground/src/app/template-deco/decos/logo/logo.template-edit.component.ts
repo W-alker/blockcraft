@@ -1,5 +1,5 @@
 import {storeBlockPosition} from '../../../../../../../packages/editor/framework/modules/object/block-placement/state'
-import { ChangeDetectionStrategy, Component, NgZone, inject } from '@angular/core'
+import { ChangeDetectionStrategy, Component } from '@angular/core'
 import {
   BlockResizeCommit,
   deriveObjectSizeFromPixels,
@@ -14,7 +14,6 @@ import type { LogoModel } from './logo.deco'
 // 三态排版 host 绑定 + 选中/拖拽接线都继承自 PlaceableEditBase（void 物料默认可拖），这里只写 logo 自己的东西
 @Component({
   selector: 'div.logo-template-edit-block',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ResizeContainerComponent],
   // 空态：彩色图标 + 「选择图片」的虚线卡片（重设计）；有图：显图 + block-resizer 拖拽缩放
@@ -60,7 +59,6 @@ import type { LogoModel } from './logo.deco'
   `],
 })
 export class LogoTemplateEditComponent extends PlaceableEditBase<LogoModel> {
-  private readonly zone = inject(NgZone)
   private get fileService() {
     return this.doc.injector.get<DocFileService>(DOC_FILE_SERVICE_TOKEN)
   }
@@ -113,12 +111,9 @@ export class LogoTemplateEditComponent extends PlaceableEditBase<LogoModel> {
     // 预览镜像：resizer 只改 wrap 的内联宽，而 host 的 width%（Angular 绑定）要到提交才更新——
     // 选中框贴的是 host、环绕文字绕的也是 host，不镜像的话拖动期间「框只变高不变宽、文字不重排」。
     // 用 MutationObserver 盯 wrap 的 style：事件驱动、零轮询，resizer 每写一次宽就抄给 host 一次。
-    // zone 外挂：回调只抄一条内联样式、不碰 Angular 状态，拖动期高频 mutation 不该逐帧触发变更检测
-    // （对齐 underlay-pick.directive 对高频交互监听的处理方式）。
-    this.zone.runOutsideAngular(() => {
-      this.mirrorMo = new MutationObserver(() => { this.hostElement.style.width = wrap.style.width })
-      this.mirrorMo.observe(wrap, { attributes: true, attributeFilter: ['style'] })
-    })
+    // 纯 Zoneless 下回调只抄一条内联样式、不碰 Angular 状态，拖动期高频 mutation 不会触发变更检测。
+    this.mirrorMo = new MutationObserver(() => { this.hostElement.style.width = wrap.style.width })
+    this.mirrorMo.observe(wrap, { attributes: true, attributeFilter: ['style'] })
   }
 
   // 结束：停镜像、清 wrap 预览宽和 host 的 maxWidth；host 宽**按 props 恢复而不是清空**——

@@ -3,11 +3,10 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  EventEmitter,
   inject,
   Input,
-  Output,
-  ViewChild
+  output,
+  viewChild,
 } from "@angular/core";
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {take} from 'rxjs';
@@ -48,37 +47,32 @@ import {normalizeEmbedUrl} from '../embed-block/source';
       button { width: 100%; }
     }
   `],
-  standalone: true,
   imports: [CsInputDirective, CsButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class EmbedFrameCreator {
+  public readonly destroyer = inject(DestroyRef);
+
   private readonly modalRef = inject(CsModalRef, {optional: true})
   private readonly modalData = inject(CS_MODAL_DATA, {optional: true}) as
     {schema: IBlockSchemaOptions; initialUrl?: string} | null
   @Input()
   schema!: IBlockSchemaOptions
 
-  @Output()
-  onSubmit = new EventEmitter<string>()
+  readonly onSubmit = output<string>()
 
-  @Output()
-  onCancel = new EventEmitter<void>()
+  readonly onCancel = output<void>()
 
   @Input() initialUrl = ''
 
   isDisabled = true
 
-  @ViewChild('inputElement', {read: ElementRef}) inputElement!: ElementRef<HTMLInputElement>
+  readonly inputElement = viewChild<unknown, ElementRef<HTMLInputElement>>('inputElement', { read: ElementRef })
 
-  constructor(
-    public readonly destroyer: DestroyRef
-  ) {
-  }
 
   ngAfterViewInit() {
-    this.inputElement.nativeElement.value = this.initialUrl
-    const focusInput = () => this.inputElement.nativeElement.focus({preventScroll: true})
+    this.inputElement()!.nativeElement.value = this.initialUrl
+    const focusInput = () => this.inputElement()!.nativeElement.focus({preventScroll: true})
     if (this.modalRef) {
       // 等 Modal 建立初始焦点后再聚焦，避免焦点被容器抢回。
       this.modalRef.afterOpen.pipe(take(1), takeUntilDestroyed(this.destroyer)).subscribe(focusInput)
@@ -102,7 +96,7 @@ export class EmbedFrameCreator {
   }
 
   verifyUrl() {
-    const value = this.inputElement.nativeElement.value
+    const value = this.inputElement()!.nativeElement.value
     this.isDisabled = !this.isValidUrl(value)
   }
 
@@ -111,7 +105,7 @@ export class EmbedFrameCreator {
     e.stopPropagation()
     this.verifyUrl()
     if (this.isDisabled) return
-    const value = this.inputElement.nativeElement.value
+    const value = this.inputElement()!.nativeElement.value
     this.onSubmit.emit(this.schema.flavour === 'embed' ? normalizeEmbedUrl(value)! : value)
   }
 

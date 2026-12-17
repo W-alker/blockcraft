@@ -1,3 +1,4 @@
+import {Injector, runInInjectionContext} from '@angular/core'
 import {TestBed} from '@angular/core/testing'
 import {Subject} from 'rxjs'
 import {RenderUnitToolbar} from './render-unit.toolbar'
@@ -5,7 +6,7 @@ import {RenderUnitToolbar} from './render-unit.toolbar'
 describe('RenderUnitToolbar appearance', () => {
   it('offers background and border panels for render-unit blocks', () => {
     const block = makeBlock('render-unit', {})
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
 
     toolbar.ngOnInit()
@@ -29,7 +30,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('writes only the selected render-unit background opacity', () => {
     const block = makeBlock('render-unit', {backColor: '#4857E2', backOpacity: 0.35})
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
 
@@ -49,7 +50,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('restores the stored opacity if the slider is dismissed mid-drag', () => {
     const block = makeBlock('render-unit', {backOpacity: 0.35})
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     toolbar.changeBackOpacity(20)
@@ -60,7 +61,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('writes region padding and only the edited text-style field', () => {
     const block = makeBlock('render-unit', {p: [4, 8], textFont: '18px 400 normal'})
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     toolbar.changePadding('left', 12)
@@ -81,7 +82,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('writes border width and style without replacing unrelated props', () => {
     const block = makeBlock('render-unit', {borderColor: '#DFAB01'})
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     toolbar.changeBorderWidth(2)
@@ -94,7 +95,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('expands a compact uniform border before changing one edge', () => {
     const block = makeBlock('render-unit', {border: '2px solid #AABBCC'})
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     toolbar.changeEdge('width', 3)
@@ -106,7 +107,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('writes a font ID and keeps a custom legacy font selectable', () => {
     const block = makeBlock('render-unit', {textFamily: 'Acme Custom, serif'})
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     expect(toolbar.fontFamilyValue).toBe('Acme Custom, serif')
@@ -117,7 +118,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('uses a uniform border when editing the legacy partial border controls', () => {
     const block = makeBlock('render-unit', {borders: {top: '1px solid #112233'}} as any)
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     toolbar.onColorPicked({type: 'borderColor', color: '#AABBCC'})
@@ -129,7 +130,7 @@ describe('RenderUnitToolbar appearance', () => {
 
   it('clears an existing structured border through the color picker', () => {
     const block = makeBlock('render-unit', {borders: {top: '2px dashed #112233'}} as any)
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     toolbar.onColorPicked({type: 'borderColor', color: null})
@@ -151,7 +152,7 @@ describe('RenderUnitToolbar appearance', () => {
         else block.props[key] = value
       }
     })
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
 
@@ -183,7 +184,7 @@ describe('RenderUnitToolbar appearance', () => {
         else block.props[key] = value
       }
     })
-    const toolbar = new RenderUnitToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new RenderUnitToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
     toolbar.selectBorderSide('left')

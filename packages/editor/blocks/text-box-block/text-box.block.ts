@@ -8,8 +8,7 @@ import {
   Component,
   ElementRef,
   inject,
-  NgZone,
-  ViewChild,
+  viewChild,
 } from '@angular/core'
 import {
   BaseBlockComponent,
@@ -59,7 +58,6 @@ const rotationTransform = (rotation: number): string =>
 
 @Component({
   selector: 'div.text-box-block',
-  standalone: true,
   imports: [ObjectCornerControlsComponent, ShapeResizerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -254,35 +252,30 @@ const rotationTransform = (rotation: number): string =>
 })
 export class TextBoxBlockComponent extends BaseBlockComponent<TextBoxBlockModel> {
   protected readonly resizeCalculator = calculateFormattedObjectResize
-  private readonly _ngZone = inject(NgZone)
 
-  @ViewChild('textBoxSurface', {read: ElementRef})
-  private readonly _surface?: ElementRef<HTMLElement>
-  @ViewChild('textContent', {read: ElementRef})
-  private readonly _textContent?: ElementRef<HTMLElement>
+  private readonly _surface = viewChild<unknown, ElementRef<HTMLElement>>('textBoxSurface', { read: ElementRef })
+  private readonly _textContent = viewChild<unknown, ElementRef<HTMLElement>>('textContent', { read: ElementRef })
   protected autoFit?: TextContentAutoFit
 
   override ngAfterViewInit(): void {
     super.ngAfterViewInit()
-    const content = this._textContent?.nativeElement
-    const surface = this._surface?.nativeElement
+    const content = this._textContent()?.nativeElement
+    const surface = this._surface()?.nativeElement
     if (!content || !surface) return
-    this._ngZone.runOutsideAngular(() => {
-      this.autoFit = new TextContentAutoFit(this, surface, content, () => {
-        const props = this.textBoxProps
-        const frame = this.textBoxFormat.textFrame!
-        if (frame.autoFit !== 'resize-shape' ||
-          !['horizontal', 'vertical-rl'].includes(frame.direction)) return null
-        const vertical = frame.direction === 'vertical-rl'
-        const axis = vertical ? 'width' : 'height'
-        return {
-          axis, size: props[axis], min: MIN_FORMATTED_OBJECT_SIZE, max: MAX_FORMATTED_OBJECT_SIZE,
-          inset: (parseFloat(this._shapeInset(vertical ? 'left' : 'top')) +
-            parseFloat(this._shapeInset(vertical ? 'right' : 'bottom'))) / 100,
-          padding: vertical ? frame.margins[1] + frame.margins[3]
-            : frame.margins[0] + frame.margins[2],
-        }
-      })
+    this.autoFit = new TextContentAutoFit(this, surface, content, () => {
+      const props = this.textBoxProps
+      const frame = this.textBoxFormat.textFrame!
+      if (frame.autoFit !== 'resize-shape' ||
+        !['horizontal', 'vertical-rl'].includes(frame.direction)) return null
+      const vertical = frame.direction === 'vertical-rl'
+      const axis = vertical ? 'width' : 'height'
+      return {
+        axis, size: props[axis], min: MIN_FORMATTED_OBJECT_SIZE, max: MAX_FORMATTED_OBJECT_SIZE,
+        inset: (parseFloat(this._shapeInset(vertical ? 'left' : 'top')) +
+          parseFloat(this._shapeInset(vertical ? 'right' : 'bottom'))) / 100,
+        padding: vertical ? frame.margins[1] + frame.margins[3]
+          : frame.margins[0] + frame.margins[2],
+      }
     })
   }
 
@@ -546,7 +539,7 @@ export class TextBoxBlockComponent extends BaseBlockComponent<TextBoxBlockModel>
     }
 
     this.doc.placement.updateObjectGeometry(this, next)
-    const surface = this._surface?.nativeElement
+    const surface = this._surface()?.nativeElement
     if (surface) surface.style.transform = rotationTransform(current.rotation)
   }
 
@@ -554,7 +547,7 @@ export class TextBoxBlockComponent extends BaseBlockComponent<TextBoxBlockModel>
     if (this.isReadonly) return
     const rotation = storeTextBoxRotation(event.rotation)
     this.doc.placement.updateObjectGeometry(this, {rotation})
-    const surface = this._surface?.nativeElement
+    const surface = this._surface()?.nativeElement
     if (surface) surface.style.transform = rotationTransform(rotation ?? 0)
   }
 

@@ -1,12 +1,14 @@
 import {PARAGRAPH_ALIGNMENT_OPTIONS} from '../../paragraph-alignment-options';
 import {paragraphAlignmentStyles} from '../../../framework/block-std/typography';
-import {NgStyle} from '@angular/common';
 import {normalizeParagraphDecoration, paragraphDecorationStyles, ParagraphDecoration, decorationLengthMode, decorationLengthValue} from '../../../blocks/paragraph-block/decoration';
 import {FormsModule} from "@angular/forms";
 import {
+  afterNextRender,
+  type AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   inject,
   signal,
   computed,
@@ -36,10 +38,8 @@ const lineHeightModeFor = (value: number | null | undefined): LineHeightMode =>
 
 @Component({
   selector: "bc-paragraph-settings-dialog",
-  standalone: true,
   imports: [
     FormsModule,
-    NgStyle,
     CsColorPickerComponent,
     CsInputNumberComponent,
     CsOptionComponent,
@@ -53,7 +53,9 @@ const lineHeightModeFor = (value: number | null | undefined): LineHeightMode =>
 export class ParagraphSettingsDialogComponent {
   private readonly data = inject(CS_MODAL_DATA) as ParagraphSettingsDialogData;
   private readonly host = inject(ElementRef) as ElementRef<HTMLElement>;
+  private readonly injector = inject(Injector);
   private readonly dirty = new Set<string>();
+  private focusRenderRef?: AfterRenderRef;
   protected readonly lengthMode = decorationLengthMode;
   protected readonly lengthValue = decorationLengthValue;
   protected readonly allowDecoration = this.data.allowDecoration ?? false;
@@ -216,17 +218,19 @@ export class ParagraphSettingsDialogComponent {
   }
 
   focusTarget(): void {
-    queueMicrotask(() => {
+    this.focusRenderRef?.destroy();
+    this.focusRenderRef = afterNextRender(() => {
+      this.focusRenderRef = undefined;
       const field = this.host.nativeElement.querySelector<HTMLElement>(
         `[data-setting-field="${this.data.target}"]`,
       );
       if (!field) return;
       field.scrollIntoView({block: "nearest"});
       const focusable = field.querySelector<HTMLElement>(
-        "input,button,[tabindex]:not([tabindex='-1']),cs-select,cs-input-number,cs-segmented",
-      ) ?? field;
+        "input,button,[tabindex]:not([tabindex='-1'])",
+      ) ?? field.querySelector<HTMLElement>("cs-select,cs-input-number,cs-segmented") ?? field;
       focusable.focus();
-    });
+    }, {injector: this.injector});
   }
 
   buildResult(): ParagraphSettingsDialogResult {

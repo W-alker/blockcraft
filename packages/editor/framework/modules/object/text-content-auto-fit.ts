@@ -112,10 +112,8 @@ export class TextContentAutoFit {
     if (this.destroyed || this.detached || this.paused || this.groupPaused || this.block.isReadonly || !this.layout()) return
     this.batch.pending.add(this)
     if (this.batch.frame !== null) return
-    this.block.doc.ngZone.runOutsideAngular(() => {
-      this.batch.frame = this.batch.ownerWindow.requestAnimationFrame(() => {
-        TextContentAutoFit.flush(this.batch)
-      })
+    this.batch.frame = this.batch.ownerWindow.requestAnimationFrame(() => {
+      TextContentAutoFit.flush(this.batch)
     })
   }
 
@@ -198,11 +196,11 @@ export class TextContentAutoFit {
     const doc = measurements[0]!.target.block.doc
     // Publish one model change per frame/document. Virtual height estimation
     // then revisits each affected root once, even for hundreds of descendants.
-    if (changed.length) doc.ngZone.run(() => doc.crud.transact(() => {
+    if (changed.length) doc.crud.transact(() => {
       for (const {target, size} of changed) {
         doc.placement.updateObjectGeometry(target.block, {textFit: size!})
       }
-    }, ORIGIN_NO_RECORD))
+    }, ORIGIN_NO_RECORD)
   }
 
   private fit(measurement: FitMeasurement): void {

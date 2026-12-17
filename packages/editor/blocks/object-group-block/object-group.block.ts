@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ViewChild} from '@angular/core'
+import { ChangeDetectionStrategy, Component, viewChild } from '@angular/core'
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
 import {CsTooltipDirective} from '@cses/ui'
 import {
@@ -17,7 +17,6 @@ import {createWordArtResizePreview} from '../word-art-block/word-art-resize-prev
 
 @Component({
   selector: 'div.object-group-block',
-  standalone: true,
   imports: [ShapeResizerComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -159,8 +158,10 @@ export class ObjectGroupBlockComponent
   extends BaseBlockComponent<ObjectGroupBlockModel> {
   readonly groupPadding = BLOCK_OBJECT_GROUP_PADDING
   readonly moveEdges = ['north', 'east', 'south', 'west'] as const
-  @ViewChild(ShapeResizerComponent) private resizer?: ShapeResizerComponent
-  @ViewChild(CsTooltipDirective) private resizeTooltip?: CsTooltipDirective
+  private readonly _resizerQuery = viewChild(ShapeResizerComponent)
+  private get resizer(): ShapeResizerComponent | undefined { return this._resizerQuery() }
+  private readonly _resizeTooltipQuery = viewChild(CsTooltipDirective)
+  private get resizeTooltip(): CsTooltipDirective | undefined { return this._resizeTooltipQuery() }
   protected resizeDisabledReason = ''
   private constrainScale = createObjectGroupScaleConstraint([])
   private scaleFonts = createObjectGroupFontScale([])

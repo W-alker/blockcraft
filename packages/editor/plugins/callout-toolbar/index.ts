@@ -1,4 +1,3 @@
-import {NgZone} from '@angular/core';
 import {positionObjectToolbar} from '../object-format-toolbar/object-toolbar-position';
 import {REGION_TOOLBAR_INTERACTION} from './interaction-config'
 export {REGION_TOOLBAR_INTERACTION} from './interaction-config'
@@ -166,7 +165,7 @@ export class CalloutToolbarPlugin extends DocPlugin {
     componentRef.setInput('containerBlock', containerBlock)
     this._overlayRef = overlayRef
     if (containerBlock.flavour === 'render-unit') {
-      const positionToolbar = positionObjectToolbar({zone: this.doc.injector.get(NgZone), overlayRef, updatePosition, origin: containerBlock.hostElement, boundary: this.doc.scrollContainer ?? undefined, close$: this._closeToolbar$})
+      const positionToolbar = positionObjectToolbar({overlayRef, updatePosition, origin: containerBlock.hostElement, boundary: this.doc.scrollContainer ?? undefined, close$: this._closeToolbar$})
       ;(containerBlock.onPropsChange as Observable<unknown>).pipe(takeUntil(this._closeToolbar$)).subscribe(positionToolbar)
     }
 

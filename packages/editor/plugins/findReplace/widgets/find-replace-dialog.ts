@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild} from '@angular/core'
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Input, OnDestroy, OnInit, inject, output, viewChild } from '@angular/core'
 import {Subscription} from "rxjs";
 import {FormsModule} from "@angular/forms";
 import {debounce} from "../../../global";
@@ -10,7 +10,6 @@ import {CsButtonComponent, CsTooltipDirective} from "@cses/ui";
   selector: 'find-replace',
   templateUrl: './find-replace-dialog.html',
   styleUrls: ['./find-replace-dialog.scss'],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
@@ -20,13 +19,14 @@ import {CsButtonComponent, CsTooltipDirective} from "@cses/ui";
   ],
 })
 export class FindReplaceDialog implements OnInit, OnDestroy {
+  private cdr = inject(ChangeDetectorRef);
+
   @Input()
   doc!: BlockCraft.Doc
 
-  @Output()
-  onClose = new EventEmitter<void>()
+  readonly onClose = output<void>()
 
-  @ViewChild('findInput', {read: ElementRef}) findInput!: ElementRef<HTMLInputElement>
+  readonly findInput = viewChild<unknown, ElementRef<HTMLInputElement>>('findInput', { read: ElementRef })
 
   findText = ''
   replaceText = ''
@@ -49,7 +49,7 @@ export class FindReplaceDialog implements OnInit, OnDestroy {
   }
 
   ngAfterViewInit() {
-    this.findInput.nativeElement.focus()
+    this.findInput()!.nativeElement.focus()
   }
 
   ngOnDestroy() {
@@ -110,6 +110,4 @@ export class FindReplaceDialog implements OnInit, OnDestroy {
     }
   }, 500)
 
-  constructor(private cdr: ChangeDetectorRef) {
-  }
 }

@@ -1,13 +1,15 @@
 import {FloatingToolbarComponent, FloatingToolbarState} from '../../components/floating-toolbar';
+import { outputFromObservable } from '@angular/core/rxjs-interop';
 import {ObjectAnimationSettingsComponent} from '../object-animation/settings.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  EventEmitter,
   Input,
-  Output,
   signal,
+  inject,
+  output,
+  input
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import {
@@ -126,11 +128,11 @@ export type ObjectFormatToolbarAction =
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bc-floating-toolbar [state]="toolbarState" [side]="side" [constrainHeight]="true" (collapsedChange)="$event ? close() : panelChange.emit()">
-    @if (!toolbarState.collapsed()) {
+    <bc-floating-toolbar [state]="toolbarState()" [side]="side()" [constrainHeight]="true" (collapsedChange)="$event ? close() : popup.panelChange.emit()">
+    @if (!toolbarState().collapsed()) {
     <div
       class="object-format"
-      [class.object-format--left]="side === 'left'"
+      [class.object-format--left]="side() === 'left'"
       contenteditable="false"
       data-bc-object-format-toolbar
     >
@@ -1460,21 +1462,23 @@ export type ObjectFormatToolbarAction =
   ],
 })
 export class ObjectFormatToolbarComponent {
-  @Input() toolbarState = new FloatingToolbarState();
+  readonly cdr = inject(ChangeDetectorRef);
+
+  readonly toolbarState = input(new FloatingToolbarState());
   @Input() doc?: BlockCraft.Doc;
   @Input({ required: true }) state!: BlockObjectFormatSelectionState;
-  @Input() side: "left" | "right" = "right";
+  readonly side = input<"left" | "right">("right");
   @Input() activeLayout: BlockObjectLayout | null = null;
   @Input() supportedLayouts: readonly BlockObjectLayout[] =
     BLOCK_OBJECT_LAYOUT_OPTIONS.map((item) => item.value);
-  @Input() groupSelection = false;
+  readonly groupSelection = input(false);
   /** Effective color of the command's text range; omitted for legacy consumers. */
   @Input() textColorState?: {value: string | null; mixed: boolean};
   @Input() textFillState?: {value: ObjectPaint | null; mixed: boolean; opacity?: number | null};
-  @Output() readonly textColorOpenChange = new EventEmitter<boolean>();
-  @Output() readonly action = new EventEmitter<ObjectFormatToolbarAction>();
-  private readonly popup = new ObjectFormatPopupState<ObjectFormatPanel>();
-  @Output() readonly panelChange = this.popup.panelChange;
+  readonly textColorOpenChange = output<boolean>();
+  readonly action = output<ObjectFormatToolbarAction>();
+  protected readonly popup = new ObjectFormatPopupState<ObjectFormatPanel>();
+  readonly panelChange = outputFromObservable(this.popup.panelChange);
 
   // Keep the established compact rail-first interaction. Selecting an object
   // must not force a large panel open beside it.
@@ -1602,7 +1606,6 @@ export class ObjectFormatToolbarComponent {
   readonly activeShapeSection = signal<ObjectFormatSection>("shape-fill");
   readonly activeTextSection = signal<ObjectFormatSection>("text-frame");
 
-  constructor(readonly cdr: ChangeDetectorRef) {}
 
   protected readonly parseOutlineWidth = (text: string): number | null => {
     const value = Number(text);
@@ -1615,7 +1618,7 @@ export class ObjectFormatToolbarComponent {
     return this.state.blockIds.length > 1;
   }
   get isGroupSelection(): boolean {
-    return this.groupSelection;
+    return this.groupSelection();
   }
   get showsAbsoluteLayoutTools(): boolean {
     return this.activeLayout === "under" || this.activeLayout === "over";
@@ -1717,7 +1720,7 @@ export class ObjectFormatToolbarComponent {
     if (this.activePanel !== null) this.cancelEffectDrafts();
     this.popup.toggle(panel);
   }
-  @Output() readonly animationConfirm = new EventEmitter<void>();
+  readonly animationConfirm = output<void>();
   dismissAnimation(reason: 'confirm' | undefined): void {
     this.close();
     if (reason === 'confirm') this.animationConfirm.emit();

@@ -167,28 +167,26 @@ export class DocCRUD {
       })
 
       this._yObserverHandler = (evt, tr) => {
-        this.doc.ngZone.run(() => {
-          const affectedBlockIds = tr.local ? null : this._collectAffectedBlockIds(evt)
-          if (affectedBlockIds) {
-            this._remoteSyncLifecycle$.next({
-              phase: 'before-view-sync',
-              transaction: tr,
-              origin: tr.origin,
-              isUndoRedo: tr.origin instanceof Y.UndoManager,
-              affectedBlockIds,
-            })
-          }
-          this._syncYEvent(evt, tr)
-          if (affectedBlockIds) {
-            this._remoteSyncLifecycle$.next({
-              phase: 'after-view-sync',
-              transaction: tr,
-              origin: tr.origin,
-              isUndoRedo: tr.origin instanceof Y.UndoManager,
-              affectedBlockIds,
-            })
-          }
-        })
+        const affectedBlockIds = tr.local ? null : this._collectAffectedBlockIds(evt)
+        if (affectedBlockIds) {
+          this._remoteSyncLifecycle$.next({
+            phase: 'before-view-sync',
+            transaction: tr,
+            origin: tr.origin,
+            isUndoRedo: tr.origin instanceof Y.UndoManager,
+            affectedBlockIds,
+          })
+        }
+        this._syncYEvent(evt, tr)
+        if (affectedBlockIds) {
+          this._remoteSyncLifecycle$.next({
+            phase: 'after-view-sync',
+            transaction: tr,
+            origin: tr.origin,
+            isUndoRedo: tr.origin instanceof Y.UndoManager,
+            affectedBlockIds,
+          })
+        }
       }
       this.yBlockMap.observeDeep(this._yObserverHandler)
       this._tableReconciler.scheduleInitialAudit()

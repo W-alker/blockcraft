@@ -1,7 +1,12 @@
 import {BlockNodeType} from "../block-std";
 import {BlockSelection} from "../modules/selection/blockSelection";
 import {TextToolbarHelper} from "./text-toolbar-helper";
-import {fakeAsync, flushMicrotasks, tick} from "@angular/core/testing";
+
+async function drainMicrotasks(turns = 4) {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
 
 describe("TextToolbarHelper boundary selections", () => {
   const makeHarness = () => {
@@ -625,7 +630,7 @@ describe("TextToolbarHelper boundary selections", () => {
     rootHost.remove();
   });
 
-  it("replays transformed blocks without resampling the restored DOM selection", fakeAsync(() => {
+  it("replays transformed blocks without resampling the restored DOM selection", () => {
     const {helper, doc, p1, p2, rootHost, selection} = makeHarness();
     const textSelection = selection(
       {blockId: "p1", type: "text", offset: 0, block: p1},
@@ -653,7 +658,7 @@ describe("TextToolbarHelper boundary selections", () => {
     });
     expect(doc.selection.recalculate).not.toHaveBeenCalled();
     rootHost.remove();
-  }));
+  });
 
   it("releases selection suppression synchronously even if replay throws", () => {
     const {helper, doc, p1, p2, rootHost, selection} = makeHarness();
@@ -800,7 +805,7 @@ describe('TextToolbarHelper selected containers', () => {
     host.remove();
   });
 
-  it('converts only editable descendants when a selected container becomes a list', fakeAsync(() => {
+  it('converts only editable descendants when a selected container becomes a list', async () => {
     const {host, doc, selection, helper} = makeHarness();
     const chain: any = {};
     chain.transact = (run: () => void) => { run(); return chain; };
@@ -812,7 +817,7 @@ describe('TextToolbarHelper selected containers', () => {
     rafSpy.and.callFake(callback => { callback(0); return 1; });
 
     helper.transformBlocks('bullet', selection as any);
-    flushMicrotasks();
+    await drainMicrotasks();
 
     expect(doc.crud.replaceWithSnapshots.calls.allArgs()).toEqual([
       ['p1', [jasmine.objectContaining({id: 'new-one', flavour: 'bullet'})]],
@@ -820,7 +825,7 @@ describe('TextToolbarHelper selected containers', () => {
     ]);
     expect(doc.selection.replay).toHaveBeenCalledOnceWith(selection.toJSON());
     host.remove();
-  }));
+  });
 
   it('formats the complete text of a whole selected editable leaf', () => {
     const {host, doc, helper} = makeHarness();

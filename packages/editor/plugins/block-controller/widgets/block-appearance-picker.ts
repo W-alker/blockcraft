@@ -32,7 +32,6 @@ const BORDER_COLOR_GROUP: ColorGroup = {
       (colorPicked)="onColorPicked($event)" />
   `,
   imports: [ColorPickerComponent],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host {

@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, EventEmitter, Input, Output, signal} from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core'
 import {CsButtonComponent, CsOptionComponent, CsSelectComponent} from '@cses/ui'
 import type {DeltaInsertEmbed} from '../../framework/block-std/types'
 import {
@@ -8,28 +8,27 @@ import {
 
 @Component({
   selector: 'div.bc-inline-weather-dialog',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {role: 'dialog', 'aria-label': '行内天气格式'},
   imports: [CsButtonComponent, CsOptionComponent, CsSelectComponent],
   template: `
     <div class="dialog-header">
       <label>显示格式</label>
-      @if (canRefresh) {
+      @if (canRefresh()) {
         <button class="refresh-trigger" cs-button csType="text" csSize="sm" type="button" aria-label="刷新天气"
-          [title]="loading ? '刷新中…' : '刷新天气'" [csLoading]="loading" (click)="refresh.emit(format())">
-          @if (!loading) { <i class="bc_icon bc_huanyige" aria-hidden="true"></i> }
+          [title]="loading() ? '刷新中…' : '刷新天气'" [csLoading]="loading()" (click)="refresh.emit(format())">
+          @if (!loading()) { <i class="bc_icon bc_huanyige" aria-hidden="true"></i> }
         </button>
       }
     </div>
-    <cs-select aria-label="显示格式" csSize="sm" [csDisabled]="loading" [csValue]="format()" (csValueChange)="selectFormat($event)">
-      @for (option of options; track option.value) {
+    <cs-select aria-label="显示格式" csSize="sm" [csDisabled]="loading()" [csValue]="format()" (csValueChange)="selectFormat($event)">
+      @for (option of options(); track option.value) {
         <cs-option [csValue]="option.value" [csLabel]="option.label" />
       }
     </cs-select>
     <div class="actions">
       <button cs-button csType="secondary" csSize="sm" (click)="close.emit()">取消</button>
-      <button cs-button csSize="sm" csType="primary" [disabled]="loading" (click)="update.emit(format())">确定</button>
+      <button cs-button csSize="sm" csType="primary" [disabled]="loading()" (click)="update.emit(format())">确定</button>
     </div>
   `,
   styles: [`
@@ -52,31 +51,31 @@ import {
   `],
 })
 export class InlineWeatherFormatDialog {
-  protected readonly format = signal<InlineWeatherFormat>('full')
-  protected options: {value: InlineWeatherFormat; label: string}[] = []
-  @Input() loading = false
-  protected canRefresh = false
-  @Output() refresh = new EventEmitter<InlineWeatherFormat>()
-  @Output() close = new EventEmitter<void>()
-  @Output() update = new EventEmitter<InlineWeatherFormat>()
-
-  @Input({required: true}) set delta(delta: DeltaInsertEmbed) {
-    this.canRefresh = delta.attributes?.['weatherSource'] !== 'createdTime'
-    const format = delta.attributes?.['weatherFormat']
-    this.format.set(isInlineWeatherFormat(format) ? format : 'full')
+  readonly loading = input(false)
+  readonly delta = input.required<DeltaInsertEmbed>()
+  protected readonly canRefresh = computed(() => this.delta().attributes?.['weatherSource'] !== 'createdTime')
+  protected readonly format = linkedSignal<InlineWeatherFormat>(() => {
+    const format = this.delta().attributes?.['weatherFormat']
+    return isInlineWeatherFormat(format) ? format : 'full'
+  })
+  protected readonly options = computed(() => {
+    const delta = this.delta()
     const labels: Record<InlineWeatherFormat, string> = {
       full: '图标 · 温度 · 天气 · 城市',
       'weather-temp': '图标 · 温度 · 天气',
       temp: '图标 · 温度',
       condition: '图标 · 天气',
     }
-    this.options = INLINE_WEATHER_FORMATS.map(value => ({
+    return INLINE_WEATHER_FORMATS.map(value => ({
       value,
       label: readInlineWeatherDelta(delta)
         ? formatInlineWeatherDelta({...delta, attributes: {...delta.attributes, weatherFormat: value}})
         : labels[value],
     }))
-  }
+  })
+  readonly refresh = output<InlineWeatherFormat>()
+  readonly close = output<void>()
+  readonly update = output<InlineWeatherFormat>()
 
   protected selectFormat(value: unknown): void {
     if (isInlineWeatherFormat(value)) this.format.set(value)

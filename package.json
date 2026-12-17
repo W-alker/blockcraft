@@ -39,7 +39,6 @@
     "verify:editor:list": "node ./scripts/verify-editor-fullchain.mjs --list"
   },
   "dependencies": {
-    "@angular/animations": "^20.3.16",
     "@angular/cdk": "^20.2.14",
     "@angular/common": "^20.3.16",
     "@angular/compiler": "^20.3.16",
@@ -82,8 +81,7 @@
     "xlsx": "^0.18.5",
     "y-protocols": "^1.0.6",
     "y-websocket": "^2.1.0",
-    "yjs": "^13.6.18",
-    "zone.js": "^0.15.1"
+    "yjs": "^13.6.18"
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^20.3.15",

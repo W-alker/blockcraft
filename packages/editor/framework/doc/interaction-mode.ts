@@ -136,10 +136,8 @@ export class DocumentInteraction {
       ['pointercancel', this.onPointerEnd],
       ['click', this.onClick as EventListener],
     ]
-    this.doc.ngZone.runOutsideAngular(() => {
-      for (const [name, listener] of listeners) owner.addEventListener(name, listener, true)
-      owner.defaultView?.addEventListener('blur', this.onPointerEnd)
-    })
+    for (const [name, listener] of listeners) owner.addEventListener(name, listener, true)
+    owner.defaultView?.addEventListener('blur', this.onPointerEnd)
     this.cleanup = () => {
       for (const [name, listener] of listeners) owner.removeEventListener(name, listener, true)
       owner.defaultView?.removeEventListener('blur', this.onPointerEnd)

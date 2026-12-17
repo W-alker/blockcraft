@@ -1,4 +1,5 @@
 import {Subject, Subscription, takeUntil} from 'rxjs'
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {
   closetBlockId,
   DocPlugin,
@@ -86,18 +87,18 @@ export class WeatherInlineExtensionPlugin extends DocPlugin {
 
     componentRef.setInput('delta', delta)
 
-    componentRef.instance.close
+    outputToObservable(componentRef.instance.close)
       .pipe(takeUntil(this._closeDialog$))
       .subscribe(() => this.closeDialog())
 
-    componentRef.instance.update
+    outputToObservable(componentRef.instance.update)
       .pipe(takeUntil(this._closeDialog$))
       .subscribe(result => {
         this._applyUpdate(block, weatherEl, result)
         this.closeDialog()
       })
 
-    componentRef.instance.refresh.pipe(takeUntil(this._closeDialog$)).subscribe(async format => {
+    outputToObservable(componentRef.instance.refresh).pipe(takeUntil(this._closeDialog$)).subscribe(async format => {
       if (this._refreshAbort || !this._isBlockAlive(block) || this._isReadonly(block) || !weatherEl.isConnected) return
       const current = createInlineWeatherEmbedConverter().toDelta(weatherEl)
       if (current.attributes?.['weatherSource'] === 'createdTime') return

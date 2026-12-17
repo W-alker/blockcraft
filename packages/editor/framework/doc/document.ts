@@ -4,7 +4,7 @@ import {DocumentInteraction} from './interaction-mode'
 import type {EditorInteractionMode, EditorInteractionConfig} from './interaction-policy'
 import type {DocumentCompositionSession} from './composition'
 import {attachCompositionDocument, detachCompositionDocument, assertCompositionRoot, assertCompositionActive, DocumentCompositionMutationError} from './composition-guards'
-import { ComponentRef, Injector, NgZone, ViewContainerRef } from "@angular/core";
+import { ComponentRef, Injector, ViewContainerRef } from "@angular/core";
 import { BlockCraftError, ErrorCode, getScrollContainer, Logger, nextTick } from "../../global";
 import { DocVM } from "./vm";
 import {
@@ -126,8 +126,6 @@ const DOC_INIT_PERFORMANCE_ALARM_MS = 300
 type DocInitMethod = 'initBySnapshot' | 'initByYBlock'
 
 export class CoreBlockCraftDoc {
-
-  readonly ngZone = this.injector.get(NgZone)
 
   private afterInitFnStack = new Set<(root: BlockCraft.IBlockComponents['root']) => void>()
   public readonly afterInit$ = new BehaviorSubject<BlockCraft.IBlockComponents['root'] | null>(null)

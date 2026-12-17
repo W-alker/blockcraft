@@ -1,8 +1,23 @@
-import {fakeAsync, flushMicrotasks, tick} from "@angular/core/testing";
 import {BehaviorSubject, Subject} from "rxjs";
 import * as Y from "yjs";
 import {MentionPlugin} from "./index";
 import type {MentionPanelFactory} from "./types";
+
+async function flushMicrotasks(turns = 4): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
+
+function withClock(run: () => void): void {
+  jasmine.clock().install();
+  jasmine.clock().mockDate();
+  try {
+    run();
+  } finally {
+    jasmine.clock().uninstall();
+  }
+}
 
 describe("MentionPlugin 最新关键词交接", () => {
   function createSession() {
@@ -68,68 +83,89 @@ describe("MentionPlugin 最新关键词交接", () => {
       close: () => { destroy$.next(); yDoc.destroy(); }};
   }
 
-  it('刚输入就按 Tab，先通知最新关键词再把按键交给自定义面板', fakeAsync(() => {
+  it('刚输入就按 Tab，先通知最新关键词再把按键交给自定义面板', () => withClock(() => {
     const session = createSession();
-    session.replaceKeyword('最新输入');
-    expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
-    session.tab();
-    expect(session.order).toEqual(['keyword:', 'keyword:最新输入', 'Tab']);
-    tick(300);
-    expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([[''], ['最新输入']]);
-    session.close();
+    try {
+      session.replaceKeyword('最新输入');
+      expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
+      session.tab();
+      expect(session.order).toEqual(['keyword:', 'keyword:最新输入', 'Tab']);
+      jasmine.clock().tick(300);
+      expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([[''], ['最新输入']]);
+    } finally {
+      session.close();
+    }
   }));
 
-  it('普通连续输入保持 300ms 防抖，读取最新关键词不触发搜索', fakeAsync(() => {
+  it('普通连续输入保持 300ms 防抖，读取最新关键词不触发搜索', () => withClock(() => {
     const session = createSession();
-    session.replaceKeyword('a');
-    tick(100);
-    session.replaceKeyword('ab');
-    const getKeyword = (session.context as typeof session.context & {getKeyword?: () => string | null}).getKeyword;
-    expect(getKeyword).toEqual(jasmine.any(Function));
-    expect(getKeyword?.()).toBe('ab');
-    tick(299);
-    expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
-    tick(1);
-    expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([[''], ['ab']]);
-    session.close();
+    try {
+      session.replaceKeyword('a');
+      jasmine.clock().tick(100);
+      session.replaceKeyword('ab');
+      const getKeyword = (session.context as typeof session.context & {getKeyword?: () => string | null}).getKeyword;
+      expect(getKeyword).toEqual(jasmine.any(Function));
+      expect(getKeyword?.()).toBe('ab');
+      jasmine.clock().tick(299);
+      expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
+      jasmine.clock().tick(1);
+      expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([[''], ['ab']]);
+    } finally {
+      session.close();
+    }
   }));
 
-  it('IME 组词期间不转交 Tab，提交后可立即使用最终关键词', fakeAsync(() => {
+  it('IME 组词期间不转交 Tab，提交后可立即使用最终关键词', () => withClock(() => {
     const session = createSession();
-    session.status.isComposing = true;
-    session.replaceKeyword('中文');
-    session.tab();
-    expect(session.panel.onKeydown).not.toHaveBeenCalled();
-    expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
-    session.status.isComposing = false;
-    session.tab();
-    expect(session.order).toEqual(['keyword:', 'keyword:中文', 'Tab']);
-    session.close();
+    try {
+      session.status.isComposing = true;
+      session.replaceKeyword('中文');
+      session.tab();
+      expect(session.panel.onKeydown).not.toHaveBeenCalled();
+      expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
+      session.status.isComposing = false;
+      session.tab();
+      expect(session.order).toEqual(['keyword:', 'keyword:中文', 'Tab']);
+    } finally {
+      session.close();
+    }
   }));
 
-  it('退格后立即切换使用缩短的关键词，空关键词仍有效', fakeAsync(() => {
+  it('退格后立即切换使用缩短的关键词，空关键词仍有效', () => withClock(() => {
     const session = createSession();
-    session.replaceKeyword('abc');
-    tick(300);
-    session.replaceKeyword('a');
-    session.tab();
-    expect(session.panel.onKeywordChange).toHaveBeenCalledWith('a');
-    session.replaceKeyword('');
-    session.tab();
-    expect(session.panel.onKeywordChange.calls.mostRecent().args).toEqual(['']);
-    session.close();
+    try {
+      session.replaceKeyword('abc');
+      jasmine.clock().tick(300);
+      session.replaceKeyword('a');
+      session.tab();
+      expect(session.panel.onKeywordChange).toHaveBeenCalledWith('a');
+      session.replaceKeyword('');
+      session.tab();
+      expect(session.panel.onKeywordChange.calls.mostRecent().args).toEqual(['']);
+    } finally {
+      session.close();
+    }
   }));
 
-  it('触发符失效时关闭面板，销毁后不执行待处理关键词通知', fakeAsync(() => {
+  it('触发符失效时关闭面板，销毁后不执行待处理关键词通知', async () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate();
     const session = createSession();
-    session.replaceKeyword('invalid');
-    session.yText.delete(0, 1);
-    session.tab();
-    expect(session.panel.dispose).toHaveBeenCalledTimes(1);
-    expect(session.panel.onKeydown).not.toHaveBeenCalled();
-    tick(300);
-    expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
-    session.close();
-    flushMicrotasks();
-  }));
+    let closed = false;
+    try {
+      session.replaceKeyword('invalid');
+      session.yText.delete(0, 1);
+      session.tab();
+      expect(session.panel.dispose).toHaveBeenCalledTimes(1);
+      expect(session.panel.onKeydown).not.toHaveBeenCalled();
+      jasmine.clock().tick(300);
+      expect(session.panel.onKeywordChange.calls.allArgs()).toEqual([['']]);
+      session.close();
+      closed = true;
+      await flushMicrotasks();
+    } finally {
+      if (!closed) session.close();
+      jasmine.clock().uninstall();
+    }
+  });
 });

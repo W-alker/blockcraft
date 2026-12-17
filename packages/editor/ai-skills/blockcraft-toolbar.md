@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-11-13
+> Last updated: 2026-12-17
 
 ## 在块自有装饰层中复用块抓手（未发布）
 
@@ -334,7 +334,6 @@ import {
 
 @Component({
   selector: "my-toolbar",
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bc-toolbar">
@@ -607,7 +606,8 @@ this._close$.next();  // triggers all takeUntil subscriptions to complete
 
 ## Checklist
 
-- [ ] Overlay component is `standalone: true` with `OnPush`
+- [ ] Overlay component uses Angular 20 default standalone (omit redundant `standalone: true`) with `ChangeDetectionStrategy.OnPush`
+- [ ] Dynamic `createComponent` calls prefer Angular 20 `inputBinding()` / `outputBinding()`; imperative RxJS subscriptions to `output()` wrap with `outputToObservable()` from `@angular/core/rxjs-interop`
 - [ ] `createConnectedOverlay` receives a `close$` Subject
 - [ ] Block-owned overlays pass the BlockComponent itself as `target`
 - [ ] Ephemeral element-owned overlays intentionally pass an `HTMLElement`

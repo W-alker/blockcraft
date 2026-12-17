@@ -1,7 +1,10 @@
 import {
+  afterNextRender,
+  type AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   inject,
   signal,
 } from "@angular/core";
@@ -34,7 +37,6 @@ const DEFAULT_SELECT_VALUE = "__bc_document_default__" as const;
 
 @Component({
   selector: "bc-font-settings-dialog",
-  standalone: true,
   imports: [
     CsColorPickerComponent,
     CsInputNumberComponent,
@@ -51,7 +53,9 @@ const DEFAULT_SELECT_VALUE = "__bc_document_default__" as const;
 export class FontSettingsDialogComponent {
   private readonly data = inject(CS_MODAL_DATA) as FontSettingsDialogData;
   private readonly host = inject(ElementRef) as ElementRef<HTMLElement>;
+  private readonly injector = inject(Injector);
   private readonly dirty = new Set<string>();
+  private focusRenderRef?: AfterRenderRef;
 
   protected readonly fonts = TYPOGRAPHY_FONT_FAMILIES;
   protected readonly defaultSelectValue = DEFAULT_SELECT_VALUE;
@@ -227,7 +231,9 @@ export class FontSettingsDialogComponent {
 
   focusTarget(): void {
     this.selectedTab.set(this.isCharacterSpacingTarget() ? 1 : 0);
-    queueMicrotask(() => {
+    this.focusRenderRef?.destroy();
+    this.focusRenderRef = afterNextRender(() => {
+      this.focusRenderRef = undefined;
       const field = this.host.nativeElement.querySelector<HTMLElement>(
         `[data-setting-field="${this.data.target}"]`,
       );
@@ -236,10 +242,10 @@ export class FontSettingsDialogComponent {
       const focusable = field.matches("button,input,[tabindex]")
         ? field
         : field.querySelector<HTMLElement>(
-            "input,button,[tabindex]:not([tabindex='-1']),cs-select,cs-input-number",
-          );
+            "input,button,[tabindex]:not([tabindex='-1'])",
+          ) ?? field.querySelector<HTMLElement>("cs-select,cs-input-number");
       focusable?.focus();
-    });
+    }, {injector: this.injector});
   }
 
   buildResult(): FontSettingsDialogResult {

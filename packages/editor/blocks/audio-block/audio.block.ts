@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, ViewChild} from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core';
 import {CsButtonComponent} from '@cses/ui';
 import {BaseBlockComponent, DOC_FILE_SERVICE_TOKEN, DocFileService} from '../../framework';
 import {AudioBlockModel} from './index';
@@ -126,12 +126,10 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
   `,
   styleUrls: ['./audio-block.scss'],
   imports: [CsButtonComponent],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
-  @ViewChild('audioElement', {read: ElementRef})
-  audioElement?: ElementRef<HTMLAudioElement>;
+  readonly audioElement = viewChild<unknown, ElementRef<HTMLAudioElement>>('audioElement', { read: ElementRef });
 
   protected uploadProgress = 100;
   private uploadInProgress = false;
@@ -180,7 +178,7 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
 
   protected togglePlay(): void {
     if (this.playerDisabled) return;
-    const audio = this.audioElement?.nativeElement;
+    const audio = this.audioElement()?.nativeElement;
     if (!audio) return;
     if (!audio.paused) {
       audio.pause();
@@ -194,14 +192,14 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
 
   protected toggleMuted(): void {
     if (this.playerDisabled) return;
-    const audio = this.audioElement?.nativeElement;
+    const audio = this.audioElement()?.nativeElement;
     if (!audio) return;
     audio.muted = !audio.muted;
   }
 
   protected seekTo(event: Event): void {
     if (this.playerDisabled) return;
-    const audio = this.audioElement?.nativeElement;
+    const audio = this.audioElement()?.nativeElement;
     if (!audio || !Number.isFinite(audio.duration)) return;
     const input = event.currentTarget as HTMLInputElement;
     audio.currentTime = Math.min(audio.duration, Math.max(0, input.valueAsNumber));
@@ -209,7 +207,7 @@ export class AudioBlockComponent extends BaseBlockComponent<AudioBlockModel> {
   }
 
   protected syncAudioState(): void {
-    const audio = this.audioElement?.nativeElement;
+    const audio = this.audioElement()?.nativeElement;
     if (!audio) return;
     this.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
     this.currentTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;

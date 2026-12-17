@@ -112,12 +112,17 @@ test("direct toolbar actions show tooltips on hover and keyboard focus", async (
   await toolbar.getByRole("button", { name: "展开为双层工具栏", exact: true }).click();
   await page.mouse.move(0, 0);
   const settings = toolbar.getByRole("button", { name: "文本设置", exact: true });
-  await settings.focus();
+  // WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
+  const tabKey = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  // Programmatic .focus() has FocusMonitor origin 'program' and intentionally does not open keyboard help;
+  // advance via Tab from the adjacent font-size control so FocusMonitor attributes real keyboard focus.
+  await toolbar.getByTitle("字号", { exact: true }).focus();
+  await page.keyboard.press(tabKey);
+  await expect(settings).toBeFocused();
   await expect(tooltip).toHaveText("文本设置");
   await settings.press("Escape");
   await expect(tooltip).toHaveCount(0);
-  // WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
-  await settings.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await settings.press(tabKey);
   await expect(bold).toBeFocused();
   await expect(tooltip).toHaveText("加粗");
   await bold.press("Escape");

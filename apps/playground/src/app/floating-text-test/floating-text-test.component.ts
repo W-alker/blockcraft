@@ -1,18 +1,17 @@
-import {AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, OnDestroy, ViewChild, inject} from '@angular/core'
+import {AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, inject, viewChild} from '@angular/core'
 import {EditorComponent, IBlockSnapshot} from '@ccc/blockcraft'
 import {Subscription, auditTime, fromEvent, merge} from 'rxjs'
 
 @Component({
   selector: 'bc-floating-text-test',
-  standalone: true,
   imports: [EditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './floating-text-test.component.html',
   styleUrl: './floating-text-test.component.scss',
 })
 export class FloatingTextTestComponent implements AfterViewInit, OnDestroy {
-  @ViewChild(EditorComponent) editor!: EditorComponent
-  private readonly zone = inject(NgZone)
+  private readonly editorRef = viewChild(EditorComponent)
+  private get editor() { return this.editorRef()! }
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly subscriptions = new Subscription()
   readonly stress = new URLSearchParams(location.search).get('scale') === 'stress'
@@ -44,32 +43,28 @@ export class FloatingTextTestComponent implements AfterViewInit, OnDestroy {
     // 等子编辑器完成自己的视图初始化，再在 Angular 外构建真实文档。
     queueMicrotask(() => {
       if (this.subscriptions.closed) return
-      this.zone.runOutsideAngular(() => {
-        try {
-          const snapshot = this.createFixture()
-          this.surface = document.createElement('div')
-          this.surface.className = 'floating-test-surface'
-          this.viewport.append(this.surface)
-          this.doc.config.scrollContainer = this.viewport
-          this.doc.initBySnapshot(snapshot, this.surface)
-          this.targetTextId = this.doc.model.getChildrenIds(this.targetId)[0]
-          const detachScale = this.doc.viewScale.attach(this.surface)
-          this.doc.onDestroy(detachScale)
-          this.subscriptions.add(merge(
-            fromEvent(this.viewport, 'scroll', {passive: true}),
-            this.doc.virtualization.viewChange$,
-            this.doc.model.contentChange$,
-          ).pipe(auditTime(150)).subscribe(() => this.refreshStats()))
-          this.ready = true
-          this.status = '已就绪。先点击“从主文本框下方开始”，再向上滚动。'
-          this.refreshStats()
-        } catch (error) {
-          this.zone.run(() => {
-            this.error = error instanceof Error ? error.message : String(error)
-            this.cdr.markForCheck()
-          })
-        }
-      })
+      try {
+        const snapshot = this.createFixture()
+        this.surface = document.createElement('div')
+        this.surface.className = 'floating-test-surface'
+        this.viewport.append(this.surface)
+        this.doc.config.scrollContainer = this.viewport
+        this.doc.initBySnapshot(snapshot, this.surface)
+        this.targetTextId = this.doc.model.getChildrenIds(this.targetId)[0]
+        const detachScale = this.doc.viewScale.attach(this.surface)
+        this.doc.onDestroy(detachScale)
+        this.subscriptions.add(merge(
+          fromEvent(this.viewport, 'scroll', {passive: true}),
+          this.doc.virtualization.viewChange$,
+          this.doc.model.contentChange$,
+        ).pipe(auditTime(150)).subscribe(() => this.refreshStats()))
+        this.ready = true
+        this.status = '已就绪。先点击“从主文本框下方开始”，再向上滚动。'
+        this.refreshStats()
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : String(error)
+        this.cdr.markForCheck()
+      }
     })
   }
 
@@ -124,16 +119,14 @@ export class FloatingTextTestComponent implements AfterViewInit, OnDestroy {
       if (this.autoIds.has(id)) auto++
     }
     const props = this.doc.model.getProps(this.targetId)
-    this.zone.run(() => {
-      this.mountedFixed = fixed
-      this.mountedAuto = auto
-      this.mountedGroups = this.doc.vm.isMounted(this.groupId) ? 1 : 0
-      this.scrollTop = Math.round(this.viewport.scrollTop)
-      this.autoFit = props?.['textAutoFit'] === 'resize-shape'
-      this.targetMounted = this.doc.vm.isMounted(this.targetId)
-      this.targetFit = typeof props?.['textFit'] === 'number' ? `${Math.round(props['textFit'])} px` : '—'
-      this.cdr.markForCheck()
-    })
+    this.mountedFixed = fixed
+    this.mountedAuto = auto
+    this.mountedGroups = this.doc.vm.isMounted(this.groupId) ? 1 : 0
+    this.scrollTop = Math.round(this.viewport.scrollTop)
+    this.autoFit = props?.['textAutoFit'] === 'resize-shape'
+    this.targetMounted = this.doc.vm.isMounted(this.targetId)
+    this.targetFit = typeof props?.['textFit'] === 'number' ? `${Math.round(props['textFit'])} px` : '—'
+    this.cdr.markForCheck()
   }
 
   scrollTo(where: 'top' | 'bottom' | 'target' | 'below'): void {
@@ -184,7 +177,8 @@ export class FloatingTextTestComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.subscriptions.unsubscribe()
     // EditorComponent 负责 Doc；本页拥有未接协同服务的 Y.Doc。
-    const yDoc = this.editor?.doc?.yDoc
-    if (yDoc) this.editor.doc.onDestroy(() => yDoc.destroy())
+    const editor = this.editorRef()
+    const yDoc = editor?.doc?.yDoc
+    if (yDoc) editor.doc.onDestroy(() => yDoc.destroy())
   }
 }

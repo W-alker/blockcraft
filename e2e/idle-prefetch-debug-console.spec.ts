@@ -442,13 +442,15 @@ async function readVirtualDocumentInteractionTarget(
     const componentHost = document.querySelector(componentSelector)
     const debug = (
       window as unknown as {
-        ng?: {getComponent: (target: Element) => {snapshot?: unknown}}
+        ng?: {getComponent: (target: Element) => {snapshot?: unknown | (() => unknown)}}
       }
     ).ng
     const component = componentHost
       ? debug?.getComponent(componentHost)
       : undefined
-    const virtualDocument = component?.snapshot as
+    const virtualDocument = (typeof component?.snapshot === 'function'
+      ? component.snapshot()
+      : component?.snapshot) as
       | VirtualDocumentSnapshot
       | null
       | undefined

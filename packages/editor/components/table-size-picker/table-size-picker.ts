@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, EventEmitter, Input, Output} from "@angular/core";
+import { ChangeDetectionStrategy, Component, output, input } from "@angular/core";
 
 export interface ITableSizePickedEvent {
   rows: number
@@ -25,7 +25,6 @@ export interface ITableSizePickedEvent {
       <div class="bc-table-size-picker-hint">{{ hintText }}</div>
     </div>
   `,
-  standalone: true,
   styles: [`
     :host {
       display: block;
@@ -88,31 +87,27 @@ export interface ITableSizePickedEvent {
   }
 })
 export class BcTableSizePickerComponent {
-  @Input()
-  maxRows = 8
+  readonly maxRows = input(8);
 
-  @Input()
-  maxCols = 8
+  readonly maxCols = input(8);
 
-  @Input()
-  emptyHint = '拖动选择表格大小'
+  readonly emptyHint = input('拖动选择表格大小');
 
-  @Output()
-  pick = new EventEmitter<ITableSizePickedEvent>()
+  readonly pick = output<ITableSizePickedEvent>()
 
   activeRows = 0
   activeCols = 0
 
   get rows() {
-    return Array.from({length: Math.max(1, this.maxRows)}, (_, i) => i + 1)
+    return Array.from({length: Math.max(1, this.maxRows())}, (_, i) => i + 1)
   }
 
   get cols() {
-    return Array.from({length: Math.max(1, this.maxCols)}, (_, i) => i + 1)
+    return Array.from({length: Math.max(1, this.maxCols())}, (_, i) => i + 1)
   }
 
   get hintText() {
-    if (!this.activeRows || !this.activeCols) return this.emptyHint
+    if (!this.activeRows || !this.activeCols) return this.emptyHint()
     return `${this.activeRows} × ${this.activeCols}`
   }
 

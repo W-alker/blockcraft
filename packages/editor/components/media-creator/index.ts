@@ -4,11 +4,10 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  EventEmitter,
-  Input,
-  Output,
-  ViewChild,
-  inject
+  inject,
+  output,
+  viewChild,
+  input
 } from '@angular/core';
 import {CsButtonComponent} from '@cses/ui';
 import {DOC_FILE_SERVICE_TOKEN, IBlockSchemaOptions} from "../../framework";
@@ -28,13 +27,13 @@ export interface MediaCreatorResult {
     <div class="mc-header">
         <div class="mc-icon">
         <i class="bc_icon"
-           [class.bc_tupian-color]="mediaType === 'image'"
-           [class.bc_shipin]="mediaType === 'video'"
-           [class.bc_yinpin]="mediaType === 'audio'"></i>
+           [class.bc_tupian-color]="mediaType() === 'image'"
+           [class.bc_shipin]="mediaType() === 'video'"
+           [class.bc_yinpin]="mediaType() === 'audio'"></i>
       </div>
       <div>
-        <h3>{{ schema.metadata.label }}</h3>
-        <div class="mc-desc">{{ schema.metadata.description || getDefaultDescription() }}</div>
+        <h3>{{ schema().metadata.label }}</h3>
+        <div class="mc-desc">{{ schema().metadata.description || getDefaultDescription() }}</div>
       </div>
     </div>
 
@@ -79,9 +78,9 @@ export interface MediaCreatorResult {
           <div class="mc-file-card">
             <div class="mc-file-icon">
               <i class="bc_icon"
-                 [class.bc_tupian-color]="mediaType === 'image'"
-                 [class.bc_shipin]="mediaType === 'video'"
-                 [class.bc_yinpin]="mediaType === 'audio'"></i>
+                 [class.bc_tupian-color]="mediaType() === 'image'"
+                 [class.bc_shipin]="mediaType() === 'video'"
+                 [class.bc_yinpin]="mediaType() === 'audio'"></i>
             </div>
             <div class="mc-file-info">
               <span class="mc-file-name">{{ selectedFile.name }}</span>
@@ -345,30 +344,26 @@ export interface MediaCreatorResult {
     }
 
   `],
-  standalone: true,
   imports: [CsButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MediaCreatorComponent {
+  public readonly destroyer = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
+
   private readonly fileService = inject(DOC_FILE_SERVICE_TOKEN, {optional: true});
 
-  @Input()
-  schema!: IBlockSchemaOptions;
+  readonly schema = input.required<IBlockSchemaOptions>();
 
-  @Input()
-  mediaType: 'image' | 'video' | 'audio' = 'video';
+  readonly mediaType = input<'image' | 'video' | 'audio'>('video');
 
-  @Output()
-  onSubmit = new EventEmitter<MediaCreatorResult>();
+  readonly onSubmit = output<MediaCreatorResult>();
 
-  @Output()
-  onCancel = new EventEmitter<void>();
+  readonly onCancel = output<void>();
 
-  @ViewChild('linkInputElement', {read: ElementRef})
-  linkInputElement?: ElementRef<HTMLInputElement>;
+  readonly linkInputElement = viewChild<unknown, ElementRef<HTMLInputElement>>('linkInputElement', { read: ElementRef });
 
-  @ViewChild('fileInputElement', {read: ElementRef})
-  fileInputElement?: ElementRef<HTMLInputElement>;
+  readonly fileInputElement = viewChild<unknown, ElementRef<HTMLInputElement>>('fileInputElement', { read: ElementRef });
 
   activeTab: MediaSourceType = 'link';
   isDisabled = true;
@@ -376,14 +371,10 @@ export class MediaCreatorComponent {
   isDragover = false;
   protected fileError = '';
 
-  constructor(
-    public readonly destroyer: DestroyRef,
-    private cdr: ChangeDetectorRef
-  ) {}
 
   ngAfterViewInit() {
     setTimeout(() => {
-      this.linkInputElement?.nativeElement.focus();
+      this.linkInputElement()?.nativeElement.focus();
     }, 100);
   }
 
@@ -396,13 +387,13 @@ export class MediaCreatorComponent {
 
     setTimeout(() => {
       if (tab === 'link') {
-        this.linkInputElement?.nativeElement.focus();
+        this.linkInputElement()?.nativeElement.focus();
       }
     }, 100);
   }
 
   getDefaultDescription(): string {
-    switch (this.mediaType) {
+    switch (this.mediaType()) {
       case 'image':
         return '插入图片，支持链接或本地上传';
       case 'video':
@@ -413,7 +404,7 @@ export class MediaCreatorComponent {
   }
 
   getUrlPlaceholder(): string {
-    switch (this.mediaType) {
+    switch (this.mediaType()) {
       case 'image':
         return 'https://example.com/image.png';
       case 'video':
@@ -424,7 +415,7 @@ export class MediaCreatorComponent {
   }
 
   getUrlHint(): string {
-    switch (this.mediaType) {
+    switch (this.mediaType()) {
       case 'image':
         return '支持可直接访问的图片链接';
       case 'video':
@@ -435,7 +426,7 @@ export class MediaCreatorComponent {
   }
 
   getAcceptType(): string {
-    switch (this.mediaType) {
+    switch (this.mediaType()) {
       case 'image':
         return 'image/*';
       case 'video':
@@ -446,7 +437,7 @@ export class MediaCreatorComponent {
   }
 
   getFileHint(): string {
-    switch (this.mediaType) {
+    switch (this.mediaType()) {
       case 'image':
         return '支持 PNG、JPG、GIF、WebP、SVG 格式，最大 60MB';
       case 'video':
@@ -457,7 +448,7 @@ export class MediaCreatorComponent {
   }
 
   verifyUrl() {
-    const url = this.linkInputElement?.nativeElement.value || '';
+    const url = this.linkInputElement()?.nativeElement.value || '';
     this.isDisabled = !this.isValidMediaUrl(url);
     this.cdr.markForCheck();
   }
@@ -465,11 +456,12 @@ export class MediaCreatorComponent {
   isValidMediaUrl(url: string): boolean {
     if (!url?.trim()) return false;
 
-    if (this.mediaType === 'image') {
+    const mediaType = this.mediaType();
+    if (mediaType === 'image') {
       return urlRegex.test(url);
     }
 
-    if (this.mediaType === 'video') {
+    if (mediaType === 'video') {
       const videoExtensions = ['.mp4', '.webm', '.ogg', '.mov', '.avi', '.mkv', '.m4v', '.3gp'];
       if (videoExtensions.some(ext => url.toLowerCase().includes(ext))) {
         return urlRegex.test(url);
@@ -504,7 +496,7 @@ export class MediaCreatorComponent {
   }
 
   triggerFileInput() {
-    this.fileInputElement?.nativeElement.click();
+    this.fileInputElement()?.nativeElement.click();
   }
 
   onFileSelected(event: Event) {
@@ -539,9 +531,10 @@ export class MediaCreatorComponent {
   }
 
   handleFile(file: File) {
-    const isOverSize = this.mediaType === 'image'
+    const mediaType = this.mediaType();
+    const isOverSize = mediaType === 'image'
       ? !!this.fileService?.isOverMaxSize(file.size)
-      : file.size > (this.mediaType === 'video' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
+      : file.size > (mediaType === 'video' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
 
     // Windows 拖入的文件可能缺少 MIME；只为未知类型补全，保留明确的类型校验。
     let mime = file.type;
@@ -551,17 +544,19 @@ export class MediaCreatorComponent {
         ['jpg', 'image/jpeg'], ['tif', 'image/tiff'],
         ['mov', 'video/quicktime'], ['mkv', 'video/x-matroska'], ['m4v', 'video/x-m4v'],
         ['flac', 'audio/flac'], ['m4a', 'audio/mp4'], ['wma', 'audio/x-ms-wma'],
-        ['ogg', this.mediaType === 'video' ? 'video/ogg' : 'audio/ogg']
+        ['ogg', this.mediaType() === 'video' ? 'video/ogg' : 'audio/ogg']
       ]);
       mime = extMimeMap.get(extension) ?? aliases.get(extension) ?? mime;
     }
-    const isValidType = mime.startsWith(`${this.mediaType}/`);
+    const isValidType = mime.startsWith(`${this.mediaType()}/`);
 
-    const label = this.mediaType === 'image' ? '图片' : this.mediaType === 'video' ? '视频' : '音频';
+    const mediaTypeValue = this.mediaType();
+    const label = mediaTypeValue === 'image' ? '图片' : mediaTypeValue === 'video' ? '视频' : '音频';
+    const mediaTypeVal = this.mediaType();
     this.fileError = isOverSize
-      ? this.mediaType === 'image'
+      ? mediaTypeVal === 'image'
         ? '图片文件过大，请选择更小的图片'
-        : `${label}文件过大，最大支持 ${this.mediaType === 'video' ? 100 : 50}MB`
+        : `${label}文件过大，最大支持 ${mediaTypeVal === 'video' ? 100 : 50}MB`
       : !isValidType ? `不支持该文件类型，请选择${label}文件` : '';
     this.selectedFile = this.fileError ? null : mime === file.type ? file
       : new File([file], file.name, {type: mime, lastModified: file.lastModified});
@@ -573,8 +568,8 @@ export class MediaCreatorComponent {
     this.selectedFile = null;
     this.fileError = '';
     this.isDisabled = true;
-    if (this.fileInputElement) {
-      this.fileInputElement.nativeElement.value = '';
+    if (this.fileInputElement()) {
+      this.fileInputElement()!.nativeElement.value = '';
     }
     this.cdr.markForCheck();
   }
@@ -594,7 +589,7 @@ export class MediaCreatorComponent {
 
     switch (this.activeTab) {
       case 'link':
-        result.url = this.linkInputElement?.nativeElement.value || '';
+        result.url = this.linkInputElement()?.nativeElement.value || '';
         break;
       case 'local':
         result.file = this.selectedFile!;

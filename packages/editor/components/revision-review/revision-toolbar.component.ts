@@ -1,21 +1,19 @@
 import {
-  ChangeDetectorRef,
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
+  effect,
   Input,
-  OnChanges,
-  OnDestroy,
-  Output,
+  output,
+  signal,
+  untracked,
 } from '@angular/core'
 import type {BlockCraftDoc} from '../../framework/doc'
 import type {RevisionStateSnapshot} from '../../framework/revision'
-import {skip, Subscription} from 'rxjs'
+import {skip} from 'rxjs'
 import {RevisionToolbarIntent} from './revision-review.types'
 
 @Component({
   selector: 'bc-revision-toolbar',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (state; as state) {
@@ -66,25 +64,27 @@ import {RevisionToolbarIntent} from './revision-review.types'
     .revision-toolbar__conflict { margin-inline-start: auto; padding: 3px 8px; border-radius: 999px; color: var(--bc-revision-conflict-color); background: var(--bc-revision-conflict-bg); font-size: 12px; }
   `],
 })
-export class RevisionToolbarComponent implements OnChanges, OnDestroy {
-  @Input({required: true}) doc!: BlockCraftDoc
-  @Output() readonly intent = new EventEmitter<RevisionToolbarIntent>()
+export class RevisionToolbarComponent {
+  private readonly _doc = signal<BlockCraftDoc | undefined>(undefined)
+  @Input({required: true})
+  set doc(value: BlockCraftDoc) { this._doc.set(value) }
+  get doc(): BlockCraftDoc { return this._doc()! }
 
-  state: RevisionStateSnapshot | null = null
-  private stateSubscription = Subscription.EMPTY
+  readonly intent = output<RevisionToolbarIntent>()
 
-  constructor(private readonly cdr: ChangeDetectorRef) {}
+  private readonly _state = signal<RevisionStateSnapshot | null>(null)
+  get state(): RevisionStateSnapshot | null { return this._state() }
 
-  ngOnChanges(): void {
-    this.stateSubscription.unsubscribe()
-    this.state = this.doc.revisions.state$.value
-    this.stateSubscription = this.doc.revisions.state$.pipe(skip(1)).subscribe(state => {
-      this.state = state
-      this.cdr.detectChanges()
+  private readonly _syncStateEffect = effect(onCleanup => {
+    const doc = this._doc()
+    if (!doc) {
+      untracked(() => this._state.set(null))
+      return
+    }
+    untracked(() => this._state.set(doc.revisions.state$.value))
+    const sub = doc.revisions.state$.pipe(skip(1)).subscribe(state => {
+      this._state.set(state)
     })
-  }
-
-  ngOnDestroy(): void {
-    this.stateSubscription.unsubscribe()
-  }
+    onCleanup(() => sub.unsubscribe())
+  })
 }

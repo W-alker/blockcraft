@@ -11,7 +11,6 @@ import {
 
 @Component({
   selector: 'callout-block-toolbar',
-  standalone: true,
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,

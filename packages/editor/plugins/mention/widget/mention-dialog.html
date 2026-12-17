@@ -9,13 +9,13 @@
   </ul>
 </div>
 <div class="mention-dialog__content" (mousedown)="onItemClick($event)">
-  @if (!list.length) {
+  @if (!list().length) {
     <cs-empty csMode="simple" csDescription="暂无结果"></cs-empty>
   } @else {
 
     @if (activeTabIndex === 0) {
 
-      @for (item of list; track item.id; let idx = $index) {
+      @for (item of list(); track item.id; let idx = $index) {
         <div class="mention-dialog__content__item" [attr.data-id]="item.id"
              [class.active]="selectIndex === idx">
           'user' ---> {{item.name}}
@@ -24,7 +24,7 @@
 
     } @else if (activeTabIndex === 1) {
 
-      @for (item of list; track item.id; let idx = $index) {
+      @for (item of list(); track item.id; let idx = $index) {
         <div class="mention-dialog__content__item" [attr.data-id]="item.id"
              [class.active]="selectIndex === idx">
           'doc' ---> {{item.name}}
@@ -36,5 +36,5 @@
 </div>
 <div class="mention-dialog__footer">
   <button cs-button csType="primary" csSize="sm" type="button"
-          class="mention-dialog__footer__button" [disabled]="!list.length" (click)="onSure()">确定</button>
+          class="mention-dialog__footer__button" [disabled]="!list().length" (click)="onSure()">确定</button>
 </div>

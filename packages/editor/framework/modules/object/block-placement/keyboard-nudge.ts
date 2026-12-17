@@ -26,13 +26,11 @@ export class PlacementKeyboardNudge {
     // Every frame closes its undo boundary. Ignore empty housekeeping
     // transactions, but cancel stale queued movement after external mutations.
     doc.yDoc.on('afterTransaction', this.onExternalTransaction)
-    doc.ngZone.runOutsideAngular(() => {
-      view.addEventListener('keyup', this.onKeyUp, true)
-      view.addEventListener('keydown', this.onKeyDown, true)
-      view.addEventListener('pointerdown', this.finish, true)
-      view.addEventListener('blur', this.finish)
-      view.addEventListener('focusout', this.finish, true)
-    })
+    view.addEventListener('keyup', this.onKeyUp, true)
+    view.addEventListener('keydown', this.onKeyDown, true)
+    view.addEventListener('pointerdown', this.finish, true)
+    view.addEventListener('blur', this.finish)
+    view.addEventListener('focusout', this.finish, true)
     if (doc.selection.selectionChange$) {
       this.subscriptions.add(doc.selection.selectionChange$.subscribe(() => {
         if (!this.committing && !isCurrent()) this.end(false)
@@ -80,14 +78,12 @@ export class PlacementKeyboardNudge {
 
   private scheduleFrame(): void {
     if (this.closed) return
-    this.doc.ngZone.runOutsideAngular(() => {
-      this.frame = this.view.requestAnimationFrame(() => {
-        this.frame = 0
-        if (this.dx || this.dy) {
-          this.flush()
-          this.scheduleFrame()
-        }
-      })
+    this.frame = this.view.requestAnimationFrame(() => {
+      this.frame = 0
+      if (this.dx || this.dy) {
+        this.flush()
+        this.scheduleFrame()
+      }
     })
   }
 
@@ -98,9 +94,9 @@ export class PlacementKeyboardNudge {
     this.dx = this.dy = 0
     this.committing = true
     try {
-      const captured = this.doc.ngZone.run(() => this.doc.crud.undoManager.captureUndoItem(
+      const captured = this.doc.crud.undoManager.captureUndoItem(
         () => this.commit(dx, dy), this.undoToken,
-      ))
+      )
       this.undoToken = captured.token
       if (!captured.result) this.end(false)
     } catch (error) {

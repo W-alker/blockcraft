@@ -11,7 +11,6 @@ export interface IBaseEmbedBlockProps {
 @Component({
   selector: "div.embed-block",
   template: ``,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BaseEmbedBlockComponent<Model extends NativeBlockModel & {

@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ViewChild} from '@angular/core'
+import { ChangeDetectionStrategy, Component, viewChild } from '@angular/core'
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
 import {BaseBlockComponent} from '../../../framework'
 import type {EmbedBlockModel} from './index'
@@ -7,14 +7,14 @@ import {IframeCardComponent} from '../components/iframe-card'
 
 @Component({
   selector: 'div.embed-block.embed-frame-block',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IframeCardComponent],
   template: `<embed-frame-card [block]="this" [props]="props" [isolateUrl]="isolateUrl" [url]="iframeUrl"
     [brand]="brand" [fontIcon]="true"></embed-frame-card>`,
 })
 export class EmbedBlockComponent extends BaseBlockComponent<EmbedBlockModel> {
-  @ViewChild(IframeCardComponent) private card?: IframeCardComponent
+  private readonly _cardQuery = viewChild(IframeCardComponent)
+  private get card(): IframeCardComponent | undefined { return this._cardQuery() }
   iframeUrl = ''
   isolateUrl = false
   brand = {icon: 'bc_wangluo', title: '网页'}

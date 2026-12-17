@@ -1,4 +1,4 @@
-import {AfterViewInit, ChangeDetectionStrategy, Component, NgZone, OnDestroy, TemplateRef, ViewChild, ViewContainerRef, ViewEncapsulation, computed, inject, signal} from '@angular/core'
+import {AfterViewInit, ChangeDetectionStrategy, Component, OnDestroy, TemplateRef, ViewContainerRef, ViewEncapsulation, computed, inject, signal, viewChild} from '@angular/core'
 import {Overlay, OverlayRef} from '@angular/cdk/overlay'
 import {TemplatePortal} from '@angular/cdk/portal'
 import {EditorComponent, ObjectSelectionPlugin, type IBlockSnapshot, type SelectableObject} from '@ccc/blockcraft'
@@ -6,16 +6,16 @@ import {Subscription} from 'rxjs'
 
 /** Host-owned UI example. None of this panel, its buttons or styles ships in the editor. */
 @Component({
-  selector: 'playground-object-selection-example', standalone: true,
+  selector: 'playground-object-selection-example',
   imports: [EditorComponent], changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   templateUrl: './object-selection-example.component.html',
   styleUrl: './object-selection-example.component.scss',
 })
 export class ObjectSelectionExampleComponent implements AfterViewInit, OnDestroy {
-  @ViewChild(EditorComponent) editor!: EditorComponent
-  @ViewChild('preview', {static: true}) preview!: TemplateRef<unknown>
-  private readonly zone = inject(NgZone)
+  private readonly editorRef = viewChild(EditorComponent)
+  private readonly previewRef = viewChild.required<TemplateRef<unknown>>('preview')
+  get editor() { return this.editorRef()! }
   private readonly overlay = inject(Overlay)
   private readonly viewContainer = inject(ViewContainerRef)
   private readonly subscriptions = new Subscription()
@@ -36,39 +36,37 @@ export class ObjectSelectionExampleComponent implements AfterViewInit, OnDestroy
   ngAfterViewInit(): void {
     queueMicrotask(() => {
       if (this.destroyed) return
-      this.zone.runOutsideAngular(() => {
-        const doc = this.editor.doc
-        // Reference editor exposes its pre-init plugin list. Real hosts put the
-        // plugin directly in DocConfig.plugins when constructing their Doc.
-        doc.plugins.push(this.plugin)
-        const viewport = this.editor.container.nativeElement as HTMLElement
-        const surface = document.createElement('div')
-        surface.className = 'object-selection-example-surface'
-        viewport.append(surface)
-        doc.config.scrollContainer = viewport
-        doc.initBySnapshot(this.fixture(), surface)
-        const detachScale = doc.viewScale.attach(surface)
-        doc.onDestroy(detachScale)
-        this.subscriptions.add(this.plugin.objects.selectionChanges$.subscribe(ids => this.zone.run(() => this.selected.set(ids))))
-        this.subscriptions.add(this.plugin.modeChanges$.subscribe(mode => this.zone.run(() => this.mode.set(mode))))
-        this.subscriptions.add(this.plugin.results$.subscribe(result => {
-          this.zone.run(() => this.notice.set(!result.ok && result.reason === 'unsupported-range'
-            ? '这些对象不是同一容器内的连续范围，保留原选区。' : ''))
-        }))
-        this.subscriptions.add(this.plugin.previewChanges$.subscribe(rect => {
-          if (!rect) { this.previewOverlay?.detach(); return }
-          if (!this.previewOverlay) this.previewOverlay = this.overlay.create({
-            positionStrategy: this.overlay.position().global(), scrollStrategy: this.overlay.scrollStrategies.noop(),
-            panelClass: 'object-selection-example-preview-pane',
-          })
-          const strategy = this.overlay.position().global().left(`${rect.left}px`).top(`${rect.top}px`)
-          this.previewOverlay.updatePositionStrategy(strategy)
-          this.previewOverlay.updateSize({width: rect.right - rect.left, height: rect.bottom - rect.top})
-          if (!this.previewOverlay.hasAttached()) this.previewOverlay.attach(new TemplatePortal(this.preview, this.viewContainer))
-        }))
-        this.watchDirectory()
-        this.zone.run(() => this.ready.set(true))
-      })
+      const doc = this.editor.doc
+      // Reference editor exposes its pre-init plugin list. Real hosts put the
+      // plugin directly in DocConfig.plugins when constructing their Doc.
+      doc.plugins.push(this.plugin)
+      const viewport = this.editor.container.nativeElement as HTMLElement
+      const surface = document.createElement('div')
+      surface.className = 'object-selection-example-surface'
+      viewport.append(surface)
+      doc.config.scrollContainer = viewport
+      doc.initBySnapshot(this.fixture(), surface)
+      const detachScale = doc.viewScale.attach(surface)
+      doc.onDestroy(detachScale)
+      this.subscriptions.add(this.plugin.objects.selectionChanges$.subscribe(ids => this.selected.set(ids)))
+      this.subscriptions.add(this.plugin.modeChanges$.subscribe(mode => this.mode.set(mode)))
+      this.subscriptions.add(this.plugin.results$.subscribe(result => {
+        this.notice.set(!result.ok && result.reason === 'unsupported-range'
+          ? '这些对象不是同一容器内的连续范围，保留原选区。' : '')
+      }))
+      this.subscriptions.add(this.plugin.previewChanges$.subscribe(rect => {
+        if (!rect) { this.previewOverlay?.detach(); return }
+        if (!this.previewOverlay) this.previewOverlay = this.overlay.create({
+          positionStrategy: this.overlay.position().global(), scrollStrategy: this.overlay.scrollStrategies.noop(),
+          panelClass: 'object-selection-example-preview-pane',
+        })
+        const strategy = this.overlay.position().global().left(`${rect.left}px`).top(`${rect.top}px`)
+        this.previewOverlay.updatePositionStrategy(strategy)
+        this.previewOverlay.updateSize({width: rect.right - rect.left, height: rect.bottom - rect.top})
+        if (!this.previewOverlay.hasAttached()) this.previewOverlay.attach(new TemplatePortal(this.previewRef(), this.viewContainer))
+      }))
+      this.watchDirectory()
+      this.ready.set(true)
     })
   }
 
@@ -92,7 +90,7 @@ export class ObjectSelectionExampleComponent implements AfterViewInit, OnDestroy
     else { this.directory?.unsubscribe(); this.directory = undefined }
   }
   private watchDirectory(): void {
-    this.directory = this.plugin.objects.watchObjects().subscribe(objects => this.zone.run(() => this.objects.set(objects)))
+    this.directory = this.plugin.objects.watchObjects().subscribe(objects => this.objects.set(objects))
   }
   select(item: SelectableObject): void {
     const result = this.plugin.objects.select(item.id)
@@ -147,6 +145,6 @@ export class ObjectSelectionExampleComponent implements AfterViewInit, OnDestroy
     this.subscriptions.unsubscribe()
     this.previewOverlay?.dispose()
     this.plugin.destroy()
-    this.editor?.doc.yDoc.destroy()
+    this.editorRef()?.doc?.yDoc.destroy()
   }
 }

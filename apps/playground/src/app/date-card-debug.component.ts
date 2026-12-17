@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, NgZone, OnChanges, OnDestroy, Output, inject} from '@angular/core'
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, inject, input, output} from '@angular/core'
 import {CsInputNumberComponent} from '@cses/ui'
 import {Subscription} from 'rxjs'
 import {BlockCraftDoc, DATE_CARD_STYLES, DATE_FORMATS, TYPOGRAPHY_FONT_FAMILIES, isTypographyFontFamilyId, dateCardFonts, storeDateCardFont, type DateCardModel, type DateCardRenderComponent, type DateCardFontRole} from '@ccc/blockcraft'
@@ -6,14 +6,13 @@ import {BlockCraftDoc, DATE_CARD_STYLES, DATE_FORMATS, TYPOGRAPHY_FONT_FAMILIES,
 /** 调试台直接操作真实日期块；不维护与文档脱节的预览模型。 */
 @Component({
   selector: 'playground-date-card-debug',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CsInputNumberComponent],
   template: `
     <section class="date-debug" data-testid="date-card-debug">
       <h3>日期块排版</h3>
-      <button type="button" (click)="insertExamples(true)" [disabled]="doc?.isInitialized && doc?.isReadonly">插入新增 5 种样式</button>
-      <button type="button" (click)="insertExamples()" [disabled]="doc?.isInitialized && doc?.isReadonly">插入日期块示例</button>
+      <button type="button" (click)="insertExamples(true)" [disabled]="doc()?.isInitialized && doc()?.isReadonly">插入新增 5 种样式</button>
+      <button type="button" (click)="insertExamples()" [disabled]="doc()?.isInitialized && doc()?.isReadonly">插入日期块示例</button>
       <p>字体跟随文档或单独设置，字号随整卡缩放。</p>
       @if (selected; as block) {
         <fieldset [disabled]="block.isReadonly">
@@ -61,42 +60,41 @@ import {BlockCraftDoc, DATE_CARD_STYLES, DATE_FORMATS, TYPOGRAPHY_FONT_FAMILIES,
     button { cursor:pointer; font-size:12px; } cs-input-number { width:100%; }
   `],
 })
-export class DateCardDebugComponent implements OnChanges, OnDestroy {
-  @Input() doc: BlockCraftDoc | null = null
-  @Output() prepare = new EventEmitter<void>()
+export class DateCardDebugComponent {
+  readonly doc = input<BlockCraftDoc | null>(null)
+  readonly prepare = output<void>()
   selected: DateCardRenderComponent | null = null
   readonly styles = DATE_CARD_STYLES.all
   readonly families = TYPOGRAPHY_FONT_FAMILIES
-  private subscriptions = new Subscription()
-  private readonly zone = inject(NgZone)
   private readonly cdr = inject(ChangeDetectorRef)
 
-  get fonts() { return dateCardFonts(this.selected?.props.style, this.selected?.props ?? {}, this.selected?.props.format) }
-
-  ngOnChanges(): void {
-    this.subscriptions.unsubscribe()
-    this.subscriptions = new Subscription()
+  private readonly _docSync = effect(onCleanup => {
+    const doc = this.doc()
     this.selected = null
-    const doc = this.doc
-    if (!doc) return
-    const refresh = () => this.zone.run(() => {
+    if (!doc) {
+      this.cdr.markForCheck()
+      return
+    }
+    const subscriptions = new Subscription()
+    const refresh = () => {
       const selection = doc.selection.value
       const block = selection?.anchor.blockId === selection?.head.blockId ? selection?.firstBlock : null
       if (selection) this.selected = block?.flavour === 'date-card' ? block as DateCardRenderComponent : null
       else if (this.selected && !doc.model.exists(this.selected.id)) this.selected = null
       this.cdr.markForCheck()
-    })
-    this.subscriptions.add(doc.selection.changeObserve().subscribe(refresh))
-    this.subscriptions.add(doc.onPropsUpdate$.subscribe(refresh))
-    this.subscriptions.add(doc.subscribeReadonlyChange(refresh))
+    }
+    subscriptions.add(doc.selection.changeObserve().subscribe(refresh))
+    subscriptions.add(doc.onPropsUpdate$.subscribe(refresh))
+    subscriptions.add(doc.subscribeReadonlyChange(refresh))
     refresh()
-  }
+    onCleanup(() => subscriptions.unsubscribe())
+  })
 
-  ngOnDestroy(): void { this.subscriptions.unsubscribe() }
+  get fonts() { return dateCardFonts(this.selected?.props.style, this.selected?.props ?? {}, this.selected?.props.format) }
 
   async insertExamples(newOnly = false): Promise<void> {
     this.prepare.emit()
-    const doc = this.doc
+    const doc = this.doc()
     if (!doc?.isInitialized || doc.isReadonly) return
     const styles = newOnly ? this.styles.filter(style => ['masthead', 'bookmark', 'split', 'pill', 'rail'].includes(style.id)) : this.styles
     const examples = styles.map(style => ({

@@ -7,7 +7,6 @@ import {Subscription} from 'rxjs'
 @Component({
   selector: 'p.paragraph-block',
   template: `<span class="bc-paragraph-text edit-container"></span>`,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ParagraphBlockComponent extends EditableBlockComponent<ParagraphBlockModel> {

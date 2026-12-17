@@ -2,7 +2,6 @@ import {Pipe} from "@angular/core";
 
 @Pipe({
   name: 'hostUrl',
-  standalone: true
 })
 export class HostUrlPipe {
   transform(url: string): string {

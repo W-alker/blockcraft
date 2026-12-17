@@ -1,4 +1,5 @@
 import {Subject, Subscription} from 'rxjs'
+import {acquireOverflowAnchorNone} from '../../utils/scroll-anchoring'
 import type {SelectionProjectionMountAdapter} from '../selection/projection-mount-adapter'
 import type {ISelectionJSON, ISelectionPointJSON} from '../selection/types'
 import {HeightMap} from './height-map'
@@ -450,16 +451,14 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
         this.idlePrefetch.armIdlePrefetch()
       }),
     )
-    this.doc.ngZone.runOutsideAngular(() => {
-      scrollContainer.addEventListener('scroll', this.onScroll, {passive: true})
-      if (!this.viewportResizeObserver) {
-        this.usesWindowResizeFallback = true
-        this.ownerWindow?.addEventListener('resize', this.onResize, {passive: true})
-      }
-      if (this.config.idlePrefetch) {
-        this.idlePrefetch.attachEventListeners(scrollContainer)
-      }
-    })
+    scrollContainer.addEventListener('scroll', this.onScroll, {passive: true})
+    if (!this.viewportResizeObserver) {
+      this.usesWindowResizeFallback = true
+      this.ownerWindow?.addEventListener('resize', this.onResize, {passive: true})
+    }
+    if (this.config.idlePrefetch) {
+      this.idlePrefetch.attachEventListeners(scrollContainer)
+    }
     this.doc.yDoc?.on?.('afterAllTransactions', this.onAfterAllTransactions)
     this.navigation.resumePending()
     this.schedule()
@@ -2235,16 +2234,7 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
     // We compensate model/measurement changes before the next spacer render.
     // Native anchoring would compensate the same movement a second time.
     // Pagination and full-mount fallback retain the host's original policy.
-    const style = this.scrollContainer!.style
-    const value = style.getPropertyValue('overflow-anchor')
-    const priority = style.getPropertyPriority('overflow-anchor')
-    style.setProperty('overflow-anchor', 'none', priority)
-    this.restoreNativeScrollAnchoring = () => {
-      if (style.getPropertyValue('overflow-anchor') !== 'none' ||
-          style.getPropertyPriority('overflow-anchor') !== priority) return
-      if (value) style.setProperty('overflow-anchor', value, priority)
-      else style.removeProperty('overflow-anchor')
-    }
+    this.restoreNativeScrollAnchoring = acquireOverflowAnchorNone(this.scrollContainer!)
   }
 
   private restoreContinuousMeasurementAnchor(

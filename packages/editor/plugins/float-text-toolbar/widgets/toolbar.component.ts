@@ -2,11 +2,11 @@ import {PARAGRAPH_ALIGNMENT_OPTIONS} from '../../paragraph-alignment-options';
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  HostBinding,
+  effect,
   Input,
-  Output,
-  SimpleChanges
+  output,
+  signal,
+  untracked,
 } from "@angular/core";
 import {
   BcFloatToolbarComponent,
@@ -20,7 +20,7 @@ import {IInlineNodeAttrs, IEditableBlockProps, ISelectionJSON} from "../../../fr
 import {Overlay} from "@angular/cdk/overlay";
 import {ComponentPortal} from "@angular/cdk/portal";
 import {filter, merge} from "rxjs";
-import {takeUntilDestroyed} from "@angular/core/rxjs-interop";
+import {takeUntilDestroyed, outputToObservable} from "@angular/core/rxjs-interop";
 import {LinkInputPad} from "./link-input-pad";
 import {TextToolbarUtils} from "../utils";
 import {CsTooltipDirective} from "@cses/ui";
@@ -356,9 +356,9 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string }> = [
     ColorPickerComponent,
     CsTooltipDirective
   ],
-  standalone: true,
   host: {
     'contenteditable': 'false',
+    '[style]': 'style',
   },
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -369,12 +369,10 @@ export class FloatTextToolbarComponent {
   @Input({required: true})
   utils!: TextToolbarUtils
 
-  @HostBinding('style')
   @Input()
   style: string = ''
 
-  @Output()
-  onDestroy: EventEmitter<void> = new EventEmitter<void>()
+  readonly onDestroy = output<void>()
 
   defaultMenuList: IToolbarMenuItem[] = DEFAULT_MENU_LIST
   alignList: IToolbarMenuItem[] = ALIGN_LIST
@@ -389,8 +387,7 @@ export class FloatTextToolbarComponent {
   @Input()
   extraItems: IToolbarMenuItem[] = []
 
-  @Output()
-  onExtraItemClick = new EventEmitter<BcFloatToolbarItemComponent>()
+  readonly onExtraItemClick = output<BcFloatToolbarItemComponent>()
 
   @Input({required: true})
   activeAttrs = new Map<string, any>()
@@ -398,29 +395,32 @@ export class FloatTextToolbarComponent {
   @Input({required: true})
   activeColors: Record<string, string | null> = {}
 
+  private readonly _activeProps = signal<Partial<IEditableBlockProps>>({})
   @Input({required: true})
-  activeProps: Partial<IEditableBlockProps> = {}
+  set activeProps(value: Partial<IEditableBlockProps>) { this._activeProps.set(value) }
+  get activeProps(): Partial<IEditableBlockProps> { return this._activeProps() }
 
+  private readonly _activeFlavour = signal<BlockCraft.BlockFlavour>('paragraph')
   @Input()
-  activeFlavour: BlockCraft.BlockFlavour = 'paragraph'
+  set activeFlavour(value: BlockCraft.BlockFlavour) { this._activeFlavour.set(value) }
+  get activeFlavour(): BlockCraft.BlockFlavour { return this._activeFlavour() }
 
   protected activeHeading = HEADING_LIST[0]
 
   isLinkAble = false
   private _destroyed = false
 
-  constructor() {
-  }
+  private readonly _syncSelectionEffect = effect(() => {
+    this._activeProps()
+    this._activeFlavour()
+    untracked(() => {
+      if (this.doc) this.syncSelectionState()
+    })
+  })
 
   ngOnInit() {
     this._destroyed = false
     this.syncSelectionState()
-  }
-
-  ngOnChanges(changes: SimpleChanges) {
-    if (changes['activeProps'] || changes['activeFlavour']) {
-      this.syncSelectionState()
-    }
   }
 
   private syncSelectionState() {
@@ -443,18 +443,20 @@ export class FloatTextToolbarComponent {
 
     if (this.readonly) return
 
-    switch (evt.name) {
+    const value = evt.value;
+    const name = evt.name;
+    switch (name) {
       case 'heading':
         if (this.readonly) return
-        this.utils.applyHeading(evt.value as number | null)
-        this.activeProps = {...this.activeProps, heading: evt.value as any}
+        this.utils.applyHeading(value as number | null)
+        this.activeProps = {...this.activeProps, heading: value as any}
         this.activeHeading = HEADING_LIST.find(v => v.value === this.activeProps.heading) || HEADING_LIST[0]
         break
       case 'align':
-        this.setProps({textAlign: evt.value as any})
+        this.setProps({textAlign: value as any})
         break
       case 'list':
-        this.transformList(evt.value as any)
+        this.transformList(value as any)
         break
       case 'italic':
       case 'bold':
@@ -463,12 +465,12 @@ export class FloatTextToolbarComponent {
       case 'code':
       case 'sub':
       case 'sup':
-        this.formatText({['a:' + evt.name]: evt.value})
-        evt.value === true ? this.activeAttrs.set(evt.name, evt.value) : this.activeAttrs.delete(evt.name)
+        this.formatText({['a:' + name]: value})
+        value === true ? this.activeAttrs.set(name, value) : this.activeAttrs.delete(name)
         break
       case 'link':
-        evt.value ? this.onLink() : this.formatText({['a:link']: null})
-        evt.value === false && this.activeAttrs.delete(evt.name)
+        value ? this.onLink() : this.formatText({['a:link']: null})
+        value === false && this.activeAttrs.delete(name)
         break
       case 'formula':
         this.onInlineFormula()
@@ -591,13 +593,13 @@ export class FloatTextToolbarComponent {
       })
     }
     const cpr = ovr.attach(portal)
-    merge(ovr.backdropClick(), cpr.instance.onCancel).pipe(takeUntilDestroyed(cpr.instance.destroyRef)).subscribe(close)
+    merge(ovr.backdropClick(), outputToObservable(cpr.instance.onCancel)).pipe(takeUntilDestroyed(cpr.instance.destroyRef)).subscribe(close)
     this.doc.onDestroy$.pipe(takeUntilDestroyed(cpr.instance.destroyRef)).subscribe(() => {
       documentDestroyed = true
       close()
     })
     this.doc.readonlySwitch$.pipe(filter(Boolean), takeUntilDestroyed(cpr.instance.destroyRef)).subscribe(close)
-    cpr.instance.onConfirm.pipe(takeUntilDestroyed(cpr.instance.destroyRef)).subscribe((url: string) => {
+    outputToObservable(cpr.instance.onConfirm).pipe(takeUntilDestroyed(cpr.instance.destroyRef)).subscribe((url: string) => {
       close()
       const liveSelection = restore()
       if (!isFloatTextToolbarSelection(liveSelection) || !liveSelection.isInSameBlock || liveSelection.start.type !== 'text') return

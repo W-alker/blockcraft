@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core'
 import { BlockCraftDoc } from '@ccc/blockcraft'
 import { DebugSections, TemplateDebugPanelComponent } from './template-debug-panel.component'
 
@@ -11,7 +11,6 @@ const MAX_W = 600
  */
 @Component({
   selector: 'template-debug-aside',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TemplateDebugPanelComponent],
   template: `
@@ -32,7 +31,7 @@ const MAX_W = 600
             <i class="bc_icon bc_daohangshouqi"></i>
           </button>
         </div>
-        @if (doc) { <template-debug-panel [doc]="doc" [visible]="sections()"></template-debug-panel> }
+        @if (doc(); as d) { <template-debug-panel [doc]="d" [visible]="sections()"></template-debug-panel> }
         <!-- 右边缘拖拽条：按住左右拖即调宽 -->
         <div class="tpl-panel__resizer" title="拖拽调整宽度" (pointerdown)="startResize($event)"></div>
       } @else {
@@ -45,7 +44,7 @@ const MAX_W = 600
   styles: [`:host{ display:contents }`],
 })
 export class TemplateDebugAsideComponent {
-  @Input() doc: BlockCraftDoc | null = null
+  readonly doc = input<BlockCraftDoc | null>(null)
   protected readonly open = signal(true)
   protected readonly width = signal(320)
   protected readonly resizing = signal(false)

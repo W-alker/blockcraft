@@ -75,7 +75,6 @@ describe('BlockCraftAwareness performance & scaling benchmarks', () => {
       }
     })
 
-    let outsideAngularCalls = 0
     const doc = {
       selection: {
         selectionChange$,
@@ -95,12 +94,6 @@ describe('BlockCraftAwareness performance & scaling benchmarks', () => {
         createFakeRange,
       },
       crud: {onTextUpdate$},
-      ngZone: {
-        runOutsideAngular: <T>(fn: () => T): T => {
-          outsideAngularCalls++
-          return fn()
-        },
-      },
       onDestroy$,
       afterInit: (callback: (root: any) => void) => callback({hostElement: rootHost}),
       scrollContainer,
@@ -187,7 +180,6 @@ describe('BlockCraftAwareness performance & scaling benchmarks', () => {
       // Ancestor depth is ~5 nodes (span -> span -> rootHost -> surface -> scrollContainer -> body -> html).
       // Without shared zoom context this would be 60 frames * 60 spans * 7 = 25,200 calls!
       expect(computedStyleCalls).toBeLessThanOrEqual(12)
-      expect(outsideAngularCalls).toBeGreaterThan(0)
       expect(elapsedMs).toBeLessThan(100)
       // eslint-disable-next-line no-console
       console.info(

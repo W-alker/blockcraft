@@ -1,5 +1,4 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, Input, NgZone, OnDestroy } from '@angular/core';
-import { NgClass } from "@angular/common";
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, inject, Input, OnDestroy } from '@angular/core';
 import { FormsModule } from "@angular/forms";
 import {
   CsButtonComponent,
@@ -13,9 +12,7 @@ import { DividerLength, DividerThickness } from '../../../blocks/divider-block';
 @Component({
   selector: 'app-divider-style-popup',
   templateUrl: './divider-style-popup.component.html',
-  standalone: true,
   imports: [
-    NgClass,
     FormsModule,
     CsButtonComponent,
     CsColorPickerComponent,
@@ -23,11 +20,14 @@ import { DividerLength, DividerThickness } from '../../../blocks/divider-block';
     CsSliderComponent,
   ],
   styleUrls: ['./divider-style-popup.component.scss'],
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(pointerdown)': 'onPointerDown($event)',
+    '(mousedown)': 'onMouseDown($event)',
+  }
 })
 export class DividerStylePopupComponent implements AfterViewInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly zone = inject(NgZone);
   private disposeLayout?: () => void;
   @Input()
   dividerBlock!: BlockCraft.IBlockComponents['divider']
@@ -117,7 +117,6 @@ export class DividerStylePopupComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  @HostListener('pointerdown', ['$event'])
   onPointerDown(event: PointerEvent) {
     event.stopPropagation();
   }
@@ -129,40 +128,37 @@ export class DividerStylePopupComponent implements AfterViewInit, OnDestroy {
 
     // The popup owns its width policy; the existing overlay service follows
     // its size. Resizing never recreates controls or writes document props.
-    this.zone.runOutsideAngular(() => {
-      let frame: number | null = null;
-      let previousWidth = -1;
-      const schedule = () => {
-        if (frame !== null) return;
-        frame = view.requestAnimationFrame(() => {
-          frame = null;
-          const rect = container.getBoundingClientRect();
-          const available = Math.max(0,
-            Math.min(rect.right, view.innerWidth) - Math.max(0, rect.left) - 16,
-          );
-          const width = available >= 500 ? 500 : Math.min(300, available);
-          if (width === previousWidth) return;
-          previousWidth = width;
-          this.host.style.width = `${width}px`;
-        });
-      };
-      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
-      observer?.observe(container);
-      view.addEventListener('resize', schedule);
-      schedule();
-      this.disposeLayout = () => {
-        observer?.disconnect();
-        view.removeEventListener('resize', schedule);
-        if (frame !== null) view.cancelAnimationFrame(frame);
-      };
-    });
+    let frame: number | null = null;
+    let previousWidth = -1;
+    const schedule = () => {
+      if (frame !== null) return;
+      frame = view.requestAnimationFrame(() => {
+        frame = null;
+        const rect = container.getBoundingClientRect();
+        const available = Math.max(0,
+          Math.min(rect.right, view.innerWidth) - Math.max(0, rect.left) - 16,
+        );
+        const width = available >= 500 ? 500 : Math.min(300, available);
+        if (width === previousWidth) return;
+        previousWidth = width;
+        this.host.style.width = `${width}px`;
+      });
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    observer?.observe(container);
+    view.addEventListener('resize', schedule);
+    schedule();
+    this.disposeLayout = () => {
+      observer?.disconnect();
+      view.removeEventListener('resize', schedule);
+      if (frame !== null) view.cancelAnimationFrame(frame);
+    };
   }
 
   ngOnDestroy(): void {
     this.disposeLayout?.();
   }
 
-  @HostListener('mousedown', ['$event'])
   onMouseDown(event: MouseEvent) {
     event.stopPropagation();
     const target = event.target;

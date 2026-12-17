@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, EventEmitter, inject, Input, OnInit, Output, ViewChild, ViewContainerRef} from '@angular/core'
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, Input, OnInit, ViewContainerRef, output, viewChild } from '@angular/core'
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
 import {EMPTY, filter, merge, Observable, Subscription} from 'rxjs'
 import {CsIconComponent, CsTooltipDirective} from '@cses/ui'
@@ -24,7 +24,7 @@ export interface TableEdgeView {
 
 /** Private table UI projection. Geometry is viewport based; gestures remain table owned. */
 @Component({
-  selector: 'bc-table-edge-controls', standalone: true,
+  selector: 'bc-table-edge-controls', 
   imports: [TableRowBarComponent, TableColBarComponent, CsIconComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './table-edge-controls.component.html',
@@ -33,18 +33,22 @@ export interface TableEdgeView {
     '(mouseenter)': 'table.keepEdgeHover()', '(mouseleave)': 'table.releaseEdgeHover()'},
 })
 export class TableEdgeControlsComponent implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
+
   @Input({required: true}) table!: BlockCraft.IBlockComponents['table']
-  @ViewChild('controller', {read: ViewContainerRef, static: true}) private controllerContainer!: ViewContainerRef
+  private readonly _controllerContainerQuery = viewChild('controller', { read: ViewContainerRef })
+  private get controllerContainer(): ViewContainerRef { return this._controllerContainerQuery()! }
   private controllerRef?: ReturnType<BlockControllerPlugin['createBlockHandle']>
   private controllerMenuSub?: Subscription
   private readonly destroyRef = inject(DestroyRef)
-  @Output() controllerMenuOpenChange = new EventEmitter<boolean>()
-  @ViewChild(TableRowBarComponent, {static: true}) rowBar!: TableRowBarComponent
-  @ViewChild(TableColBarComponent, {static: true}) colBar!: TableColBarComponent
+  readonly controllerMenuOpenChange = output<boolean>()
+  private readonly _rowBarQuery = viewChild(TableRowBarComponent)
+  get rowBar(): TableRowBarComponent { return this._rowBarQuery()! }
+  private readonly _colBarQuery = viewChild(TableColBarComponent)
+  get colBar(): TableColBarComponent { return this._colBarQuery()! }
   view: TableEdgeView = {row: null, col: null, cell: null, addRow: null, addCol: null,
     controller: null,
     rowIndex: null, colIndex: null, rowRange: [-1,-1], colRange: [-1,-1], menuKind: null, menuOpen: false}
-  constructor(private readonly cdr: ChangeDetectorRef) {}
   ngOnInit() {
     this.destroyRef.onDestroy(() => {
       this.controllerMenuSub?.unsubscribe()

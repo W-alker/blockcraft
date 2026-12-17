@@ -2,15 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  EventEmitter,
-  Input,
-  NgZone,
   OnDestroy,
-  Output,
-  ViewChild,
   computed,
-  inject,
+  effect,
+  input,
+  output,
   signal,
+  viewChild,
 } from '@angular/core';
 
 export type VirtualDocumentHeightState = 'estimated' | 'measured' | 'stale';
@@ -113,7 +111,6 @@ const HEIGHT_STATE_LABELS: Readonly<Record<VirtualDocumentHeightState, string>> 
 
 @Component({
   selector: 'playground-idle-prefetch-virtual-document',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section
@@ -132,31 +129,32 @@ const HEIGHT_STATE_LABELS: Readonly<Record<VirtualDocumentHeightState, string>> 
       [attr.data-viewport-count]="summary().viewport"
       data-inline-height-labels="representative"
       aria-label="虚拟文档块与高度视图">
+      @let snap = snapshot();
       <header class="virtual-document__header">
         <div>
           <strong>虚拟文档轨道</strong>
           <span>Projection height × view lifecycle</span>
         </div>
-        @if (snapshot) {
+        @if (snap) {
           <span class="virtual-document__projection">
-            {{ snapshot.projectionKind === 'continuous' ? '连续' : '分页' }}
-            · r{{ snapshot.projectionRevision }}
+            {{ snap.projectionKind === 'continuous' ? '连续' : '分页' }}
+            · r{{ snap.projectionRevision }}
           </span>
         }
       </header>
 
-      @if (!snapshot || snapshot.roots.length === 0) {
+      @if (!snap || snap.roots.length === 0) {
         <div class="virtual-document__empty" data-testid="idle-prefetch-virtual-document-empty">
           文档初始化后，这里会按实际投影高度绘制每个 Root。
         </div>
       } @else {
         <div class="virtual-document__summary" data-testid="idle-prefetch-virtual-document-summary">
           <span><strong>{{ summary().roots }}</strong> Root</span>
-          <span><strong>{{ formatHeight(snapshot.totalHeight) }}</strong> 总高</span>
+          <span><strong>{{ formatHeight(snap.totalHeight) }}</strong> 总高</span>
           <span><strong>{{ summary().measured }}</strong> 已测量</span>
           <span><strong>{{ summary().mounted + summary().near + summary().sweep + summary().viewport }}</strong> 活跃视图</span>
           <span class="virtual-document__summary-wide">
-            <strong>{{ formatHeight(snapshot.viewportTop) }}–{{ formatHeight(snapshot.viewportTop + snapshot.viewportHeight) }}</strong>
+            <strong>{{ formatHeight(snap.viewportTop) }}–{{ formatHeight(snap.viewportTop + snap.viewportHeight) }}</strong>
             视口
           </span>
         </div>
@@ -171,7 +169,7 @@ const HEIGHT_STATE_LABELS: Readonly<Record<VirtualDocumentHeightState, string>> 
           </canvas>
           <span class="virtual-document__edge virtual-document__edge--top">0</span>
           <span class="virtual-document__edge virtual-document__edge--bottom">
-            {{ formatHeight(snapshot.totalHeight) }}
+            {{ formatHeight(snap.totalHeight) }}
           </span>
         </div>
 
@@ -207,7 +205,7 @@ const HEIGHT_STATE_LABELS: Readonly<Record<VirtualDocumentHeightState, string>> 
               <div><dt>高度</dt><dd>{{ heightStateLabel(root.heightState) }}</dd></div>
               <div><dt>视图</dt><dd>{{ viewStateLabel(root.viewState) }}</dd></div>
             </dl>
-            @if (selectedRootId) {
+            @if (selectedRootId()) {
               <button type="button" (click)="clearSelection()">清除事件聚焦</button>
             } @else {
               <span>点击该段可聚焦对应流水</span>
@@ -438,25 +436,21 @@ const HEIGHT_STATE_LABELS: Readonly<Record<VirtualDocumentHeightState, string>> 
   `],
 })
 export class IdlePrefetchVirtualDocumentComponent implements OnDestroy {
-  @ViewChild('canvas')
-  set canvasRef(value: ElementRef<HTMLCanvasElement> | undefined) {
-    this.bindCanvas(value?.nativeElement ?? null);
-  }
-  @Output() readonly rootSelected = new EventEmitter<string | null>();
+  private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
+  readonly snapshot = input<VirtualDocumentSnapshot | null>(null);
+  readonly selectedRootId = input<string | null>(null);
+  readonly rootSelected = output<string | null>();
 
   readonly hoveredRootId = signal<string | null>(null);
-  readonly summary = signal<VirtualDocumentSummary>(EMPTY_SUMMARY);
-  private readonly documentSnapshotSignal = signal<VirtualDocumentSnapshot | null>(null);
-  private readonly selectedRootIdSignal = signal<string | null>(null);
+  readonly summary = computed<VirtualDocumentSummary>(() => summarizeVirtualDocument(this.snapshot()));
   readonly inspectedRoot = computed(() => {
-    const snapshot = this.documentSnapshotSignal();
-    const id = this.selectedRootIdSignal() ?? this.hoveredRootId();
+    const snapshot = this.snapshot();
+    const id = this.selectedRootId() ?? this.hoveredRootId();
     return id && snapshot
       ? snapshot.roots.find(root => root.id === id) ?? null
       : null;
   });
 
-  private readonly zone = inject(NgZone);
   private resizeObserver: ResizeObserver | null = null;
   private canvasElement: HTMLCanvasElement | null = null;
   private paintFrame: number | null = null;
@@ -465,26 +459,15 @@ export class IdlePrefetchVirtualDocumentComponent implements OnDestroy {
   private canvasCssHeight = 0;
   private destroyed = false;
 
-  @Input()
-  set snapshot(value: VirtualDocumentSnapshot | null) {
-    this.documentSnapshotSignal.set(value);
-    this.summary.set(summarizeVirtualDocument(value));
+  private readonly _canvasSync = effect(() => {
+    this.bindCanvas(this.canvasRef()?.nativeElement ?? null);
+  });
+
+  private readonly _paintSync = effect(() => {
+    this.snapshot();
+    this.selectedRootId();
     this.schedulePaint();
-  }
-
-  get snapshot(): VirtualDocumentSnapshot | null {
-    return this.documentSnapshotSignal();
-  }
-
-  @Input()
-  set selectedRootId(value: string | null) {
-    this.selectedRootIdSignal.set(value);
-    this.schedulePaint();
-  }
-
-  get selectedRootId(): string | null {
-    return this.selectedRootIdSignal();
-  }
+  });
 
   ngOnDestroy(): void {
     this.destroyed = true;
@@ -496,18 +479,16 @@ export class IdlePrefetchVirtualDocumentComponent implements OnDestroy {
     this.unbindCanvas();
     this.canvasElement = canvas;
     if (!canvas || this.destroyed) return;
-    this.zone.runOutsideAngular(() => {
-      canvas.addEventListener('pointermove', this.onPointerMove, {passive: true});
-      canvas.addEventListener('pointerleave', this.onPointerLeave, {passive: true});
-      canvas.addEventListener('click', this.onClick);
-      const ownerWindow = canvas.ownerDocument.defaultView;
-      const ResizeObserverCtor = ownerWindow?.ResizeObserver ?? globalThis.ResizeObserver;
-      if (typeof ResizeObserverCtor !== 'undefined') {
-        this.resizeObserver = new ResizeObserverCtor(() => this.schedulePaint());
-        this.resizeObserver.observe(canvas);
-      }
-      this.schedulePaint();
-    });
+    canvas.addEventListener('pointermove', this.onPointerMove, {passive: true});
+    canvas.addEventListener('pointerleave', this.onPointerLeave, {passive: true});
+    canvas.addEventListener('click', this.onClick);
+    const ownerWindow = canvas.ownerDocument.defaultView;
+    const ResizeObserverCtor = ownerWindow?.ResizeObserver ?? globalThis.ResizeObserver;
+    if (typeof ResizeObserverCtor !== 'undefined') {
+      this.resizeObserver = new ResizeObserverCtor(() => this.schedulePaint());
+      this.resizeObserver.observe(canvas);
+    }
+    this.schedulePaint();
   }
 
   private unbindCanvas(): void {
@@ -572,27 +553,27 @@ export class IdlePrefetchVirtualDocumentComponent implements OnDestroy {
   };
 
   private readonly onClick = (event: MouseEvent): void => {
-    const snapshot = this.documentSnapshotSignal();
+    const snapshot = this.snapshot();
     const hoveredRootId = this.hoveredRootId();
     const root = hoveredRootId && snapshot
       ? snapshot.roots.find(candidate => candidate.id === hoveredRootId) ?? null
       : this.hitTestRoot(event);
     if (!root) return;
-    this.zone.run(() => this.rootSelected.emit(
-      root.id === this.selectedRootId ? null : root.id,
-    ));
+    this.rootSelected.emit(
+      root.id === this.selectedRootId() ? null : root.id,
+    );
   };
 
   private setHoveredRoot(root: VirtualDocumentRootSnapshot | null): void {
     const id = root?.id ?? null;
     if (id === this.hoveredRootId()) return;
-    this.zone.run(() => this.hoveredRootId.set(id));
+    this.hoveredRootId.set(id);
     this.schedulePaint();
   }
 
   private hitTestRoot(event: MouseEvent): VirtualDocumentRootSnapshot | null {
     const canvas = this.canvasElement;
-    const snapshot = this.documentSnapshotSignal();
+    const snapshot = this.snapshot();
     if (!canvas || !snapshot?.roots.length || snapshot.totalHeight <= 0) return null;
     const canvasHeight = this.canvasCssHeight || canvas.clientHeight;
     if (canvasHeight <= 0) return null;
@@ -618,11 +599,9 @@ export class IdlePrefetchVirtualDocumentComponent implements OnDestroy {
     const canvas = this.canvasElement;
     if (!canvas) return;
     const ownerWindow = canvas.ownerDocument.defaultView ?? window;
-    this.zone.runOutsideAngular(() => {
-      this.paintFrame = ownerWindow.requestAnimationFrame(() => {
-        this.paintFrame = null;
-        this.paint(canvas);
-      });
+    this.paintFrame = ownerWindow.requestAnimationFrame(() => {
+      this.paintFrame = null;
+      this.paint(canvas);
     });
   }
 
@@ -645,7 +624,7 @@ export class IdlePrefetchVirtualDocumentComponent implements OnDestroy {
     context.fillStyle = palette.background;
     context.fillRect(0, 0, width, height);
 
-    const snapshot = this.documentSnapshotSignal();
+    const snapshot = this.snapshot();
     if (!snapshot?.roots.length || snapshot.totalHeight <= 0) return;
     const trackX = TRACK_HORIZONTAL_PADDING;
     const trackY = TRACK_VERTICAL_PADDING;
@@ -653,7 +632,7 @@ export class IdlePrefetchVirtualDocumentComponent implements OnDestroy {
     const trackHeight = Math.max(1, height - TRACK_VERTICAL_PADDING * 2);
     const scale = trackHeight / snapshot.totalHeight;
     const viewportCenter = snapshot.viewportTop + snapshot.viewportHeight / 2;
-    const inspectedId = this.selectedRootId ?? this.hoveredRootId();
+    const inspectedId = this.selectedRootId() ?? this.hoveredRootId();
     let inspected: VirtualDocumentRootSnapshot | null = null;
     let nearestSweep: VirtualDocumentRootSnapshot | null = null;
     let nearestNear: VirtualDocumentRootSnapshot | null = null;

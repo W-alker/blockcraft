@@ -446,13 +446,11 @@ export class RootIdlePrefetchController {
   private scheduleIdlePrefetchSlice(continuation: boolean): void {
     const scheduler = this.idlePrefetchScheduler
     if (!scheduler) return
-    this.host.doc.ngZone.runOutsideAngular(() => {
-      const callback: IdleRequestCallback = deadline => {
-        this.runIdlePrefetchSlice(deadline)
-      }
-      if (continuation) scheduler.scheduleContinuation(callback)
-      else scheduler.schedule(callback)
-    })
+    const callback: IdleRequestCallback = deadline => {
+      this.runIdlePrefetchSlice(deadline)
+    }
+    if (continuation) scheduler.scheduleContinuation(callback)
+    else scheduler.schedule(callback)
   }
 
   private runIdlePrefetchSlice(deadline: IdleDeadline): void {

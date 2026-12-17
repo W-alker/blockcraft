@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { todayParts } from '../date-card-parts.util';
 import type { DateParts } from '../date-card-parts.util';
 import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
@@ -15,12 +15,11 @@ import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
  */
 @Component({
     selector: 'dc-ticket',
-    standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
     styleUrl: './ticket.card.scss',
     template: `
         <div class="card">
-            <span class="card__day">{{ parts['D'] }}</span>
+            <span class="card__day">{{ parts()['D'] }}</span>
             <!-- 打孔线是**元素**不是右边框：它要与两个缺口对齐在同一条竖线上，
                  而缺口由 card 的 mask 定位；写成边框就得在两处各维护一个百分比。 -->
             <span class="card__perf"></span>
@@ -28,22 +27,22 @@ import { DATE_FORMATS, showsWeek, showsYear } from '../date-card-format.util';
                 <!-- 月份恒在，年份跟着格式档。拆两个 span 让 gap 管间距——这一行有 0.1em 字距，
                      写死一个空格会被字距顶成两个字宽的裂口（同行签那条）。 -->
                 <span class="card__mon">
-                    <span>{{ parts['MMM'] }}</span>
-                    @if (year) { <span>{{ parts['YYYY'] }}</span> }
+                    <span>{{ parts()['MMM'] }}</span>
+                    @if (year) { <span>{{ parts()['YYYY'] }}</span> }
                 </span>
                 <!-- 星期整行消失（不是留空壳）：右列由两行变一行，卡片跟着变矮，
                      所以这一档在 DATE_CARD_STYLES 里有自己的宽高比。 -->
-                @if (week) { <span class="card__week">{{ parts['dddd'] }}</span> }
+                @if (week) { <span class="card__week">{{ parts()['dddd'] }}</span> }
             </span>
         </div>
     `
 })
 export class TicketCardComponent {
     /** 缺省画当天：模板态、缩略图两条路径都靠它，渲染态才会由宿主传定格值。 */
-    @Input() parts: DateParts = todayParts();
+    readonly parts = input<DateParts>(todayParts());
     /** 格式档。缺省完整档——同上，缩略图那条路径一个 input 都不传。 */
-    @Input() format: string = DATE_FORMATS.Full;
+    readonly format = input<string>(DATE_FORMATS.Full);
     /** 模板里的两个显隐口。走 getter 而不是在模板里调函数：脏值回落的口径收在 util 一处。 */
-    protected get week(): boolean { return showsWeek(this.format); }
-    protected get year(): boolean { return showsYear(this.format); }
+    protected get week(): boolean { return showsWeek(this.format()); }
+    protected get year(): boolean { return showsYear(this.format()); }
 }

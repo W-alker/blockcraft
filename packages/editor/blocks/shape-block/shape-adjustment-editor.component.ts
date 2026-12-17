@@ -1,17 +1,15 @@
 import {shapeEditorClientPoint} from './shape-editor-coordinates'
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
+  effect,
   ElementRef,
-  EventEmitter,
-  Input,
-  NgZone,
-  OnChanges,
+  input,
   OnDestroy,
-  Output,
-  SimpleChanges,
-  ViewChild,
+  output,
+  signal,
+  untracked,
+  viewChild,
 } from '@angular/core'
 import {
   resolveShapeAdjustmentProjection,
@@ -23,14 +21,13 @@ import type {ShapeAdjustmentValues, ShapeKind} from './shape.types'
 
 @Component({
   selector: 'shape-adjustment-editor',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {'data-bc-placement-pick-ignore': ''},
   template: `
     <svg #overlay class="shape-adjustment-editor__overlay"
       viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
     </svg>
-    @for (handle of handles; track handle.id) {
+    @for (handle of handles(); track handle.id) {
       <button type="button" class="shape-adjustment-editor__handle"
         [attr.data-adjustment-handle-id]="handle.id"
         [attr.aria-label]="handle.label"
@@ -75,14 +72,13 @@ import type {ShapeAdjustmentValues, ShapeKind} from './shape.types'
     }
   `],
 })
-export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
-  @ViewChild('overlay', {read: ElementRef})
-  private readonly overlay?: ElementRef<SVGSVGElement>
+export class ShapeAdjustmentEditorComponent implements OnDestroy {
+  private readonly overlay = viewChild<unknown, ElementRef<SVGSVGElement>>('overlay', { read: ElementRef })
 
-  @Input({required: true}) targetSvg!: Element
-  @Input({required: true}) shapeType!: ShapeKind
-  @Input() adjustments?: ShapeAdjustmentValues
-  @Output() adjustmentsCommit = new EventEmitter<ShapeAdjustmentValues>()
+  readonly targetSvg = input.required<Element>()
+  readonly shapeType = input.required<ShapeKind>()
+  readonly adjustments = input<ShapeAdjustmentValues | undefined>(undefined)
+  readonly adjustmentsCommit = output<ShapeAdjustmentValues>()
 
   private _committed?: ShapeAdjustmentProjection
   private _working?: ShapeAdjustmentProjection
@@ -92,22 +88,18 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
   private _pendingPointer: PointerEvent | null = null
   private _raf = 0
 
-  handles: readonly ShapeAdjustmentHandle[] = []
+  readonly handles = signal<readonly ShapeAdjustmentHandle[]>([])
 
-  constructor(
-    private readonly cdr: ChangeDetectorRef,
-    private readonly ngZone: NgZone,
-  ) {}
-
-  ngOnChanges(_changes: SimpleChanges): void {
-    if (this._activePointerId !== null) return
-    this._committed = resolveShapeAdjustmentProjection(
-      this.shapeType,
-      this.adjustments,
-    )
-    this._working = this._committed
-    this._refreshProjection()
-  }
+  private readonly _syncProjectionEffect = effect(() => {
+    const shapeType = this.shapeType()
+    const adjustments = this.adjustments()
+    untracked(() => {
+      if (this._activePointerId !== null) return
+      this._committed = resolveShapeAdjustmentProjection(shapeType, adjustments)
+      this._working = this._committed
+      this._refreshProjection()
+    })
+  })
 
   onPointerDown(event: PointerEvent, handle: ShapeAdjustmentHandle): void {
     if (event.button !== 0 || this._activePointerId !== null || !this._committed) {
@@ -120,13 +112,11 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
     this._working = this._committed
     this._originalPathData = this._targetPath()?.getAttribute('d') ?? ''
     ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
-    this.ngZone.runOutsideAngular(() => {
-      window.addEventListener('pointermove', this._onPointerMove, true)
-      window.addEventListener('pointerup', this._onPointerUp, true)
-      window.addEventListener('pointercancel', this._onPointerCancel, true)
-      window.addEventListener('keydown', this._onKeyDown, true)
-      window.addEventListener('blur', this._onWindowBlur, true)
-    })
+    window.addEventListener('pointermove', this._onPointerMove, true)
+    window.addEventListener('pointerup', this._onPointerUp, true)
+    window.addEventListener('pointercancel', this._onPointerCancel, true)
+    window.addEventListener('keydown', this._onKeyDown, true)
+    window.addEventListener('blur', this._onWindowBlur, true)
   }
 
   ngOnDestroy(): void {
@@ -172,11 +162,11 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
   private readonly _onWindowBlur = (): void => this._cancel(false)
 
   private _applyPointer(event: PointerEvent): void {
-    if (!this._activeHandle || !this._working || !this.overlay) return
-    const local = shapeEditorClientPoint(this.overlay.nativeElement, event.clientX, event.clientY)
+    if (!this._activeHandle || !this._working || !this.overlay()) return
+    const local = shapeEditorClientPoint(this.overlay()!.nativeElement, event.clientX, event.clientY)
     if (!local) return
     const next = updateShapeAdjustment(
-      this.shapeType,
+      this.shapeType(),
       this._working.adjustments,
       this._activeHandle.id,
       Math.max(0, Math.min(1000, local.x)),
@@ -189,7 +179,7 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
   }
 
   private _targetPath(): SVGPathElement | null {
-    return this.targetSvg.querySelector<SVGPathElement>(
+    return this.targetSvg().querySelector<SVGPathElement>(
       '[data-bc-shape-render-path]',
     )
   }
@@ -198,7 +188,7 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
     if (!this._working) return
     const handles = new Map(this._working.handles.map(handle => [handle.id, handle]))
     for (const button of Array.from(
-      this.overlay?.nativeElement.parentElement?.querySelectorAll<HTMLElement>(
+      this.overlay()?.nativeElement.parentElement?.querySelectorAll<HTMLElement>(
         '[data-adjustment-handle-id]',
       ) ?? [],
     )) {
@@ -210,8 +200,7 @@ export class ShapeAdjustmentEditorComponent implements OnChanges, OnDestroy {
   }
 
   private _refreshProjection(): void {
-    this.handles = this._working?.handles ?? []
-    this.cdr.markForCheck()
+    this.handles.set(this._working?.handles ?? [])
   }
 
   private _cancel(keepPreview: boolean): void {

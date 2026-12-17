@@ -1,4 +1,5 @@
 import {TEXT_TOOLBAR_INTERACTION} from './interaction-config'
+import { outputToObservable } from '@angular/core/rxjs-interop';
 export {TEXT_TOOLBAR_INTERACTION} from './interaction-config'
 import {BindHotKey, DocPlugin, UIEventStateContext} from "../../framework";
 import {animationFrameScheduler, auditTime, EMPTY, fromEvent, Subject, Subscription, switchMap, takeUntil, timer} from "rxjs";
@@ -201,7 +202,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
 
     if (this.options?.onExtraItemClick) {
       const handler = this.options.onExtraItemClick;
-      this._cpr.instance.onExtraItemClick.pipe(takeUntil(this._closeCpr$)).subscribe(item => {
+      outputToObservable(this._cpr.instance.onExtraItemClick).pipe(takeUntil(this._closeCpr$)).subscribe(item => {
         // 权限或锁状态可能在展示后变化；不允许旧按钮继续执行。
         const current = this.doc.selection.value;
         if (!isFloatTextToolbarSelection(current) || !isSelectionAlive(current, this.doc)

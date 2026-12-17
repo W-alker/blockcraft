@@ -1,10 +1,16 @@
 import {Injector, signal} from "@angular/core";
-import { TestBed, fakeAsync, flushMicrotasks } from "@angular/core/testing";
+import { TestBed } from "@angular/core/testing";
 import { BehaviorSubject, Subject } from "rxjs";
 import * as Y from "yjs";
 import { BlockNodeType, OneShotCursorAnchor } from "../../framework";
 import { BlockTransformerPlugin } from "./index";
 import { blockTransforms } from "./const";
+
+async function drainMicrotasks(turns = 4) {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
 
 describe("BlockTransformerPlugin ordered continuation", () => {
   it("reads virtual root siblings from the model without materializing every component", () => {
@@ -103,7 +109,7 @@ describe('BlockTransformerPlugin beforeInput', () => {
     return plugin as any
   }
 
-  it('triggers markdown transform when Safari provides space through dataTransfer', fakeAsync(() => {
+  it('triggers markdown transform when Safari provides space through dataTransfer', async () => {
     const plugin = createPlugin()
     spyOn<any>(plugin, '_mdTransform').and.callFake(() => true)
     stubNextTick()
@@ -118,12 +124,12 @@ describe('BlockTransformerPlugin beforeInput', () => {
       })
     } as any)
 
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin._mdTransform).toHaveBeenCalled()
-  }))
+  })
 
-  it('triggers markdown transform from keyDown fallback when beforeInput text is missing', fakeAsync(() => {
+  it('triggers markdown transform from keyDown fallback when beforeInput text is missing', async () => {
     const plugin = createPlugin()
     spyOn<any>(plugin, '_mdTransform').and.callFake(() => true)
     stubNextTick()
@@ -144,12 +150,12 @@ describe('BlockTransformerPlugin beforeInput', () => {
       }
     } as any)
 
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin._mdTransform).toHaveBeenCalled()
-  }))
+  })
 
-  it('opens the context menu when Safari provides slash through dataTransfer', fakeAsync(() => {
+  it('opens the context menu when Safari provides slash through dataTransfer', async () => {
     const plugin = createPlugin()
     const block = {
       id: 'slash-block',
@@ -178,12 +184,12 @@ describe('BlockTransformerPlugin beforeInput', () => {
       })
     } as any)
 
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin.openContextMenu).toHaveBeenCalledWith(block, 0)
-  }))
+  })
 
-  it('opens the context menu from keyDown fallback when slash is typed', fakeAsync(() => {
+  it('opens the context menu from keyDown fallback when slash is typed', async () => {
     const plugin = createPlugin()
     const block = {
       id: 'slash-block',
@@ -218,12 +224,12 @@ describe('BlockTransformerPlugin beforeInput', () => {
       }
     } as any)
 
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin.openContextMenu).toHaveBeenCalledWith(block, 0)
-  }))
+  })
 
-  it("opens the searchless Emoji picker when a colon is typed", fakeAsync(() => {
+  it("opens the searchless Emoji picker when a colon is typed", async () => {
     const plugin = createPlugin();
     const block = {
       id: "emoji-block",
@@ -247,12 +253,12 @@ describe('BlockTransformerPlugin beforeInput', () => {
         raw: { key: ":", metaKey: false, ctrlKey: false, altKey: false },
       }),
     } as any);
-    flushMicrotasks();
+    await drainMicrotasks();
 
     expect(plugin.openColonEmojiPicker).toHaveBeenCalledOnceWith(block, 0);
-  }));
+  });
 
-  it("opens Emoji after ASCII text without changing the slash trigger path", fakeAsync(() => {
+  it("opens Emoji after ASCII text without changing the slash trigger path", async () => {
     const plugin = createPlugin();
     const block = {
       id: "inline-emoji-block",
@@ -277,13 +283,13 @@ describe('BlockTransformerPlugin beforeInput', () => {
         raw: { key: ":", metaKey: false, ctrlKey: false, altKey: false },
       }),
     } as any);
-    flushMicrotasks();
+    await drainMicrotasks();
 
     expect(plugin.openColonEmojiPicker).toHaveBeenCalledOnceWith(block, 3);
     expect(plugin.openContextMenu).not.toHaveBeenCalled();
-  }));
+  });
 
-  it("opens the inline-only slash menu after existing paragraph text", fakeAsync(() => {
+  it("opens the inline-only slash menu after existing paragraph text", async () => {
     const plugin = createPlugin();
     const block = {
       id: 'rich-slash-block',
@@ -307,14 +313,14 @@ describe('BlockTransformerPlugin beforeInput', () => {
         raw: {key: '/', metaKey: false, ctrlKey: false, altKey: false},
       }),
     } as any)
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin.openContextMenu).toHaveBeenCalledOnceWith(block, 7)
-  }))
+  })
 
   for (const flavour of ['todo', 'ordered', 'bullet', 'blockquote', 'caption', 'shape-text', 'custom-rich-text']) {
     for (const prefix of ['', '正文 ', '正文', 'https://example.com']) {
-      it(`opens slash by rich-text capability in ${flavour} only at a valid boundary (${prefix})`, fakeAsync(() => {
+      it(`opens slash by rich-text capability in ${flavour} only at a valid boundary (${prefix})`, async () => {
         const plugin = createPlugin();
         const block = {
           id: 'rich-text-block', flavour, nodeType: BlockNodeType.editable,
@@ -328,18 +334,18 @@ describe('BlockTransformerPlugin beforeInput', () => {
         spyOn(plugin, 'openContextMenu');
         stubNextTick();
         plugin.onKeyDown({get: () => ({raw: {key: '/'}})} as any);
-        flushMicrotasks();
+        await drainMicrotasks();
         if (!prefix || prefix.endsWith(' ')) {
           expect(plugin.openContextMenu).toHaveBeenCalledOnceWith(block, prefix.length);
         } else {
           expect(plugin.openContextMenu).not.toHaveBeenCalled();
         }
-      }));
+      });
     }
   }
 
   for (const flavour of ['code', 'mermaid-textarea', 'word-art', 'custom-plain-text']) {
-    it(`does not open slash in plain-text ${flavour}`, fakeAsync(() => {
+    it(`does not open slash in plain-text ${flavour}`, async () => {
       const plugin = createPlugin();
       const block = {
         id: 'plain-text-block', flavour, nodeType: BlockNodeType.editable,
@@ -351,13 +357,13 @@ describe('BlockTransformerPlugin beforeInput', () => {
       spyOn(plugin, 'openContextMenu');
       stubNextTick();
       plugin.onKeyDown({get: () => ({raw: {key: '/'}})} as any);
-      flushMicrotasks();
+      await drainMicrotasks();
       expect(plugin.openContextMenu).not.toHaveBeenCalled();
       expect(plugin.resolveSlashQueryState(block, 0)).toBeNull();
-    }));
+    });
   }
 
-  it('lets a later beforeInput trigger replace an earlier keyDown trigger', fakeAsync(() => {
+  it('lets a later beforeInput trigger replace an earlier keyDown trigger', async () => {
     const plugin = createPlugin()
     const block = {
       id: 'heading-block',
@@ -404,12 +410,12 @@ describe('BlockTransformerPlugin beforeInput', () => {
       })
     } as any)
 
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin._mdTransform).toHaveBeenCalled()
-  }))
+  })
 
-  it('does not run a queued input trigger after destroy', fakeAsync(() => {
+  it('does not run a queued input trigger after destroy', async () => {
     const plugin = createPlugin()
     spyOn<any>(plugin, '_mdTransform').and.callFake(() => true)
     stubNextTick()
@@ -431,12 +437,12 @@ describe('BlockTransformerPlugin beforeInput', () => {
     } as any)
     plugin.destroy()
 
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin._mdTransform).not.toHaveBeenCalled()
-  }))
+  })
 
-  it('does not open the slash context menu for a stale block', fakeAsync(() => {
+  it('does not open the slash context menu for a stale block', async () => {
     const plugin = createPlugin()
     const block = {
       id: 'stale-block',
@@ -462,10 +468,10 @@ describe('BlockTransformerPlugin beforeInput', () => {
       })
     } as any)
 
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(plugin.openContextMenu).not.toHaveBeenCalled()
-  }))
+  })
 
   it('does not format heading for a stale selected block', () => {
     const plugin = createPlugin()
@@ -709,11 +715,16 @@ describe("BlockTransformerPlugin slash execution", () => {
     expect(chain.selectOrSetCursorAtBlock).toHaveBeenCalledOnceWith('snapshot-1', true)
   })
 
-  it('replaces a slash range through one model delta operation', fakeAsync(() => {
+  it('replaces a slash range through one model delta operation', async () => {
     const plugin = new BlockTransformerPlugin() as any
     const scheduler = (window as any).scheduler
     if (scheduler?.yield) {
       spyOn(scheduler, 'yield').and.returnValue(Promise.resolve())
+    } else if ('requestIdleCallback' in window) {
+      spyOn(window as any, 'requestIdleCallback').and.callFake((cb: IdleRequestCallback) => {
+        cb({didTimeout: false, timeRemaining: () => 0} as IdleDeadline)
+        return 1
+      })
     }
     const block = {
       id: 'source',
@@ -729,7 +740,7 @@ describe("BlockTransformerPlugin slash execution", () => {
     }
 
     expect(plugin.replaceCommandRange(range, [{insert: '😀'}])).toBeTrue()
-    flushMicrotasks()
+    await drainMicrotasks()
 
     expect(block.applyDeltaOperations).toHaveBeenCalledOnceWith([
       { retain: 3 },
@@ -737,7 +748,7 @@ describe("BlockTransformerPlugin slash execution", () => {
       { insert: "😀" },
     ]);
     expect(plugin.doc.selection.setCursorAt).toHaveBeenCalledOnceWith(block, 5);
-  }));
+  });
 });
 
 describe("BlockTransformerPlugin colon Emoji execution", () => {
@@ -780,47 +791,52 @@ describe("BlockTransformerPlugin colon Emoji execution", () => {
     const scheduler = (window as any).scheduler;
     if (scheduler?.yield) spyOn(scheduler, "yield").and.returnValue(Promise.resolve());
     else spyOn(window as any, "requestIdleCallback").and.callFake((cb: Function) => {cb(); return 1;});
-    const settle = () => {TestBed.flushEffects(); flushMicrotasks();};
+    const settle = async () => {
+      TestBed.flushEffects();
+      await drainMicrotasks();
+      TestBed.flushEffects();
+      await drainMicrotasks();
+    };
     plugin.openColonEmojiPicker(block, 0);
     return {plugin, picker, settle, yText};
   }
 
-  it("closes an unmatched committed query without deleting text", fakeAsync(() => {
+  it("closes an unmatched committed query without deleting text", async () => {
     const h = searchHarness();
     // Preserve the literal trigger so its relative anchor remains valid.
     h.yText.insert(1, "zzzzzzzz");
     h.plugin.doc.selection.value.start.offset = h.yText.length;
     h.picker.visibleItems.set([]);
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeUndefined();
     expect(h.yText.toString()).toBe(":zzzzzzzz");
-  }));
+  });
 
-  it("keeps empty queries, loading and unavailable data open", fakeAsync(() => {
+  it("keeps empty queries, loading and unavailable data open", async () => {
     const h = searchHarness();
     h.picker.visibleItems.set([]);
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeDefined();
     h.picker.isLoading.set(true);
     h.yText.insert(1, "zzzzzzzz");
     h.plugin.doc.selection.value.start.offset = h.yText.length;
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeDefined();
     h.picker.isUnavailable.set(true);
     h.picker.isLoading.set(false);
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeDefined();
     // A successful late load must close without requiring another keystroke.
     h.picker.isUnavailable.set(false);
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeUndefined();
-  }));
+  });
 
-  it("defers a late empty result through IME and checks the committed query", fakeAsync(() => {
+  it("defers a late empty result through IME and checks the committed query", async () => {
     const h = searchHarness(":zzzzzzzz");
     h.plugin.doc.event.status.isComposing = true;
     h.picker.visibleItems.set([]);
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeDefined();
     // Composition commits a matching query before the deferred refresh runs.
     h.yText.delete(1, h.yText.length - 1);
@@ -829,30 +845,30 @@ describe("BlockTransformerPlugin colon Emoji execution", () => {
     h.picker.visibleItems.set([{}]);
     h.plugin.doc.event.status.isComposing = false;
     h.plugin.onCompositionEnd();
-    h.settle();
+    await h.settle();
     expect(h.picker.csQuery()).toBe("笑");
     expect(h.plugin.activePickerSession).toBeDefined();
     h.plugin.closePickerSession();
-    h.settle();
-  }));
+    await h.settle();
+  });
 
-  it("closes after an unmatched IME commit and ignores pending work after disposal", fakeAsync(() => {
+  it("closes after an unmatched IME commit and ignores pending work after disposal", async () => {
     const h = searchHarness();
     h.plugin.doc.event.status.isComposing = true;
     h.yText.insert(1, "找不到的表情");
     h.plugin.doc.selection.value.start.offset = h.yText.length;
     h.picker.visibleItems.set([]);
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeDefined();
     h.plugin.doc.event.status.isComposing = false;
     h.plugin.onCompositionEnd();
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeUndefined();
     expect(h.yText.toString()).toBe(":找不到的表情");
     h.picker.visibleItems.set([{}]);
-    h.settle();
+    await h.settle();
     expect(h.plugin.activePickerSession).toBeUndefined();
-  }));
+  });
 
   it("captures arrows for a virtual Emoji selection without moving editor focus", () => {
     const plugin = new BlockTransformerPlugin() as any;

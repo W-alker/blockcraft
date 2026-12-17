@@ -1,11 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
   Input,
-  NgZone,
   OnDestroy,
-  Output,
+  output,
 } from '@angular/core'
 import {normalizeShapeRotation} from './shape.types'
 import {MIN_FORMATTED_OBJECT_SIZE, MAX_FORMATTED_OBJECT_SIZE} from '../../framework/block-std/block/object-format/geometry-limits'
@@ -146,7 +144,6 @@ export function calculateShapeResize(
 
 @Component({
   selector: 'shape-resizer',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'data-bc-placement-pick-ignore': '',
@@ -190,158 +187,7 @@ export function calculateShapeResize(
       }
     </div>
   `,
-  styles: [
-    `
-      :host {
-        position: absolute;
-        /* The paint box includes the handles and rotation control outside the
-           object frame, so hiding it invalidates the complete chrome bounds. */
-        /* Reserve the taller top paint area only for a visible rotation knob. */
-        inset: -12px;
-        z-index: 4;
-        display: none;
-        pointer-events: none;
-        contain: paint;
-      }
-
-      .shape-resizer__frame {
-        position: absolute;
-        inset: 12px;
-        outline: 1px solid var(--bc-active-color, #4857e2);
-        outline-offset: var(--_bc-resizer-frame-offset);
-      }
-
-      @media print {
-        :host { display: none !important; }
-      }
-
-      .shape-resizer__handle {
-        position: absolute;
-        z-index: 2;
-        width: 8px;
-        height: 8px;
-        padding: 0;
-        border: 1px solid var(--bc-active-color, #4857e2);
-        border-radius: 50%;
-        background: var(--bc-bg-primary, #fff);
-        pointer-events: auto;
-        touch-action: none;
-      }
-
-      .shape-resizer__move-edge {
-        position: absolute;
-        z-index: 1;
-        display: block;
-        pointer-events: auto;
-        touch-action: none;
-        cursor: move;
-      }
-      .shape-resizer__move-edge[data-bc-object-select-handle] { display: none; cursor: default; touch-action: auto; }
-      @media screen {
-        :host-context([data-bc-interaction-layout-controls='true'][data-bc-interaction-move-existing-blocks='false']) .shape-resizer__move-edge[data-bc-object-select-handle] { display: block; }
-      }
-
-      .shape-resizer__move-edge[data-move-edge='north'] {
-        top: -4px;
-        right: -4px;
-        left: -4px;
-        height: 8px;
-      }
-
-      .shape-resizer__move-edge[data-move-edge='east'] {
-        top: -4px;
-        right: -4px;
-        bottom: -4px;
-        width: 8px;
-      }
-
-      .shape-resizer__move-edge[data-move-edge='south'] {
-        right: -4px;
-        bottom: -4px;
-        left: -4px;
-        height: 8px;
-      }
-
-      .shape-resizer__move-edge[data-move-edge='west'] {
-        top: -4px;
-        bottom: -4px;
-        left: -4px;
-        width: 8px;
-      }
-
-      [data-handle='north-west'] {
-        cursor: nwse-resize;
-      }
-      [data-handle='north'] {
-        left: 50%;
-        transform: translateX(-50%);
-        cursor: ns-resize;
-      }
-      [data-handle='north-east'] {
-        cursor: nesw-resize;
-      }
-      [data-handle='east'] {
-        top: 50%;
-        transform: translateY(-50%);
-        cursor: ew-resize;
-      }
-      [data-handle='south-east'] {
-        cursor: nwse-resize;
-      }
-      [data-handle='south'] {
-        left: 50%;
-        transform: translateX(-50%);
-        cursor: ns-resize;
-      }
-      [data-handle='south-west'] {
-        cursor: nesw-resize;
-      }
-      [data-handle='west'] {
-        top: 50%;
-        transform: translateY(-50%);
-        cursor: ew-resize;
-      }
-
-      /* Center each 8px knob on the 1px outline, independently of ancestors. */
-      [data-handle*='north'] { top: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
-      [data-handle*='east'] { right: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
-      [data-handle*='south'] { bottom: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
-      [data-handle*='west'] { left: calc(-4.5px - var(--_bc-resizer-frame-offset)); }
-
-      .shape-resizer__rotation-stem {
-        position: absolute;
-        top: calc(-4.5px - var(--_bc-resizer-frame-offset) - 14px);
-        left: 50%;
-        width: 1px;
-        height: 14px;
-        background: var(--bc-active-color, #4857e2);
-        transform: translateX(-50%);
-        pointer-events: none;
-      }
-
-      .shape-resizer__rotate {
-        position: absolute;
-        z-index: 2;
-        top: calc(-4.5px - var(--_bc-resizer-frame-offset) - 14px - 8px);
-        left: 50%;
-        width: 8px;
-        height: 8px;
-        padding: 0;
-        border: 1px solid var(--bc-active-color, #4857e2);
-        border-radius: 50%;
-        background: var(--bc-active-color, #4857e2);
-        transform: translateX(-50%);
-        pointer-events: auto;
-        touch-action: none;
-        cursor: url('../../assets/cursors/rotate.svg') 20 10, crosshair;
-      }
-
-      .shape-resizer__handle:disabled {
-        opacity: .45;
-        cursor: not-allowed;
-      }
-    `,
-  ],
+  styleUrl: './shape-resizer.component.scss',
 })
 export class ShapeResizerComponent implements OnDestroy {
   /** Frame outset in layout pixels; retained when the component is portalled. */
@@ -370,10 +216,10 @@ export class ShapeResizerComponent implements OnDestroy {
   get resizeDisabledReason(): string { return this._resizeDisabledReason }
   /** 可选的无单位内容倍率 CSS 变量；只随角手柄缩放，边手柄保持原值。 */
   @Input() scaleVariable: string | null = null
-  @Output() resizeStart = new EventEmitter<ShapeResizeHandle>()
-  @Output() resizeEnd = new EventEmitter<void>()
-  @Output() resizeCommit = new EventEmitter<ShapeResizeCommit>()
-  @Output() rotateCommit = new EventEmitter<ShapeRotateCommit>()
+  readonly resizeStart = output<ShapeResizeHandle>()
+  readonly resizeEnd = output<void>()
+  readonly resizeCommit = output<ShapeResizeCommit>()
+  readonly rotateCommit = output<ShapeRotateCommit>()
 
   readonly handles: readonly ShapeResizeHandle[] = [
     'north-west',
@@ -422,7 +268,6 @@ export class ShapeResizerComponent implements OnDestroy {
   private _pendingPointer: PointerEvent | null = null
   private _startContentScale: {property: string; inline: string; value: number} | null = null
 
-  constructor(private readonly ngZone: NgZone) {}
 
   onPointerDown(event: PointerEvent, handle: ShapeResizeHandle): void {
     if (this.resizeDisabledReason) {
@@ -515,13 +360,11 @@ export class ShapeResizerComponent implements OnDestroy {
     // A resizeStart subscriber may synchronously disable/cancel this gesture.
     if (this._activePointerId === null) return
 
-    this.ngZone.runOutsideAngular(() => {
-      window.addEventListener('pointermove', this._onPointerMove, true)
-      window.addEventListener('pointerup', this._onPointerUp, true)
-      window.addEventListener('pointercancel', this._onPointerCancel, true)
-      window.addEventListener('keydown', this._onKeyDown, true)
-      window.addEventListener('blur', this._onWindowBlur, true)
-    })
+    window.addEventListener('pointermove', this._onPointerMove, true)
+    window.addEventListener('pointerup', this._onPointerUp, true)
+    window.addEventListener('pointercancel', this._onPointerCancel, true)
+    window.addEventListener('keydown', this._onKeyDown, true)
+    window.addEventListener('blur', this._onWindowBlur, true)
   }
 
   ngOnDestroy(): void {
@@ -627,7 +470,7 @@ export class ShapeResizerComponent implements OnDestroy {
     this._startMirrorInlineStyle = null
     this._gestureVisualScale = 1
     this._gestureMaxWidth = Number.POSITIVE_INFINITY
-    if (wasResizing && this.resizeEnd.observed) this.resizeEnd.emit()
+    if (wasResizing) this.resizeEnd.emit()
   }
 
   private _applyPointerPreview(event: PointerEvent): void {

@@ -5,7 +5,6 @@ import {
   DestroyRef,
   ElementRef,
   EventEmitter,
-  HostBinding,
   inject,
   Input,
   Output,
@@ -46,8 +45,36 @@ export type BlockViewState = 'mounted' | 'retained' | 'destroyed'
   selector: 'base-block',
   template: ``,
   styles: [``],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.margin-left]': 'marginLeft',
+    '[attr.data-bc-placement]': 'placementAttribute',
+    '[style.position]': 'placementPosition',
+    '[style.left.px]': 'placementLeft',
+    '[style.top.px]': 'placementTop',
+    '[attr.data-bc-placement-layer]': 'placementLayerAttribute',
+    '[style.z-index]': 'placementZIndex',
+    '[attr.data-bc-object]': 'objectAttribute',
+    '[attr.data-bc-revision-kind]': 'revisionKindAttribute',
+    '[attr.data-bc-revision-state]': 'revisionStateAttribute',
+    '[attr.data-bc-revision-ids]': 'revisionIdsAttribute',
+    '[attr.data-bc-revision-hidden]': 'revisionHiddenAttribute',
+    '[attr.data-bc-revision-boundary-before]': 'revisionBoundaryAttribute',
+    '[attr.data-bc-revision-view]': 'revisionViewAttribute',
+    '[style.--bc-block-background-color]': 'blockBackgroundColor',
+    '[attr.data-bc-block-background]': 'blockBackgroundAttribute',
+    '[style.--bc-block-border-color]': 'blockBorderColor',
+    '[attr.data-bc-block-border]': 'blockBorderAttribute',
+    '[style.--bc-block-lh]': 'blockLineHeight',
+    '[attr.data-bc-block-lh]': 'blockLineHeightAttribute',
+    '[style.--bc-block-fs-scale]': 'blockFontScale',
+    '[style.font-size]': 'blockFontSize',
+    '[style.--bc-block-sb]': 'blockSpaceBefore',
+    '[style.--bc-block-sa]': 'blockSpaceAfter',
+    '[style.--bc-next-block-sb]': 'nextBlockSpaceBefore',
+    '[style.--bc-block-leading-sb]': 'leadingBlockSpaceBefore',
+    '[attr.data-bc-block-leading-sb]': 'leadingBlockSpaceBeforeAttribute',
+  }
 })
 export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockModel> {
 
@@ -101,41 +128,34 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
     oldValue: Partial<Model["props"]>
   }>>();
 
-  @HostBinding('style.margin-left')
   get marginLeft() {
     if (this.resolvedPlacement.mode === 'absolute') return '0'
     return `${(this._native.props.depth || 0) * 2 * 16}px`
   }
 
-  @HostBinding('attr.data-bc-placement')
   get placementAttribute(): 'absolute' | null {
     return this.resolvedPlacement.mode === 'absolute' ? 'absolute' : null
   }
 
-  @HostBinding('style.position')
   get placementPosition(): 'absolute' | null {
     return this.resolvedPlacement.mode === 'absolute' ? 'absolute' : null
   }
 
-  @HostBinding('style.left.px')
   get placementLeft(): number | null {
     const placement = this.resolvedPlacement
     return placement.mode === 'absolute' ? placement.x : null
   }
 
-  @HostBinding('style.top.px')
   get placementTop(): number | null {
     const placement = this.resolvedPlacement
     return placement.mode === 'absolute' ? placement.y : null
   }
 
-  @HostBinding('attr.data-bc-placement-layer')
   get placementLayerAttribute(): BlockPlacementLayer | null {
     const placement = this.resolvedPlacement
     return placement.mode === 'absolute' ? placement.layer : null
   }
 
-  @HostBinding('style.z-index')
   get placementZIndex(): number | null {
     const placement = this.resolvedPlacement
     if (placement.mode !== 'absolute') return null
@@ -152,39 +172,32 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
    * Schema 声明了 absolute 放置能力的块是「对象」。base.scss 以此实施对象
    * 宽度契约：浮动时宽度不设上限，落回文档流时渲染宽度收敛到内容列。
    */
-  @HostBinding('attr.data-bc-object')
   get objectAttribute(): '' | null {
     const capability = this.doc?.schemas?.get(this.flavour, false)?.metadata.placement
     return capability?.modes.includes('absolute') ? '' : null
   }
 
-  @HostBinding('attr.data-bc-revision-kind')
   get revisionKindAttribute(): string | null {
     return this.doc?.revisions?.getBlockPresentation(this.id).kind ?? null
   }
 
-  @HostBinding('attr.data-bc-revision-state')
   get revisionStateAttribute(): string | null {
     return this.doc?.revisions?.getBlockPresentation(this.id).state ?? null
   }
 
-  @HostBinding('attr.data-bc-revision-ids')
   get revisionIdsAttribute(): string | null {
     const ids = this.doc?.revisions?.getBlockPresentation(this.id).revisionIds ?? []
     return ids.length ? ids.join(',') : null
   }
 
-  @HostBinding('attr.data-bc-revision-hidden')
   get revisionHiddenAttribute(): '' | null {
     return this.doc?.revisions?.getBlockPresentation(this.id).hidden ? '' : null
   }
 
-  @HostBinding('attr.data-bc-revision-boundary-before')
   get revisionBoundaryAttribute(): string | null {
     return this.doc?.revisions?.getBlockPresentation(this.id).boundaryBefore ?? null
   }
 
-  @HostBinding('attr.data-bc-revision-view')
   get revisionViewAttribute(): string | null {
     return this.nodeType === BlockNodeType.root
       ? this.doc?.revisions?.viewMode ?? null
@@ -247,31 +260,26 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
     return this._props as Model['props'] & IBlockProps
   }
 
-  @HostBinding('style.--bc-block-background-color')
   get blockBackgroundColor(): string | null {
     return this.nodeType !== BlockNodeType.editable
       ? null
       : this._resolveBlockAppearanceColor(this._native?.props?.backColor)
   }
 
-  @HostBinding('attr.data-bc-block-background')
   get blockBackgroundAttribute(): '' | null {
     return this.blockBackgroundColor ? '' : null
   }
 
-  @HostBinding('style.--bc-block-border-color')
   get blockBorderColor(): string | null {
     return this.nodeType !== BlockNodeType.editable
       ? null
       : this._resolveBlockAppearanceColor(this._native?.props?.borderColor)
   }
 
-  @HostBinding('attr.data-bc-block-border')
   get blockBorderAttribute(): '' | null {
     return this.blockBorderColor ? '' : null
   }
 
-  @HostBinding('style.--bc-block-lh')
   get blockLineHeight(): string | null {
     if (this.nodeType !== BlockNodeType.editable) return null
     const lineHeight = normalizeTypographyLineHeight(
@@ -280,33 +288,28 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
     return lineHeight === null ? null : `${lineHeight}`
   }
 
-  @HostBinding('attr.data-bc-block-lh')
   get blockLineHeightAttribute(): '' | null {
     return this.blockLineHeight === null ? null : ''
   }
 
-  @HostBinding('style.--bc-block-fs-scale')
   get blockFontScale(): string | null {
     if (this.nodeType !== BlockNodeType.editable) return null
     const scale = normalizeParagraphFontScale(this._native?.props?.['pfs'])
     return scale === null ? null : `${scale}`
   }
 
-  @HostBinding('style.font-size')
   get blockFontSize(): string | null {
     if (this.nodeType !== BlockNodeType.editable) return null
     const props = this._native?.props as Record<string, unknown> | undefined
     return editableBlockFontSizeCss(props, this._native?.flavour)
   }
 
-  @HostBinding('style.--bc-block-sb')
   get blockSpaceBefore(): string | null {
     return this._paragraphPointCss(
       normalizeParagraphSpacing(this._native?.props?.['psb']),
     )
   }
 
-  @HostBinding('style.--bc-block-sa')
   get blockSpaceAfter(): string | null {
     return this._paragraphPointCss(
       normalizeParagraphSpacing(this._native?.props?.['psa']),
@@ -319,7 +322,6 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
    * height stride (`border-box + margin-bottom`) authoritative and avoids
    * browser-dependent vertical-margin collapsing.
    */
-  @HostBinding('style.--bc-next-block-sb')
   get nextBlockSpaceBefore(): string | null {
     const model = this.doc?.model
     const nextId = model?.getNextSiblingId?.(this.id)
@@ -329,14 +331,12 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
     )
   }
 
-  @HostBinding('style.--bc-block-leading-sb')
   get leadingBlockSpaceBefore(): string | null {
     const model = this.doc?.model
     if (model?.getPreviousSiblingId?.(this.id)) return null
     return this.blockSpaceBefore
   }
 
-  @HostBinding('attr.data-bc-block-leading-sb')
   get leadingBlockSpaceBeforeAttribute(): '' | null {
     return this.leadingBlockSpaceBefore === null ? null : ''
   }

@@ -1,10 +1,24 @@
-import {NgZone} from "@angular/core";
-import {fakeAsync, tick} from "@angular/core/testing";
 import {Subject} from "rxjs";
 import {BlockNodeType} from "../../framework";
 import {ImgToolbarPlugin} from "./index";
 import {ObjectDragPlugin} from "../object-drag";
 import {ImageBlockSchema} from "../../blocks/image-block";
+
+async function flushMicrotasks(turns = 4): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
+
+function withClock(run: () => void): void {
+  jasmine.clock().install();
+  jasmine.clock().mockDate();
+  try {
+    run();
+  } finally {
+    jasmine.clock().uninstall();
+  }
+}
 
 describe('ImgToolbarPlugin Enter ownership', () => {
   for (const side of ['before', 'after']) {
@@ -166,10 +180,7 @@ describe("ImgToolbarPlugin lifecycle", () => {
       },
       chain: jasmine.createSpy("chain").and.returnValue(chain),
       injector: {
-        get: jasmine.createSpy("get").and.callFake((token: unknown) => token === NgZone ? {
-          runOutsideAngular: (callback: () => void) => callback(),
-          run: (callback: () => void) => callback(),
-        } : fileService),
+        get: jasmine.createSpy("get").and.returnValue(fileService),
       },
       selection: {
         selectionChange$: selection$,
@@ -408,55 +419,65 @@ describe("ImgToolbarPlugin lifecycle", () => {
     rootHost.remove();
   });
 
-  it("rejects stale flow alignment after an image becomes floating", fakeAsync(() => {
+  it("rejects stale flow alignment after an image becomes floating", () => withClock(() => {
     const h = makeHarness();
-    h.plugin.init();
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.placementMode.current = 'absolute';
-    h.toolbarClicks.next({name: 'align', value: 'center'});
-    expect(h.imageBlock.updateProps).not.toHaveBeenCalled();
-    h.placementMode.current = 'relative';
-    h.toolbarClicks.next({name: 'align', value: 'right'});
-    expect(h.imageBlock.updateProps).toHaveBeenCalledOnceWith({align: 'right'});
-    h.plugin.destroy();
-    h.rootHost.remove();
+    try {
+      h.plugin.init();
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.placementMode.current = 'absolute';
+      h.toolbarClicks.next({name: 'align', value: 'center'});
+      expect(h.imageBlock.updateProps).not.toHaveBeenCalled();
+      h.placementMode.current = 'relative';
+      h.toolbarClicks.next({name: 'align', value: 'right'});
+      expect(h.imageBlock.updateProps).toHaveBeenCalledOnceWith({align: 'right'});
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("rechecks placement before caption changes and keeps flow captions working", fakeAsync(() => {
+  it("rechecks placement before caption changes and keeps flow captions working", async () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate();
     const h = makeHarness();
-    const title = {id: 'caption-new'};
-    h.doc.schemas = {createSnapshot: jasmine.createSpy('createSnapshot').and.returnValue(title)};
-    const chain = h.doc.chain();
-    chain.insertSnapshots = jasmine.createSpy('insertSnapshots').and.returnValue(chain);
-    h.plugin.init();
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
+    try {
+      const title = {id: 'caption-new'};
+      h.doc.schemas = {createSnapshot: jasmine.createSpy('createSnapshot').and.returnValue(title)};
+      const chain = h.doc.chain();
+      chain.insertSnapshots = jasmine.createSpy('insertSnapshots').and.returnValue(chain);
+      h.plugin.init();
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
 
-    // A toolbar opened in flow can receive a stale action after layout changes.
-    h.placementMode.current = 'absolute';
-    h.toolbarClicks.next({name: 'caption'});
-    expect(h.doc.schemas.createSnapshot).not.toHaveBeenCalled();
-    expect(chain.insertSnapshots).not.toHaveBeenCalled();
-    h.imageBlock.childrenLength = 1;
-    h.toolbarClicks.next({name: 'caption'});
-    expect(h.deleteBlocks).not.toHaveBeenCalled();
+      // A toolbar opened in flow can receive a stale action after layout changes.
+      h.placementMode.current = 'absolute';
+      h.toolbarClicks.next({name: 'caption'});
+      expect(h.doc.schemas.createSnapshot).not.toHaveBeenCalled();
+      expect(chain.insertSnapshots).not.toHaveBeenCalled();
+      h.imageBlock.childrenLength = 1;
+      h.toolbarClicks.next({name: 'caption'});
+      expect(h.deleteBlocks).not.toHaveBeenCalled();
 
-    h.placementMode.current = 'relative';
-    h.toolbarClicks.next({name: 'caption'});
-    expect(h.deleteBlocks).toHaveBeenCalledOnceWith('img-1', 0, 1, true);
-    h.imageBlock.childrenLength = 0;
-    h.toolbarClicks.next({name: 'caption'});
-    expect(chain.insertSnapshots).toHaveBeenCalledOnceWith('img-1', 0, [title]);
-    expect(h.selectOrSetCursorAtBlock).toHaveBeenCalledOnceWith(title.id, true);
-    expect(h.run).toHaveBeenCalledTimes(1);
+      h.placementMode.current = 'relative';
+      h.toolbarClicks.next({name: 'caption'});
+      expect(h.deleteBlocks).toHaveBeenCalledOnceWith('img-1', 0, 1, true);
+      h.imageBlock.childrenLength = 0;
+      h.toolbarClicks.next({name: 'caption'});
+      expect(chain.insertSnapshots).toHaveBeenCalledOnceWith('img-1', 0, [title]);
+      expect(h.selectOrSetCursorAtBlock).toHaveBeenCalledOnceWith(title.id, true);
+      expect(h.run).toHaveBeenCalledTimes(1);
 
-    tick();
-    h.plugin.destroy();
-    h.rootHost.remove();
-  }));
+      jasmine.clock().tick(0);
+      await flushMicrotasks();
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+      jasmine.clock().uninstall();
+    }
+  });
 
   it("opens preview when an editable selected image receives the double click", () => {
     const {
@@ -694,305 +715,306 @@ describe("ImgToolbarPlugin lifecycle", () => {
   });
 
   for (const layout of ['over', 'under', 'inline', 'wrap', 'top-bottom']) {
-    it(`rechecks layout capability before executing ${layout}`, fakeAsync(() => {
+    it(`rechecks layout capability before executing ${layout}`, () => withClock(() => {
       const {plugin, doc, rootHost, selection$, selectionValue, imageSelection, toolbarClicks} = makeHarness();
-      plugin.init();
-      selectionValue.current = imageSelection;
-      selection$.next(imageSelection);
-      tick(250);
-      doc.placement.supportsObjectLayout.and.returnValue(false);
-      toolbarClicks.next({name: 'object-layout', value: layout});
-      expect(doc.placement.setObjectLayout).not.toHaveBeenCalled();
-      expect(doc.crud.replaceWithSnapshots).not.toHaveBeenCalled();
-      plugin.destroy();
-      rootHost.remove();
+      try {
+        plugin.init();
+        selectionValue.current = imageSelection;
+        selection$.next(imageSelection);
+        jasmine.clock().tick(250);
+        doc.placement.supportsObjectLayout.and.returnValue(false);
+        toolbarClicks.next({name: 'object-layout', value: layout});
+        expect(doc.placement.setObjectLayout).not.toHaveBeenCalled();
+        expect(doc.crud.replaceWithSnapshots).not.toHaveBeenCalled();
+      } finally {
+        plugin.destroy();
+        rootHost.remove();
+      }
     }));
   }
 
-  it("cancels delayed toolbar open when image selection is cleared", fakeAsync(() => {
+  it("cancels delayed toolbar open when image selection is cleared", () => withClock(() => {
     const {plugin, doc, rootHost, selection$, selectionValue, imageSelection} = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = imageSelection;
-    selection$.next(imageSelection);
-    tick(50);
-    selectionValue.current = null;
-    selection$.next(null);
-    tick(250);
+      selectionValue.current = imageSelection;
+      selection$.next(imageSelection);
+      jasmine.clock().tick(50);
+      selectionValue.current = null;
+      selection$.next(null);
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    plugin.destroy();
-    rootHost.remove();
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      rootHost.remove();
+    }
   }));
 
-  it("opens toolbar for selected image blocks", fakeAsync(() => {
+  it("opens toolbar for selected image blocks", () => withClock(() => {
     const {plugin, doc, rootHost, selection$, selectionValue, imageSelection} = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = imageSelection;
-    selection$.next(imageSelection);
-    tick(250);
+      selectionValue.current = imageSelection;
+      selection$.next(imageSelection);
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).toHaveBeenCalled();
-    plugin.destroy();
-    rootHost.remove();
+      expect(doc.overlayService.createConnectedOverlay).toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      rootHost.remove();
+    }
   }));
 
-  it("anchors the toolbar to the resize chrome instead of the image body", fakeAsync(() => {
+  it("anchors the toolbar to the resize chrome instead of the image body", () => withClock(() => {
     const h = makeHarness();
-    const chrome = document.createElement("shape-resizer");
-    h.wrapper.appendChild(chrome);
-    h.plugin.init();
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    const options = h.doc.overlayService.createConnectedOverlay.calls.mostRecent().args[0];
-    expect(options.origin).toBe(chrome);
-    expect(options.target).toBe(h.wrapper.querySelector("img"));
-    h.plugin.destroy();
-    h.rootHost.remove();
+    try {
+      const chrome = document.createElement("shape-resizer");
+      h.wrapper.appendChild(chrome);
+      h.plugin.init();
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      const options = h.doc.overlayService.createConnectedOverlay.calls.mostRecent().args[0];
+      expect(options.origin).toBe(chrome);
+      expect(options.target).toBe(h.wrapper.querySelector("img"));
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("positions beside visible controls while aligning to the frame rather than the paint reserve", fakeAsync(() => {
+  it("positions beside visible controls while aligning to the frame rather than the paint reserve", () => withClock(() => {
     const h = makeHarness();
-    const chrome = document.createElement('shape-resizer');
-    const frame = document.createElement('div');
-    frame.className = 'shape-resizer__frame';
-    const handle = document.createElement('button');
-    handle.className = 'shape-resizer__handle';
-    frame.append(handle); chrome.append(frame); h.wrapper.append(chrome);
-    spyOn(chrome, 'getBoundingClientRect').and.returnValue(new DOMRect(88, 152, 184, 140));
-    spyOn(frame, 'getBoundingClientRect').and.returnValue(new DOMRect(100, 200, 160, 80));
-    const controlRect = spyOn(handle, 'getBoundingClientRect').and.returnValue(new DOMRect(256, 236, 8, 8));
-    h.plugin.init(); h.selectionValue.current = h.imageSelection; h.selection$.next(h.imageSelection); tick(250);
-    const options = h.doc.overlayService.createConnectedOverlay.calls.mostRecent().args[0];
-    const initial = options.getOriginRect();
-    expect([initial.left, initial.top, initial.right, initial.bottom]).toEqual([100, 200, 264, 280]);
-    // A rotated knob can extend past the image; remeasurement clears its real edge.
-    controlRect.and.returnValue(new DOMRect(286, 236, 8, 8));
-    expect(options.getOriginRect().right).toBe(294);
-    expect(options.getOriginRect().top).toBe(200);
-    frame.remove();
-    const image = h.wrapper.querySelector('img')!;
-    spyOn(image, 'getBoundingClientRect').and.returnValue(new DOMRect(120, 220, 160, 80));
-    expect(options.getOriginRect().top).toBe(220);
-    h.plugin.destroy(); h.rootHost.remove();
+    try {
+      const chrome = document.createElement('shape-resizer');
+      const frame = document.createElement('div');
+      frame.className = 'shape-resizer__frame';
+      const handle = document.createElement('button');
+      handle.className = 'shape-resizer__handle';
+      frame.append(handle); chrome.append(frame); h.wrapper.append(chrome);
+      spyOn(chrome, 'getBoundingClientRect').and.returnValue(new DOMRect(88, 152, 184, 140));
+      spyOn(frame, 'getBoundingClientRect').and.returnValue(new DOMRect(100, 200, 160, 80));
+      const controlRect = spyOn(handle, 'getBoundingClientRect').and.returnValue(new DOMRect(256, 236, 8, 8));
+      h.plugin.init(); h.selectionValue.current = h.imageSelection; h.selection$.next(h.imageSelection); jasmine.clock().tick(250);
+      const options = h.doc.overlayService.createConnectedOverlay.calls.mostRecent().args[0];
+      const initial = options.getOriginRect();
+      expect([initial.left, initial.top, initial.right, initial.bottom]).toEqual([100, 200, 264, 280]);
+      // A rotated knob can extend past the image; remeasurement clears its real edge.
+      controlRect.and.returnValue(new DOMRect(286, 236, 8, 8));
+      expect(options.getOriginRect().right).toBe(294);
+      expect(options.getOriginRect().top).toBe(200);
+      frame.remove();
+      const image = h.wrapper.querySelector('img')!;
+      spyOn(image, 'getBoundingClientRect').and.returnValue(new DOMRect(120, 220, 160, 80));
+      expect(options.getOriginRect().top).toBe(220);
+    } finally {
+      h.plugin.destroy(); h.rootHost.remove();
+    }
   }));
 
-  it("rebinds the toolbar and actions when another image is selected", fakeAsync(() => {
+  it("rebinds the toolbar and actions when another image is selected", () => withClock(() => {
     const h = makeHarness();
-    const secondHost = document.createElement("div");
-    const secondWrapper = document.createElement("div");
-    const secondImage = document.createElement("img");
-    secondHost.setAttribute("data-block-id", "img-2");
-    secondWrapper.className = "img-wrapper";
-    secondWrapper.appendChild(secondImage);
-    secondHost.appendChild(secondWrapper);
-    h.rootHost.appendChild(secondHost);
-    const secondBlock = {
-      id: "img-2",
-      flavour: "image",
-      nodeType: BlockNodeType.void,
-      hostElement: secondHost,
-      props: {src: "https://example.com/b.png"},
-      childrenLength: 0,
-      updateProps: jasmine.createSpy("secondImage.updateProps"),
-      onPropsChange: new Subject<void>(),
-      onDestroy$: new Subject<void>(),
-    };
-    const secondSelection = {
-      isInSameBlock: true,
-      anchor: {type: "selected"},
-      head: {type: "selected"},
-      firstBlock: secondBlock,
-      firstBlockId: secondBlock.id,
-      commonParent: secondBlock.id,
-    };
-    h.doc.getBlockById.and.callFake((id: string) =>
-      id === secondBlock.id ? secondBlock : h.imageBlock,
-    );
-    h.plugin.init();
+    try {
+      const secondHost = document.createElement("div");
+      const secondWrapper = document.createElement("div");
+      const secondImage = document.createElement("img");
+      secondHost.setAttribute("data-block-id", "img-2");
+      secondWrapper.className = "img-wrapper";
+      secondWrapper.appendChild(secondImage);
+      secondHost.appendChild(secondWrapper);
+      h.rootHost.appendChild(secondHost);
+      const secondBlock = {
+        id: "img-2",
+        flavour: "image",
+        nodeType: BlockNodeType.void,
+        hostElement: secondHost,
+        props: {src: "https://example.com/b.png"},
+        childrenLength: 0,
+        updateProps: jasmine.createSpy("secondImage.updateProps"),
+        onPropsChange: new Subject<void>(),
+        onDestroy$: new Subject<void>(),
+      };
+      const secondSelection = {
+        isInSameBlock: true,
+        anchor: {type: "selected"},
+        head: {type: "selected"},
+        firstBlock: secondBlock,
+        firstBlockId: secondBlock.id,
+        commonParent: secondBlock.id,
+      };
+      h.doc.getBlockById.and.callFake((id: string) =>
+        id === secondBlock.id ? secondBlock : h.imageBlock,
+      );
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.selectionValue.current = secondSelection;
-    h.selection$.next(secondSelection);
-    tick(250);
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.selectionValue.current = secondSelection;
+      h.selection$.next(secondSelection);
+      jasmine.clock().tick(250);
 
-    expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
-    expect(h.doc.overlayService.createConnectedOverlay.calls.argsFor(0)[0].target)
-      .toBe(h.imageHost.querySelector("img"));
-    expect(h.doc.overlayService.createConnectedOverlay.calls.argsFor(1)[0].target)
-      .toBe(secondImage);
+      expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+      expect(h.doc.overlayService.createConnectedOverlay.calls.argsFor(0)[0].target)
+        .toBe(h.imageHost.querySelector("img"));
+      expect(h.doc.overlayService.createConnectedOverlay.calls.argsFor(1)[0].target)
+        .toBe(secondImage);
 
-    h.toolbarClicks.next({name: "align", value: "right"});
-    expect(h.imageBlock.updateProps).not.toHaveBeenCalled();
-    expect(secondBlock.updateProps).toHaveBeenCalledOnceWith({align: "right"});
-
-    h.plugin.destroy();
-    h.rootHost.remove();
+      h.toolbarClicks.next({name: "align", value: "right"});
+      expect(h.imageBlock.updateProps).not.toHaveBeenCalled();
+      expect(secondBlock.updateProps).toHaveBeenCalledOnceWith({align: "right"});
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("does not open toolbar for readonly image blocks", fakeAsync(() => {
+  it("does not open toolbar for readonly image blocks", () => withClock(() => {
     const {plugin, doc, rootHost, selection$, selectionValue, imageSelection} = makeHarness();
-    doc.readonlyManager.isReadonly.and.returnValue(true);
-    plugin.init();
+    try {
+      doc.readonlyManager.isReadonly.and.returnValue(true);
+      plugin.init();
 
-    selectionValue.current = imageSelection;
-    selection$.next(imageSelection);
-    tick(250);
+      selectionValue.current = imageSelection;
+      selection$.next(imageSelection);
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    plugin.destroy();
-    rootHost.remove();
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      rootHost.remove();
+    }
   }));
 
-  it("does not open the delayed toolbar when the selected image block is stale", fakeAsync(() => {
+  it("does not open the delayed toolbar when the selected image block is stale", () => withClock(() => {
     const {plugin, doc, rootHost, selection$, selectionValue, imageSelection} = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = imageSelection;
-    selection$.next(imageSelection);
-    doc.getBlockById.and.throwError("missing");
-    tick(250);
+      selectionValue.current = imageSelection;
+      selection$.next(imageSelection);
+      doc.getBlockById.and.throwError("missing");
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    plugin.destroy();
-    rootHost.remove();
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      rootHost.remove();
+    }
   }));
 
-  it("does not run toolbar actions when the image block becomes stale", fakeAsync(() => {
+  it("does not run toolbar actions when the image block becomes stale", () => withClock(() => {
     const {plugin, doc, rootHost, selection$, selectionValue, imageSelection, imageBlock} = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = imageSelection;
-    selection$.next(imageSelection);
-    tick(250);
-    const onItemClicked = doc.overlayService.createConnectedOverlay.calls.mostRecent()
-      .returnValue.componentRef.instance.onItemClicked as Subject<any>;
+      selectionValue.current = imageSelection;
+      selection$.next(imageSelection);
+      jasmine.clock().tick(250);
+      const onItemClicked = doc.overlayService.createConnectedOverlay.calls.mostRecent()
+        .returnValue.componentRef.instance.onItemClicked as Subject<any>;
 
-    doc.getBlockById.and.throwError("missing");
-    onItemClicked.next({name: "align", value: "center"});
+      doc.getBlockById.and.throwError("missing");
+      onItemClicked.next({name: "align", value: "center"});
 
-    expect(imageBlock.updateProps).not.toHaveBeenCalled();
-    plugin.destroy();
-    rootHost.remove();
+      expect(imageBlock.updateProps).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      rootHost.remove();
+    }
   }));
 
-  it("switches image layout through the document manager", fakeAsync(() => {
+  it("switches image layout through the document manager", () => withClock(() => {
     const h = makeHarness();
-    h.plugin.init();
+    try {
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "over"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "over"});
 
-    expect(h.doc.placement.setObjectLayout).toHaveBeenCalledOnceWith(
-      h.imageBlock as any,
-      "over",
-    );
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.doc.placement.setObjectLayout).toHaveBeenCalledOnceWith(
+        h.imageBlock as any,
+        "over",
+      );
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("switches a floating image layout through the document manager", fakeAsync(() => {
+  it("switches a floating image layout through the document manager", () => withClock(() => {
     const h = makeHarness();
-    h.placementMode.current = "absolute";
-    h.plugin.init();
+    try {
+      h.placementMode.current = "absolute";
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "under"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "under"});
 
-    expect(h.doc.placement.setObjectLayout).toHaveBeenCalledWith(
-      h.imageBlock as any,
-      "under",
-    );
-    expect(h.doc.placement.setObjectLayout).toHaveBeenCalledTimes(1);
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.doc.placement.setObjectLayout).toHaveBeenCalledWith(
+        h.imageBlock as any,
+        "under",
+      );
+      expect(h.doc.placement.setObjectLayout).toHaveBeenCalledTimes(1);
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("moves a floating image one stack step through the document manager", fakeAsync(() => {
+  it("moves a floating image one stack step through the document manager", () => withClock(() => {
     const h = makeHarness();
-    h.placementMode.current = "absolute";
-    h.plugin.init();
+    try {
+      h.placementMode.current = "absolute";
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "move-forward"});
-    h.toolbarClicks.next({name: "move-backward"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "move-forward"});
+      h.toolbarClicks.next({name: "move-backward"});
 
-    expect(h.doc.placement.moveForward).toHaveBeenCalledOnceWith(
-      h.imageBlock as any,
-    );
-    expect(h.doc.placement.moveBackward).toHaveBeenCalledOnceWith(
-      h.imageBlock as any,
-    );
-    expect(h.imageBlock.updateProps).not.toHaveBeenCalled();
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.doc.placement.moveForward).toHaveBeenCalledOnceWith(
+        h.imageBlock as any,
+      );
+      expect(h.doc.placement.moveBackward).toHaveBeenCalledOnceWith(
+        h.imageBlock as any,
+      );
+      expect(h.imageBlock.updateProps).not.toHaveBeenCalled();
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("ignores a disabled stack toolbar item", fakeAsync(() => {
+  it("ignores a disabled stack toolbar item", () => withClock(() => {
     const h = makeHarness();
-    h.placementMode.current = "absolute";
-    h.plugin.init();
+    try {
+      h.placementMode.current = "absolute";
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "move-forward", disabled: true});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "move-forward", disabled: true});
 
-    expect(h.doc.placement.moveForward).not.toHaveBeenCalled();
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.doc.placement.moveForward).not.toHaveBeenCalled();
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("replaces a relative image in place without reanchoring it", fakeAsync(() => {
+  it("replaces a relative image in place without reanchoring it", () => withClock(() => {
     const h = makeHarness();
-    h.doc.model.toSnapshot.and.returnValue({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {src: "https://example.com/a.png", width: 320, height: 180},
-      meta: {},
-      children: [],
-    });
-    h.plugin.init();
-
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "inline"});
-
-    const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
-    expect(h.doc.placement.resolveFlowAnchor).not.toHaveBeenCalled();
-    expect(h.doc.placement.reanchorToFlow).not.toHaveBeenCalled();
-    expect(h.crudTransact).toHaveBeenCalledTimes(1);
-    expect(h.replaceWithSnapshots).toHaveBeenCalledOnceWith("img-1", [paragraph]);
-    expect(paragraph.children[0]).toEqual({
-      insert: {image: "https://example.com/a.png"},
-      attributes: {width: 320, height: 180},
-    });
-    expect(h.nextTick).toHaveBeenCalledTimes(1);
-    expect(h.selectOrSetCursorAtBlock).toHaveBeenCalledOnceWith(paragraph.id, false);
-    expect(h.run).toHaveBeenCalledTimes(1);
-
-    h.plugin.destroy();
-    h.rootHost.remove();
-  }));
-
-  it("converts a relative image directly to wrap-left or wrap-right from the layout popup", fakeAsync(() => {
-    for (const [value, expected] of [
-      ["wrap-left", {side: "right", x: 0}],
-      ["wrap-right", {side: "left", x: 1}],
-    ] as const) {
-      const h = makeHarness();
+    try {
       h.doc.model.toSnapshot.and.returnValue({
         id: "img-1",
         flavour: "image",
@@ -1005,276 +1027,331 @@ describe("ImgToolbarPlugin lifecycle", () => {
 
       h.selectionValue.current = h.imageSelection;
       h.selection$.next(h.imageSelection);
-      tick(250);
-      h.toolbarClicks.next({name: "object-layout", value});
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "inline"});
 
       const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
       expect(h.doc.placement.resolveFlowAnchor).not.toHaveBeenCalled();
       expect(h.doc.placement.reanchorToFlow).not.toHaveBeenCalled();
+      expect(h.crudTransact).toHaveBeenCalledTimes(1);
       expect(h.replaceWithSnapshots).toHaveBeenCalledOnceWith("img-1", [paragraph]);
+      expect(paragraph.children[0]).toEqual({
+        insert: {image: "https://example.com/a.png"},
+        attributes: {width: 320, height: 180},
+      });
+      expect(h.nextTick).toHaveBeenCalledTimes(1);
+      expect(h.selectOrSetCursorAtBlock).toHaveBeenCalledOnceWith(paragraph.id, false);
+      expect(h.run).toHaveBeenCalledTimes(1);
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
+  }));
+
+  it("converts a relative image directly to wrap-left or wrap-right from the layout popup", () => withClock(() => {
+    for (const [value, expected] of [
+      ["wrap-left", {side: "right", x: 0}],
+      ["wrap-right", {side: "left", x: 1}],
+    ] as const) {
+      const h = makeHarness();
+      try {
+        h.doc.model.toSnapshot.and.returnValue({
+          id: "img-1",
+          flavour: "image",
+          nodeType: BlockNodeType.block,
+          props: {src: "https://example.com/a.png", width: 320, height: 180},
+          meta: {},
+          children: [],
+        });
+        h.plugin.init();
+
+        h.selectionValue.current = h.imageSelection;
+        h.selection$.next(h.imageSelection);
+        jasmine.clock().tick(250);
+        h.toolbarClicks.next({name: "object-layout", value});
+
+        const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
+        expect(h.doc.placement.resolveFlowAnchor).not.toHaveBeenCalled();
+        expect(h.doc.placement.reanchorToFlow).not.toHaveBeenCalled();
+        expect(h.replaceWithSnapshots).toHaveBeenCalledOnceWith("img-1", [paragraph]);
+        expect(paragraph.children[0]).toEqual({
+          insert: {image: "https://example.com/a.png"},
+          attributes: {
+            width: 320,
+            height: 180,
+            wrap: true,
+            side: expected.side,
+            x: expected.x,
+            gap: 12,
+          },
+        });
+      } finally {
+        h.plugin.destroy();
+        h.rootHost.remove();
+      }
+    }
+  }));
+
+  it("reanchors an absolute image before replacing it with an inline paragraph", () => withClock(() => {
+    const h = makeHarness();
+    try {
+      h.placementMode.current = "absolute";
+      h.doc.model.toSnapshot.and.returnValue({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {
+          src: "https://example.com/a.png",
+          position: "24 32",
+        },
+        meta: {},
+        children: [],
+      });
+      h.plugin.init();
+
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "inline"});
+
+      expect(h.doc.placement.resolveFlowAnchor).toHaveBeenCalledOnceWith(h.imageBlock);
+      expect(h.doc.placement.reanchorToFlow).toHaveBeenCalledOnceWith(
+        h.imageBlock,
+        {
+          parentId: "root",
+          anchorBlockId: "paragraph-1",
+          side: "after",
+        },
+      );
+      expect(h.replaceWithSnapshots).toHaveBeenCalledTimes(1);
+      expect(h.selectOrSetCursorAtBlock).toHaveBeenCalledTimes(1);
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
+  }));
+
+  it("falls back to a wrapped paragraph when an absolute image covers no text", () => withClock(() => {
+    const h = makeHarness();
+    try {
+      h.placementMode.current = "absolute";
+      h.doc.placement.getState.and.returnValue({
+        mode: "absolute",
+        x: 36,
+        y: 32,
+        layer: "over",
+      });
+      h.doc.model.toSnapshot.and.returnValue({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {src: "https://example.com/a.png", width: 320, height: 180},
+        meta: {},
+        children: [],
+      });
+      h.plugin.init();
+
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "wrap"});
+
+      const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
       expect(paragraph.children[0]).toEqual({
         insert: {image: "https://example.com/a.png"},
         attributes: {
           width: 320,
           height: 180,
           wrap: true,
-          side: expected.side,
-          x: expected.x,
+          side: "right",
+          x: 0,
           gap: 12,
         },
       });
-
+      expect(h.doc.placement.resolveFlowAnchor).toHaveBeenCalledOnceWith(h.imageBlock);
+      expect(h.doc.placement.reanchorToFlow).toHaveBeenCalledTimes(1);
+      expect(h.doc.placement.setObjectLayout).not.toHaveBeenCalled();
+    } finally {
       h.plugin.destroy();
       h.rootHost.remove();
     }
   }));
 
-  it("reanchors an absolute image before replacing it with an inline paragraph", fakeAsync(() => {
+  it("reanchors an absolute image to root flow before enabling wrapping", () => withClock(() => {
     const h = makeHarness();
-    h.placementMode.current = "absolute";
-    h.doc.model.toSnapshot.and.returnValue({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {
-        src: "https://example.com/a.png",
-        position: "24 32",
-      },
-      meta: {},
-      children: [],
-    });
-    h.plugin.init();
-
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "inline"});
-
-    expect(h.doc.placement.resolveFlowAnchor).toHaveBeenCalledOnceWith(h.imageBlock);
-    expect(h.doc.placement.reanchorToFlow).toHaveBeenCalledOnceWith(
-      h.imageBlock,
-      {
-        parentId: "root",
-        anchorBlockId: "paragraph-1",
-        side: "after",
-      },
-    );
-    expect(h.replaceWithSnapshots).toHaveBeenCalledTimes(1);
-    expect(h.selectOrSetCursorAtBlock).toHaveBeenCalledTimes(1);
-
-    h.plugin.destroy();
-    h.rootHost.remove();
-  }));
-
-  it("falls back to a wrapped paragraph when an absolute image covers no text", fakeAsync(() => {
-    const h = makeHarness();
-    h.placementMode.current = "absolute";
-    h.doc.placement.getState.and.returnValue({
-      mode: "absolute",
-      x: 36,
-      y: 32,
-      layer: "over",
-    });
-    h.doc.model.toSnapshot.and.returnValue({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {src: "https://example.com/a.png", width: 320, height: 180},
-      meta: {},
-      children: [],
-    });
-    h.plugin.init();
-
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "wrap"});
-
-    const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
-    expect(paragraph.children[0]).toEqual({
-      insert: {image: "https://example.com/a.png"},
-      attributes: {
-        width: 320,
-        height: 180,
-        wrap: true,
-        side: "right",
-        x: 0,
-        gap: 12,
-      },
-    });
-    expect(h.doc.placement.resolveFlowAnchor).toHaveBeenCalledOnceWith(h.imageBlock);
-    expect(h.doc.placement.reanchorToFlow).toHaveBeenCalledTimes(1);
-    expect(h.doc.placement.setObjectLayout).not.toHaveBeenCalled();
-
-    h.plugin.destroy();
-    h.rootHost.remove();
-  }));
-
-  it("reanchors an absolute image to root flow before enabling wrapping", fakeAsync(() => {
-    const h = makeHarness();
-    h.placementMode.current = "absolute";
-    h.doc.placement.getState.and.returnValue({
-      mode: "absolute",
-      x: 36,
-      y: 32,
-      layer: "over",
-    });
-    h.doc.model.toSnapshot.and.returnValue({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {src: "https://example.com/a.png", width: 320, height: 180},
-      meta: {},
-      children: [{
-        id: "caption-1",
-        flavour: "caption",
-        nodeType: BlockNodeType.editable,
-        props: {},
+    try {
+      h.placementMode.current = "absolute";
+      h.doc.placement.getState.and.returnValue({
+        mode: "absolute",
+        x: 36,
+        y: 32,
+        layer: "over",
+      });
+      h.doc.model.toSnapshot.and.returnValue({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {src: "https://example.com/a.png", width: 320, height: 180},
         meta: {},
-        children: [{insert: "说明", attributes: {bold: true}}],
-      }],
-    });
-    h.plugin.init();
+        children: [{
+          id: "caption-1",
+          flavour: "caption",
+          nodeType: BlockNodeType.editable,
+          props: {},
+          meta: {},
+          children: [{insert: "说明", attributes: {bold: true}}],
+        }],
+      });
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "wrap"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "wrap"});
 
-    expect(h.doc.placement.resolveFlowAnchor)
-      .toHaveBeenCalledOnceWith(h.imageBlock);
-    expect(h.doc.placement.reanchorToFlow)
-      .toHaveBeenCalledOnceWith(h.imageBlock, jasmine.anything());
-    expect(h.replaceWithSnapshots).toHaveBeenCalledTimes(1);
-    expect(h.applyTextDelta).not.toHaveBeenCalled();
-    expect(h.deleteBlocks).not.toHaveBeenCalled();
-    expect(h.setSelection).not.toHaveBeenCalled();
-
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.doc.placement.resolveFlowAnchor)
+        .toHaveBeenCalledOnceWith(h.imageBlock);
+      expect(h.doc.placement.reanchorToFlow)
+        .toHaveBeenCalledOnceWith(h.imageBlock, jasmine.anything());
+      expect(h.replaceWithSnapshots).toHaveBeenCalledTimes(1);
+      expect(h.applyTextDelta).not.toHaveBeenCalled();
+      expect(h.deleteBlocks).not.toHaveBeenCalled();
+      expect(h.setSelection).not.toHaveBeenCalled();
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("keeps an absolute image when it cannot be reanchored", fakeAsync(() => {
+  it("keeps an absolute image when it cannot be reanchored", () => withClock(() => {
     const h = makeHarness();
-    h.placementMode.current = "absolute";
-    h.doc.placement.reanchorToFlow.and.returnValue(false);
-    h.doc.model.toSnapshot.and.returnValue({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {
-        src: "https://example.com/a.png",
-        position: "24 32",
-      },
-      meta: {},
-      children: [],
-    });
-    h.plugin.init();
+    try {
+      h.placementMode.current = "absolute";
+      h.doc.placement.reanchorToFlow.and.returnValue(false);
+      h.doc.model.toSnapshot.and.returnValue({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {
+          src: "https://example.com/a.png",
+          position: "24 32",
+        },
+        meta: {},
+        children: [],
+      });
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "inline"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "inline"});
 
-    expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
-    expect(h.selectOrSetCursorAtBlock).not.toHaveBeenCalled();
-    expect(h.doc.messageService.warn).toHaveBeenCalledOnceWith(
-      "图片无法回到正文位置，未转换为嵌入型",
-    );
-
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
+      expect(h.selectOrSetCursorAtBlock).not.toHaveBeenCalled();
+      expect(h.doc.messageService.warn).toHaveBeenCalledOnceWith(
+        "图片无法回到正文位置，未转换为嵌入型",
+      );
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("waits for a local image upload before converting it to inline", fakeAsync(() => {
+  it("waits for a local image upload before converting it to inline", () => withClock(() => {
     const h = makeHarness();
-    const localSrc = "__blockcraft_local__:blob:test";
-    h.imageBlock.props.src = localSrc;
-    h.doc.model.toSnapshot.and.callFake(() => ({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {src: h.imageBlock.props.src, width: 320, height: 180},
-      meta: {},
-      children: [],
-    }));
-    h.plugin.init();
+    try {
+      const localSrc = "__blockcraft_local__:blob:test";
+      h.imageBlock.props.src = localSrc;
+      h.doc.model.toSnapshot.and.callFake(() => ({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {src: h.imageBlock.props.src, width: 320, height: 180},
+        meta: {},
+        children: [],
+      }));
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "inline"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "inline"});
 
-    expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
-    expect(h.doc.messageService.warn).toHaveBeenCalledOnceWith(
-      "图片正在上传，完成后将自动转为嵌入型",
-    );
+      expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
+      expect(h.doc.messageService.warn).toHaveBeenCalledOnceWith(
+        "图片正在上传，完成后将自动转为嵌入型",
+      );
 
-    h.imageBlock.props.src = "https://example.com/uploaded.png";
-    h.imageBlock.onPropsChange.next();
+      h.imageBlock.props.src = "https://example.com/uploaded.png";
+      h.imageBlock.onPropsChange.next();
 
-    const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
-    expect(h.replaceWithSnapshots).toHaveBeenCalledTimes(1);
-    expect(paragraph.children[0].insert).toEqual({
-      image: "https://example.com/uploaded.png",
-    });
-
-    h.plugin.destroy();
-    h.rootHost.remove();
+      const paragraph = h.replaceWithSnapshots.calls.mostRecent().args[1][0];
+      expect(h.replaceWithSnapshots).toHaveBeenCalledTimes(1);
+      expect(paragraph.children[0].insert).toEqual({
+        image: "https://example.com/uploaded.png",
+      });
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("keeps the image block when a deferred inline conversion upload fails", fakeAsync(() => {
+  it("keeps the image block when a deferred inline conversion upload fails", () => withClock(() => {
     const h = makeHarness();
-    h.imageBlock.props.src = "__blockcraft_local__:blob:test";
-    h.doc.model.toSnapshot.and.callFake(() => ({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {src: h.imageBlock.props.src},
-      meta: {},
-      children: [],
-    }));
-    h.plugin.init();
+    try {
+      h.imageBlock.props.src = "__blockcraft_local__:blob:test";
+      h.doc.model.toSnapshot.and.callFake(() => ({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {src: h.imageBlock.props.src},
+        meta: {},
+        children: [],
+      }));
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "inline"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "inline"});
 
-    h.imageBlock.props.src = "";
-    h.imageBlock.onPropsChange.next();
+      h.imageBlock.props.src = "";
+      h.imageBlock.onPropsChange.next();
 
-    expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
-    expect(h.doc.messageService.warn).toHaveBeenCalledWith(
-      "图片上传失败，未转换为嵌入型",
-    );
-
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
+      expect(h.doc.messageService.warn).toHaveBeenCalledWith(
+        "图片上传失败，未转换为嵌入型",
+      );
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
-  it("keeps an empty-src image block unchanged", fakeAsync(() => {
+  it("keeps an empty-src image block unchanged", () => withClock(() => {
     const h = makeHarness();
-    h.doc.model.toSnapshot.and.returnValue({
-      id: "img-1",
-      flavour: "image",
-      nodeType: BlockNodeType.block,
-      props: {src: ""},
-      meta: {},
-      children: [],
-    });
-    h.plugin.init();
+    try {
+      h.doc.model.toSnapshot.and.returnValue({
+        id: "img-1",
+        flavour: "image",
+        nodeType: BlockNodeType.block,
+        props: {src: ""},
+        meta: {},
+        children: [],
+      });
+      h.plugin.init();
 
-    h.selectionValue.current = h.imageSelection;
-    h.selection$.next(h.imageSelection);
-    tick(250);
-    h.toolbarClicks.next({name: "object-layout", value: "inline"});
+      h.selectionValue.current = h.imageSelection;
+      h.selection$.next(h.imageSelection);
+      jasmine.clock().tick(250);
+      h.toolbarClicks.next({name: "object-layout", value: "inline"});
 
-    expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
-    expect(h.doc.messageService.warn).toHaveBeenCalledOnceWith("图片地址为空，无法转换为嵌入型");
-
-    h.plugin.destroy();
-    h.rootHost.remove();
+      expect(h.replaceWithSnapshots).not.toHaveBeenCalled();
+      expect(h.doc.messageService.warn).toHaveBeenCalledOnceWith("图片地址为空，无法转换为嵌入型");
+    } finally {
+      h.plugin.destroy();
+      h.rootHost.remove();
+    }
   }));
 
   it("ignores readonly state changes while the live selection is stale", () => {
@@ -1298,33 +1375,40 @@ describe("ImgToolbarPlugin lifecycle", () => {
     rootHost.remove();
   });
 
-  it("does not open toolbar for image gap cursor", fakeAsync(() => {
+  it("does not open toolbar for image gap cursor", () => withClock(() => {
     const {plugin, doc, rootHost, selection$, selectionValue, imageGapSelection} = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = imageGapSelection;
-    selection$.next(imageGapSelection);
-    tick(250);
+      selectionValue.current = imageGapSelection;
+      selection$.next(imageGapSelection);
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    plugin.destroy();
-    rootHost.remove();
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      rootHost.remove();
+    }
   }));
 
-  it("tears down document pointer and readonly observers on destroy", fakeAsync(() => {
+  it("tears down document pointer and readonly observers on destroy", () => withClock(() => {
     const {plugin, doc, rootHost, wrapper, selection$, selectionValue, imageSelection, readonlySub} = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = imageSelection;
-    selection$.next(imageSelection);
-    plugin.destroy();
-    tick(250);
-    wrapper.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+      selectionValue.current = imageSelection;
+      selection$.next(imageSelection);
+      plugin.destroy();
+      jasmine.clock().tick(250);
+      wrapper.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    expect(doc.selection.selectBlock).not.toHaveBeenCalled();
-    expect(doc.dragController.startDrag).not.toHaveBeenCalled();
-    expect(readonlySub.unsubscribe).toHaveBeenCalledTimes(1);
-    rootHost.remove();
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+      expect(doc.selection.selectBlock).not.toHaveBeenCalled();
+      expect(doc.dragController.startDrag).not.toHaveBeenCalled();
+      expect(readonlySub.unsubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      plugin.destroy();
+      rootHost.remove();
+    }
   }));
 });

@@ -1,3 +1,4 @@
+import {Injector, runInInjectionContext} from '@angular/core'
 import {TestBed} from '@angular/core/testing'
 import {CalloutBlockToolbar} from './callout.toolbar'
 
@@ -9,7 +10,7 @@ describe('CalloutBlockToolbar', () => {
 
   it('keeps callout text, background and border colors', () => {
     const block = makeBlock()
-    const toolbar = new CalloutBlockToolbar()
+    const toolbar = runInInjectionContext(Injector.create({providers: []}), () => new CalloutBlockToolbar())
     toolbar.containerBlock = block as any
     toolbar.ngOnInit()
 

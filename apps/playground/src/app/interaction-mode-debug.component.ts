@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, NgZone, OnChanges, OnDestroy, inject} from '@angular/core'
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, inject, input} from '@angular/core'
 import {BlockCraftDoc, type EditorInteractionMode, type EditorInteractionOverrides, type InteractionConfigDefinition, type InteractionField, type InteractionValue} from '@ccc/blockcraft'
 import {Subscription} from 'rxjs'
 import {EditingExperienceComponent} from './editing-experience.component'
@@ -6,18 +6,17 @@ type DebugGroup = {namespace: string; label: string; fields: Array<{key: string;
 
 @Component({
   selector: 'playground-interaction-mode-debug',
-  standalone: true,
   imports: [EditingExperienceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="mode-debug" data-testid="interaction-mode-debug">
-      <playground-editing-experience [doc]="doc" />
+      <playground-editing-experience [doc]="doc()" />
       <details>
         <summary>个性化交互{{ customized ? ' · 已自定义' : '' }}</summary>
       <label for="debug-interaction-mode">底层预设</label>
       <select id="debug-interaction-mode" aria-label="编辑模式"
-        [value]="doc?.interactionMode?.value || 'mixed'"
-        [disabled]="!doc?.isInitialized || doc?.isReadonly"
+        [value]="doc()?.interactionMode?.value || 'mixed'"
+        [disabled]="!doc()?.isInitialized || doc()?.isReadonly"
         (change)="setMode($event)">
         <option value="mixed">混合编辑</option>
         <option value="immersive">沉浸编辑</option>
@@ -25,7 +24,7 @@ type DebugGroup = {namespace: string; label: string; fields: Array<{key: string;
       </select>
       <p>{{ hint }}</p>
         @for (group of groups; track group.namespace) {
-          <fieldset [disabled]="!doc?.isInitialized || doc?.isReadonly">
+          <fieldset [disabled]="!doc()?.isInitialized || doc()?.isReadonly">
             <legend>{{ group.label }}</legend>
             @for (entry of group.fields; track entry.key) {
               <label class="option">{{ entry.field.label }}
@@ -63,7 +62,7 @@ type DebugGroup = {namespace: string; label: string; fields: Array<{key: string;
           </fieldset>
         }
         <p>布局控件关闭时，悬停与聚焦抓手一起收起。正文仍可直接编辑。</p>
-        <button type="button" [disabled]="!customized || doc?.isReadonly" (click)="reset()">恢复当前预设</button>
+        <button type="button" [disabled]="!customized || doc()?.isReadonly" (click)="reset()">恢复当前预设</button>
       </details>
       <a href="?example=floating-layout" target="_blank" rel="noopener">打开浮动排版模板 <span aria-hidden="true">↗</span></a>
       <small>新页面打开 · 可编辑的城市更新提案</small>
@@ -88,25 +87,45 @@ type DebugGroup = {namespace: string; label: string; fields: Array<{key: string;
     p, small { margin: 0; color: var(--bc-color-light); font-size: 12px; line-height: 1.6; }
   `],
 })
-export class InteractionModeDebugComponent implements OnChanges, OnDestroy {
-  @Input() doc: BlockCraftDoc | null = null
-  private subscriptions = new Subscription()
+export class InteractionModeDebugComponent {
+  readonly doc = input<BlockCraftDoc | null>(null)
   private readonly cdr = inject(ChangeDetectorRef)
-  private readonly zone = inject(NgZone)
 
   groups: DebugGroup[] = []
   readonly encode = JSON.stringify
+
+  private readonly _docSync = effect(onCleanup => {
+    const doc = this.doc()
+    this.groups = []
+    if (!doc) {
+      this.cdr.markForCheck()
+      return
+    }
+    const subscriptions = new Subscription()
+    const refresh = () => {
+      this.groups = doc.interaction.definitions.map((definition: InteractionConfigDefinition) => ({
+        namespace: definition.namespace, label: definition.label,
+        fields: Object.entries(definition.fields).map(([key, field]) => ({key, field})),
+      }))
+      this.cdr.markForCheck()
+    }
+    subscriptions.add(doc.interaction.policyChanges$.subscribe(refresh))
+    subscriptions.add(doc.readonlySwitch$.subscribe(refresh))
+    subscriptions.add(doc.afterInit$.subscribe(refresh))
+    onCleanup(() => subscriptions.unsubscribe())
+  })
+
   format(value: InteractionValue | undefined, field: InteractionField): string {
     if (field.type === 'select') return field.options.find(option => option.value === value)?.label ?? String(value ?? '')
     return typeof value === 'boolean' ? (value ? '开启' : '关闭') : String(value ?? '')
   }
-  get customized(): boolean { return !!this.doc && Object.keys(this.doc.interaction.overrides).length > 0 }
+  get customized(): boolean { const doc = this.doc(); return !!doc && Object.keys(doc.interaction.overrides).length > 0 }
   overrideValue(namespace: string, key: string): InteractionValue | undefined {
-    const overrides = this.doc?.interaction.overrides
+    const overrides = this.doc()?.interaction.overrides
     return (namespace === 'native' ? overrides?.native as Record<string, InteractionValue> | undefined : overrides?.plugins?.[namespace])?.[key]
   }
   effectiveValue(namespace: string, key: string): InteractionValue | undefined {
-    const policy = this.doc?.interaction.policy
+    const policy = this.doc()?.interaction.policy
     return (namespace === 'native' ? policy?.native as unknown as Record<string, InteractionValue> | undefined : policy?.plugins[namespace])?.[key]
   }
   selectValue(namespace: string, key: string): string {
@@ -131,8 +150,9 @@ export class InteractionModeDebugComponent implements OnChanges, OnDestroy {
     if (!this.setField(namespace, key, value)) input.value = String(this.overrideValue(namespace, key) ?? '')
   }
   private setField(namespace: string, key: string, value: InteractionValue | undefined): boolean {
-    if (!this.doc) return false
-    const overrides = this.doc.interaction.overrides
+    const doc = this.doc()
+    if (!doc) return false
+    const overrides = doc.interaction.overrides
     const fields: Record<string, InteractionValue> = {...(namespace === 'native' ? overrides.native : overrides.plugins?.[namespace])}
     if (value === undefined) delete fields[key]
     else fields[key] = value
@@ -141,46 +161,30 @@ export class InteractionModeDebugComponent implements OnChanges, OnDestroy {
   }
   reset(): void { this.apply({}) }
   private apply(overrides: EditorInteractionOverrides): boolean {
-    const applied = this.doc?.interaction.setOverrides(overrides) ?? false
-    if (!applied) this.doc?.messageService.warn('配置未生效，请检查取值，并结束当前输入或拖动')
+    const doc = this.doc()
+    const applied = doc?.interaction.setOverrides(overrides) ?? false
+    if (!applied) doc?.messageService.warn('配置未生效，请检查取值，并结束当前输入或拖动')
     return applied
   }
 
   get hint(): string {
-    if (!this.doc?.isInitialized) return '初始化文档后切换，或打开下方模板直接体验。'
-    if (this.doc.isReadonly) return '只读时暂停编辑模式，恢复编辑后继续使用当前模式。'
+    const doc = this.doc()
+    if (!doc?.isInitialized) return '初始化文档后切换，或打开下方模板直接体验。'
+    if (doc.isReadonly) return '只读时暂停编辑模式，恢复编辑后继续使用当前模式。'
     if (this.customized) return '已在当前预设上自定义。切换模式会清空覆盖；刷新页面不保留配置。'
     return {
       mixed: '悬停不显示对象边框和抓手，聚焦或选中后操作。',
       immersive: '专注内容，收起布局控制点与对象拖动。',
       design: '内部编辑显示对象工具栏，组合除外；文本对象聚焦显示八向抓手。',
-    }[this.doc.interactionMode.value]
-  }
-
-  ngOnChanges(): void {
-    this.subscriptions.unsubscribe()
-    this.subscriptions = new Subscription()
-    this.groups = []
-    if (!this.doc) return
-    const refresh = () => this.zone.run(() => {
-      this.groups = this.doc!.interaction.definitions.map((definition: InteractionConfigDefinition) => ({
-        namespace: definition.namespace, label: definition.label,
-        fields: Object.entries(definition.fields).map(([key, field]) => ({key, field})),
-      }))
-      this.cdr.markForCheck()
-    })
-    this.subscriptions.add(this.doc.interaction.policyChanges$.subscribe(refresh))
-    this.subscriptions.add(this.doc.readonlySwitch$.subscribe(refresh))
-    this.subscriptions.add(this.doc.afterInit$.subscribe(refresh))
+    }[doc.interactionMode.value]
   }
 
   setMode(event: Event): void {
     const select = event.target as HTMLSelectElement
-    if (this.doc && !this.doc.interactionMode.set(select.value as EditorInteractionMode)) {
-      select.value = this.doc.interactionMode.value
-      this.doc.messageService.warn('请先结束当前输入或拖动，再切换编辑模式')
+    const doc = this.doc()
+    if (doc && !doc.interactionMode.set(select.value as EditorInteractionMode)) {
+      select.value = doc.interactionMode.value
+      doc.messageService.warn('请先结束当前输入或拖动，再切换编辑模式')
     }
   }
-
-  ngOnDestroy(): void { this.subscriptions.unsubscribe() }
 }

@@ -7,7 +7,6 @@ import { ChangeDetectionStrategy, Component } from '@angular/core'
  */
 @Component({
   selector: 'template-svg-sprite',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <svg aria-hidden="true" class="template-svg-sprite">

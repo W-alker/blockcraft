@@ -1,8 +1,29 @@
-import {fakeAsync, tick} from '@angular/core/testing'
 import {BehaviorSubject} from 'rxjs'
 import * as Y from 'yjs'
 import {BlockPlacementInteractionController} from './interaction.controller'
 import {BlockPlacementRuntime} from './runtime'
+
+function createAnimationFrameQueue() {
+  let nextFrameId = 1
+  const frames = new Map<number, FrameRequestCallback>()
+  spyOn(window, 'requestAnimationFrame').and.callFake((callback: FrameRequestCallback) => {
+    const id = nextFrameId++
+    frames.set(id, callback)
+    return id
+  })
+  spyOn(window, 'cancelAnimationFrame').and.callFake((id: number) => {
+    frames.delete(id)
+  })
+  return {
+    flush(count = 1) {
+      for (let step = 0; step < count; step++) {
+        const queued = [...frames.entries()]
+        frames.clear()
+        queued.forEach(([, callback]) => callback(16 * (step + 1)))
+      }
+    },
+  }
+}
 
 describe('Placement multi-object drag', () => {
   function setup() {
@@ -58,7 +79,6 @@ describe('Placement multi-object drag', () => {
         setSuppressRecalculate: jasmine.createSpy('setSuppressRecalculate'),
       },
       virtualization: {acquireBlockViewLease: jasmine.createSpy('lease').and.returnValue(releaseLease)},
-      ngZone: {run: (fn: () => void) => fn(), runOutsideAngular: (fn: () => void) => fn()},
       crud: {undoManager: {stopCapturing: jasmine.createSpy('stopCapturing'),
         captureUndoItem: jasmine.createSpy('captureUndoItem').and.callFake((fn: () => boolean) => ({result: fn(), token: {}}))}},
     }
@@ -113,7 +133,8 @@ describe('Placement multi-object drag', () => {
     })
   }
 
-  it('keeps leading feedback and batches repeat deltas without losing the keyup tail', fakeAsync(() => {
+  it('keeps leading feedback and batches repeat deltas without losing the keyup tail', () => {
+    const frames = createAnimationFrameQueue()
     const h = setup()
     try {
       const nudge = h.bindings.find(item => Array.isArray(item.binding.key))!
@@ -123,20 +144,21 @@ describe('Placement multi-object drag', () => {
       press(); press(); press()
       expect(h.blocks[0].props.position).toBe('1 0')
       expect(h.commitBatch).toHaveBeenCalledTimes(1)
-      tick(17)
+      frames.flush()
       expect(h.blocks[0].props.position).toBe('3 0')
       expect(h.commitBatch).toHaveBeenCalledTimes(2)
       press()
       window.dispatchEvent(new KeyboardEvent('keyup', {key: 'ArrowRight'}))
       expect(h.blocks[0].props.position).toBe('4 0')
       expect(h.releaseLease).toHaveBeenCalledTimes(1)
-      tick(30)
+      frames.flush(2)
       expect(h.commitBatch).toHaveBeenCalledTimes(3)
     } finally {h.controller.destroy(); h.plane.remove()}
-  }))
+  })
 
   for (const boundary of ['blur', 'pointerdown', 'focusout', 'other-key']) {
-    it(`flushes the queued tail before ${boundary}`, fakeAsync(() => {
+    it(`flushes the queued tail before ${boundary}`, () => {
+      const frames = createAnimationFrameQueue()
       const h = setup()
       try {
         const nudge = h.bindings.find(item => Array.isArray(item.binding.key))!
@@ -146,14 +168,15 @@ describe('Placement multi-object drag', () => {
           ? new KeyboardEvent('keydown', {key: 'Escape'}) : new Event(boundary))
         expect(h.blocks[0].props.position).toBe('2 0')
         expect(h.releaseLease).toHaveBeenCalledTimes(1)
-        tick(30)
+        frames.flush(2)
         expect(h.commitBatch).toHaveBeenCalledTimes(2)
       } finally {h.controller.destroy(); h.plane.remove()}
-    }))
+    })
   }
 
   for (const reason of ['removed', 'locked', 'reparented', 'selection', 'external', 'destroy']) {
-    it(`cancels queued nudge safely on ${reason}`, fakeAsync(() => {
+    it(`cancels queued nudge safely on ${reason}`, () => {
+      const frames = createAnimationFrameQueue()
       const h = setup()
       try {
         const nudge = h.bindings.find(item => Array.isArray(item.binding.key))!
@@ -165,22 +188,23 @@ describe('Placement multi-object drag', () => {
         if (reason === 'selection') h.doc.selection.value = null
         if (reason === 'external') h.doc.yDoc.getMap('external').set('value', 1)
         if (reason === 'destroy') h.controller.destroy()
-        tick(30)
+        frames.flush(2)
         expect(h.commitBatch).toHaveBeenCalledTimes(1)
         expect(h.releaseLease).toHaveBeenCalledTimes(1)
         expect(h.doc.crud.undoManager.captureUndoItem).toHaveBeenCalledTimes(1)
       } finally {h.controller.destroy(); h.plane.remove()}
-    }))
+    })
   }
 
-  it('previews every target once per frame and commits the measured-scale delta as one batch', fakeAsync(() => {
+  it('previews every target once per frame and commits the measured-scale delta as one batch', () => {
+    const frames = createAnimationFrameQueue()
     const h = setup()
     try {
       expect(h.controller.startDrag(pointer('pointerdown'), h.blocks[1] as any)).toBeTrue()
       window.dispatchEvent(pointer('pointermove', 100, 60))
       window.dispatchEvent(pointer('pointermove', 120, 80))
       expect(h.blocks[0].hostElement.style.transform).toBe('')
-      tick(17)
+      frames.flush()
       h.blocks.forEach(block => expect(block.hostElement.style.transform).toContain('translate3d(50px, 30px'))
       expect(h.commitBatch).not.toHaveBeenCalled()
       expect(h.doc.selection.blur).not.toHaveBeenCalled()
@@ -198,15 +222,16 @@ describe('Placement multi-object drag', () => {
       h.blocks.forEach(block => expect(block.hostElement.style.transform).toBe(''))
       h.blocks.forEach(block => expect(block.hostElement.classList.contains('bc-drag-source')).toBeFalse())
     } finally {h.controller.destroy(); h.plane.remove()}
-  }))
+  })
 
   for (const reason of ['removed', 'locked', 'reparented', 'position', 'Escape', 'pointercancel', 'blur', 'readonly', 'destroy']) {
-    it(`cancels all previews without a partial commit when ${reason}`, fakeAsync(() => {
+    it(`cancels all previews without a partial commit when ${reason}`, () => {
+      const frames = createAnimationFrameQueue()
       const h = setup()
       try {
         h.controller.startDrag(pointer('pointerdown'), h.blocks[0] as any)
         window.dispatchEvent(pointer('pointermove', 120, 80))
-        tick(17)
+        frames.flush()
         h.blocks.forEach(block => expect(block.hostElement.classList.contains('bc-drag-source')).toBeTrue())
         if (reason === 'removed') h.removed.add('b')
         if (reason === 'locked') h.locked.add('b')
@@ -228,10 +253,11 @@ describe('Placement multi-object drag', () => {
         expect(h.releaseLease).toHaveBeenCalledTimes(1)
         expect(h.doc.selection.setSuppressRecalculate).toHaveBeenCalledWith(false)
       } finally {h.controller.destroy(); h.plane.remove()}
-    }))
+    })
   }
 
-  it('flushes ComponentRef host view bindings before clearing transform preview on pointerup', fakeAsync(() => {
+  it('flushes ComponentRef host view bindings before clearing transform preview on pointerup', () => {
+    const frames = createAnimationFrameQueue()
     const h = setup()
     const events: string[] = []
     const hostCdrs = new Map(
@@ -250,7 +276,7 @@ describe('Placement multi-object drag', () => {
     try {
       expect(h.controller.startDrag(pointer('pointerdown'), h.blocks[0] as any)).toBeTrue()
       window.dispatchEvent(pointer('pointermove', 120, 80))
-      tick(17)
+      frames.flush()
       window.dispatchEvent(pointer('pointerup', 120, 80))
 
       expect(events).toEqual(['host:a:transform=true', 'host:b:transform=true'])
@@ -259,5 +285,5 @@ describe('Placement multi-object drag', () => {
         expect(block.hostElement.style.transform).toBe('')
       })
     } finally {h.controller.destroy(); h.plane.remove()}
-  }))
+  })
 })

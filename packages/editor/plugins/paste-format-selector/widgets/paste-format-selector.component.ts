@@ -28,7 +28,6 @@ import {ClipboardPasteFormatType, ClipboardPasteSessionView} from "../../../fram
       </bc-float-toolbar>
     </ng-template>
   `,
-  standalone: true,
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,

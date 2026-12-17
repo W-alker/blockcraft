@@ -1,4 +1,3 @@
-import {NgZone} from '@angular/core'
 import {Subject} from 'rxjs'
 import {
   createInlineShapeDelta,
@@ -210,9 +209,7 @@ describe('InlineObjectInteractionController', () => {
           acquireBlockViewLease: () => releaseViewLease,
         },
         injector: {
-          get: (token: unknown) => token === NgZone
-            ? {runOutsideAngular: (run: () => void) => run()}
-            : null,
+          get: () => null,
         },
         logger: {warn: jasmine.createSpy('warn')},
         crud: {

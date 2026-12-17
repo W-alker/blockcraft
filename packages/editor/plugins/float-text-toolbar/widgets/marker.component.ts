@@ -1,11 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  HostBinding,
   HostListener,
   Input,
-  Output
+  output,
+  input
 } from "@angular/core";
 import {
   BcFloatToolbarComponent,
@@ -60,7 +59,7 @@ const DEFAULT_MENU_LIST: IToolbarMenuItem[] = [
   selector: "div.text-marker-toolbar",
   template: `
     <bc-float-toolbar (onItemClick)="onItemClicked($event)">
-      @if (!colorOnly) {
+      @if (!colorOnly()) {
         @for (item of defaultMenuList; track item.name + item.value) {
           <bc-float-toolbar-item [name]="item.name" [value]="activeAttrs.has(item.name) ? null : true"
                                  [icon]="item.icon" [title]="item.intro" [active]="activeAttrs.has(item.name)">
@@ -96,25 +95,20 @@ const DEFAULT_MENU_LIST: IToolbarMenuItem[] = [
     BcOverlayTriggerDirective,
     ColorPickerComponent
   ],
-  standalone: true,
   host: {
     'contenteditable': 'false',
+    '[style]': 'style()',
   },
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class TextMarkerComponent {
-  @Input({required: true})
-  doc!: BlockCraft.Doc
+  readonly doc = input.required<BlockCraft.Doc>();
 
-  @Input({required: true})
-  utils!: TextToolbarUtils
+  readonly utils = input.required<TextToolbarUtils>();
 
-  @HostBinding('style')
-  @Input()
-  style: string = ''
+  readonly style = input<string>('');
 
-  @Output()
-  onDestroy: EventEmitter<void> = new EventEmitter<void>()
+  readonly onDestroy = output<void>()
 
   defaultMenuList: IToolbarMenuItem[] = DEFAULT_MENU_LIST
 
@@ -124,8 +118,7 @@ export class TextMarkerComponent {
   @Input({required: true})
   activeColors: Record<string, string | null> = {}
 
-  @Input()
-  colorOnly = false
+  readonly colorOnly = input(false);
 
   constructor() {
   }
@@ -135,7 +128,9 @@ export class TextMarkerComponent {
   }
 
   onItemClicked(evt: BcFloatToolbarItemComponent) {
-    switch (evt.name) {
+    const value = evt.value;
+    const name = evt.name;
+    switch (name) {
       case 'italic':
       case 'bold':
       case 'underline':
@@ -143,15 +138,16 @@ export class TextMarkerComponent {
       case 'code':
       case 'sub':
       case 'sup':
-        this.formatText({['a:' + evt.name]: evt.value})
-        evt.value === true ? this.activeAttrs.set(evt.name, evt.value) : this.activeAttrs.delete(evt.name)
+        this.formatText({['a:' + name]: value})
+        value === true ? this.activeAttrs.set(name, value) : this.activeAttrs.delete(name)
         break
     }
   }
 
   formatText(attrs: IInlineNodeAttrs): boolean {
-    const selection = this.doc.selection.value
-    if (!selection || !isSelectionAlive(selection as any, this.doc)) return false
+    const selection = this.doc().selection.value
+    const doc = this.doc();
+    if (!selection || !isSelectionAlive(selection as any, doc)) return false
 
     if (selection.start.type === 'text') {
       const block = selection.firstBlock as any
@@ -161,7 +157,7 @@ export class TextMarkerComponent {
       // 格式化会拆分 blot 使原生选区塌缩；非折叠选区重新 setSelection 把 range 恢复回来，
       // 对齐 TextToolbarHelper.formatText（不要再 recalculate，否则会把塌缩后的 DOM 选区写回模型）。
       if (!selection.collapsed) {
-        this.doc.selection.setSelection(s, e)
+        doc.selection.setSelection(s, e)
       }
       return true
     }
@@ -195,19 +191,21 @@ export class TextMarkerComponent {
   }
 
   private syncFormatState(fallback: () => void): void {
-    const selection = this.doc?.selection?.value
+    const doc = this.doc();
+    const selection = doc?.selection?.value
+    const utils = this.utils();
     if (selection) {
       const firstBlock = selection.firstBlock as any
-      const isPlainText = (typeof (this.doc as any)?.isPlainTextBlock === 'function' && this.doc.isPlainTextBlock(firstBlock?.id)) ||
+      const isPlainText = (typeof (doc as any)?.isPlainTextBlock === 'function' && doc.isPlainTextBlock(firstBlock?.id)) ||
         firstBlock?.plainTextOnly === true
-      if (isPlainText || typeof this.utils?.getCurrentCommonAttrs === 'function') {
-        const common = readTextMarkerCommonAttrs(this.doc, selection, this.utils)
+      if (isPlainText || typeof utils?.getCurrentCommonAttrs === 'function') {
+        const common = readTextMarkerCommonAttrs(doc, selection, utils)
         this.activeAttrs = common.attrs
         this.activeColors = common.colors
         return
       }
     }
-    if (typeof this.utils?.getCurrentCommonAttrs === 'function') return
+    if (typeof utils?.getCurrentCommonAttrs === 'function') return
     fallback()
   }
 }

@@ -1,4 +1,5 @@
 import {MATERIAL_TOOLBAR_INTERACTION} from './interaction-config'
+import { outputToObservable } from '@angular/core/rxjs-interop';
 export {MATERIAL_TOOLBAR_INTERACTION} from './interaction-config'
 import {OverlayRef} from '@angular/cdk/overlay'
 import {fromEvent, Subject, Subscription, takeUntil} from 'rxjs'
@@ -6,7 +7,6 @@ import {DocPlugin, getPositionWithOffset} from '../../framework'
 import {isSelectionAlive} from '../../framework/modules/selection/liveness'
 import {MaterialToolbarComponent} from './material-toolbar.component'
 import {closetBlockId} from '../../framework'
-import {NgZone} from '@angular/core'
 import {FloatingToolbarState, type FloatingToolbarOptions} from '../../components/floating-toolbar'
 import {positionObjectToolbar} from '../object-format-toolbar/object-toolbar-position'
 import {isObjectToolbarOwnedTarget} from '../object-layout/object-toolbar-interaction'
@@ -134,12 +134,12 @@ export class MaterialToolbarPlugin extends DocPlugin {
     componentRef.setInput('toolbarState',this.toolbarState)
     componentRef.changeDetectorRef.detectChanges()
     const positionToolbar = positionObjectToolbar({
-      zone: this.doc.injector.get(NgZone), overlayRef, updatePosition,
+      overlayRef, updatePosition,
       origin: block.hostElement,
       boundary: block.flavour === 'date-card' ? undefined : this.doc.scrollContainer ?? undefined,
       close$: this.close$,
     })
-    componentRef.instance.layoutChange.pipe(takeUntil(this.close$)).subscribe(positionToolbar)
+    outputToObservable(componentRef.instance.layoutChange).pipe(takeUntil(this.close$)).subscribe(positionToolbar)
     block.onDestroy$.pipe(takeUntil(this.close$)).subscribe(this.close)
   }
   private clearTimer(): void { if (this.timer !== undefined) clearTimeout(this.timer); this.timer = undefined }

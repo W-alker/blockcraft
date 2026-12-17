@@ -1,4 +1,3 @@
-import {NgZone} from '@angular/core'
 import {BehaviorSubject} from 'rxjs'
 import {HostedTableExpansionController} from './table-fullscreen-controller'
 
@@ -15,7 +14,7 @@ describe('HostedTableExpansionController', () => {
       set: jasmine.createSpy('set').and.callFake((value: boolean) => expanded.next(value)),
       toggle: jasmine.createSpy('toggle').and.callFake(() => expanded.next(!expanded.value)),
       destroy: jasmine.createSpy('destroy').and.callFake(() => {expanded.next(false); expanded.complete()})}
-    controller = new HostedTableExpansionController(host, delegate, new NgZone({enableLongStackTrace: false}))
+    controller = new HostedTableExpansionController(host, delegate)
   })
   afterEach(() => {controller.destroy(); host.remove()})
   it('delegates expansion and does not install the fallback fullscreen isolation', () => {

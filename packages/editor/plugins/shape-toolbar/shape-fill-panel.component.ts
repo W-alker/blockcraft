@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, Input, output, input } from "@angular/core";
 import { ObjectFormatNumberPipe } from "../object-format-toolbar/object-format-number.pipe";
 import {
   CsColorPickerComponent,
@@ -27,7 +27,6 @@ import {
  */
 @Component({
   selector: "bc-shape-fill-panel",
-  standalone: true,
   imports: [
     CsColorPickerComponent,
     CsInputNumberComponent,
@@ -45,13 +44,13 @@ import {
           class="shape-fill-panel__control"
           csSize="sm"
           csVariant="outlined"
-          [csValue]="paint.type === 'picture' && !pictureEnabled ? null : paint.type"
+          [csValue]="paint.type === 'picture' && !pictureEnabled() ? null : paint.type"
           (csValueChange)="setFillType($event)"
         >
           <cs-option csValue="none" csLabel="无填充" />
           <cs-option csValue="solid" csLabel="纯色填充" />
           <cs-option csValue="linear-gradient" csLabel="渐变填充" />
-          @if (pictureEnabled) {
+          @if (pictureEnabled()) {
             <cs-option csValue="picture" csLabel="图片填充" />
           }
         </cs-select>
@@ -197,10 +196,10 @@ import {
 })
 export class ShapeFillPanelComponent {
   @Input({ required: true }) paint!: ObjectPaint;
-  @Input() pictureEnabled = true;
+  readonly pictureEnabled = input(true);
 
-  @Output() readonly paintOpenChange = new EventEmitter<boolean>();
-  @Output() readonly paintChange = new EventEmitter<ObjectPaint>();
+  readonly paintOpenChange = output<boolean>();
+  readonly paintChange = output<ObjectPaint>();
 
   readonly presets = SHAPE_FILL_GRADIENT_PRESETS;
 
@@ -244,7 +243,7 @@ export class ShapeFillPanelComponent {
     if (
       !isPaintType(value) ||
       value === this.paint.type ||
-      (value === "picture" && !this.pictureEnabled)
+      (value === "picture" && !this.pictureEnabled())
     ) return;
     if (value === "linear-gradient") {
       this.emitGradient(this.gradient);

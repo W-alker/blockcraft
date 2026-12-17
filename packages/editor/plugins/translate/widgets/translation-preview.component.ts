@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, Input, output, input } from "@angular/core";
 import {
   CsDropdownDirective,
   CsDropdownMenuComponent,
@@ -10,7 +10,6 @@ import type { TranslateLanguageOption } from "../translate.plugin";
 
 @Component({
   selector: "bc-translation-preview",
-  standalone: true,
   imports: [
     CsDropdownDirective,
     CsDropdownMenuComponent,
@@ -25,7 +24,7 @@ import type { TranslateLanguageOption } from "../translate.plugin";
   template: `
     <div class="translation-preview" (mousedown)="$event.stopPropagation()">
       <div class="translation-preview__body">
-        @if (loading) {
+        @if (loading()) {
           <div class="translation-preview__loading">
             <i class="bc_icon bc_jiazai"></i>
             <span>翻译中...</span>
@@ -33,7 +32,7 @@ import type { TranslateLanguageOption } from "../translate.plugin";
         } @else if (errorText) {
           <div class="translation-preview__error">{{ errorText }}</div>
         } @else {
-          <pre class="translation-preview__content">{{ translatedText }}</pre>
+          <pre class="translation-preview__content">{{ translatedText() }}</pre>
         }
       </div>
 
@@ -55,14 +54,14 @@ import type { TranslateLanguageOption } from "../translate.plugin";
         <span style="flex: 1;"></span>
         <button type="button"
                 class="icon-btn icon-btn--apply"
-                [disabled]="loading || !translatedText"
+                [disabled]="loading() || !translatedText()"
                 csTooltip="替换原文"
                 (mousedown)="onApply($event)">
           <i class="bc_icon bc_xuanzhong"></i>
         </button>
         <button type="button"
                 class="icon-btn icon-btn--append"
-                [disabled]="loading || !translatedText"
+                [disabled]="loading() || !translatedText()"
                 csTooltip="追加到段落后"
                 (mousedown)="onAppend($event)">
           <i class="bc_icon bc_plus"></i>
@@ -80,7 +79,7 @@ import type { TranslateLanguageOption } from "../translate.plugin";
           @for (language of displayLanguages; track language.code) {
             <button csMenuItem type="button"
                     class="translation-preview__lang-menu-item"
-                    [class.active]="language.code === selectedTargetLang"
+                    [class.active]="language.code === selectedTargetLang()"
                     (mousedown)="onTargetLangSelect($event, language.code)">
               {{ language.label }}
             </button>
@@ -267,16 +266,16 @@ import type { TranslateLanguageOption } from "../translate.plugin";
   `]
 })
 export class TranslationPreviewComponent {
-  @Input() loading = false;
-  @Input() translatedText = "";
+  readonly loading = input(false);
+  readonly translatedText = input("");
   @Input() errorText = "";
-  @Input() languages: TranslateLanguageOption[] = [];
-  @Input() selectedTargetLang = "";
+  readonly languages = input<TranslateLanguageOption[]>([]);
+  readonly selectedTargetLang = input("");
 
-  @Output() apply = new EventEmitter<void>();
-  @Output() append = new EventEmitter<void>();
-  @Output() close = new EventEmitter<void>();
-  @Output() targetLangChange = new EventEmitter<string>();
+  readonly apply = output<void>();
+  readonly append = output<void>();
+  readonly close = output<void>();
+  readonly targetLangChange = output<string>();
 
   protected readonly mainstreamLanguageCodes = new Set<string>([
     "chinese_simplified",
@@ -294,11 +293,11 @@ export class TranslationPreviewComponent {
   ]);
 
   protected get displayLanguages() {
-    return this.languages.filter(language => this.mainstreamLanguageCodes.has(language.code));
+    return this.languages().filter(language => this.mainstreamLanguageCodes.has(language.code));
   }
 
   protected get selectedLanguageLabel() {
-    return this.displayLanguages.find(language => language.code === this.selectedTargetLang)?.label
+    return this.displayLanguages.find(language => language.code === this.selectedTargetLang())?.label
       || this.displayLanguages[0]?.label
       || "选择语言";
   }

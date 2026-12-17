@@ -12,7 +12,6 @@ import { isFormatOnlyDelta } from "../code-block/color-merge";
   host: {
     '[class.edit-container]': 'true'
   },
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MermaidTextareaBlockComponent extends EditableBlockComponent<MermaidTextareaBlockModel> {

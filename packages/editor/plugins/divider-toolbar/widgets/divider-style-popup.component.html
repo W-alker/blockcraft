@@ -20,7 +20,7 @@
                     [title]="style.label"
                     (click)="selectStyle(style.key)">
               <span class="style-preview">
-                <span class="line" [ngClass]="style.key"
+                <span [class]="'line ' + style.key"
                       [attr.data-tab-length]="activeLength"
                       [attr.data-tab-thickness]="activeThickness"
                       [style.opacity]="activeOpacity / 100"></span>
@@ -44,7 +44,7 @@
                     [title]="tapePatternLabels[p]"
                     (click)="selectStyle(p)">
               <span class="style-preview">
-                <span class="pattern-box" [ngClass]="p"
+                <span [class]="'pattern-box ' + p"
                       [attr.data-tab-length]="activeLength"
                       [attr.data-tab-thickness]="activeThickness"
                       [style.opacity]="activeOpacity / 100"></span>
@@ -68,7 +68,7 @@
                     [title]="p.label"
                     (click)="selectStyle(p.key)">
               <span class="style-preview">
-                <span class="edge-box" [ngClass]="p.key"
+                <span [class]="'edge-box ' + p.key"
                       [attr.data-tab-length]="activeLength"
                       [attr.data-tab-thickness]="activeThickness"
                       [style.opacity]="activeOpacity / 100"></span>

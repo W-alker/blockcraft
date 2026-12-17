@@ -14,7 +14,6 @@ import {RootBlockSchema} from "../../../blocks";
   template: `
     <div class="children-render-container"></div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [],
   host: {

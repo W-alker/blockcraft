@@ -2,18 +2,25 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-08-28
+> Last updated: 2026-12-17
 
-## Test Setup
+## Test Setup (Pure Zoneless)
 
-The project uses the Angular testing framework with Jasmine and Karma.
+The project runs unit tests with Jasmine and Karma in **pure Zoneless mode** (no `zone.js` and no `zone.js/testing`). `packages/editor/test.ts` registers `provideZonelessChangeDetection()` in `TestBed.initTestEnvironment(...)`.
 
 Build and test commands:
 ```bash
-pnpm nx build editor       # Build the library
-pnpm nx test editor         # Run tests
-pnpm nx test playground     # Run playground app tests
+pnpm build:editor                                      # Build all 24 entrypoints + boundary/Zoneless/DTS gates
+pnpm exec ng test editor --watch=false --browsers=ChromeHeadless
+pnpm build:playground                                  # Build pure Zoneless esbuild playground
 ```
+
+### Zoneless Testing Rules
+
+- **No `fakeAsync()` / `tick()` / `flush()`**: `zone.js/testing` is removed. Use `jasmine.clock().install()` + `jasmine.clock().tick(ms)` (with `try / finally { jasmine.clock().uninstall(); }`) for timers/RxJS schedulers, and `async () => { await Promise.resolve(); }` for microtasks (`nextTick()`). Never `await` a real `setTimeout` while `jasmine.clock()` is installed.
+- **Explicit change detection**: Use `await fixture.whenStable()` (when `jasmine.clock()` is not installed) or `fixture.detectChanges()` after mutating state or dispatching external DOM events.
+- **Instantiating `inject()`-based classes without TestBed DOM**: Use `runInInjectionContext(Injector.create({ providers: [...] }), () => new MyComponent())` (attach `parent: TestBed.inject(EnvironmentInjector)` if the class calls `effect()`).
+- **No `NgZone` mocks**: Do not construct `new NgZone(...)` or pass `doc.ngZone` in test doubles.
 
 ## Testing Revision / Track Changes
 

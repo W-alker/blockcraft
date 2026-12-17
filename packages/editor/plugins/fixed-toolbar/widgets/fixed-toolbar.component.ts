@@ -4,17 +4,16 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
-  EventEmitter,
   Input,
-  NgZone,
   OnDestroy,
   OnInit,
-  Optional,
-  Output,
   signal,
   Type,
-  ViewChild,
+  inject,
+  output,
+  viewChild,
 } from "@angular/core";
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {
   CsColorPickerPanelComponent,
   CsDropdownDirective,
@@ -239,7 +238,6 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string; title: string; 
   selector: "bc-fixed-toolbar",
   templateUrl: "./fixed-toolbar.component.html",
   styleUrl: "./fixed-toolbar.component.scss",
-  standalone: true,
   imports: [
     CsDropdownDirective,
     CsDropdownMenuComponent,
@@ -273,8 +271,12 @@ const BG_GRAPH_LIST: Array<{ attr: string | null; class: string; title: string; 
   },
 })
 export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestroy {
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true }) ?? undefined;
+  private readonly modalService = inject(CsModalService, { optional: true }) ?? undefined;
 
-  private readonly layoutController = new FixedToolbarLayoutController(this.cdr, this.hostRef, this.zone);
+
+  private readonly layoutController = new FixedToolbarLayoutController(this.cdr, this.hostRef);
 
   protected get toolbarLayout() { return this.layoutController.toolbarLayout; }
   protected set toolbarLayout(value: "wide" | "balanced" | "compact" | "narrow") { this.layoutController.toolbarLayout = value; }
@@ -329,7 +331,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   set toolbarMode(mode: "simple" | "full") { this.layoutController.toolbarMode = mode; }
 
   /** 仅用户点击切换时发出；宿主负责保存个人偏好。 */
-  @Output() toolbarModeChange = new EventEmitter<"simple" | "full">();
+  readonly toolbarModeChange = output<"simple" | "full">();
   // Keep two-row tooltips outside the command rows, including after modal focus restoration.
   protected get fontActionsTooltipPlacement(): "top" | "bottom" {
     return this.toolbarMode === "full" &&
@@ -342,12 +344,6 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   protected scriptDropdownOpen = false;
   private preferredScriptValue: TScriptToggle = "sup";
 
-  constructor(
-    private readonly cdr: ChangeDetectorRef,
-    private readonly hostRef?: ElementRef<HTMLElement>,
-    @Optional() private readonly modalService?: CsModalService,
-    @Optional() private readonly zone?: NgZone,
-  ) { }
 
   @Input({ required: true })
   doc!: BlockCraft.Doc;
@@ -438,8 +434,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   @Input()
   extensionActions: IFixedToolbarExtensionAction[] = [];
 
-  @Output()
-  extensionAction = new EventEmitter<IFixedToolbarExtensionActionContext>();
+  readonly extensionAction = output<IFixedToolbarExtensionActionContext>();
 
   protected readonly headingMenuList = HEADING_MENU_LIST;
   protected readonly inlineToggleActions = INLINE_TOGGLE_ACTIONS;
@@ -492,8 +487,8 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
         if (readonly) {
           this._typographySettings?.close();
           this.colorSelection?.dispose();
-          this.textColorTrigger?.close();
-          this.backgroundColorTrigger?.close();
+          this.textColorTrigger()?.close();
+          this.backgroundColorTrigger()?.close();
           this.formatBrush.clearFormatBrush();
           this._insertCommands?.cancelDrawing();
         }
@@ -531,7 +526,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     this._sub.add(
       fromEvent<KeyboardEvent>(document, "keydown", { capture: true }).subscribe((evt) => {
         if (evt.key === "Escape" && this.colorPanelOpen) {
-          const trigger = this.activeColorPanel === 'color' ? this.textColorTrigger : this.backgroundColorTrigger;
+          const trigger = this.activeColorPanel === 'color' ? this.textColorTrigger() : this.backgroundColorTrigger();
           this.restoreColorOnClose = true;
           trigger?.close();
           evt.preventDefault();
@@ -817,8 +812,8 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   }
   protected recentTextColors: readonly string[] = [];
   protected recentBackgroundColors: readonly string[] = [];
-  @ViewChild("textColorTrigger") private textColorTrigger?: CsDropdownDirective;
-  @ViewChild("backgroundColorTrigger") private backgroundColorTrigger?: CsDropdownDirective;
+  private readonly textColorTrigger = viewChild<CsDropdownDirective>("textColorTrigger");
+  private readonly backgroundColorTrigger = viewChild<CsDropdownDirective>("backgroundColorTrigger");
 
   protected onColorTriggerMouseDown(event: MouseEvent): void {
     event.stopPropagation();
@@ -830,12 +825,12 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     if (open) {
       if (!this.colorSelection && this.selectionJSON) {
         this.colorSelection = new ToolbarSelectionSession(this.doc, this.selectionJSON, () => {
-          this.textColorTrigger?.close();
-          this.backgroundColorTrigger?.close();
+          this.textColorTrigger()?.close();
+          this.backgroundColorTrigger()?.close();
         });
       }
       this.activeColorPanel = type;
-      (type === 'color' ? this.backgroundColorTrigger : this.textColorTrigger)?.close();
+      (type === 'color' ? this.backgroundColorTrigger() : this.textColorTrigger())?.close();
     } else if (this.activeColorPanel === type) {
       this.activeColorPanel = null;
       // An outside click can close the old panel before the other trigger opens.
@@ -1064,8 +1059,9 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     trigger: IToolbarPopupController,
   ) {
     trigger.close();
-    if (item.value === "video" || item.value === "audio") {
-      void this.insertSchemaBlock(item.value);
+    const value = item.value;
+    if (value === "video" || value === "audio") {
+      void this.insertSchemaBlock(value);
     }
   }
 
@@ -1102,8 +1098,8 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   protected openLinkPad() {
     this.openReferencePad(LinkInputPad, (pad, selection, confirm, close$) => {
       pad.setInput("showTextInput", selection.collapsed);
-      pad.instance.onCancel.pipe(takeUntil(close$)).subscribe(() => close$.next());
-      pad.instance.onConfirm.pipe(takeUntil(close$)).subscribe(url => {
+      outputToObservable(pad.instance.onCancel).pipe(takeUntil(close$)).subscribe(() => close$.next());
+      outputToObservable(pad.instance.onConfirm).pipe(takeUntil(close$)).subscribe(url => {
         const text = pad.instance.textValue;
         confirm(live => {
           if (live.collapsed) {
@@ -1134,7 +1130,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
       } else {
         this.openReferencePad(FormulaBlockToolbar, (pad, _selection, confirm, close$) => {
           pad.setInput("doc", this.doc);
-          pad.instance.confirm.pipe(takeUntil(close$)).subscribe(latex => {
+          outputToObservable(pad.instance.confirm).pipe(takeUntil(close$)).subscribe(latex => {
             if (!latex.trim()) return;
             confirm(live => this.replaceReference(live, { insert: { latex } }));
           });

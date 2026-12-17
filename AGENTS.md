@@ -147,10 +147,9 @@ packages/editor/ai-skills/   # 同时随 npm 包发布到 node_modules/@ccc/bloc
 
 ## 性能检查清单（BlockCraft 特定）
 
-- [ ] Angular 组件使用 `ChangeDetectionStrategy.OnPush`
-- [ ] 高频事件（mousemove, scroll, selectionchange）使用 `throttle` / `debounce`
-- [ ] 大数据操作在 `ngZone.runOutsideAngular()` 中执行
-- [ ] Yjs observe 回调中避免触发 Angular 变更检测
+- [ ] Angular 组件使用 `ChangeDetectionStrategy.OnPush`（全 Zoneless 架构，零 `NgZone` / `zone.js`）
+- [ ] 高频事件（mousemove, scroll, selectionchange）使用 `throttle` / `debounce`，DOM 直写通过 Signal 或必要时的 `cdr.markForCheck()` 驱动视图刷新
+- [ ] Yjs observe 回调中避免不必要的 Angular 变更检测（仅更新受影响节点的 Signal 或局部 `markForCheck()`）
 - [ ] Overlay/Toolbar 使用 CDK Overlay，不污染文档 DOM 结构
 - [ ] `destroy()` 中清理所有订阅、定时器、事件监听
 - [ ] 不在渲染路径中执行同步 DOM 查询（如 `getBoundingClientRect`、`offsetHeight`）
@@ -174,7 +173,7 @@ packages/editor/ai-skills/   # 同时随 npm 包发布到 node_modules/@ccc/bloc
 
 ## 接口一致性（BlockCraft 特定）
 
-- Block 组件：`standalone: true`、`OnPush`、selector 格式 `tag.flavour-block`
+- Block 组件：Angular 20 默认 standalone（禁止声明冗余 `standalone: true`）、`OnPush`、`host: {}`（禁止 `@HostBinding`/`@HostListener`）、selector 格式 `tag.flavour-block`
 - Plugin 生命周期：`init()` / `destroy()` 严格对称
 - 事件处理器：返回 `true` = 已消费停止冒泡，`void`/`false` = 继续冒泡
 - `updateProps()` 生成 undo 历史，`setInitProps()` 不生成

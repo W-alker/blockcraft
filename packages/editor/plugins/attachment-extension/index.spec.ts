@@ -1,7 +1,13 @@
-import {fakeAsync, flushMicrotasks, tick} from "@angular/core/testing";
 import {Subject} from "rxjs";
 import {ClipboardDataType} from "../../framework";
+import {nextTick} from "../../global";
 import {AttachmentExtensionOptions, AttachmentExtensionPlugin} from "./index";
+
+async function drainMicrotasks(turns = 4) {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
 
 describe("AttachmentExtensionPlugin rename highlight", () => {
   function createHarness() {
@@ -78,7 +84,7 @@ describe("AttachmentExtensionPlugin rename highlight", () => {
     expect(hostElement.classList.contains("selected")).toBeTrue();
   });
 
-  it("does not restore selection to a deleted block after rename closes", fakeAsync(() => {
+  it("does not restore selection to a deleted block after rename closes", async () => {
     const {plugin, doc, block, componentRef} = createHarness();
     spyOn(window, "requestAnimationFrame").and.callFake((callback: FrameRequestCallback) => {
       callback(0);
@@ -88,12 +94,13 @@ describe("AttachmentExtensionPlugin rename highlight", () => {
 
     doc.getBlockById.and.throwError("Block not found: attachment-1");
     componentRef.instance.cancel.next();
-    flushMicrotasks();
+    await nextTick();
+    await drainMicrotasks();
 
     expect(doc.selection.selectBlock).not.toHaveBeenCalled();
-  }));
+  });
 
-  it("does not rename a deleted block after the value changes", fakeAsync(() => {
+  it("does not rename a deleted block after the value changes", async () => {
     const {plugin, doc, block, componentRef} = createHarness();
     spyOn(window, "requestAnimationFrame").and.callFake((callback: FrameRequestCallback) => {
       callback(0);
@@ -103,11 +110,12 @@ describe("AttachmentExtensionPlugin rename highlight", () => {
 
     doc.getBlockById.and.throwError("Block not found: attachment-1");
     componentRef.instance.valueChange.next("next.pdf");
-    flushMicrotasks();
+    await nextTick();
+    await drainMicrotasks();
 
     expect(block.updateProps).not.toHaveBeenCalled();
     expect(doc.selection.selectBlock).not.toHaveBeenCalled();
-  }));
+  });
 });
 
 describe("AttachmentExtensionPlugin click hit area", () => {
@@ -241,7 +249,6 @@ describe("AttachmentExtensionPlugin delayed toolbar", () => {
       onPropsUpdate$: new Subject<any>(),
       logger: {warn: jasmine.createSpy("warn")},
       messageService: {warn: jasmine.createSpy("warn")},
-      ngZone: {run: (fn: () => void) => fn(), runOutsideAngular: (fn: () => void) => fn()},
       interaction: {get: () => ({...policy}), policyChanges$},
       subscribeReadonlyChange: (fn: () => void) => readonlyChanges$.subscribe(fn),
       injector: {
@@ -289,141 +296,181 @@ describe("AttachmentExtensionPlugin delayed toolbar", () => {
 
   afterEach(() => document.querySelectorAll('[data-attachment-hover-test]').forEach(el => el.remove()));
 
-  it("does not open from selection changes without hover", fakeAsync(() => {
+  it("does not open from selection changes without hover", () => {
+    jasmine.clock().install();
     const {plugin, doc, selection$, selectionValue, attachmentSelection} = makeHarness();
-    (doc.interaction.get as any) = () => ({hoverOpen: true, selectionOpen: false});
-    plugin.init();
+    try {
+      (doc.interaction.get as any) = () => ({hoverOpen: true, selectionOpen: false});
+      plugin.init();
 
-    selectionValue.current = attachmentSelection;
-    selection$.next(attachmentSelection);
-    selectionValue.current = null;
-    tick(250);
+      selectionValue.current = attachmentSelection;
+      selection$.next(attachmentSelection);
+      selectionValue.current = null;
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    plugin.destroy();
-  }));
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it("opens toolbar after hovering attachment blocks", fakeAsync(() => {
-    const {plugin, doc, selection$, selectionValue, attachmentSelection, hover} = makeHarness();
-    plugin.init();
+  it("opens toolbar after hovering attachment blocks", () => {
+    jasmine.clock().install();
+    const {plugin, doc, selectionValue, attachmentSelection, hover} = makeHarness();
+    try {
+      plugin.init();
 
-    selectionValue.current = attachmentSelection;
-    hover();
-    tick(250);
+      selectionValue.current = attachmentSelection;
+      hover();
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).toHaveBeenCalled();
-    plugin.destroy();
-  }));
+      expect(doc.overlayService.createConnectedOverlay).toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it("does not open delayed toolbar when the selected attachment block is stale", fakeAsync(() => {
-    const {plugin, doc, selection$, selectionValue, attachmentSelection, hover} = makeHarness();
-    plugin.init();
+  it("does not open delayed toolbar when the selected attachment block is stale", () => {
+    jasmine.clock().install();
+    const {plugin, doc, selectionValue, attachmentSelection, hover} = makeHarness();
+    try {
+      plugin.init();
 
-    selectionValue.current = attachmentSelection;
-    hover();
-    doc.getBlockById.and.throwError("missing");
-    tick(250);
+      selectionValue.current = attachmentSelection;
+      hover();
+      doc.getBlockById.and.throwError("missing");
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    plugin.destroy();
-  }));
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it("does not run toolbar actions when the attachment block becomes stale", fakeAsync(() => {
-    const {plugin, doc, selection$, selectionValue, attachmentSelection, hover} = makeHarness();
-    plugin.init();
+  it("does not run toolbar actions when the attachment block becomes stale", () => {
+    jasmine.clock().install();
+    const {plugin, doc, selectionValue, attachmentSelection, hover} = makeHarness();
+    try {
+      plugin.init();
 
-    selectionValue.current = attachmentSelection;
-    hover();
-    tick(250);
-    const onItemClick = doc.overlayService.createConnectedOverlay.calls.mostRecent()
-      .returnValue.componentRef.instance.onItemClick as Subject<any>;
-    const fileService = doc.injector.get.calls.mostRecent().returnValue;
-    fileService.downloadAttachment = jasmine.createSpy("downloadAttachment");
+      selectionValue.current = attachmentSelection;
+      hover();
+      jasmine.clock().tick(250);
+      const onItemClick = doc.overlayService.createConnectedOverlay.calls.mostRecent()
+        .returnValue.componentRef.instance.onItemClick as Subject<any>;
+      const fileService = doc.injector.get.calls.mostRecent().returnValue;
+      fileService.downloadAttachment = jasmine.createSpy("downloadAttachment");
 
-    doc.getBlockById.and.throwError("missing");
-    onItemClick.next({name: "download"});
+      doc.getBlockById.and.throwError("missing");
+      onItemClick.next({name: "download"});
 
-    expect(fileService.downloadAttachment).not.toHaveBeenCalled();
-    plugin.destroy();
-  }));
+      expect(fileService.downloadAttachment).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it("closes a selected attachment toolbar before querying readonly state for a removed block", fakeAsync(() => {
+  it("closes a selected attachment toolbar before querying readonly state for a removed block", () => {
+    jasmine.clock().install();
     const {
       plugin,
       doc,
-      selection$,
       readonlyStateChange$,
       selectionValue,
       attachmentSelection, hover,
     } = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = attachmentSelection;
-    hover();
-    tick(250);
-    const {overlayRef} = doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
+      selectionValue.current = attachmentSelection;
+      hover();
+      jasmine.clock().tick(250);
+      const {overlayRef} = doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
 
-    doc.readonlyManager.isReadonly.calls.reset();
-    doc.getBlockById.and.throwError("Block not found: attachment-1");
-    doc.readonlyManager.isReadonly.and.throwError(
-      new Error("readonly lookup received a removed block"),
-    );
+      doc.readonlyManager.isReadonly.calls.reset();
+      doc.getBlockById.and.throwError("Block not found: attachment-1");
+      doc.readonlyManager.isReadonly.and.throwError(
+        new Error("readonly lookup received a removed block"),
+      );
 
-    expect(() => readonlyStateChange$.next()).not.toThrow();
-    expect(doc.readonlyManager.isReadonly).not.toHaveBeenCalled();
-    expect(overlayRef.dispose).toHaveBeenCalled();
-    plugin.destroy();
-  }));
+      expect(() => readonlyStateChange$.next()).not.toThrow();
+      expect(doc.readonlyManager.isReadonly).not.toHaveBeenCalled();
+      expect(overlayRef.dispose).toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it("cancels delayed toolbar open on destroy", fakeAsync(() => {
-    const {plugin, doc, selection$, selectionValue, attachmentSelection, hover} = makeHarness();
-    plugin.init();
+  it("cancels delayed toolbar open on destroy", () => {
+    jasmine.clock().install();
+    const {plugin, doc, selectionValue, attachmentSelection, hover} = makeHarness();
+    try {
+      plugin.init();
 
-    selectionValue.current = attachmentSelection;
-    hover();
-    plugin.destroy();
-    tick(250);
+      selectionValue.current = attachmentSelection;
+      hover();
+      plugin.destroy();
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-  }));
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it('shows a selected attachment once and retains it after pointer leave', fakeAsync(() => {
+  it('shows a selected attachment once and retains it after pointer leave', () => {
+    jasmine.clock().install();
     const t = makeHarness();
-    t.plugin.init();
-    t.selectionValue.current = t.attachmentSelection;
-    t.selection$.next(t.attachmentSelection);
-    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
-    t.hover();
-    t.pointer('pointerout', {relatedTarget: document.body});
-    tick(250);
-    const overlay = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef;
-    expect(overlay.dispose).not.toHaveBeenCalled();
-    t.selection$.next(t.attachmentSelection);
-    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
-    t.selectionValue.current = null;
-    t.selection$.next(null);
-    expect(overlay.dispose).toHaveBeenCalled();
-    t.plugin.destroy();
-  }));
-
-  for (const readonly of [false, true]) {
-    it(`only hover opens the toolbar when selection is disabled (readonly=${readonly})`, fakeAsync(() => {
-      const t = makeHarness();
-      t.policy.selectionOpen = readonly;
-      t.doc.isReadonly = readonly;
+    try {
       t.plugin.init();
       t.selectionValue.current = t.attachmentSelection;
       t.selection$.next(t.attachmentSelection);
-      tick(250);
-      expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-      t.hover();
-      tick(250);
       expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+      t.hover();
       t.pointer('pointerout', {relatedTarget: document.body});
-      tick(250);
-      expect(t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef.dispose).toHaveBeenCalled();
+      jasmine.clock().tick(250);
+      const overlay = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef;
+      expect(overlay.dispose).not.toHaveBeenCalled();
+      t.selection$.next(t.attachmentSelection);
+      expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+      t.selectionValue.current = null;
+      t.selection$.next(null);
+      expect(overlay.dispose).toHaveBeenCalled();
+    } finally {
       t.plugin.destroy();
-    }));
+      jasmine.clock().uninstall();
+    }
+  });
+
+  for (const readonly of [false, true]) {
+    it(`only hover opens the toolbar when selection is disabled (readonly=${readonly})`, () => {
+      jasmine.clock().install();
+      const t = makeHarness();
+      try {
+        t.policy.selectionOpen = readonly;
+        t.doc.isReadonly = readonly;
+        t.plugin.init();
+        t.selectionValue.current = t.attachmentSelection;
+        t.selection$.next(t.attachmentSelection);
+        jasmine.clock().tick(250);
+        expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+        t.hover();
+        jasmine.clock().tick(250);
+        expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+        t.pointer('pointerout', {relatedTarget: document.body});
+        jasmine.clock().tick(250);
+        expect(t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef.dispose).toHaveBeenCalled();
+      } finally {
+        t.plugin.destroy();
+        jasmine.clock().uninstall();
+      }
+    });
   }
 
   it('reconciles the existing selection when mode or readonly changes', () => {
@@ -458,21 +505,26 @@ describe("AttachmentExtensionPlugin delayed toolbar", () => {
     t.plugin.destroy();
   });
 
-  it('keeps an actual hover when selection display is switched off', fakeAsync(() => {
+  it('keeps an actual hover when selection display is switched off', () => {
+    jasmine.clock().install();
     const t = makeHarness();
-    t.plugin.init();
-    t.hover();
-    t.selectionValue.current = t.attachmentSelection;
-    t.selection$.next(t.attachmentSelection);
-    const overlay = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef;
-    t.policy.selectionOpen = false;
-    t.policyChanges$.next();
-    expect(overlay.dispose).not.toHaveBeenCalled();
-    t.pointer('pointerout', {relatedTarget: document.body});
-    tick(250);
-    expect(overlay.dispose).toHaveBeenCalled();
-    t.plugin.destroy();
-  }));
+    try {
+      t.plugin.init();
+      t.hover();
+      t.selectionValue.current = t.attachmentSelection;
+      t.selection$.next(t.attachmentSelection);
+      const overlay = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue.overlayRef;
+      t.policy.selectionOpen = false;
+      t.policyChanges$.next();
+      expect(overlay.dispose).not.toHaveBeenCalled();
+      t.pointer('pointerout', {relatedTarget: document.body});
+      jasmine.clock().tick(250);
+      expect(overlay.dispose).toHaveBeenCalled();
+    } finally {
+      t.plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
   it('does not reopen a dismissed selection toolbar for unrelated policy updates', () => {
     const t = makeHarness();
@@ -494,94 +546,126 @@ describe("AttachmentExtensionPlugin delayed toolbar", () => {
     t.plugin.destroy();
   });
 
-  it('refreshes an open toolbar after upload without closing it or changing selection', fakeAsync(() => {
+  it('refreshes an open toolbar after upload without closing it or changing selection', () => {
+    jasmine.clock().install();
     const t = makeHarness();
-    const block = t.attachmentSelection.firstBlock;
-    block.props.url = 'blob:pending';
-    t.plugin.init(); t.hover(); tick(250);
-    const {componentRef, overlayRef} = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
-    expect(componentRef.setInput).toHaveBeenCalledWith('canUse', false);
-    componentRef.setInput.calls.reset();
-    block.props.url = 'https://example.com/complete.pdf';
-    t.doc.onPropsUpdate$.next({transactions: [{block, changes: new Map([['url', {}]])}]});
-    expect(componentRef.setInput).toHaveBeenCalledWith('canUse', true);
-    expect(overlayRef.dispose).not.toHaveBeenCalled();
-    expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
-    expect(t.selectionValue.current).toBeNull();
-    t.plugin.destroy();
-    expect(t.doc.onPropsUpdate$.observed).toBeFalse();
-  }));
+    try {
+      const block = t.attachmentSelection.firstBlock;
+      block.props.url = 'blob:pending';
+      t.plugin.init(); t.hover(); jasmine.clock().tick(250);
+      const {componentRef, overlayRef} = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
+      expect(componentRef.setInput).toHaveBeenCalledWith('canUse', false);
+      componentRef.setInput.calls.reset();
+      block.props.url = 'https://example.com/complete.pdf';
+      t.doc.onPropsUpdate$.next({transactions: [{block, changes: new Map([['url', {}]])}]});
+      expect(componentRef.setInput).toHaveBeenCalledWith('canUse', true);
+      expect(overlayRef.dispose).not.toHaveBeenCalled();
+      expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+      expect(t.selectionValue.current).toBeNull();
+      t.plugin.destroy();
+      expect(t.doc.onPropsUpdate$.observed).toBeFalse();
+    } finally {
+      t.plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it('keeps item handlers and legacy dispatch compatible and rechecks visibility and permissions', fakeAsync(() => {
+  it('keeps item handlers and legacy dispatch compatible and rechecks visibility and permissions', async () => {
+    jasmine.clock().install();
     let visible = true;
     const click = jasmine.createSpy('click');
     const legacy = jasmine.createSpy('legacy').and.returnValue(true);
     const action = {name: 'web', icon: 'bc_wangluo', label: '网页', editOnly: true,
       visible: () => visible, onClick: click};
     const t = makeHarness({extraItems: [action, {name: 'old', icon: 'bc_eye-open', label: '旧入口'}], onExtraItemClick: legacy});
-    t.plugin.init(); t.hover(); tick(250);
-    const {componentRef} = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
-    componentRef.instance.onItemClick.next({name: 'web'});
-    expect(click).toHaveBeenCalledOnceWith(t.attachmentSelection.firstBlock as any, t.doc as any);
-    expect(legacy).not.toHaveBeenCalled();
-    componentRef.instance.onItemClick.next({name: 'old'});
-    expect(legacy).toHaveBeenCalledOnceWith('old', t.attachmentSelection.firstBlock as any, t.doc as any);
-    click.calls.reset(); legacy.calls.reset();
-    visible = false;
-    componentRef.instance.onItemClick.next({name: 'web'});
-    expect(click).not.toHaveBeenCalled();
-    visible = true;
-    t.doc.readonlyManager.isReadonly.and.returnValue(true);
-    t.readonlyStateChange$.next();
-    expect(componentRef.setInput).toHaveBeenCalledWith('extraItems', [{name: 'old', icon: 'bc_eye-open', label: '旧入口'}]);
-    componentRef.instance.onItemClick.next({name: 'web'});
-    expect(click).not.toHaveBeenCalled();
-    t.attachmentSelection.firstBlock.props.url = 'blob:pending';
-    componentRef.instance.onItemClick.next({name: 'old'});
-    expect(legacy).not.toHaveBeenCalled();
-    t.plugin.destroy(); flushMicrotasks();
-  }));
+    try {
+      t.plugin.init(); t.hover(); jasmine.clock().tick(250);
+      const {componentRef} = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
+      componentRef.instance.onItemClick.next({name: 'web'});
+      expect(click).toHaveBeenCalledOnceWith(t.attachmentSelection.firstBlock as any, t.doc as any);
+      expect(legacy).not.toHaveBeenCalled();
+      componentRef.instance.onItemClick.next({name: 'old'});
+      expect(legacy).toHaveBeenCalledOnceWith('old', t.attachmentSelection.firstBlock as any, t.doc as any);
+      click.calls.reset(); legacy.calls.reset();
+      visible = false;
+      componentRef.instance.onItemClick.next({name: 'web'});
+      expect(click).not.toHaveBeenCalled();
+      visible = true;
+      t.doc.readonlyManager.isReadonly.and.returnValue(true);
+      t.readonlyStateChange$.next();
+      expect(componentRef.setInput).toHaveBeenCalledWith('extraItems', [{name: 'old', icon: 'bc_eye-open', label: '旧入口'}]);
+      componentRef.instance.onItemClick.next({name: 'web'});
+      expect(click).not.toHaveBeenCalled();
+      t.attachmentSelection.firstBlock.props.url = 'blob:pending';
+      componentRef.instance.onItemClick.next({name: 'old'});
+      expect(legacy).not.toHaveBeenCalled();
+      t.plugin.destroy();
+      await drainMicrotasks();
+    } finally {
+      t.plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it('handles async action failures and does not notify after destruction', fakeAsync(() => {
+  it('handles async action failures and does not notify after destruction', async () => {
+    jasmine.clock().install();
     let reject!: (error: Error) => void;
     const t = makeHarness({extraItems: [{name: 'fail', icon: 'bc_eye-open', label: '失败',
       onClick: () => new Promise<void>((_resolve, fail) => reject = fail)}]});
-    t.plugin.init(); t.hover(); tick(250);
-    const {componentRef} = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
-    componentRef.instance.onItemClick.next({name: 'fail'});
-    reject(new Error('failure')); flushMicrotasks();
-    expect(t.doc.messageService.warn).toHaveBeenCalledTimes(1);
-    componentRef.instance.onItemClick.next({name: 'fail'});
-    t.plugin.destroy(); reject(new Error('late failure')); flushMicrotasks();
-    expect(t.doc.messageService.warn).toHaveBeenCalledTimes(1);
-  }));
+    try {
+      t.plugin.init(); t.hover(); jasmine.clock().tick(250);
+      const {componentRef} = t.doc.overlayService.createConnectedOverlay.calls.mostRecent().returnValue;
+      componentRef.instance.onItemClick.next({name: 'fail'});
+      reject(new Error('failure'));
+      await drainMicrotasks();
+      expect(t.doc.messageService.warn).toHaveBeenCalledTimes(1);
+      componentRef.instance.onItemClick.next({name: 'fail'});
+      t.plugin.destroy();
+      reject(new Error('late failure'));
+      await drainMicrotasks();
+      expect(t.doc.messageService.warn).toHaveBeenCalledTimes(1);
+    } finally {
+      t.plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it('ignores nested document pointer events before resolving block IDs', fakeAsync(() => {
+  it('ignores nested document pointer events before resolving block IDs', () => {
+    jasmine.clock().install();
     const t = makeHarness();
-    const nested = document.createElement('div');
-    nested.setAttribute('data-blockcraft-root', 'true');
-    nested.setAttribute('data-block-id', 'inner-attachment');
-    t.doc.root.hostElement.append(nested);
-    t.plugin.init(); t.doc.getBlockById.calls.reset();
-    t.pointer('pointerover', {}, nested);
-    t.pointer('pointerup', {pointerType: 'touch'}, nested);
-    tick(250);
-    expect(t.doc.getBlockById).not.toHaveBeenCalled();
-    expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    t.plugin.destroy();
-  }));
+    try {
+      const nested = document.createElement('div');
+      nested.setAttribute('data-blockcraft-root', 'true');
+      nested.setAttribute('data-block-id', 'inner-attachment');
+      t.doc.root.hostElement.append(nested);
+      t.plugin.init(); t.doc.getBlockById.calls.reset();
+      t.pointer('pointerover', {}, nested);
+      t.pointer('pointerup', {pointerType: 'touch'}, nested);
+      jasmine.clock().tick(250);
+      expect(t.doc.getBlockById).not.toHaveBeenCalled();
+      expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      t.plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 
-  it("does not open toolbar for attachment gap cursor", fakeAsync(() => {
+  it("does not open toolbar for attachment gap cursor", () => {
+    jasmine.clock().install();
     const {plugin, doc, selection$, selectionValue, attachmentGapSelection} = makeHarness();
-    plugin.init();
+    try {
+      plugin.init();
 
-    selectionValue.current = attachmentGapSelection;
-    selection$.next(attachmentGapSelection);
-    tick(250);
+      selectionValue.current = attachmentGapSelection;
+      selection$.next(attachmentGapSelection);
+      jasmine.clock().tick(250);
 
-    expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    plugin.destroy();
-  }));
+      expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
 });
 
 describe("AttachmentExtensionPlugin file paste selection handling", () => {

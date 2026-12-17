@@ -3,13 +3,12 @@ import {TextToolbarHelper} from '../../../framework/utils/text-toolbar-helper';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  Component, ElementRef,
-  EventEmitter,
-  HostListener,
+  Component,
+  ElementRef,
   Input,
-  Optional,
-  Output,
-  ViewChild,
+  inject,
+  output,
+  viewChild,
 } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
 import { Subscription, take } from "rxjs";
@@ -122,7 +121,6 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
 
 @Component({
   selector: 'bc-drag-handle',
-  standalone: true,
   template: `
     <div class="drag-handle"
          [csTooltip]="ownedHandle ? '点击选中' + handleLabel + '，拖拽移动' : ''" [csTooltipDisabled]="!ownedHandle || menuPinned" csTooltipPlacement="top"
@@ -277,9 +275,16 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
     '[attr.aria-label]': "ownedHandle ? handleLabel + '操作' : null",
     '[attr.aria-haspopup]': "ownedHandle ? 'menu' : null",
     '[attr.aria-expanded]': 'ownedHandle ? menuPinned : null',
+    '(click)': 'onClick($event)',
+    '(mousedown)': 'onMouse($event)',
+    '(mouseenter)': 'onMouseEnter($event)',
   }
 })
 export class TriggerBtn {
+  public cdr = inject(ChangeDetectorRef);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly iconRegistry = inject(CsIconRegistry, { optional: true }) ?? undefined;
+
   @Input() ownedHandle = false
   /** Opt-in for a caller-owned layout that must retain this handle's slot. */
   @Input() preserveSpaceWhenHidden = false
@@ -287,8 +292,8 @@ export class TriggerBtn {
   @Input() hoverMenu = true
   @Input() doc!: BlockCraft.Doc
 
-  @ViewChild('menuTrigger', {read: BcOverlayTriggerDirective})
-  private menuTrigger?: BcOverlayTriggerDirective
+  private readonly _menuTriggerQuery = viewChild('menuTrigger', { read: BcOverlayTriggerDirective })
+  private get menuTrigger(): BcOverlayTriggerDirective | undefined { return this._menuTriggerQuery() }
 
   @Input()
   set hidden(val: boolean) {
@@ -401,23 +406,16 @@ export class TriggerBtn {
   @Input()
   positionResolver?: BlockControllerPositionResolver
 
-  @Output()
-  itemClicked = new EventEmitter<{ item: IBlockSchemaOptions, type: 'block' } | {
+  readonly itemClicked = output<{ item: IBlockSchemaOptions, type: 'block' } | {
     type: 'tool',
     item: IContextMenuItem
   }>()
 
-  @Output()
-  closed = new EventEmitter<void>()
+  readonly closed = output<void>()
 
-  @Output()
-  menuOpenChange = new EventEmitter<boolean>()
+  readonly menuOpenChange = output<boolean>()
 
-  constructor(
-    public cdr: ChangeDetectorRef,
-    private host: ElementRef<HTMLElement>,
-    @Optional() private readonly iconRegistry?: CsIconRegistry,
-  ) {
+  constructor() {
     registerBlockCraftIcons(this.iconRegistry);
   }
 
@@ -504,17 +502,14 @@ export class TriggerBtn {
     }
   }
 
-  @HostListener('click', ['$event'])
   onClick(event: MouseEvent) {
     event.stopPropagation()
   }
 
-  @HostListener('mousedown', ['$event'])
   onMouse(event: MouseEvent) {
     event.stopPropagation()
   }
 
-  @HostListener('mouseenter', ['$event'])
   onMouseEnter(e: Event) {
     e.stopPropagation()
     this.setIsEmpty()

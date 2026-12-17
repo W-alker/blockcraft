@@ -1,4 +1,4 @@
-import {ChangeDetectorRef} from '@angular/core'
+import {ChangeDetectorRef, Injector, runInInjectionContext} from '@angular/core'
 import {TestBed} from '@angular/core/testing'
 import {By} from '@angular/platform-browser'
 import {CsTooltipDirective} from '@cses/ui'
@@ -38,7 +38,10 @@ describe('ImageToolbar', () => {
       'ChangeDetectorRef',
       ['markForCheck'],
     )
-    const toolbar = new ImageToolbar(cdr)
+    const injector = Injector.create({
+      providers: [{provide: ChangeDetectorRef, useValue: cdr}],
+    })
+    const toolbar = runInInjectionContext(injector, () => new ImageToolbar())
 
     toolbar.imgBlock = makeBlock('relative')
     expect(toolbar.isAbsolute).toBeFalse()

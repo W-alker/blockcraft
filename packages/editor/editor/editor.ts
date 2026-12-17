@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, Injector, Input, OnDestroy, OnInit, ViewChild} from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, Input, OnDestroy, OnInit, inject, viewChild } from "@angular/core";
 import {
   BLOCK_CREATOR_SERVICE_TOKEN,
   BlockCraftDoc,
@@ -129,7 +129,6 @@ const mentionRequest = async (keyword: string, _type?: string) => {
     `,
   ],
   imports: [FixedTextToolbarComponent],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     { provide: DOC_FILE_SERVICE_TOKEN, useClass: MyDocFileService },
@@ -149,7 +148,11 @@ const mentionRequest = async (keyword: string, _type?: string) => {
   ],
 })
 export class EditorComponent implements OnInit, OnDestroy {
-  @ViewChild("container", { read: ElementRef }) container!: ElementRef;
+  private injector = inject(Injector);
+  private logger = inject(ConsoleLogger);
+
+  private readonly _containerQuery = viewChild<unknown, ElementRef>("container", { read: ElementRef });
+  get container(): ElementRef { return this._containerQuery()!; }
   @Input() stickyTop = 0;
   @Input() showFixedToolbar = true;
   @Input() virtualizationEnabled = true;
@@ -159,10 +162,6 @@ export class EditorComponent implements OnInit, OnDestroy {
    * 把同一个 DOM 节点投影到首页并测量，不会把它写进文档数据。
    */
   @Input() paginationDocumentHeader?: PaginationDocumentHeaderOptions;
-  constructor(
-    private injector: Injector,
-    private logger: ConsoleLogger,
-  ) {}
 
   docId = "111";
   rootId = "111";

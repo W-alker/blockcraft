@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, EventEmitter, Input, Output} from "@angular/core";
+import { ChangeDetectionStrategy, Component, Input, output } from "@angular/core";
 
 /** 预设缩放比例档位（1 = 默认/正文大小）。 */
 const FONT_SCALE_PRESETS = [0.5, 0.8, 1, 1.2, 1.5, 2] as const
@@ -33,7 +33,6 @@ const STEP = 0.1
       </div>
     </div>
   `,
-  standalone: true,
   styles: [`
     :host {
       display: block;
@@ -129,8 +128,7 @@ export class BcFontScalePickerComponent {
   current = 1
 
   /** 用户选定一个比例时派发（1 表示恢复默认）。 */
-  @Output()
-  pick = new EventEmitter<number>()
+  readonly pick = output<number>()
 
   protected readonly presets = FONT_SCALE_PRESETS
   protected readonly min = MIN_SCALE

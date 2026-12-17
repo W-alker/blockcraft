@@ -80,13 +80,13 @@ test('协同光标标签自动隐藏与悬停重显真实浏览器性能基准�
       if (state.phase) state.data[state.phase].computedStyleReads++
       return origComputed(el, pseudo)
     }
-    const zoneSub = doc.ngZone.onUnstable.subscribe(() => {
+    const zoneSub = doc.ngZone?.onUnstable?.subscribe(() => {
       if (state.phase) state.data[state.phase].zoneTurns++
     })
     state.restore = () => {
       Element.prototype.getBoundingClientRect = origRect
       window.getComputedStyle = origComputed
-      zoneSub.unsubscribe()
+      zoneSub?.unsubscribe()
     }
 
     const vpRect = viewport.getBoundingClientRect()

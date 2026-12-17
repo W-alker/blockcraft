@@ -1,11 +1,14 @@
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
-  DestroyRef, ElementRef,
-  EventEmitter,
-  Input,
-  Output, ViewChild
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
 } from "@angular/core";
 import { CodeBlockLanguage, LANGUAGE_LIST } from "./const";
 import { loadLanguage } from "./shiki-config";
@@ -19,9 +22,9 @@ import { debounce } from "../../global";
            placeholder="搜索语言"
     />
     <div class="lang-list bc-scrollable-container" (mouseover)="onMouseEnter($event)" (mousedown)="onMouseDown($event)" #langList>
-      @for (item of languageList; track item; let index = $index) {
-        <div class="lang-list_item" [class.active]="item === activeLang"
-             [attr.data-value]="item" [class.hover]="hoverIdx === index">
+      @for (item of languageList(); track item; let index = $index) {
+        <div class="lang-list_item" [class.active]="item === activeLang()"
+             [attr.data-value]="item" [class.hover]="hoverIdx() === index">
           {{ item }}
         </div>
       }
@@ -84,38 +87,40 @@ import { debounce } from "../../global";
 
     }
   `],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class LangListComponent {
-  @Input() activeLang: string = 'PlainText';
-  @Output() langChange = new EventEmitter<CodeBlockLanguage>();
-  @Output() destroy = new EventEmitter<void>()
+  public readonly destroyRef = inject(DestroyRef);
 
-  @ViewChild('input', { read: ElementRef }) input!: ElementRef<HTMLInputElement>
-  @ViewChild('langList', { read: ElementRef }) langList!: ElementRef<HTMLElement>
+  readonly activeLang = input<string>('PlainText');
+  readonly langChange = output<CodeBlockLanguage>();
+  readonly destroy = output<void>()
 
-  // 使用 LANGUAGE_LIST 作为语言列表（已排序的语言名称数组）
-  protected languageList: string[] = LANGUAGE_LIST;
+  readonly input = viewChild<unknown, ElementRef<HTMLInputElement>>('input', { read: ElementRef })
+  readonly langList = viewChild<unknown, ElementRef<HTMLElement>>('langList', { read: ElementRef })
+
   // 保存初始完整列表用于搜索恢复
   private readonly fullLanguageList = LANGUAGE_LIST;
+  private readonly searchQuery = signal('');
 
-  protected hoverIdx = -1;
+  // 使用 LANGUAGE_LIST 作为语言列表（已排序的语言名称数组）
+  protected readonly languageList = computed<string[]>(() => {
+    const q = this.searchQuery();
+    if (!q) return this.fullLanguageList;
+    return this.fullLanguageList.filter(item => item.toLowerCase().includes(q));
+  });
+
+  protected readonly hoverIdx = signal(-1);
 
   protected isComposing = false
 
-  constructor(
-    private cdr: ChangeDetectorRef,
-    public readonly destroyRef: DestroyRef
-  ) {
-  }
 
   ngOnInit() {
-    this.setHoverIdx(this.activeLang)
+    this.setHoverIdx(this.activeLang())
   }
 
   ngAfterViewInit() {
-    this.input.nativeElement.focus();
+    this.input()!.nativeElement.focus();
     this.viewHoverLang()
   }
 
@@ -131,34 +136,29 @@ export class LangListComponent {
     e.preventDefault()
     const target = e.target as HTMLElement;
     if (target.classList.contains('lang-list_item')) {
-      this.emitLang(this.languageList.find(item => item === target.dataset["value"])!)
+      this.emitLang(this.languageList().find(item => item === target.dataset["value"])!)
     }
   }
 
   setHoverIdx(v: string) {
-    this.hoverIdx = this.languageList.findIndex(item => item === v)
+    this.hoverIdx.set(this.languageList().findIndex(item => item === v))
   }
 
   viewHoverLang() {
-    this.langList.nativeElement.children[this.hoverIdx]?.scrollIntoView({ block: 'nearest' })
+    this.langList()!.nativeElement.children[this.hoverIdx()]?.scrollIntoView({ block: 'nearest' })
   }
 
   onSearch = debounce((e: Event) => {
     if (this.isComposing) return
-    const v = (e.target as HTMLInputElement).value;
-    if (!v) {
-      this.languageList = this.fullLanguageList;
-    } else {
-      this.languageList = this.fullLanguageList.filter(item =>
-        item.toLowerCase().includes(v.toLowerCase())
-      );
-    }
-    this.hoverIdx = [0, this.hoverIdx, this.languageList.length].sort((a, b) => a - b)[1]
-    this.cdr.markForCheck();
+    const v = (e.target as HTMLInputElement).value.toLowerCase();
+    this.searchQuery.set(v);
+    const list = this.languageList();
+    this.hoverIdx.set([0, this.hoverIdx(), list.length].sort((a, b) => a - b)[1]);
   }, 300)
 
   onKeydown($event: KeyboardEvent) {
     if (this.isComposing) return;
+    const list = this.languageList();
     switch ($event.key) {
       case 'Escape':
         $event.preventDefault()
@@ -166,20 +166,18 @@ export class LangListComponent {
         break
       case 'ArrowDown':
         $event.preventDefault()
-        this.hoverIdx = this.hoverIdx < this.languageList.length - 1 ? this.hoverIdx + 1 : 0;
-        this.cdr.detectChanges();
+        this.hoverIdx.set(this.hoverIdx() < list.length - 1 ? this.hoverIdx() + 1 : 0);
         this.viewHoverLang()
         break;
       case 'ArrowUp':
         $event.preventDefault()
-        this.hoverIdx = this.hoverIdx > 0 ? this.hoverIdx - 1 : this.languageList.length - 1;
-        this.cdr.detectChanges();
+        this.hoverIdx.set(this.hoverIdx() > 0 ? this.hoverIdx() - 1 : list.length - 1);
         this.viewHoverLang()
         break;
       case 'Enter':
-        if (!this.languageList.length || !this.languageList[this.hoverIdx]) return;
+        if (!list.length || !list[this.hoverIdx()]) return;
         $event.preventDefault()
-        this.emitLang(this.languageList[this.hoverIdx])
+        this.emitLang(list[this.hoverIdx()])
         break;
       default:
         break;

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ViewChild, inject, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
 import { BlockCraftDoc } from '@ccc/blockcraft'
 import {
@@ -19,7 +19,6 @@ import {StickerDemoPanelComponent} from './palette/sticker-demo-panel.component'
  */
 @Component({
   selector: 'template-page',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [EditorViewState],                       // 本页内：调试面板的宽度滑块与编辑 surface 共享同一实例
   imports: [TemplateEditSurfaceComponent, DecoInsertPanelComponent, DecoLayoutPanelComponent, TemplateRegionInspectorComponent, StickerDemoPanelComponent, TemplateDebugAsideComponent, RouterLink],
@@ -54,9 +53,9 @@ import {StickerDemoPanelComponent} from './palette/sticker-demo-panel.component'
                 [doc]="d"
                 [paginationEnabled]="pageViewState().paginationEnabled"
                 [hasPageBackground]="pageViewState().hasBackground"
-                (paginationToggle)="editSurface?.togglePagination()"
-                (pickPageBackground)="editSurface?.pickPageBackground()"
-                (clearPageBackground)="editSurface?.clearPageBackground()">
+                (paginationToggle)="editSurface()?.togglePagination()"
+                (pickPageBackground)="editSurface()?.pickPageBackground()"
+                (clearPageBackground)="editSurface()?.clearPageBackground()">
               </deco-insert-panel>
             }
           } @else {
@@ -70,7 +69,7 @@ import {StickerDemoPanelComponent} from './palette/sticker-demo-panel.component'
   `,
 })
 export class TemplatePageComponent {
-  @ViewChild(TemplateEditSurfaceComponent) protected editSurface?: TemplateEditSurfaceComponent
+  protected readonly editSurface = viewChild(TemplateEditSurfaceComponent)
   private readonly router = inject(Router)
   protected readonly editDoc = signal<BlockCraftDoc | null>(null)
   protected readonly panelOpen = signal(true)
@@ -82,7 +81,7 @@ export class TemplatePageComponent {
   /** 存当前模板（内容 + 整页背景 + 分页状态）→ 跳使用页。surface 先 flush 保证最新。 */
   useTemplate(): void {
     if (!this.editDoc()) return
-    this.editSurface?.persist()
+    this.editSurface()?.persist()
     void this.router.navigate(['/template/use'])
   }
 }

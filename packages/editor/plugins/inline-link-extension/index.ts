@@ -6,6 +6,7 @@ import {
   INLINE_TEXT_NODE_TAG, INLINE_ELEMENT_TAG,
   normalizeRange,
 } from "../../framework";
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {fromEvent, skip, Subject, Subscription, takeUntil} from "rxjs";
 import {InlineLinkToolbar} from "./widgets/inline-link-toolbar";
 import {nextTick, sliceDelta} from "../../global";
@@ -186,8 +187,9 @@ export class InlineLinkExtension extends DocPlugin {
     this._cpr.setInput('link', link ?? '')
     this._cpr.setInput('isReadOnly', this._isReadonly(block))
 
-    this._cpr.instance.itemClicked.pipe(takeUntil(this._closeToolbar$)).subscribe(item => {
+    outputToObservable(this._cpr.instance.itemClicked).pipe(takeUntil(this._closeToolbar$)).subscribe(item => {
 
+      const value = item.value;
       switch (item.name) {
         case 'open-link': {
           const link = this.tryGetLink(target)
@@ -213,8 +215,8 @@ export class InlineLinkExtension extends DocPlugin {
           })
           return
         case 'switch-view':
-          if ((item.value === 'card' || item.value === 'embed') && !this._isReadonly(block)) {
-            void this.switchView(item.value, item.value === 'embed' ? this._cpr?.instance.blockView.target()?.flavour : undefined)
+          if ((value === 'card' || value === 'embed') && !this._isReadonly(block)) {
+            void this.switchView(value, value === 'embed' ? this._cpr?.instance.blockView.target()?.flavour : undefined)
           }
           this.closeToolbar()
           return
@@ -322,8 +324,8 @@ export class InlineLinkExtension extends DocPlugin {
 
     block.yText.observe(setFakeRange)
 
-    componentRef.instance.close.pipe(takeUntil(close$)).subscribe(() => close$.next())
-    componentRef.instance.update.pipe(takeUntil(close$)).subscribe(v => {
+    outputToObservable(componentRef.instance.close).pipe(takeUntil(close$)).subscribe(() => close$.next())
+    outputToObservable(componentRef.instance.update).pipe(takeUntil(close$)).subscribe(v => {
       close$.next()
       const currentRange = rangeAnchor.consume(fallbackRange)
       if (!currentRange || !this._isBlockAlive(currentRange.block)) return

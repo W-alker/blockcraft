@@ -1,8 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  Input,
   OnInit,
+  input,
 } from "@angular/core";
 import {FormsModule} from "@angular/forms";
 import {
@@ -81,7 +81,6 @@ interface SettingsState {
  */
 @Component({
   selector: "bc-pagination-settings",
-  standalone: true,
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -373,7 +372,7 @@ interface SettingsState {
   ],
 })
 export class PaginationSettingsComponent implements OnInit {
-  @Input({required: true}) plugin!: PaginationPlugin;
+  readonly plugin = input.required<PaginationPlugin>();
 
   readonly pageSizeOptions = PAGE_SIZE_OPTIONS;
   readonly pageNumberPositions = PAGE_NUMBER_POSITIONS;
@@ -390,7 +389,7 @@ export class PaginationSettingsComponent implements OnInit {
 
   /** 从当前插件配置读取并填充控件。 */
   private syncFromConfig(): void {
-    this.state = this.resolveState(this.plugin.config);
+    this.state = this.resolveState(this.plugin().config);
   }
 
   private createDefaultState(): SettingsState {
@@ -460,25 +459,25 @@ export class PaginationSettingsComponent implements OnInit {
 
   onPageSizeChange(value: PageSizeName): void {
     this.state = {...this.state, pageSize: value};
-    this.plugin.updateConfig({pageSize: value});
+    this.plugin().updateConfig({pageSize: value});
   }
 
   onOrientationChange(value: Orientation): void {
     this.state = {...this.state, orientation: value};
-    this.plugin.updateConfig({orientation: value});
+    this.plugin().updateConfig({orientation: value});
   }
 
   onMarginChange(side: keyof MarginState, value: number): void {
     const next = Number.isFinite(value) ? value : 0;
     const margins: MarginState = {...this.state.margins, [side]: next};
     this.state = {...this.state, margins};
-    this.plugin.updateConfig({margins: {...margins}});
+    this.plugin().updateConfig({margins: {...margins}});
   }
 
   onChromeChange(target: "header" | "footer", segment: keyof ChromeState, value: string): void {
     const chrome: ChromeState = {...this.state[target], [segment]: value};
     this.state = {...this.state, [target]: chrome};
-    this.plugin.updateConfig({[target]: {...chrome}});
+    this.plugin().updateConfig({[target]: {...chrome}});
   }
 
   /** 自动页码：把页码文本写入选定段（先清掉上一位置），其余段保持不变。 */
@@ -498,6 +497,6 @@ export class PaginationSettingsComponent implements OnInit {
     if (position !== "none") setSeg(position, format); // 写入新位置
 
     this.state = {...this.state, header, footer, pageNumber: {position, format}};
-    this.plugin.updateConfig({header: {...header}, footer: {...footer}});
+    this.plugin().updateConfig({header: {...header}, footer: {...footer}});
   }
 }

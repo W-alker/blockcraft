@@ -1,9 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
   Input,
-  Output,
+  output,
+  input
 } from '@angular/core'
 import {CsTooltipDirective} from '@cses/ui'
 import {
@@ -26,7 +26,6 @@ export const INLINE_OBJECT_LAYOUT_OPTIONS = [
 
 @Component({
   selector: 'bc-inline-object-toolbar',
-  standalone: true,
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
@@ -39,7 +38,7 @@ export const INLINE_OBJECT_LAYOUT_OPTIONS = [
         <span class="bc-inline-object-toolbar__type">{{label}}</span>
         <span class="bc-float-toolbar__divider"></span>
       }
-      @for (item of layoutOptions; track item.value) {
+      @for (item of layoutOptions(); track item.value) {
         <bc-float-toolbar-item
           [icon]="item.icon"
           name="object-layout"
@@ -63,14 +62,14 @@ export const INLINE_OBJECT_LAYOUT_OPTIONS = [
 })
 export class InlineObjectToolbarComponent {
   @Input() label = '对象'
-  @Input() layout: BlockObjectLayout | InlineWrapLayoutValue | 'wrap' = 'inline'
+  readonly layout = input<BlockObjectLayout | InlineWrapLayoutValue | 'wrap'>('inline');
 
   protected get normalizedLayout(): BlockObjectLayout | InlineWrapLayoutValue {
-    return this.layout === 'wrap' ? 'wrap-left' : this.layout
+    const layout = this.layout();
+    return layout === 'wrap' ? 'wrap-left' : layout
   }
 
-  @Output()
-  readonly onItemClicked = new EventEmitter<BcFloatToolbarItemComponent>()
+  readonly onItemClicked = output<BcFloatToolbarItemComponent>()
 
-  @Input() layoutOptions: readonly (typeof INLINE_OBJECT_LAYOUT_OPTIONS)[number][] = INLINE_OBJECT_LAYOUT_OPTIONS
+  readonly layoutOptions = input<readonly (typeof INLINE_OBJECT_LAYOUT_OPTIONS)[number][]>(INLINE_OBJECT_LAYOUT_OPTIONS);
 }

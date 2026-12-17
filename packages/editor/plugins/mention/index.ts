@@ -6,6 +6,7 @@ import {
   TextBlot,
   UIEventStateContext
 } from "../../framework";
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {characterAtDelta, nextTick} from "../../global";
 import {animationFrameScheduler, auditTime, debounceTime, filter, fromEvent, merge, skip, Subject, take, takeUntil} from "rxjs";
 import {DeltaInsert} from "../../framework/block-std/types";
@@ -305,7 +306,7 @@ export class MentionPlugin extends DocPlugin {
       })
 
     // ─ Confirm: replace @keyword with embed ─
-    panel.onConfirm.pipe(takeUntil(this._close$)).subscribe(data => {
+    outputToObservable(panel.onConfirm).pipe(takeUntil(this._close$)).subscribe(data => {
       resolveAnchor()
       // 协同兜底：会话期间锚点块被远端删除时 anchor.resolve 无法重定位、block
       // 仍指向已 detached 的旧块，applyDeltaOperations 会写进 detached Y.Text

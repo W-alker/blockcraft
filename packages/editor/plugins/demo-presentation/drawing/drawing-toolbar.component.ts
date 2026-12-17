@@ -1,8 +1,11 @@
 import {
-    ChangeDetectionStrategy, ChangeDetectorRef, Component,
-    EventEmitter, Input, Output
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  Input,
+  inject,
+  output,
 } from '@angular/core';
-import {NgClass} from '@angular/common';
 
 export type DrawingToolType =
     | 'select' | 'pen' | 'highlighter' | 'eraser'
@@ -64,7 +67,7 @@ const OPACITY_LEVELS = [
                 class="tool-btn"
                 [class.active]="isShapeActive"
                 (click)="onShapesToggle()">
-                <i [ngClass]="[activeShapeDef.baseClass, activeShapeDef.icon]"></i>
+                <i [class]="activeShapeDef.baseClass + ' ' + activeShapeDef.icon"></i>
                 <span class="sub-arrow">▸</span>
                 @if (!showShapes && !showPicker && !showStamps && !showDurations) {
                   <span class="tooltip">{{ activeShapeDef.label }}</span>
@@ -77,7 +80,7 @@ const OPACITY_LEVELS = [
                       class="sub-btn"
                       [class.active]="activeTool === s.type"
                       (click)="onShapeSelect(s)">
-                      <i [ngClass]="[s.baseClass, s.icon]"></i>
+                      <i [class]="s.baseClass + ' ' + s.icon"></i>
                       <span class="sub-label">{{ s.label }}</span>
                     </button>
                   }
@@ -90,7 +93,7 @@ const OPACITY_LEVELS = [
                 class="tool-btn"
                 [class.active]="activeTool === tool.type"
                 (click)="onToolClick(tool)">
-                <i [ngClass]="[tool.baseClass, tool.icon]"></i>
+                <i [class]="tool.baseClass + ' ' + tool.icon"></i>
                 @if (!showPicker && !showShapes && !showStamps && !showDurations) {
                   <span class="tooltip">{{ tool.label }}</span>
                 }
@@ -116,7 +119,7 @@ const OPACITY_LEVELS = [
             <button
               class="tool-btn"
               (click)="onToolClick(tool)">
-              <i [ngClass]="[tool.baseClass, drawingVisible ? 'bc_yincang' : 'bc_xianshi']"></i>
+              <i [class]="tool.baseClass + ' ' + (drawingVisible ? 'bc_yincang' : 'bc_xianshi')"></i>
               @if (!showPicker && !showShapes && !showStamps && !showDurations) {
                 <span class="tooltip">{{ drawingVisible ? '隐藏标注' : '显示标注' }}</span>
               }
@@ -126,7 +129,7 @@ const OPACITY_LEVELS = [
               class="tool-btn"
               [class.active]="activeTool === tool.type"
               (click)="onToolClick(tool)">
-              <i [ngClass]="[tool.baseClass, tool.icon]"></i>
+              <i [class]="tool.baseClass + ' ' + tool.icon"></i>
               @if (!showPicker && !showShapes && !showStamps && !showDurations) {
                 <span class="tooltip">{{ tool.label }}</span>
               }
@@ -473,31 +476,31 @@ const OPACITY_LEVELS = [
             font-size: 22px;
         }
     `],
-    standalone: true,
-    imports: [NgClass],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DrawingToolbarComponent {
+  private cdr = inject(ChangeDetectorRef);
+
     @Input() activeTool: DrawingToolType | null = null;
     @Input() activeColor = '#E74F1F';
     @Input() activeWidth = 4;
     @Input() eraserWidth = 10; // 橡皮擦独立粗细设置
 
-    @Output() toolChange = new EventEmitter<DrawingToolType>();
-    @Output() colorChange = new EventEmitter<string>();
-    @Output() widthChange = new EventEmitter<number>();
-    @Output() eraserWidthChange = new EventEmitter<number>(); // 橡皮擦粗细变化事件
-    @Output() fillColorChange = new EventEmitter<string>();
-    @Output() opacityChange = new EventEmitter<number>();
-    @Output() dashChange = new EventEmitter<number[]>();
-    @Output() undoAction = new EventEmitter<void>();
-    @Output() redoAction = new EventEmitter<void>();
-    @Output() clearAction = new EventEmitter<void>();
-    @Output() closeAction = new EventEmitter<void>();
-    @Output() replayAction = new EventEmitter<void>();
-    @Output() toggleVisibilityAction = new EventEmitter<void>();
-    @Output() stampChange = new EventEmitter<string>();
-    @Output() durationChange = new EventEmitter<number>();
+    readonly toolChange = output<DrawingToolType>();
+    readonly colorChange = output<string>();
+    readonly widthChange = output<number>();
+    readonly eraserWidthChange = output<number>(); // 橡皮擦粗细变化事件
+    readonly fillColorChange = output<string>();
+    readonly opacityChange = output<number>();
+    readonly dashChange = output<number[]>();
+    readonly undoAction = output<void>();
+    readonly redoAction = output<void>();
+    readonly clearAction = output<void>();
+    readonly closeAction = output<void>();
+    readonly replayAction = output<void>();
+    readonly toggleVisibilityAction = output<void>();
+    readonly stampChange = output<string>();
+    readonly durationChange = output<number>();
 
     colors = COLORS;
     widths = WIDTHS;
@@ -567,8 +570,6 @@ export class DrawingToolbarComponent {
         {type: 'close', baseClass: 'bc_icon', icon: 'bc_guanbi', label: '关闭'},
     ];
 
-    constructor(private cdr: ChangeDetectorRef) {
-    }
 
     ngOnInit() {
         this.startHideTimer();

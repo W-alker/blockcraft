@@ -1,10 +1,29 @@
-import {fakeAsync, tick} from '@angular/core/testing';
 import {
   INLINE_IMAGE_RESIZE_LABEL_ATTRIBUTE,
   INLINE_IMAGE_RESIZE_PROXY_ATTRIBUTE,
   InlineImageResizeSession,
   resolveInlineImageResizePreview,
 } from './inline-image-resize';
+
+const createAnimationFrameStub = () => {
+  let nextId = 1;
+  const callbacks = new Map<number, FrameRequestCallback>();
+  spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+    const id = nextId++;
+    callbacks.set(id, cb);
+    return id;
+  });
+  spyOn(window, 'cancelAnimationFrame').and.callFake((id: number) => {
+    callbacks.delete(id);
+  });
+  return {
+    flush(timestamp = 16) {
+      const pending = Array.from(callbacks.values());
+      callbacks.clear();
+      for (const cb of pending) cb(timestamp);
+    },
+  };
+};
 
 const setRect = (element: HTMLElement, rect: Partial<DOMRect>): void => {
   element.getBoundingClientRect = () => ({
@@ -58,7 +77,8 @@ describe('inline image resize preview', () => {
     });
   });
 
-  it('projects an inert body outline while leaving the real frame unchanged', fakeAsync(() => {
+  it('projects an inert body outline while leaving the real frame unchanged', () => {
+    const raf = createAnimationFrameStub();
     const bounds = document.createElement('div');
     const frame = document.createElement('div');
     const handle = document.createElement('div');
@@ -114,7 +134,7 @@ describe('inline image resize preview', () => {
       clientX: 440,
       isPrimary: true,
     }));
-    tick(17);
+    raf.flush();
 
     const proxy = document.querySelector<HTMLElement>(
       `[${INLINE_IMAGE_RESIZE_PROXY_ATTRIBUTE}]`,
@@ -155,7 +175,7 @@ describe('inline image resize preview', () => {
     )).toBeNull();
     expect(frame.getAttribute('style')).toBe(originalStyle);
     bounds.remove();
-  }));
+  });
 
   it('cancels through Escape without committing and releases resources once', () => {
     const bounds = document.createElement('div');

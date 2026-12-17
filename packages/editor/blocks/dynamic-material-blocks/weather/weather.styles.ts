@@ -11,43 +11,43 @@ const previewHost = {
 }
 
 @Component({
-  selector:'wt-classic-thumb', standalone:true, changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'wt-classic-thumb', changeDetection:ChangeDetectionStrategy.OnPush,
   imports:[WeatherCardComponent], host:previewHost, template:`<bc-weather-card layout="classic" />`,
 })
 export class ClassicWeatherThumb { readonly size = resolveWeatherLayout('classic') }
 
 @Component({
-  selector:'wt-inline-thumb', standalone:true, changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'wt-inline-thumb', changeDetection:ChangeDetectionStrategy.OnPush,
   imports:[WeatherCardComponent], host:previewHost, template:`<bc-weather-card layout="inline" />`,
 })
 export class InlineWeatherThumb { readonly size = resolveWeatherLayout('inline') }
 
 @Component({
-  selector:'wt-ruled-thumb', standalone:true, changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'wt-ruled-thumb', changeDetection:ChangeDetectionStrategy.OnPush,
   imports:[WeatherCardComponent], host:previewHost, template:`<bc-weather-card layout="ruled" />`,
 })
 export class RuledWeatherThumb { readonly size = resolveWeatherLayout('ruled') }
 
 @Component({
-  selector:'wt-sidebar-thumb', standalone:true, changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'wt-sidebar-thumb', changeDetection:ChangeDetectionStrategy.OnPush,
   imports:[WeatherCardComponent], host:previewHost, template:`<bc-weather-card layout="sidebar" />`,
 })
 export class SidebarWeatherThumb { readonly size = resolveWeatherLayout('sidebar') }
 
 @Component({
-  selector:'wt-card-thumb', standalone:true, changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'wt-card-thumb', changeDetection:ChangeDetectionStrategy.OnPush,
   imports:[WeatherCardComponent], host:previewHost, template:`<bc-weather-card layout="card" />`,
 })
 export class CardWeatherThumb { readonly size = resolveWeatherLayout('card') }
 
 @Component({
-  selector:'wt-stack-thumb', standalone:true, changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'wt-stack-thumb', changeDetection:ChangeDetectionStrategy.OnPush,
   imports:[WeatherCardComponent], host:previewHost, template:`<bc-weather-card layout="stack" />`,
 })
 export class StackWeatherThumb { readonly size = resolveWeatherLayout('stack') }
 
 @Component({
-  selector:'wt-ledger-thumb', standalone:true, changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'wt-ledger-thumb', changeDetection:ChangeDetectionStrategy.OnPush,
   imports:[WeatherCardComponent], host:previewHost, template:`<bc-weather-card layout="ledger" />`,
 })
 export class LedgerWeatherThumb { readonly size = resolveWeatherLayout('ledger') }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, output } from "@angular/core";
 import { BcFloatToolbarComponent } from '../../../components/float-toolbar/float-toolbar';
 import { BcFloatToolbarItemComponent } from '../../../components/float-toolbar/float-toolbar-item';
 import { MERMAID_TYPE_LIST } from "../const";
@@ -13,7 +13,6 @@ import { IMermaidType } from "../types";
       }
     </bc-float-toolbar>
   `,
-  standalone: true,
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent
@@ -23,10 +22,12 @@ import { IMermaidType } from "../types";
 export class MermaidTypeListComponent {
   protected typeList = MERMAID_TYPE_LIST
 
-  @Output()
-  itemClicked = new EventEmitter<IMermaidType>()
+  readonly itemClicked = output<IMermaidType>()
 
   onItemClicked($event: BcFloatToolbarItemComponent) {
-    this.itemClicked.emit(this.typeList.find(i => i.prefix === $event.name));
+    const matched = this.typeList.find(i => i.prefix === $event.name);
+    if (matched) {
+      this.itemClicked.emit(matched);
+    }
   }
 }

@@ -28,6 +28,7 @@ import {
 } from '../../embeds';
 import { UIEventStateContext } from "../../framework";
 import { fromEvent, merge, Subject, Subscription, take, takeUntil } from "rxjs";
+import { outputToObservable } from "@angular/core/rxjs-interop";
 import { IImageToolbarItem, ImageToolbar } from "./widgets/image.toolbar";
 import {
   type InlineWrapLayoutValue,
@@ -67,7 +68,10 @@ import type {
   InlineImageResizeSide,
 } from './inline-image-resize';
 import {InlineImageToolbar} from './widgets/inline-image.toolbar';
-import {InlineImageResizerComponent} from './widgets/inline-image-resizer';
+import {
+  InlineImageResizerComponent,
+  type InlineImageResizeHandleEvent,
+} from './widgets/inline-image-resizer';
 import {
   INLINE_FLOAT_PREVIEW_ATTRIBUTE,
 } from '../../framework/block-std/inline/runtime/inline-float-layout';
@@ -75,7 +79,8 @@ import {
   ApplicationRef,
   ComponentRef,
   createComponent,
-  NgZone,
+  inputBinding,
+  outputBinding,
 } from '@angular/core';
 
 interface ActiveInlineImageContext {
@@ -241,83 +246,80 @@ export class ImgToolbarPlugin extends DocPlugin {
   private _bindImageClickPreview(): void {
     const ownerWindow = this.doc.root.hostElement.ownerDocument.defaultView;
     if (!ownerWindow) return;
-    const zone = this.doc.injector.get(NgZone);
     let cancelGesture: (() => void) | undefined;
-    zone.runOutsideAngular(() => {
-      // Window capture observes the original selection before ObjectDrag's
-      // document capture listener clears/reselects an already focused object.
-      const subscription = fromEvent<PointerEvent>(ownerWindow, 'pointerdown', {capture: true})
-        .pipe(takeUntil(this.doc.onDestroy$))
-        .subscribe(start => {
-          cancelGesture?.();
-          this._previewedImageClick = undefined;
-          if (start.button !== 0 || start.isPrimary === false ||
-            start.shiftKey || start.altKey || start.ctrlKey || start.metaKey || this.doc.isReadonly) return;
-          const selected = this.doc.selection.value;
-          if (!selected?.isInSameBlock || selected.firstBlock.flavour !== 'image' ||
-            selected.anchor.type !== 'selected' || selected.head.type !== 'selected') return;
-          const image = this._resolveImagePreviewTarget(start.target);
-          if (!image || selected.firstBlockId !== image.block.id ||
-            this.doc.dragController.state !== 'idle' || this.doc.placement.state !== 'idle') return;
+    // Window capture observes the original selection before ObjectDrag's
+    // document capture listener clears/reselects an already focused object.
+    const subscription = fromEvent<PointerEvent>(ownerWindow, 'pointerdown', {capture: true})
+      .pipe(takeUntil(this.doc.onDestroy$))
+      .subscribe(start => {
+        cancelGesture?.();
+        this._previewedImageClick = undefined;
+        if (start.button !== 0 || start.isPrimary === false ||
+          start.shiftKey || start.altKey || start.ctrlKey || start.metaKey || this.doc.isReadonly) return;
+        const selected = this.doc.selection.value;
+        if (!selected?.isInSameBlock || selected.firstBlock.flavour !== 'image' ||
+          selected.anchor.type !== 'selected' || selected.head.type !== 'selected') return;
+        const image = this._resolveImagePreviewTarget(start.target);
+        if (!image || selected.firstBlockId !== image.block.id ||
+          this.doc.dragController.state !== 'idle' || this.doc.placement.state !== 'idle') return;
 
-          const {block, img} = image;
-          let released = false;
-          // Match the native drag controllers; keep movement sticky even if
-          // the pointer returns to its starting point or moving is disabled.
-          const threshold = start.pointerType === 'touch' ? 8 : 4;
-          const cleanup = () => {
-            ownerWindow.removeEventListener('pointermove', onMove, true);
-            ownerWindow.removeEventListener('pointerup', onUp, true);
-            ownerWindow.removeEventListener('pointercancel', onCancel, true);
-            ownerWindow.removeEventListener('keydown', onKey, true);
-            ownerWindow.removeEventListener('blur', cleanup, true);
-            ownerWindow.removeEventListener('click', onClick, true);
-            dragSubscription.unsubscribe();
-            if (cancelGesture === cleanup) cancelGesture = undefined;
-          };
-          const moved = (event: PointerEvent) =>
-            Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) >= threshold;
-          const onMove = (event: PointerEvent) => {
-            if (event.pointerId === start.pointerId && moved(event)) cleanup();
-          };
-          const onUp = (event: PointerEvent) => {
-            if (event.pointerId !== start.pointerId) return;
-            if (event.button !== 0 || moved(event)) cleanup();
-            else released = true;
-          };
-          const onCancel = (event: PointerEvent) => {
-            if (event.pointerId === start.pointerId) cleanup();
-          };
-          const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') cleanup();
-          };
-          const onClick = (event: MouseEvent) => {
-            cleanup();
-            const current = this.doc.selection.value;
-            if (!released || event.button !== 0 || this.doc.isReadonly ||
-              !current?.isInSameBlock || current.firstBlockId !== block.id ||
-              current.anchor.type !== 'selected' || current.head.type !== 'selected' ||
-              this._getLiveBlockById(block.id) !== block || !img.isConnected ||
-              this._resolveImagePreviewTarget(event.target, true)?.img !== img) return;
-            this._previewedImageClick = img;
-            this._previewImage(img);
-          };
-          const dragSubscription = merge(this.doc.dragController.state$, this.doc.placement.state$)
-            .subscribe(state => {
-              if (state === 'dragging' || state === 'dropping') cancelGesture?.();
-            });
-          cancelGesture = cleanup;
-          ownerWindow.addEventListener('pointermove', onMove, true);
-          ownerWindow.addEventListener('pointerup', onUp, true);
-          ownerWindow.addEventListener('pointercancel', onCancel, true);
-          ownerWindow.addEventListener('keydown', onKey, true);
-          ownerWindow.addEventListener('blur', cleanup, true);
-          // Native click runs after pointerup has completed selection/drag cleanup.
-          ownerWindow.addEventListener('click', onClick, true);
-        });
-      subscription.add(() => cancelGesture?.());
-      this._sub.add(subscription);
-    });
+        const {block, img} = image;
+        let released = false;
+        // Match the native drag controllers; keep movement sticky even if
+        // the pointer returns to its starting point or moving is disabled.
+        const threshold = start.pointerType === 'touch' ? 8 : 4;
+        const cleanup = () => {
+          ownerWindow.removeEventListener('pointermove', onMove, true);
+          ownerWindow.removeEventListener('pointerup', onUp, true);
+          ownerWindow.removeEventListener('pointercancel', onCancel, true);
+          ownerWindow.removeEventListener('keydown', onKey, true);
+          ownerWindow.removeEventListener('blur', cleanup, true);
+          ownerWindow.removeEventListener('click', onClick, true);
+          dragSubscription.unsubscribe();
+          if (cancelGesture === cleanup) cancelGesture = undefined;
+        };
+        const moved = (event: PointerEvent) =>
+          Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) >= threshold;
+        const onMove = (event: PointerEvent) => {
+          if (event.pointerId === start.pointerId && moved(event)) cleanup();
+        };
+        const onUp = (event: PointerEvent) => {
+          if (event.pointerId !== start.pointerId) return;
+          if (event.button !== 0 || moved(event)) cleanup();
+          else released = true;
+        };
+        const onCancel = (event: PointerEvent) => {
+          if (event.pointerId === start.pointerId) cleanup();
+        };
+        const onKey = (event: KeyboardEvent) => {
+          if (event.key === 'Escape') cleanup();
+        };
+        const onClick = (event: MouseEvent) => {
+          cleanup();
+          const current = this.doc.selection.value;
+          if (!released || event.button !== 0 || this.doc.isReadonly ||
+            !current?.isInSameBlock || current.firstBlockId !== block.id ||
+            current.anchor.type !== 'selected' || current.head.type !== 'selected' ||
+            this._getLiveBlockById(block.id) !== block || !img.isConnected ||
+            this._resolveImagePreviewTarget(event.target, true)?.img !== img) return;
+          this._previewedImageClick = img;
+          this._previewImage(img);
+        };
+        const dragSubscription = merge(this.doc.dragController.state$, this.doc.placement.state$)
+          .subscribe(state => {
+            if (state === 'dragging' || state === 'dropping') cancelGesture?.();
+          });
+        cancelGesture = cleanup;
+        ownerWindow.addEventListener('pointermove', onMove, true);
+        ownerWindow.addEventListener('pointerup', onUp, true);
+        ownerWindow.addEventListener('pointercancel', onCancel, true);
+        ownerWindow.addEventListener('keydown', onKey, true);
+        ownerWindow.addEventListener('blur', cleanup, true);
+        // Native click runs after pointerup has completed selection/drag cleanup.
+        ownerWindow.addEventListener('click', onClick, true);
+      });
+    subscription.add(() => cancelGesture?.());
+    this._sub.add(subscription);
   }
 
   init() {
@@ -461,7 +463,7 @@ export class ImgToolbarPlugin extends DocPlugin {
           BlockCraft.IBlockComponents["image"];
         componentRef.setInput("imgBlock", imgBlock);
         componentRef.setInput("toolbarState", this.toolbarState);
-        const positionToolbar = positionObjectToolbar({zone: this.doc.injector.get(NgZone), overlayRef, updatePosition, origin: imgEle,
+        const positionToolbar = positionObjectToolbar({overlayRef, updatePosition, origin: imgEle,
           getOriginRect: () => this.imageToolbarOriginRect(imgBlock, imgEle),
           boundary: this.doc.scrollContainer ?? undefined, close$: this._closeToolbar$, gap: 6});
 
@@ -478,7 +480,7 @@ export class ImgToolbarPlugin extends DocPlugin {
             });
           });
 
-        componentRef.instance.onItemClicked
+        outputToObservable(componentRef.instance.onItemClicked)
           .pipe(takeUntil(this._closeToolbar$))
           .subscribe((v) => {
             if (v.disabled) return;
@@ -745,18 +747,18 @@ export class ImgToolbarPlugin extends DocPlugin {
     const resizerRef = createComponent(InlineImageResizerComponent, {
       environmentInjector: appRef.injector,
       elementInjector: this.doc.injector,
+      bindings: [
+        inputBinding('container', () => frame),
+        outputBinding<InlineImageResizeHandleEvent>('handlePointerDown', ({event: pointerEvent, side}) => {
+          this._startInlineImageResize(context, pointerEvent, side);
+        }),
+      ],
     });
     this._inlineAppRef = appRef;
     this._inlineResizerRef = resizerRef;
-    resizerRef.setInput('container', frame);
     appRef.attachView(resizerRef.hostView);
     frame.appendChild(resizerRef.location.nativeElement);
     resizerRef.changeDetectorRef.detectChanges();
-    resizerRef.instance.handlePointerDown
-      .pipe(takeUntil(this._inlineClose$))
-      .subscribe(({event: pointerEvent, side}) => {
-        this._startInlineImageResize(context, pointerEvent, side);
-      });
 
     const rect = frame.getBoundingClientRect();
     const visualToLayout = (value: number) =>
@@ -784,7 +786,7 @@ export class ImgToolbarPlugin extends DocPlugin {
     componentRef.setInput('width', size.width);
     componentRef.setInput('height', size.height);
     componentRef.setInput('layout', resolveInlineWrapToolbarLayout(data));
-    componentRef.instance.onItemClicked
+    outputToObservable(componentRef.instance.onItemClicked)
       .pipe(takeUntil(this._inlineClose$))
       .subscribe(item => {
         if (item.name === 'object-layout') {
@@ -937,7 +939,6 @@ export class ImgToolbarPlugin extends DocPlugin {
     let released = false;
     const toolbarElement = this._inlineToolbarRef?.overlayElement;
     const toolbarVisibility = toolbarElement?.style.visibility ?? '';
-    const zone = this.doc.injector.get(NgZone);
 
     const cleanup = () => {
       if (cleaned) return;
@@ -1099,18 +1100,16 @@ export class ImgToolbarPlugin extends DocPlugin {
     const onSelectStart = (selectEvent: Event) => selectEvent.preventDefault();
 
     this._inlineWrapDragCancel = cancel;
-    zone.runOutsideAngular(() => {
-      window.addEventListener('pointermove', onPointerMove, {
-        capture: true,
-        passive: false,
-      });
-      window.addEventListener('pointerup', onPointerUp, true);
-      window.addEventListener('pointercancel', onPointerCancel, true);
-      window.addEventListener('blur', onBlur, true);
-      document.addEventListener('keydown', onKeyDown, true);
-      document.addEventListener('selectstart', onSelectStart, true);
-      try { frame.setPointerCapture(pointerId); } catch {}
+    window.addEventListener('pointermove', onPointerMove, {
+      capture: true,
+      passive: false,
     });
+    window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('pointercancel', onPointerCancel, true);
+    window.addEventListener('blur', onBlur, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('selectstart', onSelectStart, true);
+    try { frame.setPointerCapture(pointerId); } catch {}
   }
 
   private _startInlineImageResize(
@@ -1153,10 +1152,9 @@ export class ImgToolbarPlugin extends DocPlugin {
     event.stopPropagation();
     this._inlineWrapDragCancel?.();
     this._inlineResizeSession?.cancel();
-    const zone = this.doc.injector.get(NgZone);
     let session: InlineImageResizeSession | undefined;
     try {
-      session = zone.runOutsideAngular(() => new InlineImageResizeSession({
+      session = new InlineImageResizeSession({
         event,
         side,
         frame: context.frame,
@@ -1178,7 +1176,7 @@ export class ImgToolbarPlugin extends DocPlugin {
         onError: error => {
           this.doc.logger.warn('inlineImageResizeError: ', error);
         },
-      }));
+      });
       this._inlineResizeSession = session;
     } catch (error) {
       this.doc.logger.warn('inlineImageResizeStartError: ', error);

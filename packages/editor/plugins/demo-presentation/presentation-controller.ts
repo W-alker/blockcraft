@@ -1,4 +1,4 @@
-import {ApplicationRef, ComponentRef, createComponent} from "@angular/core";
+import {ApplicationRef, ComponentRef, createComponent, outputBinding} from "@angular/core";
 import {DemoControlBarComponent} from "./widgets/demo-control-bar.component";
 import {nextTick, throttle} from "../../global";
 import {
@@ -547,6 +547,15 @@ export class PresentationController {
     const controlBarRef = createComponent(DemoControlBarComponent, {
       environmentInjector: appRef.injector,
       elementInjector: this._demoDoc.injector,
+      bindings: [
+        outputBinding('prev', () => this.prev()),
+        outputBinding('next', () => this.next()),
+        outputBinding('zoomIn', () => this.zoomPaginatedPage(0.1)),
+        outputBinding('zoomOut', () => this.zoomPaginatedPage(-0.1)),
+        outputBinding('fitPage', () => this.fitPaginatedPage()),
+        outputBinding('exit', () => this.exitPresentation()),
+        outputBinding('toggleDrawing', () => this.toggleDrawing()),
+      ],
     });
     this.controlBarRef = controlBarRef;
     appRef.attachView(controlBarRef.hostView)
@@ -556,25 +565,6 @@ export class PresentationController {
     this.controlBarRef.setInput('showZoomControls', this.layoutMode === 'paginated');
     this.updatePaginatedScaleControls();
     this.controlBarRef.instance.updateView()
-
-    // 监听事件
-    const prevSub = controlBarRef.instance.prev.subscribe(() => this.prev());
-    const nextSub = controlBarRef.instance.next.subscribe(() => this.next());
-    const zoomInSub = controlBarRef.instance.zoomIn.subscribe(() => this.zoomPaginatedPage(0.1));
-    const zoomOutSub = controlBarRef.instance.zoomOut.subscribe(() => this.zoomPaginatedPage(-0.1));
-    const fitPageSub = controlBarRef.instance.fitPage.subscribe(() => this.fitPaginatedPage());
-    const exitSub = controlBarRef.instance.exit.subscribe(() => this.exitPresentation());
-    const drawingSub = controlBarRef.instance.toggleDrawing.subscribe(() => this.toggleDrawing());
-
-    this.eventCleanups.push(() => {
-      prevSub.unsubscribe();
-      nextSub.unsubscribe();
-      zoomInSub.unsubscribe();
-      zoomOutSub.unsubscribe();
-      fitPageSub.unsubscribe();
-      exitSub.unsubscribe();
-      drawingSub.unsubscribe();
-    });
 
     this.presentationContainer?.appendChild(controlBarRef.location.nativeElement)
     this.presentationContainer?.addEventListener('mouseover', throttle(() => {
@@ -779,7 +769,7 @@ export class PresentationController {
 
     // 更新进度
     if (this.controlBarRef) {
-      this.controlBarRef.instance.totalPages = this.totalPages;
+      this.controlBarRef.setInput('totalPages', this.totalPages);
       this.controlBarRef.setInput('currentPage', index + 1);
       this.controlBarRef.instance.updateView();
     }
@@ -1097,7 +1087,7 @@ export class PresentationController {
       if (total === 0) return;
       this.currentPageIndex = Math.min(this.currentPageIndex, total - 1);
       if (this.controlBarRef) {
-        this.controlBarRef.instance.totalPages = total;
+        this.controlBarRef.setInput('totalPages', total);
         this.controlBarRef.setInput('currentPage', this.currentPageIndex + 1);
         this.controlBarRef.instance.updateView();
       }
@@ -1233,67 +1223,37 @@ export class PresentationController {
       this.drawingToolbarRef = createComponent(DrawingToolbarComponent, {
         environmentInjector: appRef.injector,
         elementInjector: this.originDoc.injector,
+        bindings: [
+          outputBinding<DrawingToolType>('toolChange', t => {
+            const tool = this.drawingTools.get(t) || null;
+            this.drawingCanvas?.setTool(tool);
+          }),
+          outputBinding<string>('colorChange', c => {
+            this.drawingCanvas?.setColor(c);
+          }),
+          outputBinding<number>('widthChange', w => {
+            this.drawingCanvas?.setWidth(w);
+          }),
+          outputBinding<string>('fillColorChange', c => {
+            this.drawingCanvas?.setFillColor(c);
+          }),
+          outputBinding<number>('opacityChange', o => {
+            this.drawingCanvas?.setOpacity(o);
+          }),
+          outputBinding<number>('eraserWidthChange', e => {
+            this.drawingCanvas?.setEraserWidth(e);
+          }),
+          outputBinding<number[]>('dashChange', d => {
+            this.drawingCanvas?.setDash(d);
+          }),
+          outputBinding('undoAction', () => this.drawingCanvas?.undo()),
+          outputBinding('redoAction', () => this.drawingCanvas?.redo()),
+          outputBinding('clearAction', () => this.drawingCanvas?.clear()),
+          outputBinding('closeAction', () => this.toggleDrawing()),
+          outputBinding('toggleVisibilityAction', () => this.drawingCanvas?.toggleVisibility()),
+        ],
       });
       appRef.attachView(this.drawingToolbarRef.hostView);
-
-      const toolbar = this.drawingToolbarRef.instance;
-      const toolSub = toolbar.toolChange.subscribe((t: DrawingToolType) => {
-        const tool = this.drawingTools.get(t) || null;
-        this.drawingCanvas?.setTool(tool);
-      });
-      const colorSub = toolbar.colorChange.subscribe((c: string) => {
-        this.drawingCanvas?.setColor(c);
-      });
-      const widthSub = toolbar.widthChange.subscribe((w: number) => {
-        this.drawingCanvas?.setWidth(w);
-      });
-      const fillSub = toolbar.fillColorChange.subscribe((c: string) => {
-        this.drawingCanvas?.setFillColor(c);
-      });
-      const opacitySub = toolbar.opacityChange.subscribe((o: number) => {
-        this.drawingCanvas?.setOpacity(o);
-      });
-      const eraserSub = toolbar.eraserWidthChange.subscribe((e: number) => {
-        this.drawingCanvas?.setEraserWidth(e);
-      });
-      const dashSub = toolbar.dashChange.subscribe((d: number[]) => {
-        this.drawingCanvas?.setDash(d);
-      });
-      const undoSub = toolbar.undoAction.subscribe(() => this.drawingCanvas?.undo());
-      const redoSub = toolbar.redoAction.subscribe(() => this.drawingCanvas?.redo());
-      const clearSub = toolbar.clearAction.subscribe(() => this.drawingCanvas?.clear());
-      const closeSub = toolbar.closeAction.subscribe(() => this.toggleDrawing());
-      // const replaySub = toolbar.replayAction.subscribe(() => this.drawingCanvas?.replay());
-      const toggleVisSub = toolbar.toggleVisibilityAction.subscribe(() => this.drawingCanvas?.toggleVisibility());
-      // const stampSub = toolbar.stampChange.subscribe((stamp: string) => {
-      //     const stampTool = this.drawingTools.get('stamp') as StampTool | undefined;
-      //     stampTool?.setStamp(stamp);
-      // });
-      // const durationSub = toolbar.durationChange.subscribe((duration: number) => {
-      //     if (!this.countdownWidget) {
-      //         this.countdownWidget = new CountdownWidget();
-      //         this.countdownWidget.mount(this.presentationContainer!);
-      //     }
-      //     this.countdownWidget.setDuration(duration);
-      // });
-
-      this.eventCleanups.push(() => {
-        toolSub.unsubscribe();
-        colorSub.unsubscribe();
-        widthSub.unsubscribe();
-        fillSub.unsubscribe();
-        opacitySub.unsubscribe();
-        dashSub.unsubscribe();
-        undoSub.unsubscribe();
-        redoSub.unsubscribe();
-        clearSub.unsubscribe();
-        closeSub.unsubscribe();
-        eraserSub.unsubscribe();
-        // replaySub.unsubscribe();
-        toggleVisSub.unsubscribe();
-        // stampSub.unsubscribe();
-        // durationSub.unsubscribe();
-      });
 
       this.presentationContainer.appendChild(this.drawingToolbarRef.location.nativeElement);
     }

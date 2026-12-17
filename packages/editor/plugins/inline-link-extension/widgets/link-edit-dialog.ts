@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, Output, ViewChild} from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, input, linkedSignal, output, signal, viewChild } from "@angular/core";
 import {FormsModule} from "@angular/forms";
 import {CsButtonComponent} from "@cses/ui";
 import {isUrl} from "../../../global";
@@ -8,13 +8,13 @@ import {isUrl} from "../../../global";
   template: `
     <div class="input-group" style="margin-bottom: 8px">
       <span>文本</span>
-      <input type="text" placeholder="请输入标题" [(ngModel)]="updatedText"
-             [class.error]="titleError" #titleInput (keyup.enter)="onUpdate()"
+      <input type="text" placeholder="请输入标题" [ngModel]="updatedText()" (ngModelChange)="updatedText.set($event)"
+             [class.error]="titleError()" #titleInput (keyup.enter)="onUpdate()"
              (keydown.tab)="titleInput.focus()" (keydown.escape)="close.emit()">
     </div>
     <div class="input-group">
       <span>地址</span>
-      <input type="text" placeholder="请输入地址" [(ngModel)]="updatedHref" [class.error]="urlError"
+      <input type="text" placeholder="请输入地址" [ngModel]="updatedHref()" (ngModelChange)="updatedHref.set($event)" [class.error]="urlError()"
               #urlInput (keyup.enter)="onUpdate()" (keydown.escape)="close.emit()">
       <button cs-button csType="primary" csSize="sm" (click)="onUpdate()">确定</button>
     </div>
@@ -62,7 +62,6 @@ import {isUrl} from "../../../global";
       }
     }
   `],
-  standalone: true,
   imports: [
     CsButtonComponent,
     FormsModule,
@@ -70,50 +69,30 @@ import {isUrl} from "../../../global";
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class LinkEditFloatDialog {
-  private _text: string = ''
-  @Input({required: true})
-  set text(v: string) {
-    this.updatedText = v
-    this._text = v
-  }
-  get text() {
-    return this._text
-  }
+  readonly text = input.required<string>()
+  readonly href = input.required<string>()
 
-  private _href: string = ''
-  @Input({required: true})
-  set href(v: string) {
-    this.updatedHref = v
-    this._href = v
-  }
-  get href() {
-    return this._href
-  }
+  readonly close = output<void>()
+  readonly update = output<{text:string, href:string}>()
 
-  @Output() close = new EventEmitter<void>()
-  @Output() update = new EventEmitter<{text:string, href:string}>()
+  readonly titleInput = viewChild<unknown, ElementRef<HTMLInputElement>>('titleInput', { read: ElementRef })
+  readonly urlInput = viewChild<unknown, ElementRef<HTMLInputElement>>('urlInput', { read: ElementRef })
 
-  constructor() {
-  }
-
-  @ViewChild('titleInput', {read: ElementRef}) titleInput!: ElementRef<HTMLInputElement>
-  @ViewChild('urlInput', {read: ElementRef}) urlInput!: ElementRef<HTMLInputElement>
-
-  protected titleError = false
-  protected urlError = false
-  protected updatedText: string = ''
-  protected updatedHref: string = ''
+  protected readonly titleError = signal(false)
+  protected readonly urlError = signal(false)
+  protected readonly updatedText = linkedSignal(() => this.text())
+  protected readonly updatedHref = linkedSignal(() => this.href())
 
   focus() {
-    this.titleInput.nativeElement.focus()
+    this.titleInput()!.nativeElement.focus()
   }
 
   verifyText() {
-    this.titleError = !this.updatedText
+    this.titleError.set(!this.updatedText())
   }
 
   verifyUrl() {
-    this.urlError = !isUrl(this.updatedHref)
+    this.urlError.set(!isUrl(this.updatedHref()))
   }
 
   onClose() {
@@ -123,12 +102,11 @@ export class LinkEditFloatDialog {
   onUpdate() {
     this.verifyUrl()
     this.verifyText()
-    if (this.titleError) return this.titleInput.nativeElement.focus()
-    if (this.urlError) return this.urlInput.nativeElement.focus()
-    // if(this.updatedText === this.text && this.updatedHref === this.href) return this.close.emit()
+    if (this.titleError()) return this.titleInput()!.nativeElement.focus()
+    if (this.urlError()) return this.urlInput()!.nativeElement.focus()
     this.update.emit({
-      text: this.updatedText,
-      href: this.updatedHref
+      text: this.updatedText(),
+      href: this.updatedHref()
     })
   }
 

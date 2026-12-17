@@ -1,14 +1,16 @@
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  Component, ComponentRef,
-  HostListener,
+  Component,
+  ComponentRef,
+  effect,
   Input,
-  OnChanges,
   OnDestroy,
   OnInit,
-  SimpleChanges,
-  QueryList, ViewChildren,
+  signal,
+  untracked,
+  viewChildren,
+  inject,
 } from '@angular/core'
 import { Subject, Subscription } from 'rxjs'
 import {OverlayRef} from '@angular/cdk/overlay'
@@ -46,23 +48,46 @@ export type TableSelectionKind = 'cell' | 'cells' | 'row' | 'col'
 
 @Component({
   selector: 'table-structure-toolbar',
-  standalone: true,
   imports: [CsIconComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'contenteditable': 'false', 'data-bc-native-input': 'true',
     '(pointerover)': 'onMenuHover($event)', '(mouseleave)': 'deferSubmenuClose()', '(scroll)': 'closeSubmenu()',
+    '(mousedown)': 'onHostMouseDown($event)',
+    '(keydown)': 'onMenuKeyDown($event)',
   },
   templateUrl: './table-structure-toolbar.component.html',
   styleUrl: './table-structure-toolbar.component.scss',
 })
-export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDestroy {
+export class TableStructureToolbarComponent implements OnInit, OnDestroy {
+  private readonly cdr = inject(ChangeDetectorRef);
+
   @Input({ required: true }) table!: BlockCraft.IBlockComponents['table']
-  @Input({ required: true }) rowIndex!: number
-  @Input() rowCount = 1
-  @Input({ required: true }) colIndex!: number
-  @Input() colCount = 1
-  @Input() selectionKind: TableSelectionKind = 'cell'
+  private readonly _rowIndex = signal(0)
+  @Input({ required: true })
+  set rowIndex(value: number) { this._rowIndex.set(value) }
+  get rowIndex(): number { return this._rowIndex() }
+
+  private readonly _rowCount = signal(1)
+  @Input()
+  set rowCount(value: number) { this._rowCount.set(value) }
+  get rowCount(): number { return this._rowCount() }
+
+  private readonly _colIndex = signal(0)
+  @Input({ required: true })
+  set colIndex(value: number) { this._colIndex.set(value) }
+  get colIndex(): number { return this._colIndex() }
+
+  private readonly _colCount = signal(1)
+  @Input()
+  set colCount(value: number) { this._colCount.set(value) }
+  get colCount(): number { return this._colCount() }
+
+  private readonly _selectionKind = signal<TableSelectionKind>('cell')
+  @Input()
+  set selectionKind(value: TableSelectionKind) { this._selectionKind.set(value) }
+  get selectionKind(): TableSelectionKind { return this._selectionKind() }
+
   @Input() expandedView = false
 
   readonly HORIZON_ALIGN_LIST = HORIZON_ALIGN_LIST
@@ -87,18 +112,15 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   private _submenuOrigin?: HTMLElement
   private _submenuTimer?: ReturnType<typeof setTimeout>
   private _destroyed = false
-  @ViewChildren(CsTooltipDirective) private tooltips?: QueryList<CsTooltipDirective>
+  private readonly tooltips = viewChildren(CsTooltipDirective)
   private _selectedCells: TableCell[] = []
   private _tablePropsSub?: Subscription
 
-  constructor(private readonly cdr: ChangeDetectorRef) {}
 
-  @HostListener('mousedown', ['$event'])
   onHostMouseDown(event: MouseEvent) {
     if (!(event.target as Element | null)?.closest('input, select, textarea')) event.preventDefault()
   }
 
-  @HostListener('keydown', ['$event'])
   onMenuKeyDown(event: KeyboardEvent) {
     const trigger = (event.target as HTMLElement).closest<HTMLElement>('[data-submenu]')
     const inPanel = (event.currentTarget as Element).matches('table-structure-submenu')
@@ -128,21 +150,22 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
     }
   }
 
+  private readonly _syncSelectionEffect = effect(() => {
+    this._rowIndex()
+    this._rowCount()
+    this._colIndex()
+    this._colCount()
+    this._selectionKind()
+    untracked(() => {
+      if (this.table && !this._destroyed) this._syncCellState()
+    })
+  })
+
   ngOnDestroy() {
     this._tablePropsSub?.unsubscribe()
     this._destroyed = true
     this.closeSubmenu()
     this._closeSubmenu$.complete()
-  }
-
-  ngOnChanges(changes: SimpleChanges) {
-    if (
-      changes['rowIndex'] || changes['rowCount']
-      || changes['colIndex'] || changes['colCount']
-      || changes['selectionKind']
-    ) {
-      this._syncCellState()
-    }
   }
 
   syncCellState() {
@@ -215,7 +238,7 @@ export class TableStructureToolbarComponent implements OnInit, OnChanges, OnDest
   }
   openSubmenu(event: MouseEvent | KeyboardEvent, kind: 'align' | 'color' | 'width' | 'insert', keyboard = false, trigger?: HTMLElement) {
     this.keepSubmenu()
-    this.tooltips?.forEach(tooltip => tooltip.hide())
+    this.tooltips().forEach(tooltip => tooltip.hide())
     if (event.type === 'click' || keyboard) this._consume(event)
     const origin = trigger ?? event.currentTarget as HTMLElement
     if (this.panel !== kind || !this._submenuRef) {

@@ -1,6 +1,6 @@
 import {storeBlockPosition} from '../../framework/modules/object/block-placement/state'
 import {focusAfterImageInsertion} from '../../framework/modules/selection/after-insertion';
-import {ChangeDetectionStrategy, Component, ElementRef, ViewChild} from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core';
 import {
   BaseBlockComponent,
   deriveObjectSizeFromPixels,
@@ -109,7 +109,6 @@ export function deriveInitialImageObjectSize(
       <div class="children-render-container"></div>
     </figure>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ShapeResizerComponent, BcResourcePlaceholderDirective],
   host: {
@@ -247,8 +246,8 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
       : Math.min(this._resizeBasisWidth, this.resizeMaxWidthContainer.clientWidth)
   }
 
-  @ViewChild('imgWrapper')
-  imgWrapper!: ElementRef<HTMLElement>;
+  private readonly _imgWrapperQuery = viewChild<ElementRef<HTMLElement>>('imgWrapper');
+  get imgWrapper(): ElementRef<HTMLElement> { return this._imgWrapperQuery()!; }
 
   protected uploadProgress = 100;
   protected _previewUri = '';

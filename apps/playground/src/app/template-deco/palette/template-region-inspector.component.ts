@@ -1,9 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  Input,
   OnDestroy,
   OnInit,
+  input,
   signal,
 } from '@angular/core'
 import {
@@ -24,7 +24,6 @@ const materials: readonly BundledBlockMaterial[] = [
 
 @Component({
   selector: 'template-region-inspector',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="region-inspector">
@@ -96,7 +95,7 @@ const materials: readonly BundledBlockMaterial[] = [
   `],
 })
 export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
-  @Input({required: true}) doc!: BlockCraftDoc
+  readonly doc = input.required<BlockCraftDoc>()
 
   protected readonly availableMaterials = materials
   protected readonly placeholderBlockId = signal<string | null>(null)
@@ -107,13 +106,14 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
   private readonly subscriptions = new Subscription()
 
   ngOnInit(): void {
+    const doc = this.doc()
     this.subscriptions.add(
-      this.doc.selection.selectionChange$.subscribe(() =>
+      doc.selection.selectionChange$.subscribe(() =>
         this.refreshSelection(),
       ),
     )
     this.subscriptions.add(
-      this.doc.onMetaUpdate$.subscribe(event => {
+      doc.onMetaUpdate$.subscribe(event => {
         const watched = new Set([
           this.placeholderBlockId(),
           this.regionId(),
@@ -156,16 +156,17 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
     flavour: BlockCraft.BlockFlavour,
     event: Event,
   ): void {
+    const doc = this.doc()
     const checked = (event.target as HTMLInputElement).checked
     const region = this.block(this.regionId())
     if (!region) return
     if (!checked) {
-      const containsFlavour = this.doc.model
+      const containsFlavour = doc.model
         .getChildrenIds(region.id)
-        .some(id => this.doc.model.getFlavour(id) === flavour)
+        .some(id => doc.model.getFlavour(id) === flavour)
       if (containsFlavour) {
         ;(event.target as HTMLInputElement).checked = true
-        this.doc.messageService.warn('请先移除区域内该类型的现有内容')
+        doc.messageService.warn('请先移除区域内该类型的现有内容')
         return
       }
     }
@@ -198,7 +199,8 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
   }
 
   private refreshSelection(): void {
-    const selection = this.doc.selection.value
+    const doc = this.doc()
+    const selection = doc.selection.value
     const selectedId = selection?.head.blockId ?? null
     if (!selectedId) {
       let targetRemoved = false
@@ -223,7 +225,7 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
         : null,
     )
 
-    const path = selectedId ? this.doc.model.getPath(selectedId) : null
+    const path = selectedId ? doc.model.getPath(selectedId) : null
     const regionId = [...(path ?? [])].reverse().find(id => {
       const block = this.block(id)
       return block?.flavour === 'render-unit' &&
@@ -239,6 +241,7 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
   }
 
   private refreshValues(): void {
+    const doc = this.doc()
     const placeholder = this.block(this.placeholderBlockId())
     this.placeholderText.set(
       typeof placeholder?.meta['plh'] === 'string'
@@ -253,7 +256,7 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
     const next = new Set<string>()
     if (region) {
       this.availableMaterials.forEach(material => {
-        if (this.doc.canInsertChild(region.id, material.flavour)) {
+        if (doc.canInsertChild(region.id, material.flavour)) {
           next.add(material.flavour)
         }
       })
@@ -262,22 +265,23 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
   }
 
   private supportsPlaceholder(block: BlockCraft.BlockComponent): boolean {
-    return this.doc.isEditable(block)
+    return this.doc().isEditable(block)
   }
 
   private findRegionPlaceholderBlockId(regionId: string): string | null {
-    const pending = [...this.doc.model.getChildrenIds(regionId)]
+    const doc = this.doc()
+    const pending = [...doc.model.getChildrenIds(regionId)]
     while (pending.length) {
       const id = pending.shift()!
       const block = this.block(id)
       if (
         block &&
-        this.doc.isEditable(block) &&
+        doc.isEditable(block) &&
         typeof block.meta['plh'] === 'string'
       ) {
         return block.id
       }
-      pending.push(...this.doc.model.getChildrenIds(id))
+      pending.push(...doc.model.getChildrenIds(id))
     }
     return null
   }
@@ -285,7 +289,7 @@ export class TemplateRegionInspectorComponent implements OnInit, OnDestroy {
   private block(id: string | null): BlockCraft.BlockComponent | null {
     if (!id) return null
     try {
-      return this.doc.getBlockById(id)
+      return this.doc().getBlockById(id)
     } catch {
       return null
     }

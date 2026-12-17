@@ -35,7 +35,7 @@ export function parseArgs(argv) {
     browser: 'chromium',
     workers: 2,
     retries: 0,
-    zoneless: false,
+    zoneless: true,
     only: null,
     skipBuild: false,
     skipUnit: false,
@@ -1046,7 +1046,7 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
       exitCode: res.exitCode,
       durationMs: res.durationMs,
       summary: passed
-        ? `15 入口构建通过 · ${passCount} 项门禁 PASS${warningCount ? ` · ${warningCount} 警告` : ''}`
+        ? `24 入口构建通过 · ${passCount} 项门禁 PASS${warningCount ? ` · ${warningCount} 警告` : ''}`
         : `exit=${res.exitCode}`,
       logFile,
       failures: passed

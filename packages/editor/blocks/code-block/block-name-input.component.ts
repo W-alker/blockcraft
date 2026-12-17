@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EventEmitter, Input, Output, ViewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, input, inject, output, viewChild } from "@angular/core";
 
 @Component({
   selector: "code-block-name-input",
@@ -7,7 +7,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EventEmitte
       <input
         #inputEle
         placeholder="输入代码块名称"
-        [value]="value"
+        [value]="value()"
         (keydown.enter)="$event.preventDefault(); onSubmit()"
         (keydown.escape)="cancel.emit()"
       />
@@ -68,26 +68,26 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EventEmitte
       }
     }
   `],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CodeBlockNameInputComponent {
-  @Input() value = "";
+  public readonly destroyRef = inject(DestroyRef);
 
-  @Output() valueChange = new EventEmitter<string>();
-  @Output() cancel = new EventEmitter<void>();
+  readonly value = input("");
 
-  @ViewChild("inputEle", { read: ElementRef }) inputEle!: ElementRef<HTMLInputElement>;
+  readonly valueChange = output<string>();
+  readonly cancel = output<void>();
 
-  constructor(public readonly destroyRef: DestroyRef) {}
+  readonly inputEle = viewChild<unknown, ElementRef<HTMLInputElement>>("inputEle", { read: ElementRef });
+
 
   focus() {
-    const input = this.inputEle.nativeElement;
+    const input = this.inputEle()!.nativeElement;
     input.focus();
     input.select();
   }
 
   onSubmit() {
-    this.valueChange.emit(this.inputEle.nativeElement.value.trim());
+    this.valueChange.emit(this.inputEle()!.nativeElement.value.trim());
   }
 }

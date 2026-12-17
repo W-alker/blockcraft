@@ -1,12 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  Input,
-  NgZone,
   OnDestroy,
   OnInit,
   computed,
-  inject,
+  effect,
+  input,
   signal,
 } from '@angular/core';
 import type {BlockCraftDoc} from '@ccc/blockcraft';
@@ -157,7 +156,6 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
 
 @Component({
   selector: 'playground-idle-prefetch-debug-console',
-  standalone: true,
   imports: [IdlePrefetchVirtualDocumentComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -758,7 +756,6 @@ export class IdlePrefetchDebugConsoleComponent implements OnInit, OnDestroy {
     return {label: '运行中', tone: 'active'};
   });
 
-  private readonly zone = inject(NgZone);
   private document: BlockCraftDoc | null = null;
   private pollTimer: number | null = null;
   private started = false;
@@ -768,8 +765,10 @@ export class IdlePrefetchDebugConsoleComponent implements OnInit, OnDestroy {
   private latestCapturedKeys: readonly string[] = [];
   private hiddenEventKeys = new Set<string>();
 
-  @Input()
-  set doc(value: BlockCraftDoc | null) {
+  readonly doc = input<BlockCraftDoc | null>(null);
+
+  private readonly _docSync = effect(() => {
+    const value = this.doc();
     if (value === this.document) return;
     this.document = value;
     this.documentGeneration++;
@@ -778,16 +777,14 @@ export class IdlePrefetchDebugConsoleComponent implements OnInit, OnDestroy {
     this.hiddenEventKeys.clear();
     this.focusedRootId.set(null);
     if (this.started) {
-      this.zone.runOutsideAngular(() => this.capture(true));
+      this.capture(true);
     }
-  }
+  });
 
   ngOnInit(): void {
     this.started = true;
-    this.zone.runOutsideAngular(() => {
-      this.capture(true);
-      this.pollTimer = window.setInterval(() => this.capture(), POLL_INTERVAL_MS);
-    });
+    this.capture(true);
+    this.pollTimer = window.setInterval(() => this.capture(), POLL_INTERVAL_MS);
   }
 
   ngOnDestroy(): void {
@@ -814,7 +811,7 @@ export class IdlePrefetchDebugConsoleComponent implements OnInit, OnDestroy {
     const next = !this.paused();
     this.paused.set(next);
     if (!next) {
-      this.zone.runOutsideAngular(() => this.capture());
+      this.capture();
     }
   }
 
@@ -914,7 +911,7 @@ export class IdlePrefetchDebugConsoleComponent implements OnInit, OnDestroy {
   }
 
   private publish(snapshot: IdlePrefetchConsoleSnapshot): void {
-    this.zone.run(() => this.snapshot.set(snapshot));
+    this.snapshot.set(snapshot);
   }
 }
 

@@ -62,7 +62,7 @@ describe("ObjectGroupToolbarComponent", () => {
     fixture.componentRef.setInput('mode', 'ungroup');
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    const state = fixture.componentInstance.toolbarState;
+    const state = fixture.componentInstance.toolbarState();
     host.querySelector<HTMLButtonElement>('[aria-label="布局"]')!.click();
     fixture.detectChanges();
     expect(host.querySelector('.object-format__panel')).not.toBeNull();

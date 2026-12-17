@@ -1,7 +1,7 @@
 import {storeBlockPosition} from './block-placement/state'
 import {BehaviorSubject, Subject} from 'rxjs'
 import {Component} from '@angular/core'
-import {TestBed, fakeAsync, flushMicrotasks, tick} from '@angular/core/testing'
+import {TestBed} from '@angular/core/testing'
 import {ORIGIN_NO_RECORD} from '../../doc/origins'
 import {
   BLOCK_OBJECT_LAYOUT_OPTIONS,
@@ -219,7 +219,6 @@ function makeHarness() {
     virtualization: {
       acquireBlockViewLease: jasmine.createSpy('acquireBlockViewLease').and.returnValue(releaseLease),
     },
-    ngZone: {runOutsideAngular: (fn: () => void) => fn()},
     afterInit: (fn: (root: {hostElement: HTMLElement}) => void) =>
       fn({hostElement: container}),
   }
@@ -399,7 +398,6 @@ function makeRootLayoutNormalizationHarness() {
     onDestroy$: new Subject<void>(),
     onChildrenUpdate$: new Subject<any>(),
     onPropsUpdate$: new Subject<any>(),
-    ngZone: {runOutsideAngular: (fn: () => void) => fn()},
     afterInit: (fn: (root: {hostElement: HTMLElement}) => void) =>
       fn({hostElement: host}),
     logger: {warn: jasmine.createSpy('warn')},
@@ -547,7 +545,6 @@ function makeStackHarness() {
     readonlyManager,
     readonlySwitch$: new BehaviorSubject(false),
     onDestroy$: new Subject<void>(),
-    ngZone: {runOutsideAngular: (fn: () => void) => fn()},
     afterInit: (fn: (root: {hostElement: HTMLElement}) => void) =>
       fn({hostElement: host}),
     logger: {warn: jasmine.createSpy('warn')},
@@ -571,47 +568,79 @@ function makeStackHarness() {
   }
 }
 
+async function drainMicrotasks(turns = 4) {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve()
+  }
+}
+
+function createAnimationFrameQueue() {
+  let nextFrameId = 1
+  const frames = new Map<number, FrameRequestCallback>()
+  spyOn(window, 'requestAnimationFrame').and.callFake((callback: FrameRequestCallback) => {
+    const id = nextFrameId++
+    frames.set(id, callback)
+    return id
+  })
+  spyOn(window, 'cancelAnimationFrame').and.callFake((id: number) => {
+    frames.delete(id)
+  })
+  return {
+    flush(count = 1) {
+      for (let step = 0; step < count; step++) {
+        const queued = [...frames.entries()]
+        frames.clear()
+        queued.forEach(([, callback]) => callback(16 * (step + 1)))
+      }
+    },
+  }
+}
+
 describe('BlockPlacementManager', () => {
-  it('normalizes legacy and duplicate root layouts without user undo', fakeAsync(() => {
+  it('normalizes legacy and duplicate root layouts without user undo', async () => {
     const {childrenById, crud, host, manager} =
       makeRootLayoutNormalizationHarness()
 
-    flushMicrotasks()
+    try {
+      await drainMicrotasks()
 
-    expect(childrenById.get('root')?.toArray()).toEqual([
-      'flow',
-      'malformed-relative',
-      'layout-a',
-    ])
-    expect(childrenById.get('layout-a')?.toArray()).toEqual([
-      'absolute-2',
-      'legacy-absolute',
-    ])
-    expect(childrenById.has('layout-b')).toBeFalse()
-    expect(crud.transact).toHaveBeenCalledWith(
-      jasmine.any(Function),
-      ORIGIN_NO_RECORD,
-    )
-    expect(crud.deleteBlockById).toHaveBeenCalledOnceWith('layout-b')
+      expect(childrenById.get('root')?.toArray()).toEqual([
+        'flow',
+        'malformed-relative',
+        'layout-a',
+      ])
+      expect(childrenById.get('layout-a')?.toArray()).toEqual([
+        'absolute-2',
+        'legacy-absolute',
+      ])
+      expect(childrenById.has('layout-b')).toBeFalse()
+      expect(crud.transact).toHaveBeenCalledWith(
+        jasmine.any(Function),
+        ORIGIN_NO_RECORD,
+      )
+      expect(crud.deleteBlockById).toHaveBeenCalledOnceWith('layout-b')
+    } finally {
+      manager.destroy()
+      host.remove()
+    }
+  })
 
-    manager.destroy()
-    host.remove()
-  }))
-
-  it('never allows a gap cursor on the root placement layout', fakeAsync(() => {
+  it('never allows a gap cursor on the root placement layout', async () => {
     const {host, manager} = makeRootLayoutNormalizationHarness()
 
-    flushMicrotasks()
+    try {
+      await drainMicrotasks()
 
-    expect(manager.allowsGapCursor('layout-a')).toBeFalse()
-    expect(manager.allowsGapCursor({
-      id: 'detached-layout-view',
-      flavour: 'placement-layout',
-    } as any)).toBeFalse()
-
-    manager.destroy()
-    host.remove()
-  }))
+      expect(manager.allowsGapCursor('layout-a')).toBeFalse()
+      expect(manager.allowsGapCursor({
+        id: 'detached-layout-view',
+        flavour: 'placement-layout',
+      } as any)).toBeFalse()
+    } finally {
+      manager.destroy()
+      host.remove()
+    }
+  })
 
   it('quantizes committed coordinates without losing the untouched axis', () => {
     const {manager, setAbsolute, block, props, host} = makeHarness()
@@ -872,7 +901,6 @@ describe('BlockPlacementManager', () => {
       onDestroy$: new Subject<void>(),
       onChildrenUpdate$: new Subject<any>(),
       onPropsUpdate$: new Subject<any>(),
-      ngZone: {runOutsideAngular: (fn: () => void) => fn()},
       afterInit: (fn: (root: {hostElement: HTMLElement}) => void) =>
         fn({hostElement: rootHost}),
       selection: {
@@ -1462,7 +1490,8 @@ describe('BlockPlacementManager', () => {
     expect(restored[1].getAttribute('data-block-gap-side')).toBe('after')
   })
 
-  it('resyncs block gap DOM after a structural placement transition', fakeAsync(() => {
+  it('resyncs block gap DOM after a structural placement transition', () => {
+    const frames = createAnimationFrameQueue()
     const host = document.createElement('div')
     const allowsGapCursor = jasmine.createSpy('allowsGapCursor')
       .and.returnValue(false)
@@ -1489,21 +1518,24 @@ describe('BlockPlacementManager', () => {
       },
     })
 
-    ;(block as any)._bindBlockGapSpaces()
-    tick(17)
-    expect(host.querySelectorAll(
-      ':scope > [data-block-zero-space="true"]',
-    ).length).toBe(0)
+    try {
+      ;(block as any)._bindBlockGapSpaces()
+      frames.flush()
+      expect(host.querySelectorAll(
+        ':scope > [data-block-zero-space="true"]',
+      ).length).toBe(0)
 
-    allowsGapCursor.and.returnValue(true)
-    onPropsChange.next(new Map([['position', {}]]))
-    tick(17)
+      allowsGapCursor.and.returnValue(true)
+      onPropsChange.next(new Map([['position', {}]]))
+      frames.flush()
 
-    expect(host.querySelectorAll(
-      ':scope > [data-block-zero-space="true"]',
-    ).length).toBe(2)
-    ;(block as any)._blockGapSub.unsubscribe()
-  }))
+      expect(host.querySelectorAll(
+        ':scope > [data-block-zero-space="true"]',
+      ).length).toBe(2)
+    } finally {
+      ;(block as any)._blockGapSub?.unsubscribe()
+    }
+  })
 
   it('does not mount gap DOM on placement-layout', () => {
     const host = document.createElement('div')

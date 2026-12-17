@@ -1,5 +1,5 @@
 import {readInlineTextFill} from '../../framework/block-std/inline/text-fill';
-import {NgZone} from '@angular/core';
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {positionObjectToolbar} from './object-toolbar-position';
 import {OBJECT_TOOLBAR_INTERACTION, GROUP_TOOLBAR_INTERACTION} from './interaction-config'
 export {OBJECT_TOOLBAR_INTERACTION, GROUP_TOOLBAR_INTERACTION} from './interaction-config'
@@ -313,7 +313,7 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
       this.overlayRef &&
       this.toolbarKind === "format" &&
       this.activeIds.join("\u0000") === key &&
-      this.component?.groupSelection === groupSelection &&
+      this.component?.groupSelection() === groupSelection &&
       this.editingContents === editingContents
     ) {
       this.componentState(state);
@@ -365,17 +365,17 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
       this.resolveSupportedObjectLayouts(state.blockIds),
     );
     toolbar.componentRef.setInput("groupSelection", groupSelection);
-    toolbar.componentRef.instance.animationConfirm.pipe(takeUntil(this.close$)).subscribe(() => {
+    outputToObservable(toolbar.componentRef.instance.animationConfirm).pipe(takeUntil(this.close$)).subscribe(() => {
       this.close();
       this.doc.selection.blur();
     });
-    toolbar.componentRef.instance.action
+    outputToObservable(toolbar.componentRef.instance.action)
       .pipe(takeUntil(this.close$))
       .subscribe((action) => void this.handleAction(action));
-    toolbar.componentRef.instance.textColorOpenChange
+    outputToObservable(toolbar.componentRef.instance.textColorOpenChange)
       .pipe(takeUntil(this.close$))
       .subscribe(open => this.handleTextColorOpen(open));
-    toolbar.componentRef.instance.panelChange
+    outputToObservable(toolbar.componentRef.instance.panelChange)
       .pipe(takeUntil(this.close$))
       .subscribe(() => {
         // Animation settings can grow past the visible part of the document
@@ -385,7 +385,7 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
           : this.doc.scrollContainer ?? undefined;
         this.scheduleToolbarPositionUpdate();
       });
-    this.updateToolbarPosition = positionObjectToolbar({zone: this.doc.injector.get(NgZone), ...toolbar, origin: surface, boundary: this.doc.scrollContainer ?? undefined, close$: this.close$, gap: TOOLBAR_GAP});
+    this.updateToolbarPosition = positionObjectToolbar({...toolbar, origin: surface, boundary: this.doc.scrollContainer ?? undefined, close$: this.close$, gap: TOOLBAR_GAP});
     this.watchProps(state.blockIds);
     this.refreshTextColor(state);
   }
@@ -1158,14 +1158,14 @@ export class ObjectFormatToolbarPlugin extends DocPlugin {
     toolbar.componentRef.setInput("objectLayout", state.objectLayout);
     toolbar.componentRef.setInput("canMoveForward", state.canMoveForward);
     toolbar.componentRef.setInput("canMoveBackward", state.canMoveBackward);
-    toolbar.componentRef.instance.action
+    outputToObservable(toolbar.componentRef.instance.action)
       .pipe(takeUntil(this.close$))
       .subscribe((action) => this.handleGroupAction(action, state.blockIds));
-    toolbar.componentRef.instance.panelChange
+    outputToObservable(toolbar.componentRef.instance.panelChange)
       .pipe(takeUntil(this.close$))
       .subscribe(() => this.scheduleToolbarPositionUpdate());
     if (state.mode === 'ungroup') {
-      this.updateToolbarPosition = positionObjectToolbar({zone: this.doc.injector.get(NgZone), ...toolbar,
+      this.updateToolbarPosition = positionObjectToolbar({...toolbar,
         origin: state.anchor, boundary: this.doc.scrollContainer ?? undefined, close$: this.close$, gap: TOOLBAR_GAP});
       this.watchProps(state.blockIds);
     } else {

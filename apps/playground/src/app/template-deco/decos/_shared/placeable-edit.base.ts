@@ -1,4 +1,4 @@
-import { Component, HostBinding, HostListener, inject } from '@angular/core'
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { NoEditableBlockNative } from '@ccc/blockcraft'
 import { PlaceableProps } from '../../core/placement'
 import { ActiveDecoService } from '../../core/active-deco.service'
@@ -25,7 +25,15 @@ const EDIT_PASS_THROUGH = `block-resizer, button, a, input, textarea, select, [d
  * 与 logo 旧接线语义一致，框架仍能看到这次按下。
  * 必须是 @Component（空模板、不直接使用）而非 @Directive（NG0903 只在运行时炸）——同 PlaceableDecoBase。
  */
-@Component({ selector: 'placeable-edit-base', template: ``, standalone: true })
+@Component({
+  selector: 'placeable-edit-base',
+  template: ``,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.cursor]': 'hostCursor',
+    '(pointerdown)': 'onPlaceablePointerdown($event)',
+  },
+})
 export abstract class PlaceableEditBase<M extends NoEditableBlockNative & { props: PlaceableProps }> extends PlaceableDecoBase<M> {
   private readonly activeDeco = inject(ActiveDecoService)//选中物料 广播流 物料属性控制
 
@@ -33,12 +41,11 @@ export abstract class PlaceableEditBase<M extends NoEditableBlockNative & { prop
    * 可拖提示（✥ move 光标）：有效块锁同样要去掉移动提示；只看 doc.isReadonly 会让冻结物料仍显示可拖，
    * 且松手才由写入守卫抛错。内部交互控件（按钮/手柄/选图卡）继续用自己的 cursor 覆盖。
    */
-  @HostBinding('style.cursor') get hostCursor(): string { return this.isReadonly ? 'default' : 'move' }
+  get hostCursor(): string { return this.isReadonly ? 'default' : 'move' }
 
   // 点身 → 设为当前物料（面板读它，走 id 通道，不走框架 selection）→ 起拖；只点不拖 = 仅选中
-  @HostListener('pointerdown', ['$event'])
   onPlaceablePointerdown(ev: PointerEvent): void {
-    this.activeDeco.set(this.id)                       // 监听本身在 zone 内：面板 靠这轮变更检测点亮
+    this.activeDeco.set(this.id)                       // 广播选中态，面板订阅后自动刷新
     // 先选中、再判断交互放行：空 logo 的整个可见卡片都带 data-deco-nodrag，若先 return，
     // 冻结后就没有任何可点击区域能打开面板解锁。按钮/输入仍只是不启动拖拽，不影响其原生行为。
     if ((ev.target as Element | null)?.closest?.(EDIT_PASS_THROUGH)) return

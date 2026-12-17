@@ -9,9 +9,8 @@ import {
   Component,
   ElementRef,
   inject,
-  NgZone,
   signal,
-  ViewChild,
+  viewChild,
 } from '@angular/core'
 import {Subscription} from 'rxjs'
 import {
@@ -68,7 +67,6 @@ const shapeRotationTransform = (rotation: unknown): string => {
 
 @Component({
   selector: 'div.shape-block',
-  standalone: true,
   imports: [
     ObjectEdgeControlsComponent,
     ShapeAdjustmentEditorComponent,
@@ -324,18 +322,14 @@ const shapeRotationTransform = (rotation: unknown): string => {
 export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
   protected readonly resizeCalculator = calculateFormattedObjectResize
   protected readonly resolveObjectTextFontFamily = resolveObjectTextFontFamily
-  private readonly _ngZone = inject(NgZone)
   private readonly _pointEditing = signal(false)
   private _pointEditingSubscriptions?: Subscription
 
-  @ViewChild('shapeShell', {read: ElementRef})
-  private readonly _shapeShell?: ElementRef<HTMLElement>
+  private readonly _shapeShell = viewChild<unknown, ElementRef<HTMLElement>>('shapeShell', { read: ElementRef })
 
-  @ViewChild('shapeGeometry', {read: ElementRef})
-  private readonly _shapeGeometry?: ElementRef<SVGSVGElement>
+  private readonly _shapeGeometry = viewChild<unknown, ElementRef<SVGSVGElement>>('shapeGeometry', { read: ElementRef })
 
-  @ViewChild('shapeTextFrame', {read: ElementRef})
-  private readonly _shapeTextFrame?: ElementRef<HTMLElement>
+  private readonly _shapeTextFrame = viewChild<unknown, ElementRef<HTMLElement>>('shapeTextFrame', { read: ElementRef })
   private _autoFitObserver?: MutationObserver
   private _autoFitResizeObserver?: ResizeObserver
   private _autoFitFrame: number | null = null
@@ -343,25 +337,23 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
 
   override ngAfterViewInit(): void {
     super.ngAfterViewInit()
-    const content = this._shapeTextFrame?.nativeElement
+    const content = this._shapeTextFrame()?.nativeElement
     const ownerWindow = content?.ownerDocument.defaultView
     if (!content || !ownerWindow?.MutationObserver) return
-    this._ngZone.runOutsideAngular(() => {
-      this._autoFitObserver = new ownerWindow.MutationObserver(() =>
-        this._scheduleAutoFit(),
-      )
-      this._autoFitObserver.observe(content, {
-        childList: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ['style', 'class'],
-        subtree: true,
-      })
-      if (ownerWindow.ResizeObserver) {
-        this._autoFitResizeObserver = new ownerWindow.ResizeObserver(() => this._scheduleAutoFit())
-        this._autoFitResizeObserver.observe(content)
-      }
+    this._autoFitObserver = new ownerWindow.MutationObserver(() =>
+      this._scheduleAutoFit(),
+    )
+    this._autoFitObserver.observe(content, {
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['style', 'class'],
+      subtree: true,
     })
+    if (ownerWindow.ResizeObserver) {
+      this._autoFitResizeObserver = new ownerWindow.ResizeObserver(() => this._scheduleAutoFit())
+      this._autoFitResizeObserver.observe(content)
+    }
     const propsSubscription = this.onPropsChange.subscribe(() => this._scheduleAutoFit())
     const unregisterPreview = registerObjectResizePreview(this, paused => {
       this._groupResizePaused = paused
@@ -649,10 +641,10 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
   private _scheduleAutoFit(): void {
     if (this._autoFitFrame !== null || this._groupResizePaused || this.isReadonly ||
       this.shapeFormat.textFrame!.autoFit !== 'resize-shape') return
-    const content = this._shapeTextFrame?.nativeElement
+    const content = this._shapeTextFrame()?.nativeElement
     const ownerWindow = content?.ownerDocument.defaultView
     if (!content || !ownerWindow) return
-    this._ngZone.runOutsideAngular(() => this._autoFitFrame = ownerWindow.requestAnimationFrame(() => {
+    this._autoFitFrame = ownerWindow.requestAnimationFrame(() => {
       this._autoFitFrame = null
       const frame = this.shapeFormat.textFrame!
       if (this._groupResizePaused || this.isReadonly || !content.isConnected || !content.getClientRects().length ||
@@ -670,7 +662,7 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
       // Insets scale with the outer shape. Adding just the overflow would leave
       // part of the text clipped again in ellipses, arrows and callouts.
       const growth = Math.ceil(overflow / availableFraction)
-      const surface = this._shapeShell?.nativeElement
+      const surface = this._shapeShell()?.nativeElement
       if (!surface) return
       // Flow objects can be clamped to their content column. Derive the needed
       // size from the rendered frame so a capped width cannot grow every RAF.
@@ -681,7 +673,7 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
           ? {width: size}
           : {height: size})
       }, ORIGIN_NO_RECORD)
-    }))
+    })
   }
 
   get verticalJustify(): 'flex-start' | 'center' | 'flex-end' {
@@ -739,7 +731,7 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
       })
     }
     this.doc.placement.updateObjectGeometry(this, next)
-    const shell = this._shapeShell?.nativeElement
+    const shell = this._shapeShell?.()?.nativeElement
     if (shell) {
       shell.style.transform = shapeRotationTransform(current.rotation)
     }
@@ -748,7 +740,7 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
   onRotateCommit(event: ShapeRotateCommit): void {
     if (this.isReadonly) return
     this.doc.placement.updateObjectGeometry(this, {rotation: event.rotation})
-    const shell = this._shapeShell?.nativeElement
+    const shell = this._shapeShell?.()?.nativeElement
     if (shell) {
       shell.style.transform = shapeRotationTransform(event.rotation)
     }
@@ -764,7 +756,7 @@ export class ShapeBlockComponent extends BaseBlockComponent<ShapeBlockModel> {
       ? customGeometry === serializeCustomShapeGeometry(props.customGeometry)
       : this.props.customGeometry == null) return
     if (this.doc.placement.updateObjectGeometry(this, {customGeometry: customGeometry ?? null}) === false) return
-    const svg = this._shapeGeometry?.nativeElement
+    const svg = this._shapeGeometry?.()?.nativeElement
     if (svg) svg.setAttribute('viewBox', `0 0 ${geometry.width} ${geometry.height}`)
   }
 

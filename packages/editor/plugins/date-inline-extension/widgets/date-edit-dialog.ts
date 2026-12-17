@@ -1,11 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  Output,
   computed,
-  signal,
+  input,
+  linkedSignal,
+  output,
 } from '@angular/core'
 import {
   CsButtonComponent,
@@ -38,7 +37,6 @@ export interface InlineDateEditResult {
  */
 @Component({
   selector: 'div.bc-inline-date-dialog',
-  standalone: true,
   imports: [
     CsButtonComponent,
     CsDateTimePickerComponent,
@@ -121,21 +119,17 @@ export interface InlineDateEditResult {
   `],
 })
 export class InlineDateEditDialog {
-  @Input({required: true})
-  set value(v: string) {
-    this.draftValue.set(v)
-  }
+  readonly value = input.required<string>()
+  readonly format = input.required<string>()
 
-  @Input({required: true})
-  set format(v: string) {
-    this.draftFormat.set(isInlineDateFormat(v) ? v : DEFAULT_INLINE_DATE_FORMAT)
-  }
+  readonly close = output<void>()
+  readonly update = output<InlineDateEditResult>()
 
-  @Output() close = new EventEmitter<void>()
-  @Output() update = new EventEmitter<InlineDateEditResult>()
-
-  protected readonly draftValue = signal('')
-  protected readonly draftFormat = signal<string>(DEFAULT_INLINE_DATE_FORMAT)
+  protected readonly draftValue = linkedSignal(() => this.value())
+  protected readonly draftFormat = linkedSignal<string>(() => {
+    const f = this.format()
+    return isInlineDateFormat(f) ? f : DEFAULT_INLINE_DATE_FORMAT
+  })
 
   /** 坏数据落到这里也要有个能选的起点，否则日历面板整个不可用。 */
   protected readonly draftDate = computed(

@@ -1,4 +1,3 @@
-import {NgZone} from '@angular/core';
 import {FlexibleConnectedPositionStrategy, type ConnectedPosition, type OverlayRef} from '@angular/cdk/overlay';
 import {type Observable, Subscription, take} from 'rxjs';
 import {getPositionWithOffset} from '../../framework/angular/overlay.service';
@@ -15,7 +14,6 @@ const style = (element: HTMLElement, key: string, value: string) => {
 
 /** Rail-only CDK geometry. Secondary cards remain in the owner's DOM/focus boundary. */
 export function positionObjectToolbar(options: {
-  zone?: NgZone;
   overlayRef: OverlayRef;
   updatePosition: () => void;
   origin: HTMLElement;
@@ -24,7 +22,6 @@ export function positionObjectToolbar(options: {
   close$: Observable<unknown>;
   gap?: number;
 }): () => void {
-  const setup = (): (() => void) => {
   const {overlayRef, origin, close$} = options;
   const strategy = overlayRef.getConfig().positionStrategy;
   const view = origin.ownerDocument.defaultView;
@@ -73,14 +70,10 @@ export function positionObjectToolbar(options: {
   };
   const schedule = () => {
     if (disposed || frame !== undefined) return;
-    const scheduleFrame = () => {
-      frame = view.requestAnimationFrame(() => {
-        frame = undefined;
-        if (position() && !disposed) reveal();
-      });
-    };
-    if (options.zone) options.zone.runOutsideAngular(scheduleFrame);
-    else scheduleFrame();
+    frame = view.requestAnimationFrame(() => {
+      frame = undefined;
+      if (position() && !disposed) reveal();
+    });
   };
   const panelObserver = new ResizeObserver(schedule);
   const position = (): boolean => {
@@ -222,6 +215,4 @@ export function positionObjectToolbar(options: {
   }));
   schedule();
   return schedule;
-  };
-  return options.zone ? options.zone.runOutsideAngular(setup) : setup();
 }

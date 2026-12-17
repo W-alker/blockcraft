@@ -6,7 +6,6 @@ import {TableRowBlockModel} from "./index";
   selector: 'tr.table-row-block',
   template: `
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     // '[style.height.px]': 'props.height',

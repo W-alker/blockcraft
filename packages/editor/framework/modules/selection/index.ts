@@ -1026,7 +1026,7 @@ export class SelectionManager {
 
   private _setPrimaryPointerDown(active: boolean): void {
     this._primaryPointerDown = active
-    const host = this._primaryPointerHost ?? this.doc.root?.hostElement ?? null
+    const host = this._primaryPointerHost ?? (this.doc.isInitialized ? this.doc.root?.hostElement : null) ?? null
     if (active) {
       host?.setAttribute?.(POINTER_SELECTING_ATTR, '')
       if (!this._primaryPointerMoveCleanup) {

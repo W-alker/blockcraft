@@ -1,10 +1,9 @@
-import type {NgZone} from '@angular/core'
+import {Injector, runInInjectionContext} from '@angular/core'
 import {ShapeResizerComponent} from './shape-resizer.component'
 
 describe('Shape resizer availability', () => {
   it('cancels when resizeStart synchronously disables resizing, without capturing later events', () => {
-    const outside = jasmine.createSpy('runOutsideAngular').and.callFake((callback: () => void) => callback())
-    const resizer = new ShapeResizerComponent({run: (callback: () => void) => callback(), runOutsideAngular: outside} as unknown as NgZone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '100px'
     target.style.height = '60px'
@@ -23,7 +22,6 @@ describe('Shape resizer availability', () => {
       handle.dispatchEvent(new PointerEvent('pointerdown', {pointerId: 1, button: 0, clientX: 100}))
       window.dispatchEvent(new PointerEvent('pointermove', {pointerId: 1, clientX: 150}))
       window.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, clientX: 150}))
-      expect(outside).not.toHaveBeenCalled()
       expect(commit).not.toHaveBeenCalled()
       expect(end).toHaveBeenCalledTimes(1)
       expect(target.style.width).toBe('100px')

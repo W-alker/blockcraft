@@ -1,5 +1,6 @@
 import type { OverlayRef } from '@angular/cdk/overlay';
 import type { ComponentRef } from '@angular/core';
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import { fromEvent, merge, skip, Subject, takeUntil } from 'rxjs';
 import { getPositionWithOffset } from '../../framework';
 import { getElementVisualRect } from '../../framework/utils/visual-rect';
@@ -265,39 +266,39 @@ export class TableEdgeUiController {
     componentRef.changeDetectorRef.detectChanges();
     this.context.rowBarComponent = componentRef.instance.rowBar;
     this.context.colBarComponent = componentRef.instance.colBar;
-    componentRef.instance.controllerMenuOpenChange
-      ?.pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$)))
-      .subscribe(open => this.onControllerMenuOpenChange(open));
-    this.context.doc.ngZone.runOutsideAngular(() => {
-      fromEvent(this.context.hostElement.ownerDocument, 'scroll', { capture: true })
-        .pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
-          const target = event.target;
-          if (!(target instanceof Node) || !(target === this.context.hostElement.ownerDocument || target.contains(this.context.hostElement) || this.context.hostElement.contains(target)))
-            return;
-          this.hoverVisible = false;
-          this.scheduleRefresh();
-        });
-      fromEvent(this.context.hostElement.ownerDocument.defaultView!, 'resize').pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(() => this.scheduleRefresh());
-      this.context.doc.viewScale?.change$?.pipe(skip(1), takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(() => this.scheduleRefresh());
-      fromEvent<MouseEvent>(this.context.hostElement.ownerDocument, 'mousedown', { capture: true }).pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
-        const target = event.target as Element | null;
-        if (!this.menuOpen || target?.closest?.('bc-table-edge-controls,table-structure-toolbar,table-structure-submenu,bc-color-picker,.cs-dropdown-menu,.cs-color-picker-panel'))
+    if (componentRef.instance.controllerMenuOpenChange) {
+      outputToObservable(componentRef.instance.controllerMenuOpenChange)
+        .pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$)))
+        .subscribe(open => this.onControllerMenuOpenChange(open));
+    }
+    fromEvent(this.context.hostElement.ownerDocument, 'scroll', { capture: true })
+      .pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
+        const target = event.target;
+        if (!(target instanceof Node) || !(target === this.context.hostElement.ownerDocument || target.contains(this.context.hostElement) || this.context.hostElement.contains(target)))
           return;
+        this.hoverVisible = false;
+        this.scheduleRefresh();
+      });
+    fromEvent(this.context.hostElement.ownerDocument.defaultView!, 'resize').pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(() => this.scheduleRefresh());
+    this.context.doc.viewScale?.change$?.pipe(skip(1), takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(() => this.scheduleRefresh());
+    fromEvent<MouseEvent>(this.context.hostElement.ownerDocument, 'mousedown', { capture: true }).pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
+      const target = event.target as Element | null;
+      if (!this.menuOpen || target?.closest?.('bc-table-edge-controls,table-structure-toolbar,table-structure-submenu,bc-color-picker,.cs-dropdown-menu,.cs-color-picker-panel'))
+        return;
+      this.menuOpen = false;
+      this.disposeToolbar();
+      this.scheduleRefresh();
+    });
+    fromEvent<KeyboardEvent>(this.context.hostElement.ownerDocument, 'keydown', { capture: true }).pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
+      if (event.key === 'Escape' && this.menuOpen) {
+        if (this.toolbarRef?.instance.closeSubmenuFromEscape()) { event.preventDefault(); event.stopPropagation(); return }
+        event.preventDefault();
+        event.stopPropagation();
         this.menuOpen = false;
         this.disposeToolbar();
         this.scheduleRefresh();
-      });
-      fromEvent<KeyboardEvent>(this.context.hostElement.ownerDocument, 'keydown', { capture: true }).pipe(takeUntil(merge(this._closeEdges$, this.context.onDestroy$))).subscribe(event => {
-        if (event.key === 'Escape' && this.menuOpen) {
-          if (this.toolbarRef?.instance.closeSubmenuFromEscape()) { event.preventDefault(); event.stopPropagation(); return }
-          event.preventDefault();
-          event.stopPropagation();
-          this.menuOpen = false;
-          this.disposeToolbar();
-          this.scheduleRefresh();
-          this._edgeRef?.location.nativeElement.querySelector('.cell-dot')?.focus({ preventScroll: true });
-        }
-      });
+        this._edgeRef?.location.nativeElement.querySelector('.cell-dot')?.focus({ preventScroll: true });
+      }
     });
     return componentRef;
   }

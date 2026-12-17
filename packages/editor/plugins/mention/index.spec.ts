@@ -1,5 +1,10 @@
-import {fakeAsync, flushMicrotasks} from "@angular/core/testing";
 import {MentionPlugin} from "./index";
+
+async function flushMicrotasks(turns = 4): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
 
 describe("MentionPlugin async cursor restore", () => {
   let originalScheduler: unknown;
@@ -34,26 +39,26 @@ describe("MentionPlugin async cursor restore", () => {
     }
   });
 
-  it("restores the cursor when the mention block is still alive", fakeAsync(() => {
+  it("restores the cursor when the mention block is still alive", async () => {
     const block = {id: "p1"};
     const {plugin, doc} = createPlugin(block);
 
     (plugin as any)._setCursorAtWhenBlockAlive(block, 2);
-    flushMicrotasks();
+    await flushMicrotasks();
 
     expect(doc.selection.setCursorAt).toHaveBeenCalledOnceWith(block, 2);
-  }));
+  });
 
-  it("skips cursor restore when the mention block was deleted", fakeAsync(() => {
+  it("skips cursor restore when the mention block was deleted", async () => {
     const block = {id: "p1"};
     const {plugin, doc} = createPlugin(block);
     doc.vm.get.and.returnValue(undefined);
 
     (plugin as any)._setCursorAtWhenBlockAlive(block, 2);
-    flushMicrotasks();
+    await flushMicrotasks();
 
     expect(doc.selection.setCursorAt).not.toHaveBeenCalled();
-  }));
+  });
 });
 
 describe("MentionPlugin selection liveness", () => {

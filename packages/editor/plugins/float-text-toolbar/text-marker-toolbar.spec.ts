@@ -1,4 +1,4 @@
-import {fakeAsync, TestBed, tick} from '@angular/core/testing'
+import {TestBed} from '@angular/core/testing'
 import {By} from '@angular/platform-browser'
 import {Subject, Subscription, filter, take, takeUntil} from 'rxjs'
 import {BcOverlayTriggerDirective, BUILTIN_BG_COLOR_LIST, BUILTIN_COLOR_LIST} from '../../components'
@@ -173,6 +173,16 @@ function createHarness() {
 }
 
 describe('TextMarkerPlugin overlay lifecycle', () => {
+  const withFakeClock = (fn: () => void) => () => {
+    jasmine.clock().install()
+    jasmine.clock().mockDate()
+    try {
+      fn()
+    } finally {
+      jasmine.clock().uninstall()
+    }
+  }
+
   let harness: ReturnType<typeof createHarness>
 
   beforeEach(() => { harness = createHarness() })
@@ -187,10 +197,10 @@ describe('TextMarkerPlugin overlay lifecycle', () => {
     expect(session.componentRef.setInput).toHaveBeenCalledWith('colorOnly', true)
   })
 
-  it('closes when the final selected range changes and can reopen', fakeAsync(() => {
+  it('closes when the final selected range changes and can reopen', withFakeClock(() => {
     const session = harness.open()
     harness.select(harness.makeSelection(1, 7))
-    tick(0)
+    jasmine.clock().tick(0)
     harness.expectClosed(session)
     const next = harness.open()
     expect(harness.sessions.length).toBe(2)
@@ -198,41 +208,41 @@ describe('TextMarkerPlugin overlay lifecycle', () => {
     expect(next.close$).not.toBe(session.close$)
   }))
 
-  it('keeps the overlay through same-task null and equivalent range restoration during coloring', fakeAsync(() => {
+  it('keeps the overlay through same-task null and equivalent range restoration during coloring', withFakeClock(() => {
     const session = harness.open()
     harness.select(null)
     harness.owner.onTextChange.next({op: [{retain: 5, attributes: {'s:color': 'red'}}], tr: {local: true}})
     harness.select(harness.makeSelection())
-    tick(0)
+    jasmine.clock().tick(0)
     expect(session.closed).toBeFalse()
     expect(session.overlayRef.dispose).not.toHaveBeenCalled()
     expect(harness.sessions.length).toBe(1)
   }))
 
-  it('closes when null remains the final selection', fakeAsync(() => {
+  it('closes when null remains the final selection', withFakeClock(() => {
     const session = harness.open()
     harness.select(null)
-    tick(0)
+    jasmine.clock().tick(0)
     harness.expectClosed(session)
   }))
 
-  it('closes for a caret or a range moved into another block', fakeAsync(() => {
+  it('closes for a caret or a range moved into another block', withFakeClock(() => {
     const first = harness.open()
     harness.select(harness.makeSelection(3, 3))
-    tick(0)
+    jasmine.clock().tick(0)
     harness.expectClosed(first)
     harness.select(harness.makeSelection())
     const second = harness.open()
     harness.select(harness.makeSelection(0, 5, harness.other))
-    tick(0)
+    jasmine.clock().tick(0)
     harness.expectClosed(second)
   }))
 
-  it('closes when the selected block becomes stale even if endpoints are unchanged', fakeAsync(() => {
+  it('closes when the selected block becomes stale even if endpoints are unchanged', withFakeClock(() => {
     const session = harness.open()
     harness.liveIds.delete(harness.owner.id)
     harness.select(harness.makeSelection())
-    tick(0)
+    jasmine.clock().tick(0)
     harness.expectClosed(session)
   }))
 
@@ -383,10 +393,10 @@ describe('TextMarkerPlugin overlay lifecycle', () => {
     expect(harness.sessions.length).toBe(2)
   })
 
-  it('does not let a delayed old-session callback close or detach the new overlay', fakeAsync(() => {
+  it('does not let a delayed old-session callback close or detach the new overlay', withFakeClock(() => {
     const previous = harness.open()
     harness.select(harness.makeSelection(1, 6))
-    tick(0)
+    jasmine.clock().tick(0)
     harness.expectClosed(previous)
     const current = harness.open()
     previous.onDestroy?.()
@@ -399,18 +409,18 @@ describe('TextMarkerPlugin overlay lifecycle', () => {
     harness.expectClosed(current)
   }))
 
-  it('destroys the active session and removes every listener and pending range check', fakeAsync(() => {
+  it('destroys the active session and removes every listener and pending range check', withFakeClock(() => {
     const session = harness.open()
     harness.select(harness.makeSelection(1, 6))
     harness.plugin.destroy()
-    tick(0)
+    jasmine.clock().tick(0)
     harness.expectClosed(session)
     expect(harness.registrations.length).toBeGreaterThan(0)
     expect(harness.registrations.every(item => item.removed)).toBeTrue()
     harness.select(harness.makeSelection())
     harness.owner.onTextChange.next({op: [{insert: 'later'}], tr: {local: true}})
     harness.readonly$.next(true)
-    tick(0)
+    jasmine.clock().tick(0)
     expect(harness.sessions.length).toBe(1)
   }))
 })

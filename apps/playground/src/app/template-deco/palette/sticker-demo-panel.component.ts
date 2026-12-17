@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, Input, OnDestroy, OnInit, signal} from '@angular/core'
+import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, input, signal} from '@angular/core'
 import {
   BlockCraftDoc,
   STICKER_PRESETS,
@@ -12,7 +12,6 @@ import {resolveContentInsertionTarget} from './content-block-insertion'
 
 @Component({
   selector: 'sticker-demo-panel',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="stickers">
@@ -75,15 +74,16 @@ import {resolveContentInsertionTarget} from './content-block-insertion'
   `],
 })
 export class StickerDemoPanelComponent implements OnInit, OnDestroy {
-  @Input({required: true}) doc!: BlockCraftDoc
+  readonly doc = input.required<BlockCraftDoc>()
   protected readonly presets = STICKER_PRESETS
   protected readonly selectedId = signal<string | null>(null)
   protected readonly selectedProps = signal<StickerBlockProps | null>(null)
   private readonly subscriptions = new Subscription()
 
   ngOnInit(): void {
-    this.subscriptions.add(this.doc.selection.selectionChange$.subscribe(() => this.refresh()))
-    this.subscriptions.add(this.doc.onMetaUpdate$.subscribe(() => this.refresh()))
+    const doc = this.doc()
+    this.subscriptions.add(doc.selection.selectionChange$.subscribe(() => this.refresh()))
+    this.subscriptions.add(doc.onMetaUpdate$.subscribe(() => this.refresh()))
     this.refresh()
   }
 
@@ -116,41 +116,44 @@ export class StickerDemoPanelComponent implements OnInit, OnDestroy {
   }
 
   protected insert(id: string, version: number): void {
-    if (this.doc.isReadonly) return
-    const target = resolveContentInsertionTarget(this.doc, 'sticker')
+    const doc = this.doc()
+    if (doc.isReadonly) return
+    const target = resolveContentInsertionTarget(doc, 'sticker')
     if (!target) {
-      this.doc.messageService.warn('当前没有可插入贴纸的位置')
+      doc.messageService.warn('当前没有可插入贴纸的位置')
       return
     }
-    const snapshot = this.doc.schemas.createSnapshot('sticker', [id, undefined, version])
-    const inserted = this.doc.crud.insertBlocks(target.parentId!, target.getIndexOfParent() + 1, [snapshot])
+    const snapshot = doc.schemas.createSnapshot('sticker', [id, undefined, version])
+    const inserted = doc.crud.insertBlocks(target.parentId!, target.getIndexOfParent() + 1, [snapshot])
     if (inserted.length) {
       this.selectedId.set(inserted[0].id)
-      this.doc.selection.selectOrSetCursorAtBlock(inserted[0], true)
+      doc.selection.selectOrSetCursorAtBlock(inserted[0], true)
       this.refresh()
     }
   }
 
   protected changeColor(slot: string, event: Event): void {
+    const doc = this.doc()
     const props = this.selectedProps()
     const preset = props && this.presetOf(props)
     const id = this.selectedId()
-    if (!preset || !id || this.doc.isReadonly) return
+    if (!preset || !id || doc.isReadonly) return
     const value = (event.target as HTMLInputElement).value
     const colors = setStickerColor(preset, props.colors, slot, value)
-    this.doc.crud.updateBlockProps(id, {colors: Object.keys(colors).length ? colors : null})
+    doc.crud.updateBlockProps(id, {colors: Object.keys(colors).length ? colors : null})
     this.refresh()
   }
 
   protected reset(): void {
+    const doc = this.doc()
     const id = this.selectedId()
-    if (!id || this.doc.isReadonly) return
-    this.doc.crud.updateBlockProps(id, {colors: null})
+    if (!id || doc.isReadonly) return
+    doc.crud.updateBlockProps(id, {colors: null})
     this.refresh()
   }
 
   private refresh(): void {
-    const selectionId = this.doc.selection.value?.head.blockId
+    const selectionId = this.doc().selection.value?.head.blockId
     const selected = selectionId ? this.getSticker(selectionId) : null
     const retained = this.selectedId() ? this.getSticker(this.selectedId()!) : null
     const block = selected ?? retained
@@ -160,7 +163,7 @@ export class StickerDemoPanelComponent implements OnInit, OnDestroy {
 
   private getSticker(id: string): BlockCraft.BlockComponent | null {
     try {
-      const block = this.doc.getBlockById(id)
+      const block = this.doc().getBlockById(id)
       return block?.flavour === 'sticker' ? block : null
     } catch {
       return null

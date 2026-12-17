@@ -1,4 +1,4 @@
-import {ElementRef} from '@angular/core'
+import {ElementRef, Injector, runInInjectionContext} from '@angular/core'
 import {
   BlockResizeCommit,
   ResizeContainerComponent,
@@ -35,13 +35,10 @@ describe('ResizeContainerComponent', () => {
       }
     })
 
-    component = new ResizeContainerComponent(
-      {
-        runOutsideAngular: (fn: () => void) => fn(),
-        run: <T>(fn: () => T) => fn(),
-      } as any,
-      new ElementRef(host),
-    )
+    const injector = Injector.create({
+      providers: [{provide: ElementRef, useValue: new ElementRef(host)}],
+    })
+    component = runInInjectionContext(injector, () => new ResizeContainerComponent())
     component.container = container
     component.maxWidth = 800
   })

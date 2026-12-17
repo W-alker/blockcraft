@@ -9,7 +9,6 @@ import {IframeCardComponent} from "../components/iframe-card";
     <embed-frame-card [block]="this" [props]="props" [url]="_iframeUrl" [brand]="{ icon: 'bc_Figma',  title: 'Figma' }">
     </embed-frame-card>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IframeCardComponent],
 })

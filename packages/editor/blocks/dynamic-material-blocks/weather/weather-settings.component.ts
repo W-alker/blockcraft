@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, Output, OnChanges, OnDestroy, inject} from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core'
 import {Subscription} from 'rxjs'
 import {CsButtonComponent, CsColorPickerComponent, CsOptionComponent, CsSelectComponent, CsSwitchComponent} from '@cses/ui'
 import {WeatherCardComponent} from './weather-card.component'
@@ -13,49 +13,51 @@ import {hasDraftProps, projectDraftProps, draftPropMetaKey} from '../draft-props
 
 /** 天气专属设置；持有明确的块引用，面板取焦不会丢失目标。 */
 @Component({
-  selector:'bc-weather-settings', standalone:true, imports:[WeatherCardComponent, CsButtonComponent, CsColorPickerComponent, CsOptionComponent, CsSelectComponent, CsSwitchComponent],
+  selector:'bc-weather-settings', imports:[WeatherCardComponent, CsButtonComponent, CsColorPickerComponent, CsOptionComponent, CsSelectComponent, CsSwitchComponent],
   changeDetection:ChangeDetectionStrategy.OnPush,
   host:{'data-bc-native-input':''},
   templateUrl:'./weather-settings.component.html',
   styleUrl:'./weather-settings.component.scss',
 })
-export class WeatherSettingsComponent implements OnChanges, OnDestroy {
-  @Input({required:true}) block!: WeatherBlockComponent
-  @Output() readonly apply = new EventEmitter<void>()
-  @Output() readonly cancel = new EventEmitter<void>()
+export class WeatherSettingsComponent {
+  readonly block = input.required<WeatherBlockComponent>()
+  readonly apply = output<void>()
+  readonly cancel = output<void>()
   readonly styleOptions = WEATHER_STYLES.config.options
   readonly borders = defineBorderConfigs()[0].options!
   private pending: Partial<WeatherModel['props']> = {}
   readonly palettes = WEATHER_PALETTES
   readonly colors = [{key:'fg',label:'文字 / 主色'},{key:'accent',label:'强调色'},{key:'line',label:'线条色'},{key:'bg',label:'背景色'},{key:'bc',label:'边框色'}] as const
-  props: WeatherModel['props'] = {}
-  look = readWeatherLook()
-  private subscriptions = new Subscription()
-  private readonly cdr = inject(ChangeDetectorRef)
-  ngOnChanges(): void {
-    this.subscriptions.unsubscribe(); this.subscriptions = new Subscription(); this.pending = {}
-    const refresh = () => {
-      this.props = {...projectDraftProps(this.block.props, this.block.meta, WEATHER_WATCHED_PROPS), ...this.pending}
-      this.look = readWeatherLook(this.props); this.cdr.markForCheck()
-    }
-    this.subscriptions.add(this.block.onPropsChange.subscribe(refresh))
-    this.subscriptions.add(this.block.doc.onMetaUpdate$.subscribe(event => {
-      if (event.transactions.some(t => t.blockId === this.block.id)) refresh()
-    }))
-    this.subscriptions.add(this.block.doc.subscribeReadonlyChange(refresh))
-    refresh()
-  }
-  ngOnDestroy(): void { this.subscriptions.unsubscribe() }
+  private readonly _props = signal<WeatherModel['props']>({})
+  private readonly _look = computed(() => readWeatherLook(this._props()))
+  get props(): WeatherModel['props'] { return this._props() }
+  get look() { return this._look() }
+
+  private readonly _syncBlockEffect = effect(onCleanup => {
+    const block = this.block()
+    untracked(() => {
+      const subscriptions = new Subscription()
+      this.pending = {}
+      const refresh = () => {
+        this._props.set({...projectDraftProps(block.props, block.meta, WEATHER_WATCHED_PROPS), ...this.pending})
+      }
+      subscriptions.add(block.onPropsChange.subscribe(refresh))
+      subscriptions.add(block.doc.onMetaUpdate$.subscribe(event => {
+        if (event.transactions.some(t => t.blockId === block.id)) refresh()
+      }))
+      subscriptions.add(block.doc.subscribeReadonlyChange(refresh))
+      refresh()
+      onCleanup(() => subscriptions.unsubscribe())
+    })
+  })
   patch(patch: Partial<WeatherModel['props']>): void {
     this.pending = {...this.pending, ...patch}
-    this.props = {...this.props, ...patch}
-    this.look = readWeatherLook(this.props)
-    this.cdr.markForCheck()
+    this._props.set({...this._props(), ...patch})
   }
   confirm(): void {
     const patch = this.pending
     if (!Object.keys(patch).length) { this.apply.emit(); return }
-    const {block} = this
+    const block = this.block()
     if (block.isReadonly || !block.doc.model.exists(block.id)) return
     block.doc.crud.undoManager.stopCapturing()
     block.doc.crud.transact(() => {

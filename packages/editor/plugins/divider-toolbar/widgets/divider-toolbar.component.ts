@@ -1,9 +1,8 @@
-import {ChangeDetectionStrategy, Component, EventEmitter, Input, Output} from '@angular/core';
+import { ChangeDetectionStrategy, Component, output, input } from '@angular/core';
 import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
 
 @Component({
   selector: 'bc-divider-toolbar',
-  standalone: true,
   imports: [CsButtonComponent, CsIconComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -13,8 +12,8 @@ import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
   },
   template: `
     <button type="button" cs-button csType="text" csSize="sm"
-            aria-label="分割线样式" csTooltip="分割线样式" [csTooltipDisabled]="expanded"
-            [class.active]="expanded" [attr.aria-expanded]="expanded"
+            aria-label="分割线样式" csTooltip="分割线样式" [csTooltipDisabled]="expanded()"
+            [class.active]="expanded()" [attr.aria-expanded]="expanded()"
             (click)="toggle.emit()">
       <cs-icon csType="design" aria-hidden="true" />
     </button>
@@ -30,6 +29,6 @@ import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
   `,
 })
 export class DividerToolbarComponent {
-  @Input() expanded = false;
-  @Output() readonly toggle = new EventEmitter<void>();
+  readonly expanded = input(false);
+  readonly toggle = output<void>();
 }

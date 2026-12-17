@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-15
+> Last updated: 2026-12-17
 
 ## 表格结构完整性、单写口与数据瘦身（未发布）
 
@@ -486,7 +486,6 @@ import { MyBlockModel } from "./index";
       }
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MyBlockComponent extends BaseBlockComponent<MyBlockModel> {
@@ -513,7 +512,6 @@ export class MyBlockComponent extends BaseBlockComponent<MyBlockModel> {
       />
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EmbedConfigBlockComponent extends BaseBlockComponent<any> {
@@ -689,7 +687,6 @@ import { MyContainerModel } from "./index";
       <!-- Framework renders children here automatically -->
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     "[style.background-color]": "props.backgroundColor",
@@ -2731,7 +2728,7 @@ the host or a sibling.
 - [ ] Model interface extends `EditableBlockNative` or `NoEditableBlockNative`
 - [ ] Schema has correct `flavour`, `nodeType`, `component`, `createSnapshot`
 - [ ] Component extends correct base class
-- [ ] Component uses `ChangeDetectionStrategy.OnPush` and `standalone: true`
+- [ ] Component uses `ChangeDetectionStrategy.OnPush`, omits redundant `standalone: true`, uses `host: {}` (no `@HostBinding`/`@HostListener`), and prefers `inject()` + Signal APIs (`input`, `output`, `viewChild`)
 - [ ] Selector follows pattern: `elementTag.flavour-name-block`
 - [ ] Void blocks: `contenteditable="false"` on content
 - [ ] Editable blocks: empty template + `[class.edit-container]` host binding

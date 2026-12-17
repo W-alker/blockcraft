@@ -1,6 +1,6 @@
 import {CdkMenu, CdkMenuItem} from '@angular/cdk/menu';
 import {CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition} from '@angular/cdk/overlay';
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, inject, input, output, computed, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import { afterNextRender, type AfterRenderRef, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, inject, input, output, computed, signal, viewChildren, viewChild } from '@angular/core';
 import {CsIconComponent} from '@cses/ui';
 import {generateId} from '../../framework/utils';
 import type {ObjectContextMenuAction, ObjectContextMenuItem} from './object-menu';
@@ -9,7 +9,6 @@ type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
 
 @Component({
   selector: 'bc-editor-context-menu',
-  standalone: true,
   imports: [CdkMenu, CdkMenuItem, CdkConnectedOverlay, CdkOverlayOrigin, CsIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -27,7 +26,7 @@ type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
       <button #pasteButton cdkMenuItem cdkOverlayOrigin #pasteOrigin="cdkOverlayOrigin"
         [hidden]="objectSelection()"
         [cdkMenuItemDisabled]="!formatsEnabled()" [disabled]="!formatsEnabled()"
-        aria-haspopup="menu" [attr.aria-expanded]="formats"
+        aria-haspopup="menu" [attr.aria-expanded]="formats()"
         (mouseenter)="showFormats(true)" (keydown.arrowright)="enterFormats($event)"
         (cdkMenuItemTriggered)="showFormats(true)">
         <cs-icon csType="paste-two" aria-hidden="true" /><span>粘贴为</span>
@@ -52,7 +51,7 @@ type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
         <button #objectButton cdkMenuItem cdkOverlayOrigin #objectOrigin="cdkOverlayOrigin"
           [cdkMenuItemDisabled]="!!item.disabled" [disabled]="!!item.disabled" [class.danger]="item.danger" [class.active]="item.active"
           [attr.aria-haspopup]="item.children ? 'menu' : null"
-          [attr.aria-expanded]="item.children ? objectMenuId === item.id : null"
+          [attr.aria-expanded]="item.children ? objectMenuId() === item.id : null"
           (mouseenter)="showObjectMenu(item)" (keydown.arrowright)="enterObjectMenu($event, item, objectButton)"
           (cdkMenuItemTriggered)="triggerObjectItem(item)">
           @if (csIconFor(item); as icon) { <cs-icon [csType]="icon" aria-hidden="true" /> }
@@ -63,7 +62,7 @@ type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
         </button>
         @if (item.children) {
           <ng-template cdkConnectedOverlay #objectOverlay="cdkConnectedOverlay" [cdkConnectedOverlayOrigin]="objectOrigin"
-            [cdkConnectedOverlayOpen]="objectMenuId === item.id" [cdkConnectedOverlayPositions]="positions"
+            [cdkConnectedOverlayOpen]="objectMenuId() === item.id" [cdkConnectedOverlayPositions]="positions"
             [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="8"
             (attach)="focusObjectMenuIfNeeded(objectOverlay, item.id)">
             <div cdkMenu #objectSubmenu="cdkMenu" [attr.aria-label]="item.label" [attr.data-bc-context-menu]="menuId"
@@ -89,7 +88,7 @@ type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
         <cs-icon csType="select-all" aria-hidden="true" /><span>全选</span> <small>{{ shortcut() }}A</small></button>
     </div>
     <ng-template cdkConnectedOverlay #formatsOverlay="cdkConnectedOverlay" [cdkConnectedOverlayOrigin]="pasteOrigin"
-      [cdkConnectedOverlayOpen]="formats" [cdkConnectedOverlayPositions]="positions"
+      [cdkConnectedOverlayOpen]="formats()" [cdkConnectedOverlayPositions]="positions"
       [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="8"
       (attach)="focusFormatsIfNeeded()">
       <div cdkMenu #formatMenu="cdkMenu" aria-label="粘贴为" [attr.data-bc-context-menu]="menuId"
@@ -135,6 +134,9 @@ type ContextMenuItem = ObjectContextMenuItem | TableContextMenuItem;
   host: {'(mousedown)': '$event.preventDefault(); $event.stopPropagation()', '(contextmenu)': '$event.preventDefault()'},
 })
 export class EditorContextMenuComponent {
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   readonly hasSelection = input(false);
   readonly writable = input(false);
   readonly pasteEnabled = input(false);
@@ -154,37 +156,52 @@ export class EditorContextMenuComponent {
     {originX: 'end', originY: 'top', overlayX: 'start', overlayY: 'top', offsetX: 2},
     {originX: 'start', originY: 'top', overlayX: 'end', overlayY: 'top', offsetX: -2},
   ];
-  @ViewChild('mainMenu') private mainMenu?: CdkMenu;
-  @ViewChild('formatMenu') private formatMenu?: CdkMenu;
-  @ViewChild('formatsOverlay') private formatOverlay?: CdkConnectedOverlay;
-  @ViewChildren('objectSubmenu') private objectSubmenus?: QueryList<CdkMenu>;
+  private readonly mainMenu = viewChild<CdkMenu>('mainMenu');
+  private readonly formatMenu = viewChild<CdkMenu>('formatMenu');
+  private readonly formatOverlay = viewChild<CdkConnectedOverlay>('formatsOverlay');
+  private readonly objectSubmenus = viewChildren<CdkMenu>('objectSubmenu');
   private readonly destroyRef = inject(DestroyRef);
-  @ViewChild('pasteButton') private pasteButton?: ElementRef<HTMLButtonElement>;
-  formats = false;
+  private readonly pasteButton = viewChild<ElementRef<HTMLButtonElement>>('pasteButton');
+  readonly formats = signal(false);
   private keyboardFormats = false;
-  objectMenuId: string | null = null;
+  readonly objectMenuId = signal<string | null>(null);
   private keyboardObjectMenu = false;
+  private objectFocusRef?: AfterRenderRef;
+  private formatFocusRef?: AfterRenderRef;
 
-  constructor(private readonly element: ElementRef<HTMLElement>, private readonly cdr: ChangeDetectorRef) {}
+  private cancelObjectFocus() {
+    this.objectFocusRef?.destroy();
+    this.objectFocusRef = undefined;
+  }
+
+  private cancelFormatFocus() {
+    this.formatFocusRef?.destroy();
+    this.formatFocusRef = undefined;
+  }
 
   csIconFor(item: ContextMenuItem): string | undefined {return 'csIcon' in item ? item.csIcon : undefined;}
 
   showFormats(value: boolean) {
-    this.objectMenuId = null;
+    this.objectMenuId.set(null);
     this.keyboardObjectMenu = false;
-    this.formats = value && this.formatsEnabled();
-    if (this.formats && this.element.nativeElement.ownerDocument.activeElement === this.pasteButton?.nativeElement) {
+    this.cancelObjectFocus();
+    const open = value && this.formatsEnabled();
+    this.formats.set(open);
+    if (!open) {
+      this.cancelFormatFocus();
+    } else if (this.element.nativeElement.ownerDocument.activeElement === this.pasteButton()?.nativeElement) {
       this.keyboardFormats = true;
       this.focusFormatsIfNeeded();
     }
-    this.cdr.markForCheck();
   }
 
   showObjectMenu(item?: ContextMenuItem) {
-    this.formats = false;
+    this.formats.set(false);
     this.keyboardFormats = false;
-    this.objectMenuId = item?.children?.length ? item.id : null;
-    this.cdr.markForCheck();
+    this.cancelFormatFocus();
+    const nextId = item?.children?.length ? item.id : null;
+    if (!nextId) this.cancelObjectFocus();
+    this.objectMenuId.set(nextId);
   }
 
   triggerObjectItem(item: ContextMenuItem) {
@@ -200,27 +217,37 @@ export class EditorContextMenuComponent {
     this.keyboardObjectMenu = true;
     this.showObjectMenu(item);
     if (button.ownerDocument.activeElement !== button) button.focus({preventScroll: true});
-    queueMicrotask(() => this.focusObjectMenu());
+    this.scheduleFocusObjectMenu();
   }
 
   leaveObjectMenu(event: Event, button: HTMLElement) {
     event.preventDefault();
     event.stopPropagation();
-    this.objectMenuId = null;
+    this.objectMenuId.set(null);
     this.keyboardObjectMenu = false;
+    this.cancelObjectFocus();
     button.focus({preventScroll: true});
-    this.cdr.markForCheck();
   }
 
   focusObjectMenuIfNeeded(overlay: CdkConnectedOverlay, id: string) {
     if (overlay.overlayRef) overlay.overlayRef.hostElement.style.zIndex = '1001';
-    queueMicrotask(() => { if (this.objectMenuId === id) this.focusObjectMenu(); });
+    this.scheduleFocusObjectMenu(id);
+  }
+
+  private scheduleFocusObjectMenu(expectedId?: string) {
+    this.cancelObjectFocus();
+    this.objectFocusRef = afterNextRender(() => {
+      this.objectFocusRef = undefined;
+      if (expectedId !== undefined && this.objectMenuId() !== expectedId) return;
+      this.focusObjectMenu();
+    }, {injector: this.injector});
   }
 
   private focusObjectMenu() {
-    if (this.destroyRef.destroyed || !this.keyboardObjectMenu || !this.objectMenuId || !this.objectSubmenus?.last) return;
+    const lastSubmenu = this.objectSubmenus().at(-1);
+    if (this.destroyRef.destroyed || !this.keyboardObjectMenu || !this.objectMenuId() || !lastSubmenu) return;
     this.keyboardObjectMenu = false;
-    this.objectSubmenus.last.focusFirstItem('keyboard');
+    lastSubmenu.focusFirstItem('keyboard');
   }
 
   enterFormats(event: Event) {
@@ -234,18 +261,21 @@ export class EditorContextMenuComponent {
     event.preventDefault();
     event.stopPropagation();
     this.showFormats(false);
-    this.pasteButton?.nativeElement.focus({preventScroll: true});
+    this.pasteButton()?.nativeElement.focus({preventScroll: true});
   }
 
   focusFormatsIfNeeded() {
-    if (this.formatOverlay?.overlayRef) this.formatOverlay.overlayRef.hostElement.style.zIndex = '1001';
+    if (this.formatOverlay()?.overlayRef) this.formatOverlay()!.overlayRef.hostElement.style.zIndex = '1001';
     if (!this.keyboardFormats) return;
     // The attached template must finish its CDK content initialization first.
-    queueMicrotask(() => {
-      if (this.destroyRef.destroyed || !this.keyboardFormats || !this.formatMenu) return;
+    this.cancelFormatFocus();
+    this.formatFocusRef = afterNextRender(() => {
+      this.formatFocusRef = undefined;
+      const formatMenu = this.formatMenu();
+      if (this.destroyRef.destroyed || !this.keyboardFormats || !formatMenu) return;
       this.keyboardFormats = false;
-      this.formatMenu.focusFirstItem('keyboard');
-    });
+      formatMenu.focusFirstItem('keyboard');
+    }, {injector: this.injector});
   }
 
   containsTarget(target: EventTarget | null) {
@@ -253,7 +283,7 @@ export class EditorContextMenuComponent {
   }
 
   focus(last = false) {
-    if (last) this.mainMenu?.focusLastItem('keyboard');
-    else this.mainMenu?.focusFirstItem('keyboard');
+    if (last) this.mainMenu()?.focusLastItem('keyboard');
+    else this.mainMenu()?.focusFirstItem('keyboard');
   }
 }

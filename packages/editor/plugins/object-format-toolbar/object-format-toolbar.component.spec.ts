@@ -107,13 +107,13 @@ describe("ObjectFormatToolbarComponent", () => {
     component.effectEnabledValue("shadow", true);
     component.fillOpacityValue(45);
     expect(component.hasShapeEffectsDraft).toBeTrue();
-    component.toolbarState.setCollapsed(true);
+    component.toolbarState().setCollapsed(true);
     fixture.detectChanges();
     expect(component.activePanel).toBeNull();
     expect(component.hasShapeEffectsDraft).toBeFalse();
     expect(actions.some(action => action.name === "patch" && action.patch.shapeFill?.opacity === 0.45)).toBeTrue();
     expect(actions.at(-1).name).toBe("restore-preview");
-    component.toolbarState.setCollapsed(false);
+    component.toolbarState().setCollapsed(false);
     fixture.detectChanges();
     expect(component.activePanel).toBeNull();
   });
@@ -135,7 +135,7 @@ describe("ObjectFormatToolbarComponent", () => {
       fixture.detectChanges();
       const section = sectionElement(fixture, "text-effects");
       const fillPanel = fixture.debugElement.query(By.css('[data-object-format-section="text-effects"] bc-shape-fill-panel'));
-      expect(fillPanel.componentInstance.pictureEnabled).toBeFalse();
+      expect(fillPanel.componentInstance.pictureEnabled()).toBeFalse();
       expect(section.querySelector('input[type="url"], [data-object-format-picture-config="text"]')).toBeNull();
       expect(section.textContent).not.toContain("上传文字图片");
       expect(section.textContent).not.toContain("替换文字图片");
@@ -152,7 +152,7 @@ describe("ObjectFormatToolbarComponent", () => {
     fixture.componentInstance.open("shape");
     fixture.componentInstance.cdr.markForCheck();
     fixture.detectChanges();
-    expect(fixture.debugElement.query(By.css('[data-object-format-section="shape-fill"] bc-shape-fill-panel')).componentInstance.pictureEnabled).toBeTrue();
+    expect(fixture.debugElement.query(By.css('[data-object-format-section="shape-fill"] bc-shape-fill-panel')).componentInstance.pictureEnabled()).toBeTrue();
     fixture.componentInstance.paintChangeValue("shape", picture);
     expect(emit).toHaveBeenCalledWith({name: "patch", patch: {shapeFill: picture}});
     fixture.destroy();

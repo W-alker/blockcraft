@@ -102,20 +102,17 @@ export class DocDndService {
     this._fileHostCleanup = null
     const host = this.doc.config?.fileDropHost || this._getRootEl()
     if (!host) return
-    const run = <T>(fn: () => T): T => this.doc.ngZone ? this.doc.ngZone.runOutsideAngular(fn) : fn()
-    run(() => {
-      const onEnterOrOver = (evt: DragEvent) => {
-        if (!this._fileDragCleanup || evt.type === 'dragenter') {
-          this._handleFileDrag(evt)
-        }
+    const onEnterOrOver = (evt: DragEvent) => {
+      if (!this._fileDragCleanup || evt.type === 'dragenter') {
+        this._handleFileDrag(evt)
       }
-      host.addEventListener('dragenter', onEnterOrOver)
-      host.addEventListener('dragover', onEnterOrOver)
-      this._fileHostCleanup = () => {
-        host.removeEventListener('dragenter', onEnterOrOver)
-        host.removeEventListener('dragover', onEnterOrOver)
-      }
-    })
+    }
+    host.addEventListener('dragenter', onEnterOrOver)
+    host.addEventListener('dragover', onEnterOrOver)
+    this._fileHostCleanup = () => {
+      host.removeEventListener('dragenter', onEnterOrOver)
+      host.removeEventListener('dragover', onEnterOrOver)
+    }
   }
 
   private _isFileDrag(evt: DragEvent | null | undefined, dropping = false): boolean {
@@ -205,63 +202,60 @@ export class DocDndService {
     this._fileDropPosition = 'none'
     this._createFileDropLine()
 
-    const run = <T>(fn: () => T): T => this.doc.ngZone ? this.doc.ngZone.runOutsideAngular(fn) : fn()
-    run(() => {
-      const onDragOver = (e: DragEvent) => this._onFileDragOver(e)
-      const onDragLeave = (e: DragEvent) => {
-        // macOS WKWebView 快速甩出窗口时 clientX/Y 可能仍为正值，但 relatedTarget 为 null
-        const outOfViewport = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight
-        if (outOfViewport || !e.relatedTarget || !this._isInFileDropScope(e.relatedTarget)) {
-          this._cleanupFileDrag()
-        }
-      }
-      const onDrop = (e: DragEvent) => {
-        const el = document.elementFromPoint(e.clientX, e.clientY)
-        if (
-          !this._isFileDrag(e, true) ||
-          !this._isInFileDropScope(e.target ?? el, e.clientX, e.clientY) ||
-          (el && !this._isInFileDropScope(el))
-        ) {
-          this._cleanupFileDrag()
-          return
-        }
-        const allowed = this._updateFileDropTarget(e, el)
-        e.preventDefault()
-        e.stopPropagation()
-        if (allowed && e.dataTransfer?.files?.length && this._fileDropTarget) {
-          this.onInsertFiles(e.dataTransfer.files, this._fileDropTarget, this._fileDropPosition)
-        }
+    const onDragOver = (e: DragEvent) => this._onFileDragOver(e)
+    const onDragLeave = (e: DragEvent) => {
+      // macOS WKWebView 快速甩出窗口时 clientX/Y 可能仍为正值，但 relatedTarget 为 null
+      const outOfViewport = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight
+      if (outOfViewport || !e.relatedTarget || !this._isInFileDropScope(e.relatedTarget)) {
         this._cleanupFileDrag()
       }
-      const onDragEnd = () => this._cleanupFileDrag()
-      const onScrollOrResize = () => {
-        this._cachedFileRootRect = null
-        if (this._fileDropTarget?.hostElement?.isConnected) {
-          this._moveFileDropLine(this._fileDropTarget.hostElement, this._fileDropPosition)
-        }
+    }
+    const onDrop = (e: DragEvent) => {
+      const el = document.elementFromPoint(e.clientX, e.clientY)
+      if (
+        !this._isFileDrag(e, true) ||
+        !this._isInFileDropScope(e.target ?? el, e.clientX, e.clientY) ||
+        (el && !this._isInFileDropScope(el))
+      ) {
+        this._cleanupFileDrag()
+        return
       }
-
-      document.addEventListener('dragover', onDragOver)
-      document.addEventListener('dragleave', onDragLeave)
-      document.addEventListener('drop', onDrop, true)
-      document.addEventListener('dragend', onDragEnd)
-      window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true })
-      window.addEventListener('resize', onScrollOrResize, { passive: true })
-
-      this._fileDragCleanup = () => {
-        document.removeEventListener('dragover', onDragOver)
-        document.removeEventListener('dragleave', onDragLeave)
-        document.removeEventListener('drop', onDrop, true)
-        document.removeEventListener('dragend', onDragEnd)
-        window.removeEventListener('scroll', onScrollOrResize, { capture: true } as any)
-        window.removeEventListener('resize', onScrollOrResize)
-        this._removeFileDropLine()
-        this._updateFileDragOverChain(null)
-        this._fileDropTarget = null
-        this._fileDropPosition = 'none'
-        this.dragStatus$.next(DocDndStatus.end)
+      const allowed = this._updateFileDropTarget(e, el)
+      e.preventDefault()
+      e.stopPropagation()
+      if (allowed && e.dataTransfer?.files?.length && this._fileDropTarget) {
+        this.onInsertFiles(e.dataTransfer.files, this._fileDropTarget, this._fileDropPosition)
       }
-    })
+      this._cleanupFileDrag()
+    }
+    const onDragEnd = () => this._cleanupFileDrag()
+    const onScrollOrResize = () => {
+      this._cachedFileRootRect = null
+      if (this._fileDropTarget?.hostElement?.isConnected) {
+        this._moveFileDropLine(this._fileDropTarget.hostElement, this._fileDropPosition)
+      }
+    }
+
+    document.addEventListener('dragover', onDragOver)
+    document.addEventListener('dragleave', onDragLeave)
+    document.addEventListener('drop', onDrop, true)
+    document.addEventListener('dragend', onDragEnd)
+    window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true })
+    window.addEventListener('resize', onScrollOrResize, { passive: true })
+
+    this._fileDragCleanup = () => {
+      document.removeEventListener('dragover', onDragOver)
+      document.removeEventListener('dragleave', onDragLeave)
+      document.removeEventListener('drop', onDrop, true)
+      document.removeEventListener('dragend', onDragEnd)
+      window.removeEventListener('scroll', onScrollOrResize, { capture: true } as any)
+      window.removeEventListener('resize', onScrollOrResize)
+      this._removeFileDropLine()
+      this._updateFileDragOverChain(null)
+      this._fileDropTarget = null
+      this._fileDropPosition = 'none'
+      this.dragStatus$.next(DocDndStatus.end)
+    }
   }
 
   private _safeGetBlock(id: string | null | undefined): BlockCraft.BlockComponent | null {

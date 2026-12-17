@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, NgZone, OnDestroy, OnInit, inject, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core'
 import {
   BlockCraftDoc,
   DOC_FILE_SERVICE_TOKEN,
@@ -52,11 +52,10 @@ export interface DebugSections {
  */
 @Component({
   selector: 'template-debug-panel',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="dbg">
-      @if (visible.set) {
+      @if (visible().set) {
         <!-- 「设置」卡：编辑器宽度 + 文档与编辑操作合成一张（对应标题行 set 开关） -->
         <section class="dbg-card">
           <div class="dbg-card__head">
@@ -74,7 +73,7 @@ export interface DebugSections {
         </section>
       }
 
-      @if (visible.data) {
+      @if (visible().data) {
         <section class="dbg-card dbg-card--grow">
           <div class="dbg-card__head">
             <span class="dbg-card__title">实时数据 · snapshot</span>
@@ -90,7 +89,7 @@ export interface DebugSections {
         </section>
       }
 
-      @if (visible.selection) {
+      @if (visible().selection) {
         <section class="dbg-card dbg-card--sel" [class.is-open]="selOpen()">
           <button type="button" class="dbg-card__toggle" (click)="selOpen.set(!selOpen())">
             <span class="dbg-card__title">实时 Selection</span>
@@ -103,7 +102,7 @@ export interface DebugSections {
         </section>
       }
 
-      @if (visible.adapter) {
+      @if (visible().adapter) {
         <section class="dbg-card dbg-card--adapter">
           <div class="dbg-card__head">
             <span class="dbg-card__title">Adapter Lab · Markdown</span>
@@ -165,10 +164,10 @@ export interface DebugSections {
     .dbg-adapter-status.is-error{ background:#fff0f0; color:#b42318 }
   `],
 })
-export class TemplateDebugPanelComponent implements OnInit, OnDestroy {
-  @Input({ required: true }) doc!: BlockCraftDoc
+export class TemplateDebugPanelComponent {
+  readonly doc = input.required<BlockCraftDoc>()
   /** 区块显隐（aside 标题行的 checkbox 状态透传；默认全显，保持无开关时的旧观感）。 */
-  @Input() visible: DebugSections = { set: true, data: true, selection: true, adapter: true }
+  readonly visible = input<DebugSections>({ set: true, data: true, selection: true, adapter: true })
   protected readonly snapshotJson = signal('')
   protected readonly selectionJson = signal('')
   protected readonly blockCount = signal(0)
@@ -185,29 +184,34 @@ export class TemplateDebugPanelComponent implements OnInit, OnDestroy {
   /** 编辑器列宽（5–100%）共享状态：滑块写它，surface 读它缩放 .editor-container（同页 provide，见 template-page）。 */
   protected readonly view = inject(EditorViewState)
 
-  private readonly sub = new Subscription()
   private snapHandle: ReturnType<typeof setTimeout> | null = null
-  // Yjs 事务在 Angular zone 外触发；这里只调度一次防抖刷新。
-  private readonly onYUpdate = (): void => this.scheduleSnapshot()
 
-  constructor(private readonly zone: NgZone, private readonly cdr: ChangeDetectorRef) {}
-
-  ngOnInit(): void {
-    this.readonly.set(this.doc.isReadonly)
-    this.sub.add(this.doc.selection.changeObserve().subscribe(sel => this.zone.run(() => {
-      this.hasSelection.set(!!sel)
-      this.selectionJson.set(sel ? JSON.stringify(sel.toJSON(), null, 2) : '')
-      this.cdr.markForCheck()
-    })))
-    this.sub.add(this.doc.subscribeReadonlyChange(ro => this.zone.run(() => { this.readonly.set(ro); this.cdr.markForCheck() })))
-    this.doc.yDoc.on('afterAllTransactions', this.onYUpdate)
-    this.refreshSnapshot()
-  }
-
-  ngOnDestroy(): void {
-    this.sub.unsubscribe()
-    this.doc.yDoc.off('afterAllTransactions', this.onYUpdate)
-    if (this.snapHandle) clearTimeout(this.snapHandle)
+  constructor() {
+    effect(onCleanup => {
+      const doc = this.doc()
+      const sub = new Subscription()
+      const onYUpdate = (): void => this.scheduleSnapshot(doc)
+      untracked(() => {
+        this.readonly.set(doc.isReadonly)
+        this.refreshSnapshot(doc)
+      })
+      sub.add(doc.selection.changeObserve().subscribe(sel => {
+        this.hasSelection.set(!!sel)
+        this.selectionJson.set(sel ? JSON.stringify(sel.toJSON(), null, 2) : '')
+      }))
+      sub.add(doc.subscribeReadonlyChange(ro => {
+        this.readonly.set(ro)
+      }))
+      doc.yDoc.on('afterAllTransactions', onYUpdate)
+      onCleanup(() => {
+        sub.unsubscribe()
+        doc.yDoc.off('afterAllTransactions', onYUpdate)
+        if (this.snapHandle) {
+          clearTimeout(this.snapHandle)
+          this.snapHandle = null
+        }
+      })
+    })
   }
 
   fontDelta(d: number): void { this.fontSize.update(v => Math.min(22, Math.max(8, v + d))) }
@@ -218,19 +222,25 @@ export class TemplateDebugPanelComponent implements OnInit, OnDestroy {
   // ── 文档与编辑（对齐主页 runAction，去掉「主题」） ──
   /** 初始化：清空内容、回到单个空段落（doc 已 init，故做内容 reset 而非 initBySnapshot）。 */
   doInit(): void {
-    const count = this.doc.root.childrenLength
-    if (count > 0) this.doc.crud.deleteBlocks(this.doc.rootId, 0, count, true)
-    this.doc.crud.insertBlocks(this.doc.rootId, 0, [this.doc.schemas.createSnapshot('paragraph', [''])])
+    const doc = this.doc()
+    const count = doc.root.childrenLength
+    if (count > 0) doc.crud.deleteBlocks(doc.rootId, 0, count, true)
+    doc.crud.insertBlocks(doc.rootId, 0, [doc.schemas.createSnapshot('paragraph', [''])])
   }
-  doReadonly(): void { this.doc.toggleReadonly(!this.doc.isReadonly) }
+  doReadonly(): void {
+    const doc = this.doc()
+    doc.toggleReadonly(!doc.isReadonly)
+  }
   doAddParagraph(): void {
-    const idx = this.doc.root.childrenLength
-    this.doc.crud.insertBlocks(this.doc.rootId, idx, [this.doc.schemas.createSnapshot('paragraph', [`追加段落 #${idx + 1}`])])
+    const doc = this.doc()
+    const idx = doc.root.childrenLength
+    doc.crud.insertBlocks(doc.rootId, idx, [doc.schemas.createSnapshot('paragraph', [`追加段落 #${idx + 1}`])])
   }
   /** 打印当前快照 + 选区到控制台（对象形式，可在 DevTools 展开查看完整 props/children）。 */
   doLog(): void {
-    const sel = this.doc.selection.value
-    console.log('[template] snapshot', this.doc.exportSnapshot())
+    const doc = this.doc()
+    const sel = doc.selection.value
+    console.log('[template] snapshot', doc.exportSnapshot())
     console.log('[template] selection', sel ? sel.toJSON() : null)
   }
 
@@ -279,8 +289,9 @@ export class TemplateDebugPanelComponent implements OnInit, OnDestroy {
   }
 
   private createMarkdownAdapter(): MarkdownAdapter {
-    const fileService = this.doc.injector.get(DOC_FILE_SERVICE_TOKEN)
-    const registry = this.doc.injector.get(EDITOR_ADAPTER_REGISTRY_TOKEN)
+    const doc = this.doc()
+    const fileService = doc.injector.get(DOC_FILE_SERVICE_TOKEN)
+    const registry = doc.injector.get(EDITOR_ADAPTER_REGISTRY_TOKEN)
     return new MarkdownAdapter(
       fileService,
       new Map([[MARKDOWN_ADAPTER_PROFILE_CONFIG, this.adapterProfile()]]),
@@ -289,7 +300,7 @@ export class TemplateDebugPanelComponent implements OnInit, OnDestroy {
   }
 
   private currentSnapshot(): IBlockSnapshot {
-    const snapshot = this.doc.exportSnapshot()
+    const snapshot = this.doc().exportSnapshot()
     if (!snapshot) throw new Error('文档尚未初始化，无法执行 Adapter。')
     return snapshot
   }
@@ -313,20 +324,19 @@ export class TemplateDebugPanelComponent implements OnInit, OnDestroy {
       this.adapterStatus.set(error instanceof Error ? error.message : String(error))
     } finally {
       this.adapterBusy.set(false)
-      this.cdr.markForCheck()
     }
   }
 
-  private scheduleSnapshot(): void {
+  private scheduleSnapshot(doc: BlockCraftDoc): void {
     if (this.snapHandle) return
     this.snapHandle = setTimeout(() => {
       this.snapHandle = null
-      this.zone.run(() => { this.refreshSnapshot(); this.cdr.markForCheck() })
+      this.refreshSnapshot(doc)
     }, 150)
   }
 
-  private refreshSnapshot(): void {
-    const snap = this.doc.exportSnapshot()
+  private refreshSnapshot(doc: BlockCraftDoc): void {
+    const snap = doc.exportSnapshot()
     this.blockCount.set(snap?.children?.length ?? 0)
     this.snapshotJson.set(snap ? JSON.stringify(snap, truncate, 2) : '')
   }

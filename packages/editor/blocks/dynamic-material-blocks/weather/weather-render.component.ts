@@ -80,7 +80,6 @@ declare global {
  */
 @Component({
     selector: 'div.weather-block',
-    standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [WeatherCardComponent, ScaleResizerComponent],
     template: WEATHER_CHIP_TEMPLATE

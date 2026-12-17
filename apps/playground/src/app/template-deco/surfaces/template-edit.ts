@@ -1,4 +1,4 @@
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, Injector, OnDestroy, Output, ViewChild, computed, inject, signal } from '@angular/core'
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Injector, OnDestroy, computed, inject, output, signal, viewChild } from '@angular/core'
 import { BlockCraftDoc, DocFileService, DOC_FILE_SERVICE_TOKEN } from '@ccc/blockcraft'
 import { pickImageAsDataURL } from '../decos/_shared/image-pick'
 import { FixedTextToolbarComponent } from '@ccc/blockcraft/plugins/fixed-toolbar'
@@ -27,7 +27,6 @@ export interface TemplatePageViewState {
 
 @Component({
   selector: 'template-edit-surface',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [DECO_DOC_PROVIDERS],                  // 本 surface 自带一套 DI service（含 logger/comment，供插件注入）
   imports: [FixedTextToolbarComponent, TemplateSvgSpriteComponent],
@@ -54,11 +53,11 @@ export interface TemplatePageViewState {
   styles: [EDITOR_SURFACE_STYLES],
 })
 export class TemplateEditSurfaceComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('host', { static: true }) host!: ElementRef<HTMLElement>
+  private readonly host = viewChild.required<ElementRef<HTMLElement>>('host')
   /** doc 就绪后抛给父页：右侧装饰面板绑它、左侧调试面板绑它。 */
-  @Output() ready = new EventEmitter<BlockCraftDoc>()
+  readonly ready = output<BlockCraftDoc>()
   /** 非 Yjs 的页面视图状态，供父页驱动右侧“整页”能力区。 */
-  @Output() pageViewStateChange = new EventEmitter<TemplatePageViewState>()
+  readonly pageViewStateChange = output<TemplatePageViewState>()
   private readonly injector = inject(Injector)
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly store = inject(TemplateStore)
@@ -88,7 +87,7 @@ export class TemplateEditSurfaceComponent implements AfterViewInit, OnDestroy {
       additionalBlockAdapters: TEMPLATE_BLOCK_ADAPTERS,
       additionalInlineEmbedAdapters: TEMPLATE_INLINE_EMBED_ADAPTERS,
       injector: this.injector,
-      hostEl: this.host.nativeElement,
+      hostEl: this.host().nativeElement,
       currentUserId: TEMPLATE_CREATOR_USER_ID,
       defaultBlockLockKind: 'template',
       canUnlockBlock: ({currentUserId, lockKind, lockUserId}) =>
@@ -100,7 +99,7 @@ export class TemplateEditSurfaceComponent implements AfterViewInit, OnDestroy {
     this.pagination = runtime.pagination
     this.restore()                                   // 恢复上次设计（含整页背景），使用模版→返回不丢
     if (this.paginationEnabled()) this.pagination.enable()
-    this.decoGuard = guardDecoDeletion(this.doc, this.host.nativeElement, this.activeDeco)
+    this.decoGuard = guardDecoDeletion(this.doc, this.host().nativeElement, this.activeDeco)
     this.doc.yDoc.on('afterAllTransactions', this.onYUpdate)
     this.cdr.markForCheck()                           // OnPush：doc 就绪后让 @if(doc) 重算挂出 toolbar
     this.ready.emit(this.doc)

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, inject, QueryList, ViewChild, ViewChildren } from "@angular/core";
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, ElementRef, inject, untracked, viewChildren, viewChild } from "@angular/core";
 import { BehaviorSubject, fromEvent, skip, takeUntil } from "rxjs";
 import {
   BaseBlockComponent,
@@ -42,7 +42,6 @@ import { TableStructureToolbarComponent } from "./widgets/table-structure-toolba
 @Component({
   selector: 'div.table-block',
   templateUrl: './table.block.html',
-  standalone: true,
   imports: [TableStructureToolbarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -264,8 +263,8 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       get firstRow() { return table.firstChildren; },
       get onDestroy$() { return table.onDestroy$; },
       getMetricCells: (requireView = false) => (requireView
-        ? table._columnMetricCells.toArray()
-        : table._columnMetricCells?.toArray() ?? []).map(cell => cell.nativeElement),
+        ? table._columnMetricCells()
+        : table._columnMetricCells?.() ?? []).map(cell => cell.nativeElement),
       getModelGrid: () => table._getTableModelGrid(),
       updateProps: props => table.updateProps(props),
       markForCheck: () => table.changeDetectorRef.markForCheck(),
@@ -308,8 +307,13 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
       markRowBarForCheck: () => table.rowBarComponent?.changeDetectionRef.markForCheck(),
     });
   }
-  @ViewChildren('columnMetric', {read: ElementRef})
-  private _columnMetricCells!: QueryList<ElementRef<HTMLTableCellElement>>
+  private readonly _columnMetricCells = viewChildren<ElementRef<HTMLTableCellElement>>('columnMetric')
+  private readonly _syncColumnMetricsEffect = effect(() => {
+    this._columnMetricCells()
+    if (this.tableBody) {
+      untracked(() => this._syncColumnWidthObserver())
+    }
+  })
 
   get isAutoColumnWidth(): boolean {
     return this.props.columnSizing === 'auto'
@@ -339,9 +343,12 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
 
   private tableBody!: HTMLElement
 
-  @ViewChild('tableScrollable', { read: ElementRef }) tableScrollable!: ElementRef<HTMLElement>
-  @ViewChild('tableWrapper', { read: ElementRef }) tableWrapper!: ElementRef<HTMLElement>
-  @ViewChild('colResizeBar', { read: ElementRef }) colResizeBar!: ElementRef<HTMLElement>
+  private readonly _tableScrollableQuery = viewChild<unknown, ElementRef<HTMLElement>>('tableScrollable', { read: ElementRef })
+  get tableScrollable(): ElementRef<HTMLElement> { return this._tableScrollableQuery?.()! }
+  private readonly _tableWrapperQuery = viewChild<unknown, ElementRef<HTMLElement>>('tableWrapper', { read: ElementRef })
+  get tableWrapper(): ElementRef<HTMLElement> { return this._tableWrapperQuery?.()! }
+  private readonly _colResizeBarQuery = viewChild<unknown, ElementRef<HTMLElement>>('colResizeBar', { read: ElementRef })
+  get colResizeBar(): ElementRef<HTMLElement> { return this._colResizeBarQuery?.()! }
   colBarComponent?: TableColBarComponent
   rowBarComponent?: TableRowBarComponent
 
@@ -434,7 +441,7 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
   override ngAfterViewInit() {
     super.ngAfterViewInit();
     this.fullscreenController = this.expansionHost
-      ? new HostedTableExpansionController(this.hostElement, this.expansionHost.createController(this.hostElement, this.doc), this.doc.ngZone)
+      ? new HostedTableExpansionController(this.hostElement, this.expansionHost.createController(this.hostElement, this.doc))
       : new TableFullscreenController(
       this.hostElement,
       () => this.doc.scrollContainer,
@@ -488,21 +495,17 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     this.tableBody = this.tableScrollable.nativeElement.querySelector('tbody')!
     this.resizeObserver.observe(this.tableBody, {box: 'border-box'})
     this.mutationObserver.observe(this.tableBody, { childList: true, subtree: true })
-    this._columnMetricCells.changes.pipe(takeUntil(this.onDestroy$))
-      .subscribe(() => this._syncColumnWidthObserver())
     this.onDetach$.pipe(takeUntil(this.onDestroy$))
       .subscribe(() => this._columnSizing?.disconnectObservation())
     this.onReattach$.pipe(takeUntil(this.onDestroy$))
       .subscribe(() => this._syncColumnWidthObserver())
     this._syncColumnWidthObserver()
-    this.doc.ngZone.runOutsideAngular(() => {
-      fromEvent(this.hostElement, 'mouseenter').pipe(takeUntil(this.onDestroy$)).subscribe(() => {
-        this.edgeUi.tableHovered = true; this.keepEdgeHover(); this._scheduleEdgeControls()
-      })
-      fromEvent<MouseEvent>(this.hostElement, 'mouseleave').pipe(takeUntil(this.onDestroy$)).subscribe(event => {
-        if ((event.relatedTarget as Element | null)?.closest?.('bc-table-edge-controls,table-structure-toolbar')) return
-        this.releaseEdgeHover()
-      })
+    fromEvent(this.hostElement, 'mouseenter').pipe(takeUntil(this.onDestroy$)).subscribe(() => {
+      this.edgeUi.tableHovered = true; this.keepEdgeHover(); this._scheduleEdgeControls()
+    })
+    fromEvent<MouseEvent>(this.hostElement, 'mouseleave').pipe(takeUntil(this.onDestroy$)).subscribe(event => {
+      if ((event.relatedTarget as Element | null)?.closest?.('bc-table-edge-controls,table-structure-toolbar')) return
+      this.releaseEdgeHover()
     })
     this.doc.viewScale.change$.pipe(skip(1), takeUntil(this.onDestroy$)).subscribe(() => this._scheduleEdgeControls())
     this.onDetach$.pipe(takeUntil(this.onDestroy$)).subscribe(() => this._disposeEdges())
@@ -523,11 +526,9 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     fromEvent<MouseEvent>(this.hostElement, 'mousedown', { capture: true })
       .pipe(takeUntil(this.onDestroy$))
       .subscribe(e => this._handleNativeMouseDown(e))
-    this.doc.ngZone.runOutsideAngular(() => {
-      fromEvent<MouseEvent>(this.hostElement, 'mousemove')
-        .pipe(takeUntil(this.onDestroy$))
-        .subscribe(e => this._handleIdleCellMouseMove(e))
-    })
+    fromEvent<MouseEvent>(this.hostElement, 'mousemove')
+      .pipe(takeUntil(this.onDestroy$))
+      .subscribe(e => this._handleIdleCellMouseMove(e))
     // Safari 不会为原生 scrollbar 上的点击发 mousedown，因此用排除法：
     // 记录最近一次 wheel 时间戳，scroll 触发时若没有近期 wheel，就视为非滚轮源（滚动条拖拽 / 键盘 / 触摸）。
     fromEvent<WheelEvent>(this.tableScrollable.nativeElement, 'wheel', { passive: true, capture: true })

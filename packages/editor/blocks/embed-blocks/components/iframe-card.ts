@@ -1,4 +1,4 @@
-import {AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, inject, Input, OnDestroy, ViewChild} from "@angular/core";
+import {AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, ElementRef, inject, Input, OnDestroy, untracked, viewChild} from "@angular/core";
 import {merge, Subject, takeUntil} from 'rxjs';
 import {IBaseEmbedBlockProps} from "../base.block";
 import {IS_SAFARI} from "../../../global";
@@ -34,7 +34,6 @@ import {isAutoWidthTableMedia} from '../../table-block/table-auto-width-media';
         (resizeEnd)="onResizeEnd()" (resizeCommit)="onResized($event)" />
     }
   `,
-  standalone: true,
   imports: [ShapeResizerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -57,8 +56,8 @@ export class IframeCardComponent implements AfterViewInit, OnDestroy {
   private resizeStartBox: ShapeResizeBox | null = null
   private resizeBasisWidth = 0
   private resizeMaxHeight = Number.POSITIVE_INFINITY
-  @ViewChild('iframeWrapper', {read: ElementRef})
-  private iframeWrapper!: ElementRef<HTMLElement>
+  private readonly _iframeWrapperQuery = viewChild<unknown, ElementRef<HTMLElement>>('iframeWrapper', { read: ElementRef })
+  private get iframeWrapper(): ElementRef<HTMLElement> { return this._iframeWrapperQuery()! }
 
   get frameSize() {
     const referenceWidth = this.block?.doc.objectSizing.getReferenceWidth(this.block.id)
@@ -147,23 +146,28 @@ export class IframeCardComponent implements AfterViewInit, OnDestroy {
     return this._url
   }
 
-  @ViewChild('iframeEle', {read: ElementRef})
-  set iframeElement(value: ElementRef<HTMLIFrameElement> | undefined) {
-    if (!value || value.nativeElement === this.iframe?.nativeElement) return
-    this._observer?.disconnect()
-    this._hitTestObserver?.disconnect()
-    this.iframe = value
-    this._mountedSrc = ''
-    if (this.isViewInit) {
-      this.initSafariViewportObserver()
-      this.initSafariHitTestObserver()
-      this.syncIframeSrc()
-    }
-  }
-  iframe!: ElementRef<HTMLIFrameElement>
+  private readonly _iframeEleQuery = viewChild<unknown, ElementRef<HTMLIFrameElement>>('iframeEle', { read: ElementRef })
+  get iframe(): ElementRef<HTMLIFrameElement> { return this._iframeEleQuery()! }
+  private _lastIframeElement?: HTMLIFrameElement
 
-  @ViewChild('iframeMask', {read: ElementRef})
-  iframeMask!: ElementRef<HTMLDivElement>
+  private readonly _syncIframeElementEffect = effect(() => {
+    const value = this._iframeEleQuery()
+    untracked(() => {
+      if (!value || value.nativeElement === this._lastIframeElement) return
+      this._lastIframeElement = value.nativeElement
+      this._observer?.disconnect()
+      this._hitTestObserver?.disconnect()
+      this._mountedSrc = ''
+      if (this.isViewInit) {
+        this.initSafariViewportObserver()
+        this.initSafariHitTestObserver()
+        this.syncIframeSrc()
+      }
+    })
+  })
+
+  private readonly _iframeMaskQuery = viewChild<unknown, ElementRef<HTMLDivElement>>('iframeMask', { read: ElementRef })
+  get iframeMask(): ElementRef<HTMLDivElement> { return this._iframeMaskQuery()! }
 
   isViewInit = false
   private readonly _enableSafariPerfMode = IS_SAFARI
@@ -182,6 +186,7 @@ export class IframeCardComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit() {
     this.isViewInit = true
+    this._lastIframeElement = this._iframeEleQuery()?.nativeElement
     this.initSafariViewportObserver()
     this.initSafariHitTestObserver()
     this.syncIframeSrc()
@@ -275,7 +280,12 @@ export class IframeCardComponent implements AfterViewInit, OnDestroy {
   private syncIframeSrc() {
     if (!this.isViewInit) return
     if (!this._isActivated) return
-    const iframe = this.iframe.nativeElement
+    const iframe = this._iframeEleQuery()?.nativeElement
+    if (!iframe) return
+    if (iframe !== this._lastIframeElement) {
+      this._lastIframeElement = iframe
+      this._mountedSrc = ''
+    }
     // Wait for the static isolated branch before assigning a same-origin URL.
     if (this.isolateUrl && iframe.sandbox.contains('allow-same-origin')) return
     const nextUrl = this._url || 'about:blank'

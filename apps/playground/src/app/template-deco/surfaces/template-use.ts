@@ -1,4 +1,4 @@
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, Injector, Input, OnDestroy, Output, ViewChild, inject } from '@angular/core'
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Injector, OnDestroy, computed, inject, input, output, viewChild } from '@angular/core'
 import { BlockCraftDoc, IBlockSnapshot, DOC_WEATHER_SERVICE_TOKEN, materializeInlineWeatherSnapshots } from '@ccc/blockcraft'
 import { FixedTextToolbarComponent } from '@ccc/blockcraft/plugins/fixed-toolbar'
 import {
@@ -34,7 +34,6 @@ import {materializeTemplateSnapshots} from '../core/materialize-template'
  */
 @Component({
   selector: 'template-use-surface',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [DECO_DOC_PROVIDERS],
   imports: [FixedTextToolbarComponent, TemplateSvgSpriteComponent],
@@ -47,27 +46,27 @@ import {materializeTemplateSnapshots} from '../core/materialize-template'
     }
     <div
       class="editor-scroll"
-      [style.--tpl-page-background]="bgStyle">
+      [style.--tpl-page-background]="bgStyle()">
       <div
         class="editor-container"
         #host
         [style.--tpl-editor-scale]="view.widthPct() / 100"
-        [style.background-image]="paginationEnabled ? null : bgStyle"
+        [style.background-image]="paginationEnabled() ? null : bgStyle()"
         (mousedown)="onContainerMousedown($event)"></div>
     </div>
   `,
   styles: [EDITOR_SURFACE_STYLES],
 })
 export class TemplateUseSurfaceComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('host', { static: true }) host!: ElementRef<HTMLElement>
+  private readonly host = viewChild.required<ElementRef<HTMLElement>>('host')
   /** 初始内容（编辑页导出的模板快照的 root snapshot；可空）。 */
-  @Input() snapshot: IBlockSnapshot | null = null
+  readonly snapshot = input<IBlockSnapshot | null>(null)
   /** 整页背景图（data URL），随模板带过来。 */
-  @Input() background: string | null = null
+  readonly background = input<string | null>(null)
   /** 模板保存的分页显示状态；固定使用 A4 纵向配置。 */
-  @Input() paginationEnabled = false
+  readonly paginationEnabled = input(false)
   /** doc 就绪后抛给父页：左侧调试面板绑它。 */
-  @Output() ready = new EventEmitter<BlockCraftDoc>()
+  readonly ready = output<BlockCraftDoc>()
   private readonly injector = inject(Injector)
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly data = inject(TEMPLATE_DATA)        // render embed 需要真实(mock)数据闭包
@@ -79,7 +78,10 @@ export class TemplateUseSurfaceComponent implements AfterViewInit, OnDestroy {
   /** 物料保全卫兵的订阅（使用页同样可编辑：全选删除只清普通内容，动态物料保持原布局）。 */
   private decoGuard: { unsubscribe(): void } | null = null
 
-  get bgStyle(): string | null { return this.background ? `url("${this.background}")` : null }
+  protected readonly bgStyle = computed<string | null>(() => {
+    const background = this.background()
+    return background ? `url("${background}")` : null
+  })
 
   ngAfterViewInit(): void {
     // 建 doc 的公共流程收进 createDecoDoc；本页只为模板域自有 Embed 注入真实数据字典。
@@ -89,7 +91,7 @@ export class TemplateUseSurfaceComponent implements AfterViewInit, OnDestroy {
       additionalBlockAdapters: TEMPLATE_BLOCK_ADAPTERS,
       additionalInlineEmbedAdapters: TEMPLATE_INLINE_EMBED_ADAPTERS,
       injector: this.injector,
-      hostEl: this.host.nativeElement,
+      hostEl: this.host().nativeElement,
       currentUserId: TEMPLATE_CONSUMER_USER_ID,
       blockMutationPolicy: createTemplateUseMutationPolicy(),
     })
@@ -101,8 +103,8 @@ export class TemplateUseSurfaceComponent implements AfterViewInit, OnDestroy {
         console.error(error)
       }
     })
-    if (this.paginationEnabled) this.pagination.enable()
-    this.decoGuard = guardDecoDeletion(this.doc, this.host.nativeElement)
+    if (this.paginationEnabled()) this.pagination.enable()
+    this.decoGuard = guardDecoDeletion(this.doc, this.host().nativeElement)
     this.cdr.markForCheck()                             // OnPush：doc 就绪后挂出 toolbar
     this.ready.emit(this.doc)
   }
@@ -114,7 +116,7 @@ export class TemplateUseSurfaceComponent implements AfterViewInit, OnDestroy {
 
   // 先迁移旧快照，再把 draft meta 投影成真实文档 props，最后经 DocCRUD 写入。
   private async loadTemplate(): Promise<void> {
-    const rawChildren = (this.snapshot?.children ?? []) as IBlockSnapshot[]
+    const rawChildren = (this.snapshot()?.children ?? []) as IBlockSnapshot[]
     if (!rawChildren.length) return
     const user = await firstValueFrom(this.data.user.current())
     this.loadAbort.signal.throwIfAborted()

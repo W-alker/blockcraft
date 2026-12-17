@@ -7,6 +7,7 @@ import {
   ORIGIN_SYSTEM_REPAIR,
   UIEventStateContext
 } from "../../framework";
+import {outputToObservable} from "@angular/core/rxjs-interop";
 import {Subject, Subscription, takeUntil} from "rxjs";
 import {nextTick} from "../../global";
 import {OrderedPrefixToolbar} from "./widgets/ordered-prefix-toolbar";
@@ -78,7 +79,7 @@ export class OrderedBlockPlugin extends DocPlugin {
 
     componentRef.setInput('orderedBlock', orderedBlock)
     componentRef.setInput('isBlockAlive', (block: BlockCraft.BlockComponent) => this.isBlockWritable(block))
-    componentRef.instance.onPropsChanged$.pipe(takeUntil(this._closeToolbar$)).subscribe(() => {
+    outputToObservable(componentRef.instance.onPropsChanged$).pipe(takeUntil(this._closeToolbar$)).subscribe(() => {
       if (!this.isBlockAlive(orderedBlock)) return
       this._scheduleParentOf(orderedBlock as unknown as OrderableBlock)
       this._closeToolbar$.next(true)

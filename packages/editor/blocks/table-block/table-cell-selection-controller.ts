@@ -94,29 +94,26 @@ export class TableCellSelectionController {
       ? 'mousemove'
       : 'pointermove'
     const ownerWindow = this.context.hostElement.ownerDocument.defaultView ?? window
-    const dragMoveSub = this.context.doc.ngZone.runOutsideAngular(() =>
-      fromEvent<MouseEvent>(ownerWindow, dragMoveEvent, {
+    const dragMoveSub = fromEvent<MouseEvent>(ownerWindow, dragMoveEvent, {
         capture: true,
         passive: false,
       }).pipe(takeUntil(this.context.onDestroy$)).subscribe(event => {
         this.handleNativeCellDragMove(event)
-      }))
+      })
 
     // Safari may publish another native Range after the initial blur while
     // the primary button is still down. Guard selectionchange only for the
     // lifetime of this gesture; idle tables pay no document-listener cost.
-    const nativeSelectionSub = this.context.doc.ngZone.runOutsideAngular(() =>
-      fromEvent(
+    const nativeSelectionSub = fromEvent(
         this.context.hostElement.ownerDocument,
         'selectionchange',
       ).pipe(takeUntil(this.context.onDestroy$)).subscribe(() => {
         this.clearNativeSelectionWhileCellDragging()
-      }))
+      })
 
     // selectionchange 是事后通知；WebKit 有时会先扩展并绘制一帧 Range。
     // 跨格拖拽一旦晋升为模型选区，就在 capture 阶段直接阻止后续 selectstart。
-    const nativeSelectStartSub = this.context.doc.ngZone.runOutsideAngular(() =>
-      fromEvent<Event>(
+    const nativeSelectStartSub = fromEvent<Event>(
         this.context.hostElement.ownerDocument,
         'selectstart',
         { capture: true, passive: false },
@@ -124,7 +121,7 @@ export class TableCellSelectionController {
         if (!this.context.startSelectingCell) return
         if (event.cancelable) event.preventDefault()
         this.clearNativeSelectionWhileCellDragging()
-      }))
+      })
 
     let finished = false
     const finishSelection = () => {

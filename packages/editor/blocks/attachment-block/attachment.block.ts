@@ -47,7 +47,6 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
       }
     }
   `,
-  standalone: true,
   imports: [CsIconComponent, FileSizePipe],
   changeDetection: ChangeDetectionStrategy.OnPush
 })

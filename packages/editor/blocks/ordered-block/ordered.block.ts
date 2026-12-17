@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, HostBinding} from "@angular/core";
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import {EditableBlockComponent} from "../../framework";
 import {OrderedBlockModel} from "./index";
 import {resolveOrderedMarker, resolveOrderedMarkerDigitScale} from "./utils";
@@ -13,12 +13,13 @@ import {resolveOrderedMarker, resolveOrderedMarkerDigitScale} from "./utils";
     </button>
     <div class="edit-container"></div>
   `,
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.justify-content]': 'listJustifyContent',
+  }
 })
 export class OrderedBlockComponent extends EditableBlockComponent<OrderedBlockModel> {
 
-  @HostBinding('style.justify-content')
   get listJustifyContent() {
     const align = this.props.textAlign
     return align === 'center' || align === 'right' ? align : undefined

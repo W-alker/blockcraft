@@ -1,9 +1,8 @@
-import {ChangeDetectionStrategy, Component, ElementRef, ViewChild} from '@angular/core'
+import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core'
 import {Subject} from 'rxjs'
 
 @Component({
   selector: 'bc-column-drag-preview',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div #preview class="bc-column-reorder-preview"></div><div #line class="bc-column-reorder-line"></div>`,
   host: {'aria-hidden': 'true'},
@@ -18,8 +17,10 @@ import {Subject} from 'rxjs'
   `],
 })
 class ColumnDragPreviewComponent {
-  @ViewChild('preview', {static: true}) preview!: ElementRef<HTMLElement>
-  @ViewChild('line', {static: true}) line!: ElementRef<HTMLElement>
+  private readonly _previewQuery = viewChild<ElementRef<HTMLElement>>('preview')
+  get preview(): ElementRef<HTMLElement> { return this._previewQuery()! }
+  private readonly _lineQuery = viewChild<ElementRef<HTMLElement>>('line')
+  get line(): ElementRef<HTMLElement> { return this._lineQuery()! }
 }
 
 /** 子栏专属的纯视觉投影。视口坐标不受填写区裁剪或文档缩放影响。 */

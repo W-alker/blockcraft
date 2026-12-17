@@ -2,11 +2,10 @@ import {
   AfterViewInit,
   Directive,
   ElementRef,
-  EventEmitter,
   Input,
-  NgZone,
   OnDestroy,
-  Output,
+  inject,
+  output,
 } from '@angular/core'
 import {
   iframeResourcePlaceholderAdapter,
@@ -33,7 +32,6 @@ function defaultAdapter(
 
 @Directive({
   selector: '[bcResourcePlaceholder]',
-  standalone: true,
   exportAs: 'bcResourcePlaceholder',
 })
 export class BcResourcePlaceholderDirective
@@ -75,28 +73,20 @@ implements AfterViewInit, OnDestroy {
     this.scheduleRefresh()
   }
 
-  @Output()
-  readonly resourceStateChange =
-    new EventEmitter<ResourcePlaceholderState>()
+  readonly resourceStateChange = output<ResourcePlaceholderState>()
 
-  @Output()
-  readonly resourceIntrinsicSize =
-    new EventEmitter<ResourceIntrinsicSize>()
+  readonly resourceIntrinsicSize = output<ResourceIntrinsicSize>()
 
-  constructor(
-    elementRef: ElementRef<HTMLElement>,
-    private readonly ngZone: NgZone,
-  ) {
+  constructor() {
+    const elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
     this.frame = elementRef.nativeElement
-    this.ngZone.runOutsideAngular(() => {
-      this.controller = new ResourcePlaceholderController(this.frame, {
-        onStateChange: state => {
-          this.resourceStateChange.emit(state)
-        },
-        onIntrinsicSize: size => {
-          this.resourceIntrinsicSize.emit(size)
-        },
-      })
+    this.controller = new ResourcePlaceholderController(this.frame, {
+      onStateChange: state => {
+        this.resourceStateChange.emit(state)
+      },
+      onIntrinsicSize: size => {
+        this.resourceIntrinsicSize.emit(size)
+      },
     })
   }
 

@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, HostBinding, inject, Input} from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, Input } from '@angular/core';
 import {CsIconComponent, CsIconRegistry} from '@cses/ui';
 import {registerBlockCraftIcons} from '@ccc/blockcraft/components/svg-icon';
 
@@ -25,10 +25,15 @@ import {registerBlockCraftIcons} from '@ccc/blockcraft/components/svg-icon';
     }
   `],
   imports: [CsIconComponent],
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[class.active]': 'active',
+    '[class.disabled]': 'disabled',
+  }
 })
 export class BcFloatToolbarItemComponent {
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+
   private readonly iconRegistry = inject(CsIconRegistry, {optional: true});
 
   @Input()
@@ -41,19 +46,15 @@ export class BcFloatToolbarItemComponent {
   @Input() svgIcon?: string;
 
   @Input()
-  @HostBinding('class.active')
   active?: boolean = false;
 
   @Input()
-  @HostBinding('class.disabled')
   disabled?: boolean = false;
 
   @Input()
   expandable = false;
 
-  constructor(
-    private readonly el: ElementRef<HTMLElement>,
-  ) {
+  constructor() {
     registerBlockCraftIcons(this.iconRegistry);
   }
 

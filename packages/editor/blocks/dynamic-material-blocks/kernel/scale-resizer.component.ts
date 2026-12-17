@@ -1,6 +1,12 @@
 import {
-    AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, EventEmitter,
-    Input, NgZone, OnDestroy, Output, inject
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  inject,
+  output,
+  input
 } from '@angular/core';
 import {
     calculateFixedResize,
@@ -30,7 +36,6 @@ import type { FixedResizeCommit } from './fixed-resize.util';
  */
 @Component({
     selector: 'mtl-scale-resizer',
-    standalone: true,
     // **必须打这个标**：ObjectDragPlugin 在 document 捕获阶段监听 pointerdown，比本组件的处理器先跑，
     // 所以手柄里的 stopPropagation 拦不住它——按住手柄会同时开始"拖动整块"。
     // 它的放行口是 `closest('block-resizer, [data-bc-nodrag]')`（object-drag.plugin.ts:58），
@@ -74,28 +79,27 @@ export class ScaleResizerComponent implements AfterViewInit, OnDestroy {
      * 为什么不是 `font-size` + em（先做过一版）：日期卡有几处在同一个元素上既设字号又设内边距，
      * em 的基准是**该元素自己的字号**，一复合就错；px 变量在任何层级都是同一个值。
      */
-    @Input({ required: true }) target!: HTMLElement;
+    readonly target = input.required<HTMLElement>();
 
     /**
      * 缩放上限的参照物。**不传就是「只能缩不能放」那个 bug**：不传时上限取宿主，
      * 而宿主宽度就是当前固定卡片宽，上限恒等于当前宽，往大拖一次夹一次。
      * 浮动态要传 root 内容元素（同框架图片块的 `resizeMaxWidthContainer` 口径）。
      */
-    @Input() maxWidthContainer?: HTMLElement;
+    readonly maxWidthContainer = input<HTMLElement>();
 
     /** 尺度下限（`--u` 的 px 值）。比这个再小卡片就糊了，也防手滑拖到 0。 */
-    @Input() minUnit = 0.45;
+    readonly minUnit = input(0.45);
 
     /** 浮动态钉住右边缘：左边缘被 placement 的 left 钉死，不补这个拖左手柄会变成右边往外长。 */
-    @Input() preserveRightEdge = false;
+    readonly preserveRightEdge = input(false);
 
     /** BlockCraft 文档布局像素到屏幕视觉像素的比例；拖拽位移必须先除以它再写入模型。 */
-    @Input() geometryScale = 1;
+    readonly geometryScale = input(1);
 
     /** 松手才发固定像素框；`--u` 只是拖动预览，不再持久化。 */
-    @Output() scaleCommit = new EventEmitter<FixedResizeCommit>();
+    readonly scaleCommit = output<FixedResizeCommit>();
 
-    private readonly zone = inject(NgZone);
     private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
 
     private gesture: {
@@ -114,11 +118,9 @@ export class ScaleResizerComponent implements AfterViewInit, OnDestroy {
     ngAfterViewInit(): void {
         // hover 判定挂在卡片自己身上（框架那份挂 container.parentElement，因为它的 container 是内壳；
         // 我们的 target 就是卡片本体）。不挂的话两根蓝条会常驻在卡片旁边。
-        this.hoverHost = this.target;
-        this.zone.runOutsideAngular(() => {
-            this.hoverHost?.addEventListener('mouseenter', this.onEnter);
-            this.hoverHost?.addEventListener('mouseleave', this.onLeave);
-        });
+        this.hoverHost = this.target();
+          this.hoverHost?.addEventListener('mouseenter', this.onEnter);
+          this.hoverHost?.addEventListener('mouseleave', this.onLeave);
     }
 
     /** 监听分散在 target / document / window 三处，销毁必须一处不漏（同 object-drag.plugin 的纪律）。 */
@@ -134,32 +136,33 @@ export class ScaleResizerComponent implements AfterViewInit, OnDestroy {
         event.preventDefault();
         event.stopPropagation();
 
-        const rect = this.target.getBoundingClientRect();
-        const geometryScale = Number.isFinite(this.geometryScale) && this.geometryScale > 0
-            ? this.geometryScale
+        const rect = this.target().getBoundingClientRect();
+        const geometryScaleValue = this.geometryScale();
+        const geometryScale = Number.isFinite(geometryScaleValue) && geometryScaleValue > 0
+            ? geometryScaleValue
             : 1;
         const startWidth = rect.width / geometryScale;
         const startHeight = rect.height / geometryScale;
         if (startWidth <= 0 || startHeight <= 0) return;
-        const startU = Number.parseFloat(getComputedStyle(this.target).getPropertyValue('--u')) || 1;
+        const startU = Number.parseFloat(getComputedStyle(this.target()).getPropertyValue('--u')) || 1;
 
         // 上限换算成尺度：墨迹宽与 --u 成正比（内部长度全是它的倍数），所以最大 --u = 起手值 × 可用宽/起手宽。
-        const maxWidth = this.maxWidthContainer?.clientWidth ?? Number.POSITIVE_INFINITY;
-        const maxU = Number.isFinite(maxWidth) ? Math.max(this.minUnit, startU * (maxWidth / startWidth)) : Number.POSITIVE_INFINITY;
+        const maxWidth = this.maxWidthContainer()?.clientWidth ?? Number.POSITIVE_INFINITY;
+        const maxU = Number.isFinite(maxWidth) ? Math.max(this.minUnit(), startU * (maxWidth / startWidth)) : Number.POSITIVE_INFINITY;
 
         const bar = event.currentTarget as HTMLElement;
         bar.setPointerCapture?.(event.pointerId);
         this.gesture = {
             pointerId: event.pointerId, bar, side,
             startX: event.clientX, startU, startWidth, startHeight,
-            minU: this.minUnit, maxU, geometryScale,
-            originalUnit: this.target.style.getPropertyValue('--u'),
-            originalWidth: this.target.style.width,
-            originalHeight: this.target.style.height,
+            minU: this.minUnit(), maxU, geometryScale,
+            originalUnit: this.target().style.getPropertyValue('--u'),
+            originalWidth: this.target().style.width,
+            originalHeight: this.target().style.height,
             // 卡片常态有 max-width:100%，而父级宿主要到松手提交后才变宽；不临时解除的话
             // pointermove 写入更大的 width 会被旧宿主夹住，只剩 height 在实时变化。
-            originalMaxWidth: releaseFixedResizeWidthClamp(this.target.style),
-            originalTransform: this.target.style.transform,
+            originalMaxWidth: releaseFixedResizeWidthClamp(this.target().style),
+            originalTransform: this.target().style.transform,
             u: startU,
             width: startWidth,
             height: startHeight,
@@ -167,13 +170,11 @@ export class ScaleResizerComponent implements AfterViewInit, OnDestroy {
         };
 
         // 拖动全程在 zone 外：每帧一次 DOM 直写，走变更检测就是白掉帧。
-        this.zone.runOutsideAngular(() => {
-            document.addEventListener('pointermove', this.onMove);
-            document.addEventListener('pointerup', this.onUp);
-            document.addEventListener('pointercancel', this.onCancel);
-            document.addEventListener('keydown', this.onKey, true);
-            window.addEventListener('blur', this.onBlur);
-        });
+          document.addEventListener('pointermove', this.onMove);
+          document.addEventListener('pointerup', this.onUp);
+          document.addEventListener('pointercancel', this.onCancel);
+          document.addEventListener('keydown', this.onKey, true);
+          window.addEventListener('blur', this.onBlur);
         this.host.classList.add('visible');
     }
 
@@ -191,17 +192,18 @@ export class ScaleResizerComponent implements AfterViewInit, OnDestroy {
             minUnit: g.minU,
             maxUnit: g.maxU,
             geometryScale: g.geometryScale,
-            preserveRightEdge: this.preserveRightEdge
+            preserveRightEdge: this.preserveRightEdge()
         });
         g.u = preview.unit;
         g.width = preview.width;
         g.height = preview.height;
         g.positionDeltaX = preview.positionDeltaX;
-        this.target.style.setProperty('--u', `${g.u}px`);
-        this.target.style.width = `${g.width}px`;
-        this.target.style.height = `${g.height}px`;
+        const target = this.target();
+        target.style.setProperty('--u', `${g.u}px`);
+        target.style.width = `${g.width}px`;
+        target.style.height = `${g.height}px`;
         // 钉右缘：宽度与 --u 等比，所以位移可以算出来，不用读 getBoundingClientRect（读一次就是一次强制布局）。
-        this.target.style.transform = g.positionDeltaX !== 0
+        target.style.transform = g.positionDeltaX !== 0
             ? `translateX(${g.positionDeltaX}px)` : g.originalTransform;
     };
 
@@ -233,12 +235,13 @@ export class ScaleResizerComponent implements AfterViewInit, OnDestroy {
         this.host.classList.remove('visible');
 
         // 行内样式一律清掉：提交后由 props → 模板绑定接管，不清的话行内值会盖住后续的 props 变化。
-        if (g.originalUnit) this.target.style.setProperty('--u', g.originalUnit);
-        else this.target.style.removeProperty('--u');
-        this.target.style.width = g.originalWidth;
-        this.target.style.height = g.originalHeight;
-        restoreFixedResizeWidthClamp(this.target.style, g.originalMaxWidth);
-        this.target.style.transform = g.originalTransform;
+        const target = this.target();
+        if (g.originalUnit) target.style.setProperty('--u', g.originalUnit);
+        else target.style.removeProperty('--u');
+        target.style.width = g.originalWidth;
+        target.style.height = g.originalHeight;
+        restoreFixedResizeWidthClamp(target.style, g.originalMaxWidth);
+        target.style.transform = g.originalTransform;
         if (!commit || g.u === g.startU) return;
         this.scaleCommit.emit({
             width: Math.round(g.width * 1000) / 1000,

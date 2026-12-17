@@ -18,70 +18,82 @@ function withTempDir(fn) {
   }
 }
 
-test('checkEditorZonelessSource catches missing OnPush, legacy control flow, @angular/material, and plugin ngZone.run', () => {
+test('checkEditorZonelessSource enforces pure Zoneless and Angular 20 best practices', () => {
   withTempDir(dir => {
     mkdirSync(path.join(dir, 'plugins', 'demo'), {recursive: true})
     mkdirSync(path.join(dir, 'framework', 'doc'), {recursive: true})
 
-    // 1. 合法组件 + framework 白名单文件不应误报
+    // 1. 合法纯 Zoneless + Angular 20 组件
     writeFileSync(
-      path.join(dir, 'framework', 'doc', 'crud.ts'),
+      path.join(dir, 'framework', 'doc', 'ok.component.ts'),
       `
-import {Component, ChangeDetectionStrategy} from '@angular/core';
+import {Component, ChangeDetectionStrategy, DOCUMENT, inject} from '@angular/core';
 @Component({
   selector: 'bc-ok',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: '@if (ok) { <div>ok</div> }',
+  host: { '[class.ready]': 'ready' },
+  template: '@if (ready) { <div [class.on]="ready">ok</div> }',
 })
 export class OkComp {
-  doc: any;
-  sync() { this.doc.ngZone.run(() => {}); }
+  private readonly doc = inject(DOCUMENT);
+  ready = true;
 }
 `,
     )
 
-    // 2. 违规组件：缺 OnPush + @angular/material + *ngIf + plugin ngZone.run + isInAngularZone
+    // 2. 违规组件：NgZone / doc.ngZone / runOutsideAngular / standalone:true / @HostBinding / @angular/material / @angular/animations / common DOCUMENT / *ngIf / [ngClass] / 缺 OnPush
     writeFileSync(
       path.join(dir, 'plugins', 'demo', 'bad.component.ts'),
       `
-import {Component, NgZone} from '@angular/core';
+import {Component, HostBinding, NgZone} from '@angular/core';
+import {DOCUMENT} from '@angular/common';
 import {MatIconModule} from '@angular/material/icon';
+import {trigger} from '@angular/animations';
 @Component({
   selector: 'bc-bad',
   standalone: true,
   imports: [MatIconModule],
-  template: '<div *ngIf="visible">bad</div>',
+  template: '<div *ngIf="visible" [ngClass]="cls">bad</div>',
 })
 export class BadComp {
+  @HostBinding('class.bad') isBad = true;
   doc: any;
   test() {
     NgZone.isInAngularZone();
     this.doc.ngZone.run(() => {});
+    this.doc.ngZone.runOutsideAngular(() => {});
   }
 }
 `,
     )
 
-    // 3. HTML 模板里的注释不应误报，真实 *ngFor 应拦截
+    // 3. HTML 模板里的注释不应误报，真实 *ngFor / [ngStyle] 应拦截
     writeFileSync(
       path.join(dir, 'plugins', 'demo', 'bad.component.html'),
-      `<!-- migrated from *ngIf -->\n<div *ngFor="let item of items">{{ item }}</div>\n`,
+      `<!-- migrated from *ngIf -->\n<div *ngFor="let item of items" [ngStyle]="{color: 'red'}">{{ item }}</div>\n`,
     )
 
     const result = checkEditorZonelessSource(dir)
     assert.equal(result.componentCount, 2)
+    assert.ok(!result.errors.some(err => err.includes('ok.component.ts')))
+    assert.ok(result.errors.some(err => err.includes('禁止引入 NgZone')))
+    assert.ok(result.errors.some(err => err.includes('@angular/common 引入 DOCUMENT')))
     assert.ok(result.errors.some(err => err.includes('@angular/material/icon')))
+    assert.ok(result.errors.some(err => err.includes('@angular/animations')))
+    assert.ok(result.errors.some(err => err.includes('standalone: true')))
+    assert.ok(result.errors.some(err => err.includes('@HostBinding')))
     assert.ok(result.errors.some(err => err.includes('ChangeDetectionStrategy.OnPush')))
     assert.ok(result.errors.some(err => err.includes('*ngIf')))
+    assert.ok(result.errors.some(err => err.includes('[ngClass]')))
     assert.ok(result.errors.some(err => err.includes('*ngFor')))
+    assert.ok(result.errors.some(err => err.includes('[ngStyle]')))
     assert.ok(result.errors.some(err => err.includes('isInAngularZone')))
-    assert.ok(result.errors.some(err => err.includes('bad.component.ts') && err.includes('.run()')))
-    assert.ok(!result.errors.some(err => err.includes('framework/doc/crud.ts')))
+    assert.ok(result.errors.some(err => err.includes('runOutsideAngular')))
+    assert.ok(result.errors.some(err => err.includes('doc.ngZone')))
   })
 })
 
-test('checkEditorPackagePeers blocks @angular/material and narrow Angular peer ranges', () => {
+test('checkEditorPackagePeers enforces Angular >=20.2.0 core and blocks material/animations/zone.js', () => {
   withTempDir(dir => {
     const pkgPath = path.join(dir, 'package.json')
     writeFileSync(
@@ -90,18 +102,22 @@ test('checkEditorPackagePeers blocks @angular/material and narrow Angular peer r
         peerDependencies: {
           '@angular/cdk': '>=20.0.0 <23.0.0',
           '@angular/common': '>=20.0.0 <23.0.0',
-          '@angular/core': '^20.0.0',
+          '@angular/core': '>=20.0.0 <23.0.0',
           '@angular/forms': '>=20.0.0 <23.0.0',
           '@angular/material': '^20.0.0',
+          '@angular/animations': '^20.0.0',
           '@angular/platform-browser': '>=20.0.0 <23.0.0',
           '@angular/router': '>=20.0.0 <23.0.0',
+          'zone.js': '^0.15.0',
         },
       }),
     )
 
     const {errors} = checkEditorPackagePeers(pkgPath)
     assert.ok(errors.some(err => err.includes('@angular/material')))
-    assert.ok(errors.some(err => err.includes('@angular/core')))
+    assert.ok(errors.some(err => err.includes('@angular/animations')))
+    assert.ok(errors.some(err => err.includes('zone.js')))
+    assert.ok(errors.some(err => err.includes('@angular/core') && err.includes('>=20.2.0')))
   })
 })
 

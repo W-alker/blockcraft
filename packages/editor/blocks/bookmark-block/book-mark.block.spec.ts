@@ -134,4 +134,26 @@ describe('BookMarkBlockComponent icon and banner rendering', () => {
       mounted.destroy()
     }
   })
+
+  it('declares selectable block frame regions while exempting the external bookmark link', () => {
+    expect(BookmarkBlockSchema.metadata.selectionInteraction).toEqual({frame: 'selectable'})
+    const mounted = mountBookmark({
+      url: 'https://example.com/bookmark-test',
+      title: '网页卡片',
+      description: '卡片描述',
+    })
+    try {
+      const host = mounted.fixture.nativeElement as HTMLElement
+      const content = host.querySelector('.bookmark-content')
+      const banner = host.querySelector('.bookmark-banner')
+      const link = host.querySelector('a.bookmark-link')
+      expect(content?.getAttribute('contenteditable')).toBe('false')
+      expect(content?.hasAttribute('data-bc-selection-interaction-frame')).toBeTrue()
+      expect(banner?.getAttribute('contenteditable')).toBe('false')
+      expect(banner?.hasAttribute('data-bc-selection-interaction-frame')).toBeTrue()
+      expect(link?.hasAttribute('data-bc-selection-interaction-ignore')).toBeTrue()
+    } finally {
+      mounted.destroy()
+    }
+  })
 })

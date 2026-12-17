@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, NgZone } from "@angular/core";
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject } from "@angular/core";
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import { CsIconComponent, CsTooltipDirective } from '@cses/ui';
 import {
   BaseBlockComponent, DOC_FILE_SERVICE_TOKEN,
@@ -88,7 +89,6 @@ import type {TextEdit} from '@visimer/core';
 
     </div>
   `,
-  standalone: true,
   imports: [CsIconComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -104,7 +104,6 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
   private textObserverFrame: number | null = null
   private previewTimer: ReturnType<typeof setTimeout> | null = null
   private destroyed = false
-  private readonly zone = inject(NgZone)
   private readonly expansionHost = inject(BLOCK_EXPANSION_HOST, {optional: true})
   private expansionController?: BlockExpansionController
   private releaseFullscreenViewLease: () => void = () => undefined
@@ -167,7 +166,7 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
         // 纯格式变更（如染色）不改变 mermaid 文本，图无需重渲，跳过预览调度
         if (isFormatOnlyDelta(e.op)) return
         if (this.visualSession) {
-          const cancelled = this.zone.runOutsideAngular(() => this.visualSession?.sync())
+          const cancelled = this.visualSession?.sync()
           if (cancelled && !e.tr.local) this.doc.messageService.warn('图表已被其他协作者更新，未提交的标签输入已取消，请重新编辑')
         } else this._onPreviewObserver()
       })
@@ -205,7 +204,7 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
       const {MermaidVisualSession} = await import('./mermaid-visual-session')
       if (generation !== this.visualGeneration || this.destroyed || !this.isFullscreen || this.isReadonly) return
       const container = this.hostElement.querySelector<HTMLElement>('.visual-con')!
-      this.visualSession = this.zone.runOutsideAngular(() => new MermaidVisualSession(container, {
+      this.visualSession = new MermaidVisualSession(container, {
         // 使用文档已有的 Mermaid 配置，避免第三方 initialize 改写全局配置。
         initialize: () => undefined,
         render: (id, code) => {
@@ -230,7 +229,7 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
         this.visualRenderFailed = !ok
         if (ok) this.visualReady = true
         this.cdr.markForCheck()
-      }))
+      })
     } catch (error) {
       if (generation === this.visualGeneration) this.visualError = true
       this.doc.logger?.warn('mermaidVisualEditorLoadError', error)
@@ -329,7 +328,7 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
     if (this.destroyed) return
     const nextTheme = this.resolveMermaidTheme()
     if (this.visualSession) {
-      this.zone.runOutsideAngular(() => this.visualSession?.refreshTheme())
+      this.visualSession?.refreshTheme()
       return
     }
     if (this.props.mode !== 'text' && this._renderedTheme !== nextTheme) {
@@ -418,7 +417,7 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
     })
     componentRef.setInput('viewMode', this.props.mode)
 
-    componentRef.instance.itemClicked.pipe(takeUntil(close$)).subscribe(v => {
+    outputToObservable(componentRef.instance.itemClicked).pipe(takeUntil(close$)).subscribe(v => {
       close$.next(true)
       if (this.isReadonly) return
       this.updateProps({
@@ -446,7 +445,7 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
       btn.classList.remove('active')
     })
 
-    componentRef.instance.itemClicked.pipe(takeUntil(close$)).subscribe(v => {
+    outputToObservable(componentRef.instance.itemClicked).pipe(takeUntil(close$)).subscribe(v => {
       close$.next(true)
       if (this.isReadonly) return
       switch (prefix) {

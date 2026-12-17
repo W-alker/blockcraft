@@ -58,10 +58,10 @@ async function openCustomAnimationPanel(page: Page) {
     button.type = 'button';
     button.dataset['testid'] = 'host-animation-entry';
     button.textContent = '宿主动画设置';
-    button.addEventListener('click', () => component.doc.ngZone.run(() => {
+    button.addEventListener('click', () => {
       component.open('animation');
       component.cdr.detectChanges();
-    }));
+    });
     element.querySelector('.object-format__rail')!.append(button);
   });
   await toolbar.getByTestId('host-animation-entry').click();

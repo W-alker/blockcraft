@@ -9,7 +9,7 @@ import {
 import { CodeBlockModel } from "./index";
 import { SHIKI_LANGUAGE_MAP } from "./shiki-config";
 import { fromEvent, Subject, take, throttleTime } from "rxjs";
-import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { takeUntilDestroyed, outputToObservable } from "@angular/core/rxjs-interop";
 import { LangListComponent } from "./lang-list.component";
 import { CodeBlockLanguage } from "./const";
 import { debounce, nextTick } from "../../global";
@@ -48,7 +48,6 @@ import { isFormatOnlyDelta } from "./color-merge";
       </div>
     }
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.is-collapse]': 'props.collapse'
@@ -204,7 +203,7 @@ export class CodeBlockComponent extends EditableBlockComponent<CodeBlockModel> {
     })
     cpr.setInput('activeLang', this.props.lang)
 
-    cpr.instance.langChange.pipe(takeUntilDestroyed(cpr.instance.destroyRef)).subscribe(lang => {
+    outputToObservable(cpr.instance.langChange).pipe(takeUntilDestroyed(cpr.instance.destroyRef)).subscribe(lang => {
       closeList$.next(true)
       if (this.isReadonly) return
       this.setInlineRange(0)
@@ -246,11 +245,11 @@ export class CodeBlockComponent extends EditableBlockComponent<CodeBlockModel> {
       componentRef.instance.focus()
     })
 
-    componentRef.instance.cancel.pipe(takeUntilDestroyed(componentRef.instance.destroyRef)).subscribe(() => {
+    outputToObservable(componentRef.instance.cancel).pipe(takeUntilDestroyed(componentRef.instance.destroyRef)).subscribe(() => {
       close()
     })
 
-    componentRef.instance.valueChange.pipe(takeUntilDestroyed(componentRef.instance.destroyRef)).subscribe(value => {
+    outputToObservable(componentRef.instance.valueChange).pipe(takeUntilDestroyed(componentRef.instance.destroyRef)).subscribe(value => {
       if (this.isReadonly) {
         close()
         return
@@ -270,27 +269,25 @@ export class CodeBlockComponent extends EditableBlockComponent<CodeBlockModel> {
     let startHeight = this.props.h ?? this.containerElement.getBoundingClientRect().height
     let newHeight = startHeight
 
-    this.doc.ngZone.runOutsideAngular(() => {
-      const mouseMove$ = fromEvent<MouseEvent>(document, 'mousemove')
-        .pipe(throttleTime(32))
-        .subscribe((e) => {
-          let dy = 0
-          dy = e.clientY - startY
-          if (dy < 0) {
-            dy *= 2
-          }
+    const mouseMove$ = fromEvent<MouseEvent>(document, 'mousemove')
+      .pipe(throttleTime(32))
+      .subscribe((e) => {
+        let dy = 0
+        dy = e.clientY - startY
+        if (dy < 0) {
+          dy *= 2
+        }
 
-          newHeight = Math.max(50, startHeight + dy);
-          this.containerElement.parentElement!.style.height = newHeight + 'px';
-        })
-
-      fromEvent<MouseEvent>(document, 'mouseup', { capture: true }).pipe(take(1)).subscribe((e) => {
-        mouseMove$.unsubscribe()
-        if (this.isReadonly) return
-        this.updateProps({ h: newHeight })
+        newHeight = Math.max(50, startHeight + dy);
+        this.containerElement.parentElement!.style.height = newHeight + 'px';
       })
 
+    fromEvent<MouseEvent>(document, 'mouseup', { capture: true }).pipe(take(1)).subscribe((e) => {
+      mouseMove$.unsubscribe()
+      if (this.isReadonly) return
+      this.updateProps({ h: newHeight })
     })
+
   }
 
   onToggleCollapse($event: MouseEvent) {

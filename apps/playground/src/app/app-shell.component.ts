@@ -8,7 +8,6 @@ import { RouterOutlet } from '@angular/router'
  */
 @Component({
   selector: 'bc-root',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet],
   template: `<router-outlet></router-outlet>`,

@@ -110,23 +110,21 @@ export class TableColumnSizingController {
     }
     const parent = this.context.parentBlock
     const container = parent?.childrenRenderRef?.containerElement ?? parent?.hostElement
-    this.context.doc.ngZone.runOutsideAngular(() => {
-      this._columnWidthObserver = new TableColumnWidthObserver(
-        this.context.hostElement.ownerDocument.defaultView!,
-        (widths, parentWidth) => {
-          if (!this.context.isAutoColumnWidth || !this.context.hostElement.isConnected) return
-          if (parentWidth > 0) this.context.hostElement.style.setProperty('--bc-table-auto-content-width', `${parentWidth}px`)
-          if (widths.length === this._autoColumnWidths.length
-            && widths.every((width, index) => Math.abs(width - this._autoColumnWidths[index]) < 0.1)) return
-          this._autoColumnWidths = widths
-          this.invalidateResizeHandle()
-          this.context.markForCheck()
-        },
-      )
-      this._columnWidthObserver.observe(
-        this.context.getMetricCells(true), container,
-      )
-    })
+    this._columnWidthObserver = new TableColumnWidthObserver(
+      this.context.hostElement.ownerDocument.defaultView!,
+      (widths, parentWidth) => {
+        if (!this.context.isAutoColumnWidth || !this.context.hostElement.isConnected) return
+        if (parentWidth > 0) this.context.hostElement.style.setProperty('--bc-table-auto-content-width', `${parentWidth}px`)
+        if (widths.length === this._autoColumnWidths.length
+          && widths.every((width, index) => Math.abs(width - this._autoColumnWidths[index]) < 0.1)) return
+        this._autoColumnWidths = widths
+        this.invalidateResizeHandle()
+        this.context.markForCheck()
+      },
+    )
+    this._columnWidthObserver.observe(
+      this.context.getMetricCells(true), container,
+    )
   }
 
   async measureAndFitColumnWidths(start: number, count: number, optimize = false): Promise<boolean> {
@@ -161,32 +159,30 @@ export class TableColumnSizingController {
         const cells = batch.map(id => this.context.doc.getBlockById(id)?.hostElement)
         // 缺失真实内容时整次取消，不能把部分可见行的宽度当作整列结果。
         if (cells.some(cell => !cell?.isConnected)) return false
-        this.context.doc.ngZone.runOutsideAngular(() => {
-          if (optimize) {
-            const metrics = measureTableCellWidthMetrics(cells, maxWidth)
-            batch.forEach((id, index) => {
-              const cell = grid.getMaster(id)!
-              profiles.push({
-                ...metrics[index], row: cell.coordinate[0], column: cell.coordinate[1],
-                rowspan: cell.rowspan, colspan: cell.colspan
-              })
+        if (optimize) {
+          const metrics = measureTableCellWidthMetrics(cells, maxWidth)
+          batch.forEach((id, index) => {
+            const cell = grid.getMaster(id)!
+            profiles.push({
+              ...metrics[index], row: cell.coordinate[0], column: cell.coordinate[1],
+              rowspan: cell.rowspan, colspan: cell.colspan
             })
-          } else {
-            const naturalWidths = measureTableCellWidths(cells)
-            batch.forEach((id, index) => {
-              const column = grid.getMaster(id)!.coordinate[1]
-              measured.set(column, Math.max(measured.get(column) ?? 0, naturalWidths[index]))
-            })
-          }
-        })
+          })
+        } else {
+          const naturalWidths = measureTableCellWidths(cells)
+          batch.forEach((id, index) => {
+            const column = grid.getMaster(id)!.coordinate[1]
+            measured.set(column, Math.max(measured.get(column) ?? 0, naturalWidths[index]))
+          })
+        }
         if (offset + 32 < ids.length) {
           await new Promise<void>(resolve => setTimeout(resolve, 0))
         }
       }
       if (!valid()) return false
-      const next = this.context.doc.ngZone.runOutsideAngular(() => optimize
+      const next = optimize
         ? smartTableColumnWidths(widths.length, maxWidth, profiles)
-        : fitTableColumnWidths(widths, measured, TABLE_MIN_COLUMN_WIDTH, maxWidth))
+        : fitTableColumnWidths(widths, measured, TABLE_MIN_COLUMN_WIDTH, maxWidth)
       if (!this.context.isAutoColumnWidth && next.every((width, index) => width === widths[index])) return false
       // 异步测量期间的本地/协同修改会使整次测量失效；不提交过期列索引或内容。
       this.context.doc.crud.undoManager.captureUndoItem(() => this.context.updateProps({
@@ -339,56 +335,54 @@ export class TableColumnSizingController {
 
     const subscriptions = new Subscription()
     this._colResizeSubscriptions = subscriptions
-    this.context.doc.ngZone.runOutsideAngular(() => {
-      subscriptions.add(
-        fromEvent<MouseEvent>(ownerDocument, 'mousemove', {
-          capture: true,
-          passive: false,
-        }).pipe(
+    subscriptions.add(
+      fromEvent<MouseEvent>(ownerDocument, 'mousemove', {
+        capture: true,
+        passive: false,
+      }).pipe(
+        takeUntil(this.context.onDestroy$),
+      ).subscribe(event => {
+        if (event.cancelable) event.preventDefault()
+        this.updateResizePreview(event.clientX)
+      }),
+    )
+    subscriptions.add(
+      fromEvent<MouseEvent>(ownerDocument, 'mouseup', { capture: true })
+        .pipe(
+          filter(event => event.button === 0),
           takeUntil(this.context.onDestroy$),
-        ).subscribe(event => {
+        )
+        .subscribe(event => {
           if (event.cancelable) event.preventDefault()
           this.updateResizePreview(event.clientX)
+          this.finishResize(true)
         }),
-      )
-      subscriptions.add(
-        fromEvent<MouseEvent>(ownerDocument, 'mouseup', { capture: true })
-          .pipe(
-            filter(event => event.button === 0),
-            takeUntil(this.context.onDestroy$),
-          )
-          .subscribe(event => {
-            if (event.cancelable) event.preventDefault()
-            this.updateResizePreview(event.clientX)
-            this.finishResize(true)
-          }),
-      )
-      subscriptions.add(
-        fromEvent<FocusEvent>(ownerWindow, 'blur', { capture: true })
-          .pipe(takeUntil(this.context.onDestroy$))
-          .subscribe(() => this.finishResize(false)),
-      )
-      subscriptions.add(
-        fromEvent<KeyboardEvent>(ownerWindow, 'keydown', { capture: true })
-          .pipe(
-            filter(event => event.key === 'Escape'),
-            takeUntil(this.context.onDestroy$),
-          )
-          .subscribe(event => {
-            event.preventDefault()
-            this.finishResize(false)
-          }),
-      )
-      subscriptions.add(
-        fromEvent<Event>(ownerDocument, 'selectstart', {
-          capture: true,
-          passive: false,
-        }).pipe(takeUntil(this.context.onDestroy$)).subscribe(event => {
-          if (!this._colResizeGesture) return
+    )
+    subscriptions.add(
+      fromEvent<FocusEvent>(ownerWindow, 'blur', { capture: true })
+        .pipe(takeUntil(this.context.onDestroy$))
+        .subscribe(() => this.finishResize(false)),
+    )
+    subscriptions.add(
+      fromEvent<KeyboardEvent>(ownerWindow, 'keydown', { capture: true })
+        .pipe(
+          filter(event => event.key === 'Escape'),
+          takeUntil(this.context.onDestroy$),
+        )
+        .subscribe(event => {
           event.preventDefault()
+          this.finishResize(false)
         }),
-      )
-    })
+    )
+    subscriptions.add(
+      fromEvent<Event>(ownerDocument, 'selectstart', {
+        capture: true,
+        passive: false,
+      }).pipe(takeUntil(this.context.onDestroy$)).subscribe(event => {
+        if (!this._colResizeGesture) return
+        event.preventDefault()
+      }),
+    )
   }
 
   /**

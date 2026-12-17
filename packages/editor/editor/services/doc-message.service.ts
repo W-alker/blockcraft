@@ -1,11 +1,11 @@
-import {Injectable} from "@angular/core";
+import {Injectable, inject} from "@angular/core";
 import {DocMessageService} from "../../framework";
 import {CsMessageService} from "@cses/ui";
 
 @Injectable()
 export class MyDocMessageService implements DocMessageService {
-  constructor(private message: CsMessageService) {
-  }
+  private message = inject(CsMessageService);
+
 
   success(message: string): void {
     this.message.success(message);

@@ -1,4 +1,4 @@
-import {ApplicationRef, Injector, NgZone} from '@angular/core';
+import {ApplicationRef, Injector} from '@angular/core';
 import {Overlay} from '@angular/cdk/overlay';
 import * as Y from 'yjs';
 import * as publicApi from '@ccc/blockcraft';
@@ -25,7 +25,6 @@ describe('默认文档装配与领域实现', () => {
   function config(): DocConfig {
     const yDoc = new Y.Doc();
     const injector = Injector.create({providers: [
-      {provide: NgZone, useValue: new NgZone({enableLongStackTrace: false})},
       {provide: ApplicationRef, useValue: {injector: Injector.NULL}},
       {provide: Overlay, useValue: {}},
       {provide: DOC_ADAPTER_SERVICE_TOKEN, useValue: {supportedAdapters: []}},

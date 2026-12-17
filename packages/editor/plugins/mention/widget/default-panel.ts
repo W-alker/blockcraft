@@ -1,3 +1,4 @@
+import {outputToObservable} from "@angular/core/rxjs-interop";
 import {Subject, skip, takeUntil} from "rxjs";
 import {getPositionWithOffset} from "../../../framework";
 import {MentionDialog} from "./mention-dialog";
@@ -86,12 +87,12 @@ export function createDefaultMentionPanel(config: DefaultMentionPanelConfig): Me
     }
 
     // Bridge Angular outputs → Observable streams
-    dialogRef.instance.confirm
+    outputToObservable(dialogRef.instance.confirm)
       .pipe(takeUntil(destroy$))
       .subscribe(item => onConfirm.next({...item, mentionType: currentType}))
 
     // Tab change → re-search with current keyword (skip initial ngOnInit emission)
-    dialogRef.instance.tabChange
+    outputToObservable(dialogRef.instance.tabChange)
       .pipe(skip(1), takeUntil(destroy$))
       .subscribe(type => {
         currentType = type

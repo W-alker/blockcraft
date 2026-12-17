@@ -1,5 +1,4 @@
 import {ObjectCornerControlsComponent} from '../../components/object-corner-controls.component'
-import {NgStyle} from '@angular/common'
 import {MIN_FORMATTED_OBJECT_SIZE, MAX_FORMATTED_OBJECT_SIZE} from '../../framework/block-std/block/object-format/geometry-limits'
 import {wordArtTextLayout} from './word-art-text-layout'
 import {storeBlockPosition} from '../../framework/modules/object/block-placement/state'
@@ -8,8 +7,7 @@ import {
   Component,
   ElementRef,
   inject,
-  NgZone,
-  ViewChild,
+  viewChild,
 } from '@angular/core'
 import {fromEvent, takeUntil} from 'rxjs'
 import {
@@ -45,8 +43,7 @@ const rotationTransform = (rotation: number): string =>
 
 @Component({
   selector: 'div.word-art-block',
-  standalone: true,
-  imports: [ObjectCornerControlsComponent, ShapeResizerComponent, NgStyle],
+  imports: [ObjectCornerControlsComponent, ShapeResizerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let layout = textLayout;
@@ -73,7 +70,7 @@ const rotationTransform = (rotation: number): string =>
         <bc-object-corner-controls [block]="this" label="艺术字" [movable]="true" />
       }
       @if (isNonlinear) {
-        <svg class="word-art-block__projection" [attr.viewBox]="layout.viewBox" [ngStyle]="layout.projectionStyle"
+        <svg class="word-art-block__projection" [attr.viewBox]="layout.viewBox" [style]="layout.projectionStyle"
           preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <path [attr.id]="projectionPathId" [attr.d]="projectionPath" [attr.transform]="layout.pathTransform"></path>
@@ -123,7 +120,7 @@ const rotationTransform = (rotation: number): string =>
         [style.-webkit-background-clip]="'text'"
         [style.-webkit-text-stroke]="presentation.textStroke"
         [style.text-shadow]="presentation.textShadow"
-        [ngStyle]="layout.textStyle"
+        [style]="layout.textStyle"
         [style.opacity]="presentation.textOpacity"
         [attr.data-bc-word-art-effect-transform]="layout.textStyle.transform"
       ></div>
@@ -150,26 +147,22 @@ const rotationTransform = (rotation: number): string =>
 export class WordArtBlockComponent extends EditableBlockComponent<WordArtBlockModel> {
   override plainTextOnly = true
   readonly resizeCalculator = calculateWordArtResize
-  private readonly _ngZone = inject(NgZone)
 
-  @ViewChild('surface', {read: ElementRef})
-  private readonly _surface?: ElementRef<HTMLElement>
+  private readonly _surface = viewChild<unknown, ElementRef<HTMLElement>>('surface', { read: ElementRef })
 
   protected autoFit?: TextContentAutoFit
 
   override ngAfterViewInit(): void {
     super.ngAfterViewInit()
-    this._ngZone.runOutsideAngular(() => {
-      this.autoFit = new TextContentAutoFit(this, this.surfaceElement, this.containerElement, () => {
-        const props = this.wordArtProps
-        if (props.textFrame.autoFit !== 'resize-shape' || this.isNonlinear ||
-          props.textFrame.direction !== 'horizontal') return null
-        return {axis: 'height', size: props.height, min: MIN_FORMATTED_OBJECT_SIZE, max: MAX_FORMATTED_OBJECT_SIZE, inset: 0, padding: 0}
-      })
-      fromEvent(this.containerElement, 'scroll', {passive: true})
-        .pipe(takeUntil(this.onDestroy$))
-        .subscribe(() => this._resetEditorScroll())
+    this.autoFit = new TextContentAutoFit(this, this.surfaceElement, this.containerElement, () => {
+      const props = this.wordArtProps
+      if (props.textFrame.autoFit !== 'resize-shape' || this.isNonlinear ||
+        props.textFrame.direction !== 'horizontal') return null
+      return {axis: 'height', size: props.height, min: MIN_FORMATTED_OBJECT_SIZE, max: MAX_FORMATTED_OBJECT_SIZE, inset: 0, padding: 0}
     })
+    fromEvent(this.containerElement, 'scroll', {passive: true})
+      .pipe(takeUntil(this.onDestroy$))
+      .subscribe(() => this._resetEditorScroll())
   }
 
   get wordArtProps(): NormalizedWordArtBlockProps {
@@ -272,7 +265,7 @@ export class WordArtBlockComponent extends EditableBlockComponent<WordArtBlockMo
 
   get surfaceElement(): HTMLElement {
     return (
-      this._surface?.nativeElement ??
+      this._surface()?.nativeElement ??
       this.hostElement.querySelector<HTMLElement>('.word-art-block__surface') ??
       this.hostElement
     )
@@ -338,7 +331,7 @@ export class WordArtBlockComponent extends EditableBlockComponent<WordArtBlockMo
         })
       }
     })
-    const surface = this._surface?.nativeElement
+    const surface = this._surface()?.nativeElement
     if (surface) {
       surface.style.transform = rotationTransform(current.rotation)
       if (nextTextStyle) {
@@ -350,7 +343,7 @@ export class WordArtBlockComponent extends EditableBlockComponent<WordArtBlockMo
   commitRotation(event: ShapeRotateCommit): void {
     if (this.isReadonly) return
     this.doc.placement.updateObjectGeometry(this, {rotation: event.rotation})
-    const surface = this._surface?.nativeElement
+    const surface = this._surface()?.nativeElement
     if (surface) {
       surface.style.transform = rotationTransform(event.rotation)
     }

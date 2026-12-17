@@ -1,11 +1,19 @@
-import {ChangeDetectorRef} from "@angular/core";
+import {ChangeDetectorRef, Injector, runInInjectionContext} from "@angular/core";
 import {DemoControlBarComponent} from "./demo-control-bar.component";
 
 describe("DemoControlBarComponent", () => {
   it("emits paginated zoom actions", () => {
-    const component = new DemoControlBarComponent({
-      markForCheck: jasmine.createSpy("markForCheck"),
-    } as unknown as ChangeDetectorRef);
+    const injector = Injector.create({
+      providers: [
+        {
+          provide: ChangeDetectorRef,
+          useValue: {
+            markForCheck: jasmine.createSpy("markForCheck"),
+          } as unknown as ChangeDetectorRef,
+        },
+      ],
+    });
+    const component = runInInjectionContext(injector, () => new DemoControlBarComponent());
     component.pinned = true;
     const actions: string[] = [];
     component.zoomIn.subscribe(() => actions.push("in"));

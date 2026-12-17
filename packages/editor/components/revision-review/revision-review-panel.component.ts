@@ -4,14 +4,16 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  effect,
   ElementRef,
-  EventEmitter,
   Input,
-  OnChanges,
   OnDestroy,
-  Output,
-  SimpleChanges,
-  ViewChild,
+  inject,
+  output,
+  signal,
+  untracked,
+  viewChild,
+  input
 } from '@angular/core'
 import {CsButtonComponent, CsTooltipDirective} from '@cses/ui'
 import {Subscription} from 'rxjs'
@@ -73,7 +75,6 @@ const REVISION_TEXT_LENGTH = 96
 
 @Component({
   selector: 'bc-revision-review-panel',
-  standalone: true,
   imports: [
     DatePipe,
     CsButtonComponent,
@@ -84,15 +85,29 @@ const REVISION_TEXT_LENGTH = 96
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RevisionReviewPanelComponent
-  implements OnChanges, AfterViewInit, OnDestroy {
-  @Input({required: true}) doc!: BlockCraftDoc
-  @Input({required: true}) review!: RevisionReviewPlugin
+  implements AfterViewInit, OnDestroy {
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  private readonly _doc = signal<BlockCraftDoc | undefined>(undefined)
+  @Input({required: true})
+  set doc(value: BlockCraftDoc) { this._doc.set(value) }
+  get doc(): BlockCraftDoc { return this._doc()! }
+
+  private readonly _review = signal<RevisionReviewPlugin | undefined>(undefined)
+  @Input({required: true})
+  set review(value: RevisionReviewPlugin) { this._review.set(value) }
+  get review(): RevisionReviewPlugin { return this._review()! }
+
+  private readonly _canReview = signal(true)
   /** Host-owned authorization snapshot. The component never derives roles. */
-  @Input() canReview = true
-  @Input() closable = true
-  @Output() readonly intent = new EventEmitter<RevisionReviewIntent>()
-  @ViewChild('listShell', {read: ElementRef})
-  private listShell?: ElementRef<HTMLElement>
+  @Input()
+  set canReview(value: boolean) { this._canReview.set(value) }
+  get canReview(): boolean { return this._canReview() }
+
+  readonly closable = input(true);
+  readonly intent = output<RevisionReviewIntent>()
+  private readonly listShell = viewChild<unknown, ElementRef<HTMLElement>>('listShell', { read: ElementRef })
 
   protected state: RevisionReviewState | null = null
   protected filter: RevisionReviewFilter = 'pending'
@@ -102,7 +117,6 @@ export class RevisionReviewPanelComponent
   protected activeConflictIndex = 0
   protected actionsDisabled = false
 
-  private subscription = Subscription.EMPTY
   private allCards: readonly RevisionReviewCardView[] = []
   private filteredCardById = new Map<string, RevisionReviewCardView>()
   private cardCache = new Map<string, RevisionReviewCardView>()
@@ -117,48 +131,50 @@ export class RevisionReviewPanelComponent
   private viewReady = false
   private destroyed = false
 
-  constructor(
-    private readonly cdr: ChangeDetectorRef,
-    private readonly host: ElementRef<HTMLElement>,
-  ) {}
-
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['doc'] || changes['review']) {
-      this.subscription.unsubscribe()
+  private readonly _bindReviewEffect = effect(onCleanup => {
+    const doc = this._doc()
+    const review = this._review()
+    if (!doc || !review) return
+    const subscription = new Subscription()
+    untracked(() => {
       this.unbindProjection()
       this.cardCache.clear()
       this.cardHeightById.clear()
       this.itemIdsByBlock.clear()
       this.itemIdByRevisionId.clear()
-      this.subscription = new Subscription()
-      this.subscription.add(this.review.state$.subscribe(state => this.applyState(state)))
-      this.subscription.add(this.doc.model.contentChange$.subscribe(change => {
+      subscription.add(review.state$.subscribe(state => this.applyState(state)))
+      subscription.add(doc.model.contentChange$.subscribe(change => {
         this.refreshRevisionTexts(change.blockIds)
         this.scheduleProjection()
       }))
-      this.subscription.add(this.doc.virtualization.viewChange$.subscribe(() => {
+      subscription.add(doc.virtualization.viewChange$.subscribe(() => {
         this.scheduleProjection()
       }))
       if (this.viewReady) this.bindProjection()
-    } else if (changes['canReview'] && this.state) {
-      this.actionsDisabled = !this.canReview || this.state.viewMode === 'final'
-      this.cdr.markForCheck()
-    }
-  }
+    })
+    onCleanup(() => subscription.unsubscribe())
+  })
+
+  private readonly _syncCanReviewEffect = effect(() => {
+    const canReview = this._canReview()
+    untracked(() => {
+      if (this.state) {
+        this.actionsDisabled = !canReview || this.state.viewMode === 'final'
+        this.cdr.markForCheck()
+      }
+    })
+  })
 
   ngAfterViewInit(): void {
     this.viewReady = true
-    this.runOutsideAngular(() => {
-      this.host.nativeElement.addEventListener('wheel', this.onPanelWheel, {
-        passive: false,
-      })
+    this.host.nativeElement.addEventListener('wheel', this.onPanelWheel, {
+      passive: false,
     })
     this.bindProjection()
   }
 
   ngOnDestroy(): void {
     this.destroyed = true
-    this.subscription.unsubscribe()
     this.host.nativeElement.removeEventListener('wheel', this.onPanelWheel)
     this.unbindProjection()
   }
@@ -371,22 +387,20 @@ export class RevisionReviewPanelComponent
     this.unbindProjection()
     this.projectionScrollContainer = scrollContainer
     this.projectionWindow = ownerWindow
-    this.runOutsideAngular(() => {
-      scrollContainer.addEventListener('scroll', this.onScrollOrResize, {
-        passive: true,
-      })
-      ownerWindow.addEventListener('resize', this.onScrollOrResize, {
-        passive: true,
-      })
-      const ResizeObserverCtor = ownerWindow.ResizeObserver
-      if (ResizeObserverCtor) {
-        this.resizeObserver = new ResizeObserverCtor(this.onScrollOrResize)
-        this.resizeObserver.observe(scrollContainer)
-        const rootHost = this.readRootHost()
-        if (rootHost) this.resizeObserver.observe(rootHost)
-        if (this.listShell) this.resizeObserver.observe(this.listShell.nativeElement)
-      }
+    scrollContainer.addEventListener('scroll', this.onScrollOrResize, {
+      passive: true,
     })
+    ownerWindow.addEventListener('resize', this.onScrollOrResize, {
+      passive: true,
+    })
+    const ResizeObserverCtor = ownerWindow.ResizeObserver
+    if (ResizeObserverCtor) {
+      this.resizeObserver = new ResizeObserverCtor(this.onScrollOrResize)
+      this.resizeObserver.observe(scrollContainer)
+      const rootHost = this.readRootHost()
+      if (rootHost) this.resizeObserver.observe(rootHost)
+      if (this.listShell()) this.resizeObserver.observe(this.listShell()!.nativeElement)
+    }
     this.scheduleProjection()
   }
 
@@ -422,7 +436,7 @@ export class RevisionReviewPanelComponent
 
   private measureMountedCards(): PositionedRevisionReviewCardView[] {
     const rootHost = this.readRootHost()
-    const listShell = this.listShell?.nativeElement
+    const listShell = this.listShell()?.nativeElement
     const scrollContainer = this.projectionScrollContainer
     if (!rootHost || !listShell || !scrollContainer || !this.filteredCards.length) {
       return []
@@ -525,15 +539,6 @@ export class RevisionReviewPanelComponent
         ? scrollContainer.clientHeight
         : 1)
     scrollContainer.scrollTop += event.deltaY * unit
-  }
-
-  private runOutsideAngular(callback: () => void): void {
-    const zone = this.doc.ngZone
-    if (zone) {
-      zone.runOutsideAngular(callback)
-      return
-    }
-    callback()
   }
 }
 

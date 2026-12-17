@@ -1,10 +1,10 @@
 import {FloatingToolbarComponent, FloatingToolbarState} from '../../components/floating-toolbar';
+import { outputFromObservable } from '@angular/core/rxjs-interop';
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  Output,
+  output,
+  input
 } from "@angular/core";
 import { CsButtonComponent, CsTooltipDirective } from "@cses/ui";
 import {
@@ -66,14 +66,13 @@ const ALIGNMENT_ITEMS: readonly {
 /** Group settings rail and multi-selection commands, hosted by the unified plugin. */
 @Component({
   selector: "bc-object-group-toolbar",
-  standalone: true,
   imports: [CsButtonComponent, CsTooltipDirective, FloatingToolbarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bc-floating-toolbar [state]="toolbarState" [side]="side" [constrainHeight]="true" label="组合工具栏" (collapsedChange)="popup.close()">
-    @if (!toolbarState.collapsed()) {
-    @if (mode === "ungroup") {
-      <div class="object-format" [class.object-format--left]="side === 'left'" contenteditable="false" data-bc-group-format-toolbar>
+    <bc-floating-toolbar [state]="toolbarState()" [side]="side()" [constrainHeight]="true" label="组合工具栏" (collapsedChange)="popup.close()">
+    @if (!toolbarState().collapsed()) {
+    @if (mode() === "ungroup") {
+      <div class="object-format" [class.object-format--left]="side() === 'left'" contenteditable="false" data-bc-group-format-toolbar>
         <nav class="object-format__rail" aria-label="组合快捷工具">
           <button cs-button csType="text" csSize="sm" type="button"
             [class.active]="popup.activePanel === 'layout'"
@@ -82,7 +81,7 @@ const ALIGNMENT_ITEMS: readonly {
             csTooltipPlacement="left" (click)="popup.toggle('layout')">
             <i class="bc_icon bc_buju" aria-hidden="true"></i>
           </button>
-          @if (canUngroup) {
+          @if (canUngroup()) {
           <button type="button"
             aria-label="解除组合" csTooltip="解除组合" [csTooltipDisabled]="!!popup.activePanel"
             csTooltipPlacement="left" (click)="action.emit('ungroup')">
@@ -96,22 +95,22 @@ const ALIGNMENT_ITEMS: readonly {
               <div class="object-layout-list">
                 @for (item of layoutItems; track item.value) {
                   <button cs-button csType="text" csSize="sm" type="button"
-                    class="object-layout-option" [class.active]="objectLayout === item.value"
-                    [attr.aria-pressed]="objectLayout === item.value" [attr.aria-label]="item.label"
+                    class="object-layout-option" [class.active]="objectLayout() === item.value"
+                    [attr.aria-pressed]="objectLayout() === item.value" [attr.aria-label]="item.label"
                     (click)="action.emit({ name: 'object-layout', value: item.value })">
                     <i [attr.class]="'bc_icon ' + item.icon" aria-hidden="true"></i>
                     <span>{{ item.label }}</span>
-                    @if (objectLayout === item.value) {<i class="bc_icon bc_xuanzhong object-layout-option__check" aria-hidden="true"></i>}
+                    @if (objectLayout() === item.value) {<i class="bc_icon bc_xuanzhong object-layout-option__check" aria-hidden="true"></i>}
                   </button>
                 }
               </div>
               <div class="object-layout-tools">
                 <button type="button" class="object-layout-action"
-                  aria-label="上移一层" [disabled]="!canMoveForward" (click)="action.emit('move-forward')">
+                  aria-label="上移一层" [disabled]="!canMoveForward()" (click)="action.emit('move-forward')">
                   <i class="bc_icon bc_cengji-shangyi" aria-hidden="true"></i><span>上移一层</span>
                 </button>
                 <button type="button" class="object-layout-action"
-                  aria-label="下移一层" [disabled]="!canMoveBackward" (click)="action.emit('move-backward')">
+                  aria-label="下移一层" [disabled]="!canMoveBackward()" (click)="action.emit('move-backward')">
                   <i class="bc_icon bc_cengji-xiayi" aria-hidden="true"></i><span>下移一层</span>
                 </button>
               </div>
@@ -123,12 +122,12 @@ const ALIGNMENT_ITEMS: readonly {
       <div class="object-group-toolbar" contenteditable="false">
         @for (item of alignmentItems; track item.value) {
           <button type="button" class="object-group-toolbar__icon-button" [csTooltip]="item.label"
-            [attr.aria-label]="item.label" [disabled]="item.distribution && !canDistribute" (click)="action.emit(item.value)">
+            [attr.aria-label]="item.label" [disabled]="item.distribution && !canDistribute()" (click)="action.emit(item.value)">
             <i [attr.class]="'bc_icon ' + item.icon" aria-hidden="true"></i>
           </button>
         }
         <span class="object-group-toolbar__divider"></span>
-        <button type="button" aria-label="组合" [disabled]="!canGroup" (click)="action.emit('group')">
+        <button type="button" aria-label="组合" [disabled]="!canGroup()" (click)="action.emit('group')">
           <i class="bc_icon bc_combination" aria-hidden="true"></i><span>组合</span>
         </button>
       </div>
@@ -198,18 +197,18 @@ const ALIGNMENT_ITEMS: readonly {
   `,
 })
 export class ObjectGroupToolbarComponent {
-  @Input() toolbarState = new FloatingToolbarState();
-  @Input() side: "left" | "right" = "right";
+  readonly toolbarState = input(new FloatingToolbarState());
+  readonly side = input<"left" | "right">("right");
   readonly popup = new ObjectFormatPopupState<"layout">();
-  @Output() readonly panelChange = this.popup.panelChange;
+  readonly panelChange = outputFromObservable(this.popup.panelChange);
   readonly alignmentItems = ALIGNMENT_ITEMS;
   readonly layoutItems = GROUP_LAYOUT_ITEMS;
-  @Input({ required: true }) mode: ObjectGroupToolbarMode = "group";
-  @Input() objectLayout: BlockObjectBlockLayout = "over";
-  @Input() canGroup = false;
-  @Input() canUngroup = false;
-  @Input() canDistribute = false;
-  @Input() canMoveForward = false;
-  @Input() canMoveBackward = false;
-  @Output() readonly action = new EventEmitter<ObjectGroupToolbarAction>();
+  readonly mode = input.required<ObjectGroupToolbarMode>();
+  readonly objectLayout = input<BlockObjectBlockLayout>("over");
+  readonly canGroup = input(false);
+  readonly canUngroup = input(false);
+  readonly canDistribute = input(false);
+  readonly canMoveForward = input(false);
+  readonly canMoveBackward = input(false);
+  readonly action = output<ObjectGroupToolbarAction>();
 }

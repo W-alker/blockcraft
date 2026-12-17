@@ -1,10 +1,17 @@
-import {ChangeDetectorRef} from '@angular/core'
+import {ChangeDetectorRef, Injector, runInInjectionContext} from '@angular/core'
 import {OrderedPrefixToolbar} from './ordered-prefix-toolbar'
 import {BcFloatToolbarItemComponent} from '../../../components'
 
+function createToolbar() {
+  const injector = Injector.create({
+    providers: [{provide: ChangeDetectorRef, useValue: {markForCheck: () => {}} as ChangeDetectorRef}],
+  })
+  return runInInjectionContext(injector, () => new OrderedPrefixToolbar())
+}
+
 describe('OrderedPrefixToolbar continuation', () => {
   it('allows the default segment to continue and clears that intent on reset', () => {
-    const toolbar = new OrderedPrefixToolbar({markForCheck: () => {}} as ChangeDetectorRef)
+    const toolbar = createToolbar()
     const props: any = {order: 0}
     const updateProps = jasmine.createSpy('updateProps').and.callFake(patch => Object.assign(props, patch))
     toolbar.orderedBlock = {props, updateProps} as any
@@ -20,7 +27,7 @@ describe('OrderedPrefixToolbar continuation', () => {
   })
 
   it('does not write when the target is no longer writable', () => {
-    const toolbar = new OrderedPrefixToolbar({markForCheck: () => {}} as ChangeDetectorRef)
+    const toolbar = createToolbar()
     const updateProps = jasmine.createSpy('updateProps')
     toolbar.orderedBlock = {props: {}, updateProps} as any
     toolbar.isBlockAlive = () => false

@@ -1,15 +1,15 @@
 import {
+  AfterViewChecked,
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   EventEmitter,
   Input,
-  OnChanges,
-  OnDestroy,
   Output,
-  SimpleChanges,
   inject,
+  signal,
 } from "@angular/core";
 import {CsIconRegistry} from "@cses/ui";
 import {registerBlockCraftIcons} from "@ccc/blockcraft/components/svg-icon";
@@ -31,15 +31,38 @@ import {
 @Component({
   selector: "bc-snapshot-viewer",
   template: ``,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     "class": "bc-snapshot-viewer",
   },
 })
-export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDestroy {
-  @Input() snapshot: BlockSnapshot | BlockSnapshot[] | null = null;
-  @Input() options: SnapshotViewerOptions = {};
+export class SnapshotViewerComponent implements AfterViewInit, AfterViewChecked {
+  private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly _snapshot = signal<BlockSnapshot | BlockSnapshot[] | null>(null);
+  @Input()
+  set snapshot(value: BlockSnapshot | BlockSnapshot[] | null) {
+    if (Object.is(this._snapshot(), value)) return;
+    this._snapshot.set(value);
+    this._pendingRender = true;
+  }
+  get snapshot(): BlockSnapshot | BlockSnapshot[] | null {
+    return this._snapshot();
+  }
+
+  private readonly _options = signal<SnapshotViewerOptions>({});
+  @Input()
+  set options(value: SnapshotViewerOptions) {
+    if (Object.is(this._options(), value)) return;
+    this._options.set(value);
+    this._pendingRender = true;
+    this._pendingOptionsChange = true;
+  }
+  get options(): SnapshotViewerOptions {
+    return this._options();
+  }
+
   @Output() renderError = new EventEmitter<unknown>();
 
   private readonly csIconRegistry = inject(CsIconRegistry, {optional: true});
@@ -48,38 +71,37 @@ export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDest
 
   private renderer: SnapshotRenderer | null = null;
   private mountedAsyncRenderers: readonly SnapshotBlockRenderer[] = [];
-  private viewReady = false;
+  private isViewInit = false;
+  private _pendingRender = true;
+  private _pendingOptionsChange = true;
   private destroyed = false;
   private renderEpoch = 0;
 
-  constructor(private readonly elementRef: ElementRef<HTMLElement>) {
+  constructor() {
     registerBlockCraftIcons(this.csIconRegistry);
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      ++this.renderEpoch;
+      this.disposeRenderer();
+    });
   }
 
   ngAfterViewInit(): void {
-    this.viewReady = true;
-    this.syncRender(true);
+    this.isViewInit = true;
+    this.flushPendingRender();
   }
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (!this.viewReady) {
-      return;
-    }
-
-    if (changes["options"]) {
-      this.syncRender(true);
-      return;
-    }
-
-    if (changes["snapshot"]) {
-      this.syncRender(false);
+  ngAfterViewChecked(): void {
+    if (this.isViewInit && this._pendingRender) {
+      this.flushPendingRender();
     }
   }
 
-  ngOnDestroy(): void {
-    this.destroyed = true;
-    ++this.renderEpoch;
-    this.disposeRenderer();
+  private flushPendingRender(): void {
+    const forceRecreate = this._pendingOptionsChange;
+    this._pendingRender = false;
+    this._pendingOptionsChange = false;
+    this.syncRender(forceRecreate, this._snapshot());
   }
 
   private disposeRenderer(): void {
@@ -88,9 +110,8 @@ export class SnapshotViewerComponent implements AfterViewInit, OnChanges, OnDest
     this.mountedAsyncRenderers = [];
   }
 
-  private syncRender(forceRecreate: boolean): void {
+  private syncRender(forceRecreate: boolean, snap: BlockSnapshot | BlockSnapshot[] | null = this._snapshot()): void {
     const epoch = ++this.renderEpoch;
-    const snap = this.snapshot;
     const host = this.elementRef.nativeElement;
 
     if (!snap) {

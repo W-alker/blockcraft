@@ -1,13 +1,19 @@
-import {fakeAsync, flushMicrotasks} from "@angular/core/testing";
 import {
   BlockNodeType,
   EditableBlockComponent,
   INLINE_ELEMENT_TAG,
   INLINE_TEXT_NODE_TAG,
 } from "../../framework";
+import {nextTick} from "../../global";
 import {InlineLinkExtension} from "./index";
 import * as Y from "yjs";
 import {Subject} from "rxjs";
+
+async function flushMicrotasks(turns = 4): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
 
 describe("InlineLinkExtension range handling", () => {
   const createLinkRun = (texts: string[], link = "https://example.com") => {
@@ -112,7 +118,7 @@ describe("InlineLinkExtension range handling", () => {
     expect(openToolbar).not.toHaveBeenCalled();
   });
 
-  it("does not create a queued fake range after the edit dialog closes", fakeAsync(() => {
+  it("does not create a queued fake range after the edit dialog closes", async () => {
     const {host, elements} = createLinkRun(["foo"]);
     host.setAttribute("data-inline-link-extension-test", "true");
     const yDoc = new Y.Doc();
@@ -166,11 +172,12 @@ describe("InlineLinkExtension range handling", () => {
 
     textObserver!();
     overlayClose!();
-    flushMicrotasks();
+    await nextTick();
+    await flushMicrotasks();
 
     expect(doc.selection.createFakeRange).not.toHaveBeenCalled();
     expect(yText.unobserve).toHaveBeenCalled();
-  }));
+  });
 
   it("does not update a link when the anchored block became stale", () => {
     const {host, elements} = createLinkRun(["foo"]);

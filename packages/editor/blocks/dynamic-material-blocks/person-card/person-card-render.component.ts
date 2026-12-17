@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostBinding, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import {ShapeResizerComponent, type ShapeResizeCommit} from '../../shape-block/shape-resizer.component';
 import {storeBlockPosition} from '../../../framework/modules/object/block-placement/state';
@@ -145,22 +145,23 @@ declare global {
 /** 人员内容来自文档定格数据；字号、排版和手势在人员块领域内处理。 */
 @Component({
     selector: 'div.person-card-block',
-    standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [NgComponentOutlet, ShapeResizerComponent],
-    template: PERSON_CARD_TEMPLATE
+    template: PERSON_CARD_TEMPLATE,
+  host: {
+    '[style.--pc-scale]': 'contentScale',
+    '[attr.data-bc-resize-preview-anchor]': 'resizeAnchor',
+  }
 })
 export class PersonCardRenderComponent extends ObjectBlockComponent<PersonCardModel> {
     protected readonly fontSizes = signal({name: 15, pinyin: 9.5, desc: 12});
     protected readonly resizeCalculator = calculatePersonCardResize;
     protected readonly personMaxWidthResolver = () => this.isFloating ? null : this.resizeMaxWidth.clientWidth;
 
-    @HostBinding('style.--pc-scale')
     get contentScale(): number {
         return personCardContentScale(this.props ?? {}, super.scaleUnit);
     }
 
-    @HostBinding('attr.data-bc-resize-preview-anchor')
     protected get resizeAnchor(): string | null { return this.isFloating ? null : 'layout'; }
 
     protected onPersonResize(event: ShapeResizeCommit): void {

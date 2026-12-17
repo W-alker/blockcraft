@@ -1,14 +1,13 @@
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
-  Input,
-  OnChanges,
-  OnDestroy,
-  inject,
+  computed,
+  effect,
+  input,
+  signal,
+  untracked,
 } from '@angular/core';
 import {DocumentViewScaleManager} from '@ccc/blockcraft';
-import {Subscription} from 'rxjs';
 
 type ScaleMode = 'percent' | 'fit-width' | 'fit-page';
 
@@ -23,26 +22,25 @@ const VIEWPORT_GUTTER = 32;
  */
 @Component({
   selector: 'bc-document-scale-settings',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (collapsed) {
+    @if (collapsed()) {
       <button
         type="button"
         class="scale-launcher"
         title="展开文档缩放调试"
-        (click)="collapsed = false">
+        (click)="collapsed.set(false)">
         <span class="scale-launcher__icon">⌕</span>
-        {{ percent }}%
+        {{ percent() }}%
       </button>
     } @else {
       <section class="scale-panel" aria-label="文档缩放调试">
         <header class="scale-titlebar">
           <div>
             <strong>文档缩放</strong>
-            <span>{{ modeLabel }}</span>
+            <span>{{ modeLabel() }}</span>
           </div>
-          <button type="button" class="icon-button" title="收起" (click)="collapsed = true">×</button>
+          <button type="button" class="icon-button" title="收起" (click)="collapsed.set(true)">×</button>
         </header>
 
         <div class="scale-main-row">
@@ -50,38 +48,38 @@ const VIEWPORT_GUTTER = 32;
             type="button"
             class="step-button"
             title="缩小 10%"
-            [disabled]="percent <= minPercent"
+            [disabled]="percent() <= minPercent()"
             (click)="zoomOut()">−</button>
           <input
             class="scale-range"
             type="range"
-            [min]="minPercent"
-            [max]="maxPercent"
+            [min]="minPercent()"
+            [max]="maxPercent()"
             step="10"
-            [value]="percent"
+            [value]="percent()"
             aria-label="文档缩放百分比"
             (input)="onRangeInput($event)" />
           <button
             type="button"
             class="step-button"
             title="放大 10%"
-            [disabled]="percent >= maxPercent"
+            [disabled]="percent() >= maxPercent()"
             (click)="zoomIn()">＋</button>
           <button type="button" class="percent-button" title="恢复 100%" (click)="setPercent(100)">
-            {{ percent }}%
+            {{ percent() }}%
           </button>
         </div>
 
         <div class="scale-modes" role="group" aria-label="自适应缩放模式">
           <button
             type="button"
-            [class.active]="mode === 'fit-width'"
+            [class.active]="mode() === 'fit-width'"
             (click)="setFitMode('fit-width')">
             适合宽度
           </button>
           <button
             type="button"
-            [class.active]="mode === 'fit-page'"
+            [class.active]="mode() === 'fit-page'"
             (click)="setFitMode('fit-page')">
             整页
           </button>
@@ -91,7 +89,7 @@ const VIEWPORT_GUTTER = 32;
           @for (preset of presets; track preset) {
             <button
               type="button"
-              [class.active]="mode === 'percent' && percent === preset"
+              [class.active]="mode() === 'percent' && percent() === preset"
               (click)="setPercent(preset)">
               {{ preset }}%
             </button>
@@ -282,56 +280,67 @@ const VIEWPORT_GUTTER = 32;
     }
   `],
 })
-export class DocumentScaleSettingsComponent implements OnChanges, OnDestroy {
-  @Input({required: true}) manager!: DocumentViewScaleManager;
-  @Input({required: true}) viewport!: HTMLElement;
-  @Input({required: true}) stage!: HTMLElement;
-  @Input({required: true}) surface!: HTMLElement;
+export class DocumentScaleSettingsComponent {
+  readonly manager = input.required<DocumentViewScaleManager>();
+  readonly viewport = input.required<HTMLElement>();
+  readonly stage = input.required<HTMLElement>();
+  readonly surface = input.required<HTMLElement>();
 
   readonly presets = SCALE_PRESETS;
-  collapsed = false;
-  mode: ScaleMode = 'percent';
-  percent = 100;
+  readonly collapsed = signal(false);
+  readonly mode = signal<ScaleMode>('percent');
+  readonly percent = signal(100);
 
-  private readonly cdr = inject(ChangeDetectorRef);
-  private scaleSubscription: Subscription | null = null;
-  private detachScale: (() => void) | null = null;
-
-  get minPercent(): number {
-    return Math.round(this.manager.min * 100);
-  }
-
-  get maxPercent(): number {
-    return Math.round(this.manager.max * 100);
-  }
-
-  get modeLabel(): string {
-    if (this.mode === 'fit-width') return '适合宽度';
-    if (this.mode === 'fit-page') return '整页';
+  readonly minPercent = computed(() => Math.round(this.manager().min * 100));
+  readonly maxPercent = computed(() => Math.round(this.manager().max * 100));
+  readonly modeLabel = computed(() => {
+    const m = this.mode();
+    if (m === 'fit-width') return '适合宽度';
+    if (m === 'fit-page') return '整页';
     return '自定义比例';
-  }
+  });
 
-  ngOnChanges(): void {
-    this.bind();
-  }
+  constructor() {
+    effect(onCleanup => {
+      const manager = this.manager();
+      const viewport = this.viewport();
+      const stage = this.stage();
+      const surface = this.surface();
+      if (!manager || !viewport || !stage || !surface) return;
 
-  ngOnDestroy(): void {
-    this.release();
+      const detachScale = untracked(() => manager.attach(surface, {
+        wheel: true,
+        viewport,
+        stage,
+        onViewportResize: () => {
+          if (this.mode() !== 'percent') this.applyFitScale();
+        },
+      }));
+      const scaleSubscription = manager.change$.subscribe(change => {
+        this.percent.set(Math.round(change.scale * 100));
+        if (change.source === 'wheel') this.mode.set('percent');
+      });
+
+      onCleanup(() => {
+        scaleSubscription.unsubscribe();
+        detachScale();
+      });
+    });
   }
 
   zoomIn(): void {
-    this.mode = 'percent';
-    this.manager.zoomIn();
+    this.mode.set('percent');
+    this.manager().zoomIn();
   }
 
   zoomOut(): void {
-    this.mode = 'percent';
-    this.manager.zoomOut();
+    this.mode.set('percent');
+    this.manager().zoomOut();
   }
 
   setPercent(percent: number): void {
-    this.mode = 'percent';
-    this.manager.setScale(percent / 100);
+    this.mode.set('percent');
+    this.manager().setScale(percent / 100);
   }
 
   onRangeInput(event: Event): void {
@@ -339,59 +348,36 @@ export class DocumentScaleSettingsComponent implements OnChanges, OnDestroy {
   }
 
   setFitMode(mode: Exclude<ScaleMode, 'percent'>): void {
-    this.mode = mode;
+    this.mode.set(mode);
     this.applyFitScale();
-  }
-
-  private bind(): void {
-    if (!this.manager || !this.viewport || !this.stage || !this.surface) return;
-
-    this.release();
-    this.detachScale = this.manager.attach(this.surface, {
-      wheel: true,
-      viewport: this.viewport,
-      stage: this.stage,
-      onViewportResize: () => {
-        if (this.mode !== 'percent') this.applyFitScale();
-      },
-    });
-    this.scaleSubscription = this.manager.change$.subscribe(change => {
-      this.percent = Math.round(change.scale * 100);
-      if (change.source === 'wheel') this.mode = 'percent';
-      this.cdr.markForCheck();
-    });
-  }
-
-  private release(): void {
-    this.scaleSubscription?.unsubscribe();
-    this.scaleSubscription = null;
-    this.detachScale?.();
-    this.detachScale = null;
   }
 
   private applyFitScale(): void {
     const target = this.resolveFitTarget();
     if (!target.width || !target.height) return;
 
-    const availableWidth = Math.max(1, this.viewport.clientWidth - VIEWPORT_GUTTER);
-    const availableHeight = Math.max(1, this.viewport.clientHeight - VIEWPORT_GUTTER);
+    const viewport = this.viewport();
+    const availableWidth = Math.max(1, viewport.clientWidth - VIEWPORT_GUTTER);
+    const availableHeight = Math.max(1, viewport.clientHeight - VIEWPORT_GUTTER);
     const widthScale = availableWidth / target.width;
-    const scale = this.mode === 'fit-page'
+    const scale = this.mode() === 'fit-page'
       ? Math.min(widthScale, availableHeight / target.height)
       : widthScale;
-    this.manager.setScale(scale);
+    this.manager().setScale(scale);
   }
 
   private resolveFitTarget(): {width: number; height: number} {
-    const page = this.surface.querySelector<HTMLElement>('.bc-page-sheet');
+    const surface = this.surface();
+    const viewport = this.viewport();
+    const page = surface.querySelector<HTMLElement>('.bc-page-sheet');
     if (page) {
       return {width: page.offsetWidth, height: page.offsetHeight};
     }
 
-    const root = this.surface.querySelector<HTMLElement>('[data-blockcraft-root="true"]');
+    const root = surface.querySelector<HTMLElement>('[data-blockcraft-root="true"]');
     if (root) {
       return {width: root.offsetWidth, height: root.scrollHeight};
     }
-    return {width: Math.max(1, this.viewport.clientWidth), height: this.surface.scrollHeight};
+    return {width: Math.max(1, viewport.clientWidth), height: surface.scrollHeight};
   }
 }

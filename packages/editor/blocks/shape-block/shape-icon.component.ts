@@ -6,7 +6,6 @@ import {
 
 @Component({
   selector: 'bc-shape-icon',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <svg

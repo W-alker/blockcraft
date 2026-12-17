@@ -1,4 +1,3 @@
-import {fakeAsync, tick} from '@angular/core/testing';
 import {Subject} from 'rxjs';
 import {FloatTextToolbarPlugin} from './rich-text-toolbar';
 
@@ -42,6 +41,40 @@ describe('floating toolbar preference', () => {
 
 
 describe('floating toolbar readonly actions', () => {
+  const withFakeClock = (fn: () => void) => () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate();
+    try {
+      fn();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  };
+
+  const flushMicrotasks = async (turns = 4) => {
+    for (let i = 0; i < turns; i++) await Promise.resolve();
+  };
+
+  const stubAnimationFrame = () => {
+    let nextId = 1;
+    const callbacks = new Map<number, FrameRequestCallback>();
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+      const id = nextId++;
+      callbacks.set(id, cb);
+      return id;
+    });
+    spyOn(window, 'cancelAnimationFrame').and.callFake((id: number) => {
+      callbacks.delete(id);
+    });
+    return {
+      flush: (timestamp = 16) => {
+        const pending = [...callbacks.entries()];
+        callbacks.clear();
+        for (const [, cb] of pending) cb(timestamp);
+      },
+    };
+  };
+
   function setup(options: any = {}) {
     const changes = new Subject<any>();
     const readonlyChanges = new Subject<boolean>();
@@ -76,42 +109,47 @@ describe('floating toolbar readonly actions', () => {
   }
   const comment = {name: 'comment', value: 'comment', label: '添加评论'};
 
-  it('coalesces view scale updates and stops measuring after the overlay closes', fakeAsync(() => {
+  it('coalesces view scale updates and stops measuring after the overlay closes', () => {
+    const raf = stubAnimationFrame();
     const t = setup({readonlyExtraItems: [comment]});
-    t.plugin.openToolbar();
-    t.scaleChanges.next();
-    t.scaleChanges.next();
-    expect(t.updatePosition).not.toHaveBeenCalled();
-    tick(16);
-    expect(t.updatePosition).toHaveBeenCalledTimes(1);
-    t.scaleChanges.next();
-    t.plugin.closeToolbar();
-    tick(16);
-    t.scaleChanges.next();
-    tick(16);
-    expect(t.updatePosition).toHaveBeenCalledTimes(1);
-    t.plugin.destroy();
-  }));
+    try {
+      t.plugin.openToolbar();
+      t.scaleChanges.next();
+      t.scaleChanges.next();
+      expect(t.updatePosition).not.toHaveBeenCalled();
+      raf.flush();
+      expect(t.updatePosition).toHaveBeenCalledTimes(1);
+      t.scaleChanges.next();
+      t.plugin.closeToolbar();
+      raf.flush();
+      t.scaleChanges.next();
+      raf.flush();
+      expect(t.updatePosition).toHaveBeenCalledTimes(1);
+    } finally {
+      t.plugin.destroy();
+      raf.flush();
+    }
+  });
 
-  it('waits for the configured delay after the latest selection change', fakeAsync(() => {
+  it('waits for the configured delay after the latest selection change', withFakeClock(() => {
     const t = setup({readonlyExtraItems: [comment]});
     t.policy.openDelay = 650;
     t.policyChanges.next();
     t.changes.next(t.selection);
-    tick(400);
+    jasmine.clock().tick(400);
     t.changes.next(t.selection);
-    tick(649);
+    jasmine.clock().tick(649);
     expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    tick(1);
+    jasmine.clock().tick(1);
     expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
     t.plugin.destroy();
   }));
 
   for (const setting of ['enabled', 'openDelay', 'hostEnabled']) {
-    it(`cancels pending work when ${setting} changes and waits for a new selection`, fakeAsync(() => {
+    it(`cancels pending work when ${setting} changes and waits for a new selection`, withFakeClock(() => {
       const t = setup({readonlyExtraItems: [comment]});
       t.changes.next(t.selection);
-      tick(100);
+      jasmine.clock().tick(100);
       if (setting === 'hostEnabled') {
         t.plugin.setEnabled(false);
         t.plugin.setEnabled(true);
@@ -122,21 +160,21 @@ describe('floating toolbar readonly actions', () => {
         t.policy.enabled = true;
         t.policyChanges.next();
       }
-      tick(1000);
+      jasmine.clock().tick(1000);
       expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
       t.changes.next(t.selection);
-      tick(t.policy.openDelay);
+      jasmine.clock().tick(t.policy.openDelay);
       expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
       t.plugin.destroy();
     }));
   }
 
-  it('preserves pending work for unrelated policy changes and keeps explicit opening immediate', fakeAsync(() => {
+  it('preserves pending work for unrelated policy changes and keeps explicit opening immediate', withFakeClock(() => {
     const t = setup({readonlyExtraItems: [comment]});
     t.changes.next(t.selection);
-    tick(100);
+    jasmine.clock().tick(100);
     t.policyChanges.next();
-    tick(100);
+    jasmine.clock().tick(100);
     expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
     t.policy.openDelay = 2000;
     t.policyChanges.next();
@@ -147,31 +185,31 @@ describe('floating toolbar readonly actions', () => {
   }));
 
   for (const readonlyDisplayPolicy of [undefined, 'follow-editing']) {
-    it(`preserves legacy readonly gating for ${readonlyDisplayPolicy ?? 'default'} policy`, fakeAsync(() => {
+    it(`preserves legacy readonly gating for ${readonlyDisplayPolicy ?? 'default'} policy`, withFakeClock(() => {
       const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy, enabled: false});
       t.plugin.openToolbar();
       t.changes.next(t.selection);
-      tick(300);
+      jasmine.clock().tick(300);
       expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
       t.plugin.setEnabled(true);
       t.policy.enabled = false;
       t.policyChanges.next();
       t.plugin.openToolbar();
       t.changes.next(t.selection);
-      tick(300);
+      jasmine.clock().tick(300);
       expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
       t.plugin.destroy();
     }));
   }
 
-  it('independent readonly actions bypass both editing gates without reading formatting state', fakeAsync(() => {
+  it('independent readonly actions bypass both editing gates without reading formatting state', withFakeClock(() => {
     const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent', enabled: false});
     t.policy.enabled = false;
     t.policyChanges.next();
     t.changes.next(t.selection);
-    tick(199);
+    jasmine.clock().tick(199);
     expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
-    tick(1);
+    jasmine.clock().tick(1);
     expect(t.componentRef.setInput).toHaveBeenCalledWith('readonly', true);
     expect(t.componentRef.setInput).toHaveBeenCalledWith('extraItems', [comment]);
     expect(t.plugin.utils.getCurrentCommonAttrs).not.toHaveBeenCalled();
@@ -180,29 +218,29 @@ describe('floating toolbar readonly actions', () => {
     t.plugin.destroy();
   }));
 
-  it('defers lock-range inspection until the latest selection settles', fakeAsync(() => {
+  it('defers lock-range inspection until the latest selection settles', withFakeClock(() => {
     const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent', enabled: false});
     t.doc.isReadonly = false;
     const locks = spyOn(t.doc.readonlyManager, 'isSelectionReadonly').and.returnValue(false);
     for (let count = 0; count < 10; count++) {
       t.changes.next(t.selection);
-      tick(10);
+      jasmine.clock().tick(10);
     }
     expect(locks).not.toHaveBeenCalled();
-    tick(200);
+    jasmine.clock().tick(200);
     expect(locks).toHaveBeenCalledTimes(1);
     expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     t.plugin.destroy();
   }));
 
-  it('editing gate changes leave pending and open independent readonly actions intact', fakeAsync(() => {
+  it('editing gate changes leave pending and open independent readonly actions intact', withFakeClock(() => {
     const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent'});
     t.changes.next(t.selection);
-    tick(100);
+    jasmine.clock().tick(100);
     t.plugin.setEnabled(false);
     t.policy.enabled = false;
     t.policyChanges.next();
-    tick(100);
+    jasmine.clock().tick(100);
     expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
     t.plugin.setEnabled(true);
     t.plugin.setEnabled(false);
@@ -217,15 +255,15 @@ describe('floating toolbar readonly actions', () => {
   }));
 
   for (const gate of ['host', 'policy']) {
-    it(`independent policy still respects the ${gate} gate after switching to editable selection`, fakeAsync(() => {
+    it(`independent policy still respects the ${gate} gate after switching to editable selection`, withFakeClock(() => {
       const t = setup({readonlyExtraItems: [comment], readonlyDisplayPolicy: 'independent'});
       if (gate === 'host') t.plugin.setEnabled(false);
       else { t.policy.enabled = false; t.policyChanges.next(); }
       t.changes.next(t.selection);
-      tick(100);
+      jasmine.clock().tick(100);
       t.doc.isReadonly = false;
       t.readonlyChanges.next(false);
-      tick(200);
+      jasmine.clock().tick(200);
       t.plugin.openToolbar();
       expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
       t.plugin.setEnabled(true);
@@ -359,15 +397,15 @@ describe('floating toolbar readonly actions', () => {
     });
   }
 
-  it('cancels debounced selection work on destroy', fakeAsync(() => {
+  it('cancels debounced selection work on destroy', withFakeClock(() => {
     const t = setup({readonlyExtraItems: [comment]});
     t.changes.next(t.selection);
     t.plugin.destroy();
-    tick(400);
+    jasmine.clock().tick(400);
     expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
   }));
 
-  it('refreshes in place on same-host selection updates and rebinds without openDelay across block replacement or undo', fakeAsync(() => {
+  it('refreshes in place on same-host selection updates and rebinds without openDelay across block replacement or undo', async () => {
     const t = setup({extraItems: [comment]});
     t.doc.isReadonly = false;
     const hostA = document.createElement('div');
@@ -413,10 +451,10 @@ describe('floating toolbar readonly actions', () => {
     t.doc.getBlockById = () => t.selection.firstBlock;
     t.changes.next(t.selection);
     t.doc.crud.undoManager.undoRedoing$.value = false;
-    tick(0);
+    await flushMicrotasks();
     expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(3);
     t.plugin.destroy();
-  }));
+  });
 
   it('refreshes active color and background attributes in place when selected block content changes', () => {
     const contentChange$ = new Subject<any>();

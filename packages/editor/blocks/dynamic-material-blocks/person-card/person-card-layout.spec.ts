@@ -1,4 +1,4 @@
-import {NgZone} from '@angular/core'
+import {Injector, runInInjectionContext} from '@angular/core'
 import {ShapeResizerComponent} from '../../shape-block/shape-resizer.component'
 import {calculatePersonCardResize, personCardContentScale, personCardFonts, storePersonCardFont} from './person-card-layout'
 
@@ -38,8 +38,7 @@ describe('人员卡片排版与缩放', () => {
     const target = document.createElement('div')
     target.style.cssText = 'width:300px;height:100px;--pc-scale:1.5'
     document.body.appendChild(target)
-    const zone = {run: (fn: () => unknown) => fn(), runOutsideAngular: (fn: () => unknown) => fn()} as NgZone
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     resizer.target = target
     resizer.scaleVariable = '--pc-scale'
     resizer.resizeCalculator = calculatePersonCardResize

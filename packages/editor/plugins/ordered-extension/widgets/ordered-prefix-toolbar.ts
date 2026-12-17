@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, Output } from "@angular/core";
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnDestroy, inject, output } from "@angular/core";
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent } from "../../../components";
 import { nextTick } from "../../../global";
 
@@ -31,7 +31,6 @@ const ORDER_MODE_LIST = [
       }
     </bc-float-toolbar>
   `,
-  standalone: true,
   imports: [
     BcFloatToolbarItemComponent,
     BcFloatToolbarComponent
@@ -39,24 +38,21 @@ const ORDER_MODE_LIST = [
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class OrderedPrefixToolbar implements OnDestroy {
+  private cdr = inject(ChangeDetectorRef);
+
   @Input()
   orderedBlock!: BlockCraft.IBlockComponents['ordered']
 
   @Input()
   isBlockAlive: (block: BlockCraft.BlockComponent) => boolean = () => true
 
-  @Output()
-  onPropsChanged$ = new EventEmitter<BlockCraft.IBlockComponents['ordered']['props']>()
+  readonly onPropsChanged$ = output<BlockCraft.IBlockComponents['ordered']['props']>()
 
   protected ORDER_MODE_LIST = ORDER_MODE_LIST
 
   protected activeMode = 'continue'
   private _destroyed = false
 
-  constructor(
-    private cdr: ChangeDetectorRef
-  ) {
-  }
 
   ngOnInit() {
     this._destroyed = false
@@ -75,9 +71,10 @@ export class OrderedPrefixToolbar implements OnDestroy {
   }
 
   onItemClicked($event: BcFloatToolbarItemComponent) {
-    if (this.activeMode === $event.name) return
+    const name = $event.name;
+    if (this.activeMode === name) return
     if (!this.orderedBlock || !this.isBlockAlive(this.orderedBlock)) return
-    switch ($event.name) {
+    switch (name) {
       case 'recalculate':
         break
       case 'reset':

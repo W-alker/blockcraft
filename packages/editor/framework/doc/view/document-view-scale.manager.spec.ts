@@ -1,4 +1,5 @@
 import {DocumentViewScaleManager} from './document-view-scale.manager'
+import {acquireOverflowAnchorNone} from '../../utils/scroll-anchoring'
 
 describe('DocumentViewScaleManager', () => {
   it('owns and restores the attached surface transform without writing CSS zoom or touching document data', () => {
@@ -262,7 +263,7 @@ describe('DocumentViewScaleManager', () => {
       flowMinHeightCssVar: '--document-flow-min-height',
     })
 
-    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('none')
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('')
     expect(surface.style.position).toBe('absolute')
     expect(surface.style.width).toBe('1000px')
     expect(stage.style.width).toBe('1000px')
@@ -272,6 +273,7 @@ describe('DocumentViewScaleManager', () => {
     // 缩小到 50%：stage 视觉高度同步收缩到 1000px，surface 水平居中于 250px
     // 默认无指针 API 缩放锁定水平居中 + 视口顶缘：layoutY = 400 / 1 = 400 -> 新 scrollTop = 400 * 0.5 = 200
     manager.setScale(0.5)
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('none')
     expect(surface.style.left).toBe('250px')
     expect(stage.style.width).toBe('1000px')
     expect(stage.style.height).toBe('1000px')
@@ -364,6 +366,54 @@ describe('DocumentViewScaleManager', () => {
     detach()
     expect(stage.style.cssText).toBe('')
     expect(paper.style.cssText).toBe('')
+    viewport.remove()
+    manager.destroy()
+  })
+
+  it('coordinates overflow-anchor: none leases with other viewport owners across scale and reset', () => {
+    const viewport = document.createElement('div')
+    const stage = document.createElement('div')
+    const surface = document.createElement('div')
+    stage.appendChild(surface)
+    viewport.appendChild(stage)
+    document.body.appendChild(viewport)
+
+    Object.defineProperties(viewport, {
+      clientWidth: {value: 800, configurable: true},
+      clientHeight: {value: 600, configurable: true},
+    })
+    Object.defineProperties(surface, {
+      offsetWidth: {value: 800, configurable: true},
+      offsetHeight: {value: 1200, configurable: true},
+      scrollHeight: {value: 1200, configurable: true},
+    })
+
+    const manager = new DocumentViewScaleManager()
+    const detach = manager.attach(surface, {viewport, stage})
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('')
+
+    // Simulate RootVirtualizationManager holding an anchor lease while continuous virtualization is active.
+    const releaseExternal = acquireOverflowAnchorNone(viewport)
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('none')
+
+    // Zooming acquires a second lease; releasing external lease (e.g. switching to pagination while zoomed) keeps 'none'.
+    manager.setScale(0.5)
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('none')
+    releaseExternal()
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('none')
+
+    // Returning to 100% releases the stage lease and restores native scroll anchoring for pagination.
+    manager.reset()
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('')
+
+    detach()
+    // Attaching while already zoomed acquires immediately and restores on detach.
+    manager.setScale(1.5)
+    const detachZoomed = manager.attach(surface, {viewport, stage})
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('none')
+    detachZoomed()
+    expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('')
+
     viewport.remove()
     manager.destroy()
   })

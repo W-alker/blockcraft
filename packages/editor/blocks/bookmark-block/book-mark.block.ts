@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, signal, ViewChild} from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, signal, viewChild } from "@angular/core";
 import {takeUntil} from "rxjs";
 import {BaseBlockComponent, DOC_LINK_PREVIEWER_SERVICE_TOKEN} from "../../framework";
 import {BookmarkBlockModel} from "./index";
@@ -7,7 +7,7 @@ import {HostUrlPipe} from "../embed-blocks";
 @Component({
   selector: 'div.bookmark-block',
   template: `
-    <div class="bookmark-content" contenteditable="false">
+    <div class="bookmark-content" contenteditable="false" data-bc-selection-interaction-frame>
       <div class="bookmark-title">
         <div class="bookmark-icon">
           @if (activeIconUrl; as iconUrl) {
@@ -22,13 +22,13 @@ import {HostUrlPipe} from "../embed-blocks";
       </div>
 
       <p class="bookmark-description" spellcheck="false">{{ props.description || '暂无更多信息' }}</p>
-      <a class="bookmark-link" target="_blank" [href]="props.url" contenteditable="false">
+      <a class="bookmark-link" target="_blank" [href]="props.url" contenteditable="false" data-bc-selection-interaction-ignore>
         <span>{{ props.url | hostUrl }}</span>
         <i class="bc_icon bc_tiaozhuan"></i>
       </a>
     </div>
 
-    <div class="bookmark-banner" contenteditable="false">
+    <div class="bookmark-banner" contenteditable="false" data-bc-selection-interaction-frame>
       @if (activeImageUrl; as imageUrl) {
         <img [src]="imageUrl" alt="" draggable="false" decoding="async"
              (error)="onImageError(imageUrl)" #bannerEle/>
@@ -49,18 +49,15 @@ import {HostUrlPipe} from "../embed-blocks";
       }
     </div>
   `,
-  standalone: true,
   imports: [
     HostUrlPipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class BookMarkBlockComponent extends BaseBlockComponent<BookmarkBlockModel> {
-  @ViewChild('iconEle', {read: ElementRef})
-  iconEle?: ElementRef<HTMLImageElement>;
+  readonly iconEle = viewChild<unknown, ElementRef<HTMLImageElement>>('iconEle', { read: ElementRef });
 
-  @ViewChild('bannerEle', {read: ElementRef})
-  bannerEle?: ElementRef<HTMLImageElement>;
+  readonly bannerEle = viewChild<unknown, ElementRef<HTMLImageElement>>('bannerEle', { read: ElementRef });
 
   private readonly _failedIconUrl = signal<string | null>(null);
   private readonly _failedImageUrl = signal<string | null>(null);

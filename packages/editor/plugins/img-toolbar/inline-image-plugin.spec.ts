@@ -1,5 +1,5 @@
 import {ApplicationRef, EnvironmentInjector, Injector} from '@angular/core';
-import {fakeAsync, TestBed, tick} from '@angular/core/testing';
+import {TestBed} from '@angular/core/testing';
 import {Subject} from 'rxjs';
 import {
   BlockNodeType,
@@ -26,6 +26,26 @@ const setRect = (element: HTMLElement, rect: Partial<DOMRect>) => {
     toJSON: () => ({}),
     ...rect,
   });
+};
+
+const createAnimationFrameStub = () => {
+  let nextId = 1;
+  const callbacks = new Map<number, FrameRequestCallback>();
+  spyOn(window, 'requestAnimationFrame').and.callFake((cb: FrameRequestCallback) => {
+    const id = nextId++;
+    callbacks.set(id, cb);
+    return id;
+  });
+  spyOn(window, 'cancelAnimationFrame').and.callFake((id: number) => {
+    callbacks.delete(id);
+  });
+  return {
+    flush(timestamp = 16) {
+      const pending = Array.from(callbacks.values());
+      callbacks.clear();
+      for (const cb of pending) cb(timestamp);
+    },
+  };
 };
 
 describe('ImgToolbarPlugin inline-image interaction', () => {
@@ -336,7 +356,8 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     h.destroy();
   });
 
-  it('starts the first wrapped-image drag before compatibility mousedown', fakeAsync(() => {
+  it('starts the first wrapped-image drag before compatibility mousedown', () => {
+    const raf = createAnimationFrameStub();
     const h = makeHarness(false, true);
     h.plugin.init();
     try {
@@ -360,7 +381,7 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
       window.dispatchEvent(new PointerEvent('pointermove', {
         pointerId: 31, clientX: 400, clientY: 130,
       }));
-      tick(17);
+      raf.flush();
       expect(h.doc.crud.transact).not.toHaveBeenCalled();
       window.dispatchEvent(new PointerEvent('pointerup', {
         pointerId: 31, clientX: 400, clientY: 130,
@@ -373,7 +394,7 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     } finally {
       h.destroy();
     }
-  }));
+  });
 
   it('selects the first wrapped-image click without mutating its model', () => {
     const h = makeHarness(false, true);
@@ -397,7 +418,8 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     }
   });
 
-  it('keeps a sub-threshold pointer move in the focus state without painting a drag copy', fakeAsync(() => {
+  it('keeps a sub-threshold pointer move in the focus state without painting a drag copy', () => {
+    const raf = createAnimationFrameStub();
     const h = makeHarness(false, true);
     h.plugin.init();
     try {
@@ -408,7 +430,7 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
       window.dispatchEvent(new PointerEvent('pointermove', {
         pointerId: 35, clientX: 246, clientY: 100,
       }));
-      tick(17);
+      raf.flush();
       const proxy = document.querySelector<HTMLElement>('[data-bc-inline-image-drag-proxy]')!;
       expect(proxy.style.visibility).toBe('hidden');
       expect(proxy.querySelector('[data-bc-inline-image-resizer]')).toBeNull();
@@ -421,7 +443,7 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     } finally {
       h.destroy();
     }
-  }));
+  });
 
   it('reuses active controls when pointerdown and mousedown select the same image', () => {
     const h = makeHarness(false, true);
@@ -705,62 +727,66 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     }
   }
 
-  it('commits width and proportional height once when resizing ends', fakeAsync(() => {
+  it('commits width and proportional height once when resizing ends', () => {
+    const raf = createAnimationFrameStub();
     const h = makeHarness();
     h.plugin.init();
-    h.image.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
-    const handle = h.shell.querySelector<HTMLElement>(
-      '.inline-image-resizer__bar--right',
-    )!;
-    const originalStyle = h.frame.getAttribute('style');
+    try {
+      h.image.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
+      const handle = h.shell.querySelector<HTMLElement>(
+        '.inline-image-resizer__bar--right',
+      )!;
+      const originalStyle = h.frame.getAttribute('style');
 
-    handle.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true,
-      button: 0,
-      clientX: 345,
-      isPrimary: true,
-      pointerId: 20,
-    }));
-    window.dispatchEvent(new PointerEvent('pointermove', {
-      clientX: 465,
-      isPrimary: true,
-      pointerId: 20,
-    }));
-    tick(17);
+      handle.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        clientX: 345,
+        isPrimary: true,
+        pointerId: 20,
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: 465,
+        isPrimary: true,
+        pointerId: 20,
+      }));
+      raf.flush();
 
-    const proxy = document.querySelector<HTMLElement>(
-      '[data-bc-inline-image-resize-proxy]',
-    );
-    expect(proxy).not.toBeNull();
-    expect(proxy!.style.width).toBe('240px');
-    expect(proxy!.style.height).toBe('120px');
-    expect(h.frame.getAttribute('style')).toBe(originalStyle);
-    expect(h.paragraphBlock.formatText).not.toHaveBeenCalled();
-    const releaseLayout = h.paragraphBlock.runtime.acquireFloatLayoutFreeze
-      .calls.mostRecent().returnValue;
-    const releaseViewLease = h.doc.virtualization.acquireBlockViewLease
-      .calls.mostRecent().returnValue;
-    expect(releaseLayout).not.toHaveBeenCalled();
-    expect(releaseViewLease).not.toHaveBeenCalled();
+      const proxy = document.querySelector<HTMLElement>(
+        '[data-bc-inline-image-resize-proxy]',
+      );
+      expect(proxy).not.toBeNull();
+      expect(proxy!.style.width).toBe('240px');
+      expect(proxy!.style.height).toBe('120px');
+      expect(h.frame.getAttribute('style')).toBe(originalStyle);
+      expect(h.paragraphBlock.formatText).not.toHaveBeenCalled();
+      const releaseLayout = h.paragraphBlock.runtime.acquireFloatLayoutFreeze
+        .calls.mostRecent().returnValue;
+      const releaseViewLease = h.doc.virtualization.acquireBlockViewLease
+        .calls.mostRecent().returnValue;
+      expect(releaseLayout).not.toHaveBeenCalled();
+      expect(releaseViewLease).not.toHaveBeenCalled();
 
-    window.dispatchEvent(new PointerEvent('pointerup', {
-      clientX: 465,
-      isPrimary: true,
-      pointerId: 20,
-    }));
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        clientX: 465,
+        isPrimary: true,
+        pointerId: 20,
+      }));
 
-    expect(h.paragraphBlock.formatText).toHaveBeenCalledOnceWith(1, 1, {
-      width: 240,
-      height: 120,
-    });
-    expect(h.shell.querySelector('inline-image-resizer')).toBeNull();
-    expect(document.querySelector(
-      '[data-bc-inline-image-resize-proxy]',
-    )).toBeNull();
-    expect(releaseLayout).toHaveBeenCalledTimes(1);
-    expect(releaseViewLease).toHaveBeenCalledTimes(1);
-    h.destroy();
-  }));
+      expect(h.paragraphBlock.formatText).toHaveBeenCalledOnceWith(1, 1, {
+        width: 240,
+        height: 120,
+      });
+      expect(h.shell.querySelector('inline-image-resizer')).toBeNull();
+      expect(document.querySelector(
+        '[data-bc-inline-image-resize-proxy]',
+      )).toBeNull();
+      expect(releaseLayout).toHaveBeenCalledTimes(1);
+      expect(releaseViewLease).toHaveBeenCalledTimes(1);
+    } finally {
+      h.destroy();
+    }
+  });
 
   it('does not commit a resize after the image delta becomes stale', () => {
     const h = makeHarness();
@@ -957,73 +983,77 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
     h.destroy();
   });
 
-  it('moves a translucent proxy in x/y while the committed frame stays put', fakeAsync(() => {
+  it('moves a translucent proxy in x/y while the committed frame stays put', () => {
+    const raf = createAnimationFrameStub();
     const h = makeHarness(false, true);
     h.plugin.init();
-    h.image.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
-    h.paragraphBlock.formatText.calls.reset();
-    h.doc.crud.transact.calls.reset();
+    try {
+      h.image.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}));
+      h.paragraphBlock.formatText.calls.reset();
+      h.doc.crud.transact.calls.reset();
 
-    h.frame.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true,
-      button: 0,
-      clientX: 245,
-      clientY: 100,
-      isPrimary: true,
-      pointerId: 3,
-    }));
-    window.dispatchEvent(new PointerEvent('pointermove', {
-      button: 0,
-      clientX: 400,
-      clientY: 130,
-      isPrimary: true,
-      pointerId: 3,
-    }));
-    tick(17);
+      h.frame.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        clientX: 245,
+        clientY: 100,
+        isPrimary: true,
+        pointerId: 3,
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        button: 0,
+        clientX: 400,
+        clientY: 130,
+        isPrimary: true,
+        pointerId: 3,
+      }));
+      raf.flush();
 
-    expect(h.paragraphBlock.formatText).not.toHaveBeenCalled();
-    expect(h.doc.crud.applyTextDelta).not.toHaveBeenCalled();
-    expect(h.frame.style.transform).toBe('');
-    const proxy = document.querySelector<HTMLElement>(
-      '[data-bc-inline-image-drag-proxy]',
-    );
-    expect(proxy).not.toBeNull();
-    expect(proxy!.getAttribute('aria-hidden')).toBe('true');
-    expect(proxy!.style.transform).toBe('translate3d(155px, 30px, 0px)');
-    expect(proxy!.querySelector('[data-bc-inline-image-resizer]')).toBeNull();
-    expect(h.shell.hasAttribute('data-bc-inline-image-dragging')).toBeTrue();
-    expect(h.shell.hasAttribute('data-bc-inline-float-preview')).toBeTrue();
-    const releaseLayout = h.paragraphBlock.runtime.acquireFloatLayoutFreeze
-      .calls.mostRecent().returnValue;
-    const releaseViewLease = h.doc.virtualization.acquireBlockViewLease
-      .calls.mostRecent().returnValue;
-    expect(releaseLayout).not.toHaveBeenCalled();
-    expect(releaseViewLease).not.toHaveBeenCalled();
+      expect(h.paragraphBlock.formatText).not.toHaveBeenCalled();
+      expect(h.doc.crud.applyTextDelta).not.toHaveBeenCalled();
+      expect(h.frame.style.transform).toBe('');
+      const proxy = document.querySelector<HTMLElement>(
+        '[data-bc-inline-image-drag-proxy]',
+      );
+      expect(proxy).not.toBeNull();
+      expect(proxy!.getAttribute('aria-hidden')).toBe('true');
+      expect(proxy!.style.transform).toBe('translate3d(155px, 30px, 0px)');
+      expect(proxy!.querySelector('[data-bc-inline-image-resizer]')).toBeNull();
+      expect(h.shell.hasAttribute('data-bc-inline-image-dragging')).toBeTrue();
+      expect(h.shell.hasAttribute('data-bc-inline-float-preview')).toBeTrue();
+      const releaseLayout = h.paragraphBlock.runtime.acquireFloatLayoutFreeze
+        .calls.mostRecent().returnValue;
+      const releaseViewLease = h.doc.virtualization.acquireBlockViewLease
+        .calls.mostRecent().returnValue;
+      expect(releaseLayout).not.toHaveBeenCalled();
+      expect(releaseViewLease).not.toHaveBeenCalled();
 
-    window.dispatchEvent(new PointerEvent('pointerup', {
-      button: 0,
-      clientX: 400,
-      clientY: 130,
-      isPrimary: true,
-      pointerId: 3,
-    }));
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        button: 0,
+        clientX: 400,
+        clientY: 130,
+        isPrimary: true,
+        pointerId: 3,
+      }));
 
-    expect(h.doc.crud.transact).toHaveBeenCalledTimes(1);
-    expect(h.doc.crud.applyTextDelta).toHaveBeenCalledOnceWith(
-      'paragraph-1',
-      [
-        {retain: 1},
-        {retain: 1, attributes: {x: 1, side: 'left'}},
-      ],
-    );
-    expect(h.shell.hasAttribute('data-bc-inline-float-preview')).toBeFalse();
-    expect(h.shell.hasAttribute('data-bc-inline-image-dragging')).toBeFalse();
-    expect(h.frame.style.transform).toBe('');
-    expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).toBeNull();
-    expect(releaseLayout).toHaveBeenCalledTimes(1);
-    expect(releaseViewLease).toHaveBeenCalledTimes(1);
-    h.destroy();
-  }));
+      expect(h.doc.crud.transact).toHaveBeenCalledTimes(1);
+      expect(h.doc.crud.applyTextDelta).toHaveBeenCalledOnceWith(
+        'paragraph-1',
+        [
+          {retain: 1},
+          {retain: 1, attributes: {x: 1, side: 'left'}},
+        ],
+      );
+      expect(h.shell.hasAttribute('data-bc-inline-float-preview')).toBeFalse();
+      expect(h.shell.hasAttribute('data-bc-inline-image-dragging')).toBeFalse();
+      expect(h.frame.style.transform).toBe('');
+      expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).toBeNull();
+      expect(releaseLayout).toHaveBeenCalledTimes(1);
+      expect(releaseViewLease).toHaveBeenCalledTimes(1);
+    } finally {
+      h.destroy();
+    }
+  });
 
   it('cancels pointer dragging without committing and releases layout freeze', () => {
     const h = makeHarness(false, true);

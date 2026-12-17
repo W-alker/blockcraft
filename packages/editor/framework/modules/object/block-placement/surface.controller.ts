@@ -34,24 +34,22 @@ export class BlockPlacementSurfaceController {
         ?.getComputedStyle(this.root).minHeight || '0px'
       const ResizeObserverCtor = this.root.ownerDocument.defaultView?.ResizeObserver
       if (ResizeObserverCtor) {
-        this.doc.ngZone.runOutsideAngular(() => {
-          this.observer = new ResizeObserverCtor(entries => {
-            let changed = false
-            for (const entry of entries) {
-              const id = (entry.target as HTMLElement).dataset['blockId']
-              if (!id || !this.isRootObject(id)) continue
-              const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize
-              const height = box?.blockSize ?? entry.contentRect.height
-              const width = box?.inlineSize ?? entry.contentRect.width
-              const previous = this.measuredSizes.get(id)
-              if (height > 0 && width > 0 && (!previous
-                || Math.abs(previous.height - height) > 0.5 || Math.abs(previous.width - width) > 0.5)) {
-                this.measuredSizes.set(id, {width, height})
-                changed = true
-              }
+        this.observer = new ResizeObserverCtor(entries => {
+          let changed = false
+          for (const entry of entries) {
+            const id = (entry.target as HTMLElement).dataset['blockId']
+            if (!id || !this.isRootObject(id)) continue
+            const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize
+            const height = box?.blockSize ?? entry.contentRect.height
+            const width = box?.inlineSize ?? entry.contentRect.width
+            const previous = this.measuredSizes.get(id)
+            if (height > 0 && width > 0 && (!previous
+              || Math.abs(previous.height - height) > 0.5 || Math.abs(previous.width - width) > 0.5)) {
+              this.measuredSizes.set(id, {width, height})
+              changed = true
             }
-            if (changed) this.invalidate()
-          })
+          }
+          if (changed) this.invalidate()
         })
       }
       this.syncStructure()
@@ -172,12 +170,10 @@ export class BlockPlacementSurfaceController {
     this.dirty = true
     this.revisionValue++
     if (!this.frame && this.root) {
-      this.doc.ngZone.runOutsideAngular(() => {
-        this.frame = this.root!.ownerDocument.defaultView!.requestAnimationFrame(() => {
-          this.frame = 0
-          this.refresh()
-          this.applyHeight()
-        })
+      this.frame = this.root!.ownerDocument.defaultView!.requestAnimationFrame(() => {
+        this.frame = 0
+        this.refresh()
+        this.applyHeight()
       })
     }
     this.changes.next()

@@ -187,180 +187,178 @@ export class PaginatedViewController {
     if (this._destroyed || this._enabled) return;
     this._enabled = true;
 
-    this.doc.ngZone.runOutsideAngular(() => {
-      this._mountDocumentHeader();
-      if (!this.options.sparseView) {
-        this._applyContainerStyles();
-        this._frameLayer.mount();
-      }
-      this._syncMountedViews(this._mountedRootIds());
-      this._knownRootIds = [...this.doc.model.getChildrenIds(this.doc.rootId)];
-      this._theme = this.doc.theme;
-      this._runShadowMutation('enable-context', () => {
-        this.layoutCoordinator.syncRootOrder();
-        this._syncMeasureContext();
-      });
-      this._addFontListener();
+    this._mountDocumentHeader();
+    if (!this.options.sparseView) {
+      this._applyContainerStyles();
+      this._frameLayer.mount();
+    }
+    this._syncMountedViews(this._mountedRootIds());
+    this._knownRootIds = [...this.doc.model.getChildrenIds(this.doc.rootId)];
+    this._theme = this.doc.theme;
+    this._runShadowMutation('enable-context', () => {
+      this.layoutCoordinator.syncRootOrder();
+      this._syncMeasureContext();
+    });
+    this._addFontListener();
 
+    this._subs.add(
+      this._heightSource.resize$
+        // scheduleRecompute 自身已经是 trailing rAF 合并器。这里再套一层
+        // animationFrameScheduler 会把结构删除的直接调度和尺寸通知拆到相邻两帧，
+        // 恰好造成跨页单元格删除后的二次重排与可见抖动。
+        .subscribe(() => this.scheduleRecompute()),
+    );
+    if (this.doc.placement?.surface) {
+      this._subs.add(this.doc.placement.surface.change$.subscribe(() => this.scheduleRecompute()));
+    }
+    const objectSizing = this.doc.objectSizing;
+    if (objectSizing?.widthChange$) {
       this._subs.add(
-        this._heightSource.resize$
-          // scheduleRecompute 自身已经是 trailing rAF 合并器。这里再套一层
-          // animationFrameScheduler 会把结构删除的直接调度和尺寸通知拆到相邻两帧，
-          // 恰好造成跨页单元格删除后的二次重排与可见抖动。
-          .subscribe(() => this.scheduleRecompute()),
-      );
-      if (this.doc.placement?.surface) {
-        this._subs.add(this.doc.placement.surface.change$.subscribe(() => this.scheduleRecompute()));
-      }
-      const objectSizing = this.doc.objectSizing;
-      if (objectSizing?.widthChange$) {
-        this._subs.add(
-          objectSizing.widthChange$.subscribe(() => {
-            this._heightSource.invalidateNaturalMeasurements();
-            this._runShadowMutation('object-sizing-change', () =>
-              this.layoutCoordinator.refreshObjectSizingEstimates(),
-            );
-            this.scheduleRecompute();
-          }),
-        );
-      }
-      const layoutMetricsChange$ = this.doc.layoutMetrics?.change$;
-      if (layoutMetricsChange$) {
-        this._subs.add(
-          layoutMetricsChange$.subscribe(() => {
-            this._heightSource.invalidateNaturalMeasurements();
-            this._runShadowMutation('layout-metrics-change', () =>
-              this.layoutCoordinator.refreshObjectSizingEstimates(),
-            );
-            this.scheduleRecompute();
-          }),
-        );
-      }
-      this._subs.add(
-        this.doc.model.contentChange$.subscribe(change => {
-          this._heightSource.clearLayoutOwnedResize();
-          this._inlineBreaks.invalidate(
-            this._rootIdsForChangedBlocks(change.blockIds),
-          );
-          this._shadowLayout = null;
-          this._runShadowMutation('content-change', () =>
-            this.layoutCoordinator.applyContentChange(change),
-          );
-          // InlineRuntime 会在任意文本/格式 Delta 前撤销零模型长度分页页缝。
-          // 即使新旧自然 border-box 等高，也必须在下一帧重放分页投影；不能只依赖
-          // ResizeObserver。scheduleRecompute 自身会把同帧内容变化合并为一次。
-          this.scheduleRecompute();
-        }),
-      );
-      const revisionManager = this.doc.revisions
-      if (revisionManager) this._subs.add(
-        subscribeRevisionPresentationChange(revisionManager, change => {
-          const rootIds = this._rootIdsForChangedBlocks(change.blockIds);
-          if (!rootIds.length) return;
-          invalidateRootIdlePrefetch(
-            this.doc.virtualization,
-            'pagination-revision-presentation',
-          );
-          this._heightSource.invalidateMeasurements(rootIds);
-          this._inlineBreaks.invalidate(rootIds);
-          this._shadowLayout = null;
-          this._runShadowMutation('revision-presentation-change', () =>
-            this.layoutCoordinator.applyPresentationChange(rootIds),
-          );
-          this.scheduleRecompute();
-        }),
-      );
-      this._subs.add(
-        this.doc.model.structureChange$.subscribe(change => {
-          if (this.options.sparseView) {
-            // RootVirtualizationManager validates custom projection order before
-            // consuming it. A structure notification updates the canonical root
-            // model synchronously, while the matching pagination projection is
-            // published on our trailing frame. Keep validation deferred across
-            // that complete owner handoff, not only across IME composition.
-            this._sparseProjectionUpdateDeferred = true;
-          }
-          const nextRootIds = [...this.doc.model.getChildrenIds(this.doc.rootId)];
-          this._gapApplier.remapReplacedRoots?.(this._knownRootIds, nextRootIds);
-          this._knownRootIds = nextRootIds;
-          this._heightSource.clearLayoutOwnedResize();
-          this._inlineBreaks.invalidate(
-            change.affectedRootIds ?? this._mountedRootIds(),
-          );
-          this._runShadowMutation('structure-change', () =>
-            this.layoutCoordinator.applyStructureChange(change),
-          );
-          this._syncMountedViews(this._mountedRootIds());
-          this.scheduleRecompute();
-        }),
-      );
-      this._subs.add(
-        this.doc.themeChange$.subscribe(() => {
-          this._theme = this.doc.theme;
+        objectSizing.widthChange$.subscribe(() => {
           this._heightSource.invalidateNaturalMeasurements();
-          this._runShadowMutation('theme-context', () => this._syncMeasureContext());
+          this._runShadowMutation('object-sizing-change', () =>
+            this.layoutCoordinator.refreshObjectSizingEstimates(),
+          );
           this.scheduleRecompute();
         }),
       );
-      // Phase B 中该视图信号只同步 ResizeObserver；重算由 ModelGraph.structureChange$ 调度。
+    }
+    const layoutMetricsChange$ = this.doc.layoutMetrics?.change$;
+    if (layoutMetricsChange$) {
       this._subs.add(
-        this.doc.onChildrenUpdate$.subscribe(() => {
-          const mountedRootIds = this._mountedRootIds();
-          const needsMeasurement = this._syncMountedViews(mountedRootIds);
+        layoutMetricsChange$.subscribe(() => {
+          this._heightSource.invalidateNaturalMeasurements();
+          this._runShadowMutation('layout-metrics-change', () =>
+            this.layoutCoordinator.refreshObjectSizingEstimates(),
+          );
+          this.scheduleRecompute();
+        }),
+      );
+    }
+    this._subs.add(
+      this.doc.model.contentChange$.subscribe(change => {
+        this._heightSource.clearLayoutOwnedResize();
+        this._inlineBreaks.invalidate(
+          this._rootIdsForChangedBlocks(change.blockIds),
+        );
+        this._shadowLayout = null;
+        this._runShadowMutation('content-change', () =>
+          this.layoutCoordinator.applyContentChange(change),
+        );
+        // InlineRuntime 会在任意文本/格式 Delta 前撤销零模型长度分页页缝。
+        // 即使新旧自然 border-box 等高，也必须在下一帧重放分页投影；不能只依赖
+        // ResizeObserver。scheduleRecompute 自身会把同帧内容变化合并为一次。
+        this.scheduleRecompute();
+      }),
+    );
+    const revisionManager = this.doc.revisions
+    if (revisionManager) this._subs.add(
+      subscribeRevisionPresentationChange(revisionManager, change => {
+        const rootIds = this._rootIdsForChangedBlocks(change.blockIds);
+        if (!rootIds.length) return;
+        invalidateRootIdlePrefetch(
+          this.doc.virtualization,
+          'pagination-revision-presentation',
+        );
+        this._heightSource.invalidateMeasurements(rootIds);
+        this._inlineBreaks.invalidate(rootIds);
+        this._shadowLayout = null;
+        this._runShadowMutation('revision-presentation-change', () =>
+          this.layoutCoordinator.applyPresentationChange(rootIds),
+        );
+        this.scheduleRecompute();
+      }),
+    );
+    this._subs.add(
+      this.doc.model.structureChange$.subscribe(change => {
+        if (this.options.sparseView) {
+          // RootVirtualizationManager validates custom projection order before
+          // consuming it. A structure notification updates the canonical root
+          // model synchronously, while the matching pagination projection is
+          // published on our trailing frame. Keep validation deferred across
+          // that complete owner handoff, not only across IME composition.
+          this._sparseProjectionUpdateDeferred = true;
+        }
+        const nextRootIds = [...this.doc.model.getChildrenIds(this.doc.rootId)];
+        this._gapApplier.remapReplacedRoots?.(this._knownRootIds, nextRootIds);
+        this._knownRootIds = nextRootIds;
+        this._heightSource.clearLayoutOwnedResize();
+        this._inlineBreaks.invalidate(
+          change.affectedRootIds ?? this._mountedRootIds(),
+        );
+        this._runShadowMutation('structure-change', () =>
+          this.layoutCoordinator.applyStructureChange(change),
+        );
+        this._syncMountedViews(this._mountedRootIds());
+        this.scheduleRecompute();
+      }),
+    );
+    this._subs.add(
+      this.doc.themeChange$.subscribe(() => {
+        this._theme = this.doc.theme;
+        this._heightSource.invalidateNaturalMeasurements();
+        this._runShadowMutation('theme-context', () => this._syncMeasureContext());
+        this.scheduleRecompute();
+      }),
+    );
+    // Phase B 中该视图信号只同步 ResizeObserver；重算由 ModelGraph.structureChange$ 调度。
+    this._subs.add(
+      this.doc.onChildrenUpdate$.subscribe(() => {
+        const mountedRootIds = this._mountedRootIds();
+        const needsMeasurement = this._syncMountedViews(mountedRootIds);
+        if (this.options.sparseView && needsMeasurement) {
+          this._scheduleMountedMeasurement(mountedRootIds);
+        }
+      }),
+    );
+    const viewChange$ = this.doc.virtualization?.viewChange$;
+    if (viewChange$) {
+      this._subs.add(
+        viewChange$.subscribe(change => {
+          const needsMeasurement = this._syncMountedViews(change.mountedRootIds);
           if (this.options.sparseView && needsMeasurement) {
-            this._scheduleMountedMeasurement(mountedRootIds);
+            this._scheduleMountedMeasurement(change.mountedRootIds);
           }
         }),
       );
-      const viewChange$ = this.doc.virtualization?.viewChange$;
-      if (viewChange$) {
-        this._subs.add(
-          viewChange$.subscribe(change => {
-            const needsMeasurement = this._syncMountedViews(change.mountedRootIds);
-            if (this.options.sparseView && needsMeasurement) {
-              this._scheduleMountedMeasurement(change.mountedRootIds);
-            }
-          }),
-        );
+    }
+    if (this.options.sparseView) {
+      this._subs.add(subscribeRootIdlePrefetchHandoffs(
+        this.doc.virtualization,
+        () => {
+          if (this._pendingSparseIdlePrefetchMeasurements) {
+            this.scheduleRecompute();
+          }
+        },
+      ));
+    }
+    this._containerRO = new ResizeObserver(() => {
+      if (!this._hasMeasurableSurface()) {
+        this._deferSurfaceMeasurement();
+        return;
       }
-      if (this.options.sparseView) {
-        this._subs.add(subscribeRootIdlePrefetchHandoffs(
-          this.doc.virtualization,
-          () => {
-            if (this._pendingSparseIdlePrefetchMeasurements) {
-              this.scheduleRecompute();
-            }
-          },
-        ));
-      }
-      this._containerRO = new ResizeObserver(() => {
-        if (!this._hasMeasurableSurface()) {
-          this._deferSurfaceMeasurement();
-          return;
-        }
-        // 分页纸宽与页高来自固定纸张配置，不依赖滚动视口尺寸。
-        // 仅在隐藏/断连挂起恢复可见时补算一次，避免缩放或侧栏开关触发滚动条显隐造成无谓分页重算。
-        if (this._surfaceMeasurementDeferred) {
-          this.scheduleRecompute();
-        }
-      });
-      this._containerRO.observe(this.scrollContainer);
-      this._subs.add(
-        fromEvent<CompositionEvent>(
-          this.doc.root.hostElement,
-          'compositionend',
-        ).subscribe(event => {
-          if (isNativeInputTarget(event.target)) return;
-          this._flushCompositionRecompute();
-        }),
-      );
-
-      if (this.options.sparseView) {
-        this._activateSparseLayout();
-      } else {
+      // 分页纸宽与页高来自固定纸张配置，不依赖滚动视口尺寸。
+      // 仅在隐藏/断连挂起恢复可见时补算一次，避免缩放或侧栏开关触发滚动条显隐造成无谓分页重算。
+      if (this._surfaceMeasurementDeferred) {
         this.scheduleRecompute();
       }
     });
+    this._containerRO.observe(this.scrollContainer);
+    this._subs.add(
+      fromEvent<CompositionEvent>(
+        this.doc.root.hostElement,
+        'compositionend',
+      ).subscribe(event => {
+        if (isNativeInputTarget(event.target)) return;
+        this._flushCompositionRecompute();
+      }),
+    );
+
+    if (this.options.sparseView) {
+      this._activateSparseLayout();
+    } else {
+      this.scheduleRecompute();
+    }
   }
 
   /**

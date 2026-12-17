@@ -2,13 +2,30 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-16
+> Last updated: 2026-12-17
 
-## 移除 `@angular/material`、DTS 导出修复与 Zoneless 宿主接入（未发布）
+## 全 Zoneless 架构、Angular 20 最佳实践与功能性 Provider 接入（未发布）
 
-- **依赖范围**：`@ccc/blockcraft` 已移除 `@angular/material` peerDependency；`@angular/*` 与 `@angular/cdk` peerDependencies 放宽至 `>=20.0.0 <23.0.0`，`@cses/ui` 为 `>=4.40.0-beta.0 <5.0.0`。
+- **依赖范围**：`@ccc/blockcraft` 已彻底移除 `NgZone`、`zone.js`、`@angular/material` 与 `@angular/animations`；`@angular/core` peerDependency 下限为 `>=20.2.0 <23.0.0`（支持稳定的 `provideZonelessChangeDetection()` 与动态组件 `inputBinding`/`outputBinding`），其余 `@angular/*` 与 `@angular/cdk` 为 `>=20.0.0 <23.0.0`，`@cses/ui` 为 `>=4.40.0-beta.0 <5.0.0`。
+- **纯 Zoneless 架构**：`CoreBlockCraftDoc` / `BlockCraftDoc` 已彻底移除 `doc.ngZone` 属性；包内全部 162 个组件均为 `OnPush`、零 `NgZone` 注入与零 `zone.js` 依赖，通过 Signal / `ChangeDetectorRef.markForCheck()` 驱动视图刷新；`SnapshotViewer` 卡片渲染器（`material-renderers.ts`）固定使用 `provideZonelessChangeDetection()` + `inputBinding(...)`。宿主应用应启用 `provideZonelessChangeDetection()` 且无需加载 `zone.js` 或 `provideAnimations()`。
+- **功能性 Provider**：主入口新增 `provideBlockCraft(options)`（返回 `EnvironmentProviders`，用于 `bootstrapApplication` / 路由级 providers）与 `provideBlockCraftProviders(options)`（返回 `Provider[]`，用于组件级 `providers`），统一声明 `fileService` / `messageService` / `blockCreator` / `adapterService` / `linkPreviewer` / `weatherService` / `expansionHost` 等宿主 DI Token，并可按需附带多色图标注册：
+  ```typescript
+  import {provideZonelessChangeDetection} from '@angular/core';
+  import {bootstrapApplication} from '@angular/platform-browser';
+  import {provideBlockCraft, provideBlockCraftIcons} from '@ccc/blockcraft';
+
+  bootstrapApplication(AppComponent, {
+    providers: [
+      provideZonelessChangeDetection(),
+      provideBlockCraft({
+        fileService: HostFileService,
+        messageService: HostMessageService,
+      }),
+      provideBlockCraftIcons(),
+    ],
+  });
+  ```
 - **多色 SVG 图标**：内置工具栏、块菜单、抓手与斜杠菜单直接使用 `@cses/ui` 的 `<cs-icon [csType]="..." useSvg>` 渲染，并通过 `provideBlockCraftIcons()` / `registerBlockCraftIcons()` 自动注册 16 个 BlockCraft 多色块图标到 `CsIconRegistry`（未注册时由 `CsIconComponent` 自动回退到全局 DOM `<symbol id="...">`）；`SnapshotViewerComponent` 也同步移除 `MatIconRegistry` 依赖。宿主无需再为 BlockCraft 注册 `MatIconRegistry`。
-- **Zoneless 宿主**：支持 `provideZonelessChangeDetection()` 且不加载 `zone.js`。所有组件（162/162）均为 `OnPush`，工具栏/缩放器/物料设置等交互链路均不依赖 `ngZone.run()` 触发脏检查；`SnapshotViewer` 的卡片渲染器在无 `Zone` 环境下自动改用 `provideZonelessChangeDetection()`。
 - **DTS 类型**：核心基类已正式命名为 `CoreBlockCraftDoc` 与 `CoreClipboardManager` 并公开导出，发布包 `index.d.ts` 不再出现未导出的 `BlockCraftDoc$1` / `ClipboardManager$1`，宿主可移除 postinstall 声明修补脚本。
 
 ## 关闭文档时的本机未完成上传（0.12.26）
@@ -488,7 +505,6 @@ import { SnapshotViewerComponent, IBlockSnapshot } from '@org/blockcraft-editor'
 
 @Component({
   selector: 'doc-preview',
-  standalone: true,
   imports: [SnapshotViewerComponent],
   template: `
     <bc-snapshot-viewer
@@ -792,7 +808,6 @@ The framework reads several services from Angular's injector via `InjectionToken
     { provide: DOC_ADAPTER_SERVICE_TOKEN, useClass: MyAdapterService },
     { provide: DOC_WEATHER_SERVICE_TOKEN, useClass: MyDocWeatherService },
   ],
-  standalone: true,
 })
 export class MyDocShellComponent { /* ... */ }
 ```
@@ -1152,7 +1167,9 @@ lifecycle:
   `.bc-pagination-surface`'s `--bc-pagination-total-height`).
 - Observes `viewport` and `surface` with `ResizeObserver`, ignoring
   scrollbar-only width toggles so `baseWidth` never oscillates.
-- Sets `overflow-anchor: none` on `viewport` and synchronously locks the
+- Applies ref-counted `overflow-anchor: none` on `viewport` while scaled (`scale !== 1`)
+  or actively locking an anchor transition (leaving `1x` native anchoring intact for
+  pagination and cooperating with `RootVirtualizationManager`), and synchronously locks the
   pointer (on `Ctrl/Cmd + wheel`, captured on `viewport` by default) or
   viewport-center reading anchor in the same turn as `transform: scale()`
   (`preserveScrollAnchor`, default `true`).
@@ -1744,18 +1761,18 @@ const doc = new BlockCraftDoc({
 The doc has **two** init paths. Pick one based on whether you have a local snapshot or a Yjs root block already in `yDoc`.
 
 ```typescript
-@ViewChild('container', { read: ElementRef }) containerRef!: ElementRef<HTMLElement>
+readonly containerRef = viewChild.required<ElementRef<HTMLElement>>('container')
 
 // Path A: from a JSON snapshot (e.g. fresh document)
 ngAfterViewInit() {
   const rootSnapshot = this.buildEmptyRootSnapshot()
-  this.doc.initBySnapshot(rootSnapshot, this.containerRef.nativeElement)
+  this.doc.initBySnapshot(rootSnapshot, this.containerRef().nativeElement)
 }
 
 // Path B: from an existing Yjs root block (e.g. after sync)
 ngAfterViewInit() {
   const yRoot = this.doc.yDoc.getMap('blocks').get(this.rootId) as YBlock
-  this.doc.initByYBlock(yRoot, this.containerRef.nativeElement)
+  this.doc.initByYBlock(yRoot, this.containerRef().nativeElement)
 }
 ```
 

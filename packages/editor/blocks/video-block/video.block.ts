@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, inject, ViewChild} from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, viewChild } from '@angular/core';
 import {DomSanitizer, SafeHtml, SafeResourceUrl} from '@angular/platform-browser';
 import {
   BaseBlockComponent,
@@ -105,18 +105,17 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
       </div>
     }
   `,
-  standalone: true,
   styleUrls: ['./video-block.scss'],
   imports: [ShapeResizerComponent, BcResourcePlaceholderDirective],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
-  @ViewChild('resizeContainer', {read: ElementRef}) private resizeContainer?: ElementRef<HTMLElement>;
+  private readonly resizeContainer = viewChild<unknown, ElementRef<HTMLElement>>('resizeContainer', { read: ElementRef });
   private resizeStartBox: ShapeResizeBox | null = null;
   private resizeBasisWidth = 0;
   protected readonly resizeMaxWidth = () => {
     this.resizeBasisWidth = this.rootContentWidth;
-    const style = getComputedStyle(this.resizeContainer!.nativeElement);
+    const style = getComputedStyle(this.resizeContainer()!.nativeElement);
     this.resizeStartBox = {width: parseFloat(style.width), height: parseFloat(style.height), offsetX: 0, offsetY: 0};
     return Math.min(this.resizeBasisWidth || Infinity, this.sizingContainer.clientWidth || Infinity);
   };
@@ -129,7 +128,7 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
     return {...box, width, height: width * start.height / start.width};
   };
   protected onResizeStart(): void {
-    this.resizeContainer!.nativeElement.classList.add('is-resizing');
+    this.resizeContainer()!.nativeElement.classList.add('is-resizing');
     this.doc.selection.selectBlock(this);
   }
   protected onVideoPointerDown(event: PointerEvent): void {
@@ -137,10 +136,10 @@ export class VideoBlockComponent extends BaseBlockComponent<VideoBlockModel> {
     this.doc.selection?.selectBlock(this);
   }
   protected onShapeResized(event: ShapeResizeCommit): void {
-    this.resizeContainer!.nativeElement.style.height = '';
+    this.resizeContainer()!.nativeElement.style.height = '';
     const start = this.resizeStartBox;
     if (start && Math.abs(event.width - start.width) < .01 && Math.abs(event.height - start.height) < .01) {
-      this.resizeContainer!.nativeElement.style.width = this.renderedWidth == null ? '' : `${this.renderedWidth}px`;
+      this.resizeContainer()!.nativeElement.style.width = this.renderedWidth == null ? '' : `${this.renderedWidth}px`;
       return;
     }
     this.doc.crud.undoManager.captureUndoItem(() => this.onResized({...event, basisWidth: this.resizeBasisWidth}));

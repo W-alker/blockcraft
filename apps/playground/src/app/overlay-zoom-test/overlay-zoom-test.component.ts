@@ -3,10 +3,9 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  NgZone,
   OnDestroy,
-  ViewChild,
   inject,
+  viewChild,
 } from '@angular/core';
 import {EditorComponent, IBlockSnapshot, ISelectionJSON} from '@ccc/blockcraft';
 import {BlockCraftAwareness} from '@ccc/blockcraft/editor/awa';
@@ -69,15 +68,16 @@ class LocalMockAwareness {
 
 @Component({
   selector: 'bc-overlay-zoom-test',
-  standalone: true,
   imports: [EditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './overlay-zoom-test.component.html',
   styleUrl: './overlay-zoom-test.component.scss',
 })
 export class OverlayZoomTestComponent implements AfterViewInit, OnDestroy {
-  @ViewChild(EditorComponent) editor!: EditorComponent;
-  private readonly zone = inject(NgZone);
+  readonly editorRef = viewChild.required(EditorComponent);
+  get editor(): EditorComponent {
+    return this.editorRef();
+  }
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly subscriptions = new Subscription();
 
@@ -118,41 +118,37 @@ export class OverlayZoomTestComponent implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     queueMicrotask(() => {
       if (this.subscriptions.closed) return;
-      this.zone.runOutsideAngular(() => {
-        try {
-          const snapshot = this.createFixture();
-          this.surface = document.createElement('div');
-          this.surface.className = 'overlay-zoom-surface';
-          this.viewport.append(this.surface);
-          this.doc.config.scrollContainer = this.viewport;
-          this.doc.initBySnapshot(snapshot, this.surface);
+      try {
+        const snapshot = this.createFixture();
+        this.surface = document.createElement('div');
+        this.surface.className = 'overlay-zoom-surface';
+        this.viewport.append(this.surface);
+        this.doc.config.scrollContainer = this.viewport;
+        this.doc.initBySnapshot(snapshot, this.surface);
 
-          const detachScale = this.doc.viewScale.attach(this.surface, {wheel: true});
-          this.doc.onDestroy(detachScale);
+        const detachScale = this.doc.viewScale.attach(this.surface, {wheel: true});
+        this.doc.onDestroy(detachScale);
 
-          this.awareness = new BlockCraftAwareness(this.doc, this.mockAwareness as any);
-          this.awareness.setLocalUser({id: 'local-tester', name: '本地测试'});
-          this.applyRemoteCursors();
+        this.awareness = new BlockCraftAwareness(this.doc, this.mockAwareness as any);
+        this.awareness.setLocalUser({id: 'local-tester', name: '本地测试'});
+        this.applyRemoteCursors();
 
-          this.subscriptions.add(
-            merge(
-              fromEvent(this.viewport, 'scroll', {passive: true}),
-              fromEvent(window, 'resize', {passive: true}),
-              this.doc.viewScale.change$,
-            )
-              .pipe(auditTime(80))
-              .subscribe(() => this.refreshDiagnostics()),
-          );
+        this.subscriptions.add(
+          merge(
+            fromEvent(this.viewport, 'scroll', {passive: true}),
+            fromEvent(window, 'resize', {passive: true}),
+            this.doc.viewScale.change$,
+          )
+            .pipe(auditTime(80))
+            .subscribe(() => this.refreshDiagnostics()),
+        );
 
-          this.ready = true;
-          this.refreshDiagnostics();
-        } catch (err) {
-          this.zone.run(() => {
-            this.error = err instanceof Error ? err.message : String(err);
-            this.cdr.markForCheck();
-          });
-        }
-      });
+        this.ready = true;
+        this.refreshDiagnostics();
+      } catch (err) {
+        this.error = err instanceof Error ? err.message : String(err);
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -290,18 +286,16 @@ export class OverlayZoomTestComponent implements AfterViewInit, OnDestroy {
       activeOverlaySummary = `pane (${Math.round(r.left)}, ${Math.round(r.top)}) ${Math.round(r.width)}×${Math.round(r.height)}`;
     }
 
-    this.zone.run(() => {
-      this.caps = caps;
-      this.scale = scale;
-      this.geometryScale = geometryScale;
-      this.effectiveZoom = effectiveZoom;
-      this.rawAnchorSummary = rawAnchorSummary;
-      this.visualAnchorSummary = visualAnchorSummary;
-      this.labelDeltaSummary = labelDeltaSummary;
-      this.labelZSummary = labelZSummary;
-      this.activeOverlaySummary = activeOverlaySummary;
-      this.cdr.markForCheck();
-    });
+    this.caps = caps;
+    this.scale = scale;
+    this.geometryScale = geometryScale;
+    this.effectiveZoom = effectiveZoom;
+    this.rawAnchorSummary = rawAnchorSummary;
+    this.visualAnchorSummary = visualAnchorSummary;
+    this.labelDeltaSummary = labelDeltaSummary;
+    this.labelZSummary = labelZSummary;
+    this.activeOverlaySummary = activeOverlaySummary;
+    this.cdr.markForCheck();
   }
 
   private applyRemoteCursors(): void {

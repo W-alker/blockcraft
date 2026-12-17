@@ -1,4 +1,14 @@
-import {ChangeDetectorRef, ElementRef} from "@angular/core";
+import {ChangeDetectorRef, ElementRef, Injector, runInInjectionContext} from "@angular/core";
+
+function createTriggerBtn(cdr: ChangeDetectorRef, host: ElementRef<HTMLElement>): TriggerBtn {
+  const injector = Injector.create({
+    providers: [
+      {provide: ChangeDetectorRef, useValue: cdr},
+      {provide: ElementRef, useValue: host},
+    ],
+  });
+  return runInInjectionContext(injector, () => new TriggerBtn());
+}
 import {
   BlockLockError,
   BlockNodeType,
@@ -60,7 +70,7 @@ describe("TriggerBtn multi-selection state", () => {
     );
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", ["markForCheck", "detectChanges"]);
     const host = new ElementRef(document.createElement("div"));
-    const component = new TriggerBtn(cdr, host);
+    const component = createTriggerBtn(cdr, host);
     const doc = {
       selection: {value: null as BlockSelection | null},
       queryBlocksBetween,
@@ -85,7 +95,7 @@ describe("TriggerBtn multi-selection state", () => {
     (doc as any).getBlockById = () => p1;
     (component as any)._activeBlock = p1;
     const menu = {openOverlay: jasmine.createSpy('openOverlay')};
-    (component as any).menuTrigger = menu;
+    (component as any)._menuTriggerQuery = () => menu;
     const refresh = spyOn(component, 'setValidBlockList');
     const select = jasmine.createSpy('select').and.callFake(() => {
       expect(component.menuPinned).toBeTrue();
@@ -167,7 +177,7 @@ describe("TriggerBtn multi-selection state", () => {
 
   it("cuts the block that was active when the async copy started", async () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", ["markForCheck", "detectChanges"]);
-    const component = new TriggerBtn(cdr, new ElementRef(document.createElement("div")));
+    const component = createTriggerBtn(cdr, new ElementRef(document.createElement("div")));
     const p1 = {
       id: "p1",
       toSnapshot: jasmine.createSpy("toSnapshot").and.returnValue({id: "p1"}),
@@ -211,7 +221,7 @@ describe("TriggerBtn multi-selection state", () => {
 
   it("does not cut a block deleted before the async copy resolves", async () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", ["markForCheck", "detectChanges"]);
-    const component = new TriggerBtn(cdr, new ElementRef(document.createElement("div")));
+    const component = createTriggerBtn(cdr, new ElementRef(document.createElement("div")));
     const p1 = {
       id: "p1",
       toSnapshot: jasmine.createSpy("toSnapshot").and.returnValue({id: "p1"}),
@@ -251,7 +261,7 @@ describe("TriggerBtn multi-selection state", () => {
 
   it("does not call custom tool handlers with a stale active block", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", ["markForCheck", "detectChanges"]);
-    const component = new TriggerBtn(cdr, new ElementRef(document.createElement("div")));
+    const component = createTriggerBtn(cdr, new ElementRef(document.createElement("div")));
     const p1 = {id: "p1"};
     const customToolHandler = jasmine.createSpy("customToolHandler");
     component.doc = {
@@ -267,7 +277,7 @@ describe("TriggerBtn multi-selection state", () => {
 
   it("does not call block menu action handlers with a stale active block", () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", ["markForCheck", "detectChanges"]);
-    const component = new TriggerBtn(cdr, new ElementRef(document.createElement("div")));
+    const component = createTriggerBtn(cdr, new ElementRef(document.createElement("div")));
     const p1 = {id: "p1"};
     const blockMenuActionHandler = jasmine.createSpy("blockMenuActionHandler");
     component.doc = {
@@ -287,7 +297,7 @@ describe("TriggerBtn multi-selection state", () => {
 
   it("copies a virtualized multi-block selection from the model graph", async () => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", ["markForCheck", "detectChanges"]);
-    const component = new TriggerBtn(cdr, new ElementRef(document.createElement("div")));
+    const component = createTriggerBtn(cdr, new ElementRef(document.createElement("div")));
     const activeBlock = {id: "p1", isReadonly: false};
     const snapshots = [
       {id: "p1", flavour: "paragraph"},
@@ -338,7 +348,7 @@ describe("TriggerBtn block readonly menu", () => {
     canUnlock?: boolean;
   } = {}) => {
     const cdr = jasmine.createSpyObj<ChangeDetectorRef>("ChangeDetectorRef", ["markForCheck", "detectChanges"]);
-    const component = new TriggerBtn(cdr, new ElementRef(document.createElement("div")));
+    const component = createTriggerBtn(cdr, new ElementRef(document.createElement("div")));
     const snapshot = {
       id: "p1",
       flavour: "paragraph",
@@ -420,7 +430,7 @@ describe("TriggerBtn block readonly menu", () => {
     const {component} = makeHarness();
     const closed = jasmine.createSpy("closed");
     const closePanel = jasmine.createSpy("closePanel");
-    (component as any).menuTrigger = {closePanel};
+    (component as any)._menuTriggerQuery = () => ({closePanel});
     (component as any).closed.subscribe(closed);
 
     component.close();

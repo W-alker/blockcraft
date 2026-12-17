@@ -15,7 +15,7 @@ describe('TableBlockComponent interaction policy', () => {
     table.edgeUi.isUiLive = () => true;
     table.edgeUi.hideMenu = jasmine.createSpy('hide');
     table.edgeUi.disposeToolbar = jasmine.createSpy('dispose');
-    table.tableWrapper = {nativeElement: {querySelector: jasmine.createSpy('measureTarget').and.returnValue(null)}};
+    table._tableWrapperQuery = () => ({nativeElement: {querySelector: jasmine.createSpy('measureTarget').and.returnValue(null)}});
     Object.defineProperty(table, 'childrenIds', {value: ['row-1']});
     Object.defineProperty(table, 'firstChildren', {value: {childrenIds: ['cell-1']}});
     table.hostElement = document.createElement('div');
@@ -526,8 +526,8 @@ describe("TableBlockComponent column resize", () => {
       props: {colspan: 1},
       getIndexOfParent: () => 0,
     };
-    table.tableWrapper = {nativeElement: wrapper};
-    table.colResizeBar = {nativeElement: resizeBar};
+    table._tableWrapperQuery = () => ({nativeElement: wrapper});
+    table._colResizeBarQuery = () => ({nativeElement: resizeBar});
     table.columnSizing._columnResizeHandleAnchor = {
       cellId: "cell-1",
       boundaryCell: cell,
@@ -1047,7 +1047,7 @@ describe("TableBlockComponent equal column widths", () => {
     table.doc = {
       getBlockById: (id: string) => id === "parent-1" ? parent : null,
     };
-    table.tableScrollable = {nativeElement: tableScroller};
+    table._tableScrollableQuery = () => ({nativeElement: tableScroller});
     Object.defineProperty(table, "props", {
       value: {colWidths: Array.from({length: columns}, () => 100)},
     });

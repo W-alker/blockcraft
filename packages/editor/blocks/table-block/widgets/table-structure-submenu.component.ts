@@ -4,7 +4,7 @@ import {CsTooltipDirective} from '@cses/ui'
 
 /** Table-owned secondary menu; every command resolves the main menu's ID bookmark. */
 @Component({
-  selector: 'table-structure-submenu', standalone: true,
+  selector: 'table-structure-submenu', 
   imports: [CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './table-structure-submenu.component.html',

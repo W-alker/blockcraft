@@ -1,13 +1,12 @@
 import {
   ChangeDetectorRef,
   ElementRef,
-  NgZone
 } from "@angular/core";
 
 /** @internal 管理响应式布局及其观察器、动画帧生命周期。 */
 export class FixedToolbarLayoutController {
   private _destroyed = false;
-  constructor(private readonly cdr: ChangeDetectorRef, private readonly hostRef?: ElementRef<HTMLElement>, private readonly zone?: NgZone) { }
+  constructor(private readonly cdr: ChangeDetectorRef, private readonly hostRef?: ElementRef<HTMLElement>) { }
 
   overflowedGroups = new Set<string>();
 
@@ -56,26 +55,23 @@ export class FixedToolbarLayoutController {
   observeToolbarWidth(): void {
     const host = this.hostRef?.nativeElement;
     if (!host || typeof ResizeObserver === "undefined") return;
-    const observe = () => {
-      this._resizeObserver = new ResizeObserver((entries) => {
-        const hostEntry = entries.find((entry) => entry.target === host);
-        const width = hostEntry?.contentRect.width;
-        if (
-          width !== undefined &&
-          Math.abs(width - this._observedToolbarWidth) > 0.5
-        ) {
-          this._observedToolbarWidth = width;
-          this.resetToolbarLayout();
-        }
-        this.scheduleToolbarFit();
-      });
-      this._resizeObserver.observe(host);
-      // Projected content, extension actions and font labels can resize independently of the host.
-      host
-        .querySelectorAll<HTMLElement>(".toolbar-section")
-        .forEach((section) => this._resizeObserver!.observe(section));
-    };
-    this.zone ? this.zone.runOutsideAngular(observe) : observe();
+    this._resizeObserver = new ResizeObserver((entries) => {
+      const hostEntry = entries.find((entry) => entry.target === host);
+      const width = hostEntry?.contentRect.width;
+      if (
+        width !== undefined &&
+        Math.abs(width - this._observedToolbarWidth) > 0.5
+      ) {
+        this._observedToolbarWidth = width;
+        this.resetToolbarLayout();
+      }
+      this.scheduleToolbarFit();
+    });
+    this._resizeObserver.observe(host);
+    // Projected content, extension actions and font labels can resize independently of the host.
+    host
+      .querySelectorAll<HTMLElement>(".toolbar-section")
+      .forEach((section) => this._resizeObserver!.observe(section));
   }
 
   private resetToolbarLayout(): void {
@@ -112,21 +108,18 @@ export class FixedToolbarLayoutController {
     const view = host?.ownerDocument.defaultView;
     if (!host || !view || this._destroyed || this._layoutFitFrame !== null)
       return;
-    const schedule = () => {
-      this._layoutFitFrame = view.requestAnimationFrame(() => {
-        this._layoutFitFrame = null;
-        if (this._destroyed || !this.hasVisibleToolbarOverflow(host)) return;
-        if (this.collapseNextPriorityGroup()) {
-          this.scheduleToolbarFit();
-          return;
-        }
-        const nextLayout = this.nextToolbarLayout(this.toolbarLayout);
-        if (!nextLayout) return;
-        this.updateToolbarLayout(nextLayout);
+    this._layoutFitFrame = view.requestAnimationFrame(() => {
+      this._layoutFitFrame = null;
+      if (this._destroyed || !this.hasVisibleToolbarOverflow(host)) return;
+      if (this.collapseNextPriorityGroup()) {
         this.scheduleToolbarFit();
-      });
-    };
-    this.zone ? this.zone.runOutsideAngular(schedule) : schedule();
+        return;
+      }
+      const nextLayout = this.nextToolbarLayout(this.toolbarLayout);
+      if (!nextLayout) return;
+      this.updateToolbarLayout(nextLayout);
+      this.scheduleToolbarFit();
+    });
   }
 
   private hasVisibleToolbarOverflow(host: HTMLElement): boolean {

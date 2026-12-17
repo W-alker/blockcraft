@@ -1,5 +1,6 @@
 import {fromEvent, merge, Subscription, takeUntil, takeWhile} from "rxjs";
 import {ComponentRef, ViewContainerRef} from "@angular/core";
+import {outputToObservable} from "@angular/core/rxjs-interop";
 import {TriggerBtn} from "./widgets/trigger-btn";
 import {
   BLOCK_OBJECT_LAYOUT_OPTIONS,
@@ -108,7 +109,7 @@ export class BlockControllerPlugin extends DocPlugin {
     this.doc.root.hostElement.appendChild(this._cpr.location.nativeElement)
 
     this._sub.add(
-      this._cpr.instance.closed
+      outputToObservable(this._cpr.instance.closed)
         .pipe(takeUntil(this.doc.onDestroy$))
         .subscribe(() => {
           this.clearTimer()
@@ -311,7 +312,7 @@ export class BlockControllerPlugin extends DocPlugin {
     this.ownedHandles.add(ref)
     const lifetime = this.bindHandleDrag(ref, () => ref.instance.activeBlock, value => this.isFlowControllerEligible(value))
     lifetime.add(fromEvent(ref.location.nativeElement, 'mouseenter').subscribe(() => this.clearActiveBlock()))
-    lifetime.add(ref.instance.closed.subscribe(() => ref.setInput('activeBlock', null)))
+    lifetime.add(outputToObservable(ref.instance.closed).subscribe(() => ref.setInput('activeBlock', null)))
     lifetime.add(fromEvent<KeyboardEvent>(ref.location.nativeElement, 'keydown').subscribe(event => {
       if (!['Enter', ' '].includes(event.key) || event.target !== ref.location.nativeElement) return
       event.preventDefault(); event.stopPropagation()

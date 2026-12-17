@@ -1,4 +1,4 @@
-import {Component, CUSTOM_ELEMENTS_SCHEMA, NgZone, input} from '@angular/core';
+import {Component, CUSTOM_ELEMENTS_SCHEMA, input} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {Overlay} from '@angular/cdk/overlay';
 import {ComponentPortal} from '@angular/cdk/portal';
@@ -55,7 +55,7 @@ describe('对象工具栏首次定位的显示时序', () => {
     const close$ = new Subject<void>();
     cleanups.push(() => { close$.next(); close$.complete(); overlayRef.dispose(); });
     const updatePosition = jasmine.createSpy('updatePosition').and.callFake(() => overlayRef.updatePosition());
-    const schedule = positionObjectToolbar({zone: TestBed.inject(NgZone), overlayRef,
+    const schedule = positionObjectToolbar({overlayRef,
       updatePosition, origin, close$});
     return {pane, component, close$, updatePosition, schedule};
   }

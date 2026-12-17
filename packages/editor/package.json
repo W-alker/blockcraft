@@ -1,13 +1,13 @@
 {
   "name": "@ccc/blockcraft",
-  "version": "0.12.39-beta.17",
+  "version": "0.12.39-beta.18",
   "publishConfig": {
     "registry": "http://npm.runtongqiuben.com"
   },
   "peerDependencies": {
     "@angular/cdk": ">=20.0.0 <23.0.0",
     "@angular/common": ">=20.0.0 <23.0.0",
-    "@angular/core": ">=20.0.0 <23.0.0",
+    "@angular/core": ">=20.2.0 <23.0.0",
     "@angular/forms": ">=20.0.0 <23.0.0",
     "@angular/platform-browser": ">=20.0.0 <23.0.0",
     "@angular/router": ">=20.0.0 <23.0.0",

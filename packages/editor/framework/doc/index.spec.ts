@@ -1,11 +1,11 @@
 import {BlockCraftDoc} from "./index";
-import {fakeAsync, tick} from "@angular/core/testing";
 import * as Y from "yjs";
+import {nextTick} from "../../global";
 import {BlockNodeType, NativeBlockModel, YBlock, native2YBlock} from "../block-std";
 import {BehaviorSubject, Subject, Subscription} from "rxjs";
 
 describe("BlockCraftDoc initialization state", () => {
-  it("publishes configured readonly state before afterInit observers run", fakeAsync(() => {
+  it("publishes configured readonly state before afterInit observers run", async () => {
     const rootDestroy$ = new Subject<void>();
     const readonlySwitch$ = new BehaviorSubject(true);
     let readonlySeenAfterInit: boolean | undefined;
@@ -42,8 +42,9 @@ describe("BlockCraftDoc initialization state", () => {
 
     expect(readonlySeenAfterInit).toBeFalse();
     expect(readonlySwitch$.value).toBeFalse();
-    tick();
-  }));
+    await nextTick();
+    await Promise.resolve();
+  });
 });
 
 describe("BlockCraftDoc initialization performance timing", () => {
@@ -100,35 +101,42 @@ describe("BlockCraftDoc block navigation facade", () => {
 });
 
 describe("BlockCraftDoc readonly violation feedback", () => {
-  it("warns for user actions, ignores API calls and throttles repeated feedback", fakeAsync(() => {
-    const violation$ = new Subject<{trigger: string}>();
+  it("warns for user actions, ignores API calls and throttles repeated feedback", () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(10_000));
     const subscriptions = new Subscription();
-    const warn = jasmine.createSpy("warn");
-    const doc = {
-      readonlyManager: {violation$},
-      messageService: {warn},
-      _subscriptions: subscriptions,
-    };
+    try {
+      const violation$ = new Subject<{trigger: string}>();
+      const warn = jasmine.createSpy("warn");
+      const doc = {
+        readonlyManager: {violation$},
+        messageService: {warn},
+        _subscriptions: subscriptions,
+      };
 
-    (BlockCraftDoc.prototype as any)._bindReadonlyViolationFeedback.call(doc);
+      (BlockCraftDoc.prototype as any)._bindReadonlyViolationFeedback.call(doc);
 
-    violation$.next({trigger: "input"});
-    violation$.next({trigger: "clipboard"});
-    violation$.next({trigger: "drag"});
-    expect(warn).toHaveBeenCalledOnceWith("内容已锁定，无法修改");
+      violation$.next({trigger: "input"});
+      violation$.next({trigger: "clipboard"});
+      violation$.next({trigger: "drag"});
+      expect(warn).toHaveBeenCalledOnceWith("内容已锁定，无法修改");
 
-    tick(1_000);
-    violation$.next({trigger: "undo"});
-    expect(warn).toHaveBeenCalledTimes(2);
+      jasmine.clock().tick(1_000);
+      violation$.next({trigger: "undo"});
+      expect(warn).toHaveBeenCalledTimes(2);
 
-    tick(1_000);
-    violation$.next({trigger: "api"});
-    expect(warn).toHaveBeenCalledTimes(2);
+      jasmine.clock().tick(1_000);
+      violation$.next({trigger: "api"});
+      expect(warn).toHaveBeenCalledTimes(2);
 
-    subscriptions.unsubscribe();
-    violation$.next({trigger: "menu"});
-    expect(warn).toHaveBeenCalledTimes(2);
-  }));
+      subscriptions.unsubscribe();
+      violation$.next({trigger: "menu"});
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      subscriptions.unsubscribe();
+      jasmine.clock().uninstall();
+    }
+  });
 });
 
 describe("BlockCraftDoc block lock facade", () => {

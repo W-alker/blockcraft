@@ -4,10 +4,9 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  EventEmitter,
   inject,
   Input,
-  Output,
+  output,
 } from "@angular/core";
 import { CsIconComponent, CsIconRegistry } from "@cses/ui";
 import { registerBlockCraftIcons } from "@ccc/blockcraft/components/svg-icon";
@@ -111,7 +110,6 @@ const NAV_PIN_WINDOW_MS = 300;
     </ul>
   `,
   styleUrls: ["contextmenu.scss"],
-  standalone: true,
   imports: [CsIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -119,14 +117,18 @@ const NAV_PIN_WINDOW_MS = 300;
   },
 })
 export class BlockTransformContextMenu {
+  public readonly cdr = inject(ChangeDetectorRef);
+  public readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  public readonly destroyRef = inject(DestroyRef);
+
   @Input() doc!: BlockCraft.Doc;
   @Input() activeBlock!: EditableBlockComponent;
   @Input() triggerIndex = 0;
   @Input() queryRange?: OneShotRangeAnchor;
   @Input() items: readonly SlashMenuItem[] = [];
 
-  @Output() close$ = new EventEmitter<boolean>();
-  @Output() commandSelected = new EventEmitter<SlashMenuItem>();
+  readonly close$ = output<boolean>();
+  readonly commandSelected = output<SlashMenuItem>();
 
   list: SlashMenuItem[] = [];
   protected activeIdx = 0;
@@ -142,11 +144,7 @@ export class BlockTransformContextMenu {
 
   private readonly iconRegistry = inject(CsIconRegistry, { optional: true });
 
-  constructor(
-    public readonly cdr: ChangeDetectorRef,
-    public readonly host: ElementRef<HTMLElement>,
-    public readonly destroyRef: DestroyRef,
-  ) {
+  constructor() {
     registerBlockCraftIcons(this.iconRegistry);
   }
 
@@ -157,7 +155,7 @@ export class BlockTransformContextMenu {
     // 周期才跑），但同步 emit 会让 overlay 在自身 ngOnInit 内 dispose 形成
     // ngOnInit→ngOnDestroy 重入，推迟一个微任务发出更干净。
     if (!this.activeBlock.parentBlock) {
-      queueMicrotask(() => this.close$.next(true));
+      queueMicrotask(() => this.close$.emit(true));
       return;
     }
     const listAll = [...this.items];
@@ -175,7 +173,7 @@ export class BlockTransformContextMenu {
       if (this.doc.event.status.isComposing) return;
       const query = this.currentQuery();
       if (query === null) {
-        this.close$.next(true);
+        this.close$.emit(true);
         return;
       }
       if (query === previousQuery) return;
@@ -287,7 +285,7 @@ export class BlockTransformContextMenu {
     switch (key) {
       case "Escape":
         this.markNavigationHandled();
-        this.close$.next(true);
+        this.close$.emit(true);
         return true;
       case "Enter":
         this.markNavigationHandled();
@@ -511,6 +509,6 @@ export class BlockTransformContextMenu {
     this._consumed = true;
 
     this.commandSelected.emit(item);
-    this.close$.next(true);
+    this.close$.emit(true);
   }
 }

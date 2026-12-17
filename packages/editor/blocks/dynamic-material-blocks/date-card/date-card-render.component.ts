@@ -143,7 +143,6 @@ declare global {
  */
 @Component({
     selector: 'div.date-card-block',
-    standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [NgComponentOutlet, ScaleResizerComponent],
     template: DATE_CARD_TEMPLATE

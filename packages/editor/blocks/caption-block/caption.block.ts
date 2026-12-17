@@ -5,7 +5,6 @@ import {CaptionBlockModel} from "./index";
 @Component({
   selector: 'figcaption.caption-block',
   template: ``,
-  standalone: true,
   host: {
     '[class.edit-container]': 'true'
   },

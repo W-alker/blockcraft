@@ -8,7 +8,6 @@ import {FrameBlockModel} from "./index";
     <ng-container #childrenContainer></ng-container>
   `,
   styles: [``],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FrameBlockComponent extends BaseBlockComponent<FrameBlockModel> {

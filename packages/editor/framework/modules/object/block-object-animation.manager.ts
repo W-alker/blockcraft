@@ -21,50 +21,48 @@ export class BlockObjectAnimationManager {
   constructor(private readonly doc: BlockCraft.Doc) {
     doc.afterInit(root => {
       if (this.destroyed) return;
-      doc.ngZone.runOutsideAngular(() => {
-        this.player = new ObjectAnimationPlayer(root.hostElement.ownerDocument);
-        for (const view of this.views.values()) view.sync();
-        this.subscriptions.add(doc.readonlySwitch$.subscribe(() => {
-          this.player?.setEnabled(false);
-          this.clearPreview();
-          this.pointerIds = [];
-          this.syncSuspension();
-          this.player?.setEnabled(true);
-        }));
-        this.subscriptions.add(doc.selection.selectionChange$.subscribe(selection => {
-          if (selection) this.clearPreview();
-          this.syncSuspension();
-        }));
-        this.subscriptions.add(doc.model.structureChange$.subscribe(change => {
-          for (const id of change.reachableRemovedIds) this.player?.forget(id);
-          this.syncSuspension();
-        }));
-        // Cancel before selection, drag, resize or typing reads geometry.
-        const owner = root.hostElement.ownerDocument;
-        const interrupt = (event: Event) => {
-          if (doc.isReadonly || !(event.target instanceof Node) || !root.hostElement.contains(event.target)) return;
-          this.clearPreview();
-          if (event.type === 'pointerdown') {
-            const element = event.target instanceof Element ? event.target : event.target.parentElement;
-            const id = element?.closest('[data-block-id]')?.getAttribute('data-block-id');
-            this.pointerIds = id && id !== doc.rootId ? [id] : [];
-          }
-          this.syncSuspension();
-        };
-        const releasePointer = () => { this.pointerIds = []; this.syncSuspension(); };
-        // Suspend before object plugins read drag/resize geometry; reconcile after their pointer-up work.
-        owner.addEventListener('pointerdown', interrupt, true);
-        owner.addEventListener('keydown', interrupt, true);
-        owner.addEventListener('pointerup', releasePointer);
-        owner.addEventListener('pointercancel', releasePointer);
-        owner.defaultView?.addEventListener('blur', releasePointer);
-        this.subscriptions.add(() => {
-          owner.removeEventListener('pointerdown', interrupt, true);
-          owner.removeEventListener('keydown', interrupt, true);
-          owner.removeEventListener('pointerup', releasePointer);
-          owner.removeEventListener('pointercancel', releasePointer);
-          owner.defaultView?.removeEventListener('blur', releasePointer);
-        });
+      this.player = new ObjectAnimationPlayer(root.hostElement.ownerDocument);
+      for (const view of this.views.values()) view.sync();
+      this.subscriptions.add(doc.readonlySwitch$.subscribe(() => {
+        this.player?.setEnabled(false);
+        this.clearPreview();
+        this.pointerIds = [];
+        this.syncSuspension();
+        this.player?.setEnabled(true);
+      }));
+      this.subscriptions.add(doc.selection.selectionChange$.subscribe(selection => {
+        if (selection) this.clearPreview();
+        this.syncSuspension();
+      }));
+      this.subscriptions.add(doc.model.structureChange$.subscribe(change => {
+        for (const id of change.reachableRemovedIds) this.player?.forget(id);
+        this.syncSuspension();
+      }));
+      // Cancel before selection, drag, resize or typing reads geometry.
+      const owner = root.hostElement.ownerDocument;
+      const interrupt = (event: Event) => {
+        if (doc.isReadonly || !(event.target instanceof Node) || !root.hostElement.contains(event.target)) return;
+        this.clearPreview();
+        if (event.type === 'pointerdown') {
+          const element = event.target instanceof Element ? event.target : event.target.parentElement;
+          const id = element?.closest('[data-block-id]')?.getAttribute('data-block-id');
+          this.pointerIds = id && id !== doc.rootId ? [id] : [];
+        }
+        this.syncSuspension();
+      };
+      const releasePointer = () => { this.pointerIds = []; this.syncSuspension(); };
+      // Suspend before object plugins read drag/resize geometry; reconcile after their pointer-up work.
+      owner.addEventListener('pointerdown', interrupt, true);
+      owner.addEventListener('keydown', interrupt, true);
+      owner.addEventListener('pointerup', releasePointer);
+      owner.addEventListener('pointercancel', releasePointer);
+      owner.defaultView?.addEventListener('blur', releasePointer);
+      this.subscriptions.add(() => {
+        owner.removeEventListener('pointerdown', interrupt, true);
+        owner.removeEventListener('keydown', interrupt, true);
+        owner.removeEventListener('pointerup', releasePointer);
+        owner.removeEventListener('pointercancel', releasePointer);
+        owner.defaultView?.removeEventListener('blur', releasePointer);
       });
     });
   }
@@ -102,25 +100,23 @@ export class BlockObjectAnimationManager {
     if (this.doc.isReadonly) return false;
     this.stopPreview();
     let played = false;
-    this.doc.ngZone.runOutsideAngular(() => {
-      for (const id of new Set(blockIds)) {
-        const view = this.views.get(id);
-        if (view && this.supports(id) && !this.doc.readonlyManager.isReadonly(id)) {
-          const config = normalizeObjectAnimation(draft === undefined ? this.doc.model.getProps(id)?.['animation'] : draft);
-          if (!config) continue;
-          this.previewIds.add(id);
-          this.player?.setSuspended(view.block.hostElement, true);
-          this.previewPlayer ??= new ObjectAnimationPlayer(view.block.hostElement.ownerDocument);
-          this.previewPlayer.set(view.block.hostElement, id, config);
-          const started = this.previewPlayer.preview(view.block.hostElement, () => {
-            this.previewIds.delete(id);
-            this.syncSuspension();
-          });
-          if (!started) { this.previewIds.delete(id); this.syncSuspension(); }
-          played = started || played;
-        }
+    for (const id of new Set(blockIds)) {
+      const view = this.views.get(id);
+      if (view && this.supports(id) && !this.doc.readonlyManager.isReadonly(id)) {
+        const config = normalizeObjectAnimation(draft === undefined ? this.doc.model.getProps(id)?.['animation'] : draft);
+        if (!config) continue;
+        this.previewIds.add(id);
+        this.player?.setSuspended(view.block.hostElement, true);
+        this.previewPlayer ??= new ObjectAnimationPlayer(view.block.hostElement.ownerDocument);
+        this.previewPlayer.set(view.block.hostElement, id, config);
+        const started = this.previewPlayer.preview(view.block.hostElement, () => {
+          this.previewIds.delete(id);
+          this.syncSuspension();
+        });
+        if (!started) { this.previewIds.delete(id); this.syncSuspension(); }
+        played = started || played;
       }
-    });
+    }
     return played;
   }
 
@@ -154,12 +150,10 @@ export class BlockObjectAnimationManager {
   }
   private syncSuspension(): void {
     if (this.destroyed) return;
-    this.doc.ngZone.runOutsideAngular(() => {
-      for (const id of this.animatedIds) {
-        const block = this.views.get(id)?.block;
-        if (block) this.player?.setSuspended(block.hostElement, this.isSuspended(id));
-      }
-    });
+    for (const id of this.animatedIds) {
+      const block = this.views.get(id)?.block;
+      if (block) this.player?.setSuspended(block.hostElement, this.isSuspended(id));
+    }
   }
   get reducedMotion(): boolean { return this.player?.reducedMotion ?? false; }
 

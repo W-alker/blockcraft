@@ -1,4 +1,3 @@
-import {fakeAsync, tick} from "@angular/core/testing";
 import {BehaviorSubject, Subject} from "rxjs";
 import {BlockNodeType} from "../../framework";
 import {BlockSelection} from "../../framework/modules/selection/blockSelection";
@@ -365,7 +364,8 @@ describe("BlockControllerPlugin selection range handling", () => {
     rootHost.remove();
   });
 
-  it("tears down selection and hover observers on destroy", fakeAsync(() => {
+  it("tears down selection and hover observers on destroy", () => {
+    jasmine.clock().install();
     const rootHost = document.createElement("div");
     const p1Host = document.createElement("p");
     const triggerHost = document.createElement("button");
@@ -440,21 +440,29 @@ describe("BlockControllerPlugin selection range handling", () => {
       () => 0,
     );
 
-    plugin.init();
-    const callsAfterInit = cpr.setInput.calls.count();
-    plugin.destroy();
+    let destroyed = false;
+    try {
+      plugin.init();
+      const callsAfterInit = cpr.setInput.calls.count();
+      plugin.destroy();
+      destroyed = true;
 
-    selection$.next(selection);
-    p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
-    tick(1);
+      selection$.next(selection);
+      p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
+      jasmine.clock().tick(1);
 
-    expect(cpr.setInput.calls.count()).toBe(callsAfterInit);
-    expect(readonlySub.unsubscribe).toHaveBeenCalledTimes(1);
-    expect(cpr.destroy).toHaveBeenCalledTimes(1);
-    rootHost.remove();
-  }));
+      expect(cpr.setInput.calls.count()).toBe(callsAfterInit);
+      expect(readonlySub.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(cpr.destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      if (!destroyed) plugin.destroy();
+      jasmine.clock().uninstall();
+      rootHost.remove();
+    }
+  });
 
-  it("does not activate a hover block deleted before the hover timer fires", fakeAsync(() => {
+  it("does not activate a hover block deleted before the hover timer fires", () => {
+    jasmine.clock().install();
     const rootHost = document.createElement("div");
     const p1Host = document.createElement("p");
     const triggerHost = document.createElement("button");
@@ -519,15 +527,19 @@ describe("BlockControllerPlugin selection range handling", () => {
     const plugin = new BlockControllerPlugin();
     (plugin as any).doc = doc;
 
-    plugin.init();
-    p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
-    doc.getBlockById.and.throwError("missing");
-    tick(1);
+    try {
+      plugin.init();
+      p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
+      doc.getBlockById.and.throwError("missing");
+      jasmine.clock().tick(1);
 
-    expect(cpr.setInput).not.toHaveBeenCalledWith("activeBlock", p1);
-    plugin.destroy();
-    rootHost.remove();
-  }));
+      expect(cpr.setInput).not.toHaveBeenCalledWith("activeBlock", p1);
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+      rootHost.remove();
+    }
+  });
 
   it("clears a stale active block on selection changes", () => {
     const rootHost = document.createElement("div");
@@ -685,7 +697,8 @@ describe("BlockControllerPlugin selection range handling", () => {
     rootHost.remove();
   });
 
-  it("reactivates the same hovered block after the trigger closes itself", fakeAsync(() => {
+  it("reactivates the same hovered block after the trigger closes itself", () => {
+    jasmine.clock().install();
     const rootHost = document.createElement("div");
     const p1Host = document.createElement("p");
     const triggerHost = document.createElement("button");
@@ -749,22 +762,25 @@ describe("BlockControllerPlugin selection range handling", () => {
     };
     const plugin = new BlockControllerPlugin();
     (plugin as any).doc = doc;
-    plugin.init();
+    try {
+      plugin.init();
 
-    p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
-    tick(1);
-    expect((plugin as any)._activeBlock).toBe(p1);
+      p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
+      jasmine.clock().tick(1);
+      expect((plugin as any)._activeBlock).toBe(p1);
 
-    closed.next();
-    expect((plugin as any)._activeBlock).toBeNull();
-    expect(cpr.setInput).toHaveBeenCalledWith("activeBlock", null);
+      closed.next();
+      expect((plugin as any)._activeBlock).toBeNull();
+      expect(cpr.setInput).toHaveBeenCalledWith("activeBlock", null);
 
-    cpr.setInput.calls.reset();
-    p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
-    tick(1);
-    expect(cpr.setInput).toHaveBeenCalledWith("activeBlock", p1);
-
-    plugin.destroy();
-    rootHost.remove();
-  }));
+      cpr.setInput.calls.reset();
+      p1Host.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
+      jasmine.clock().tick(1);
+      expect(cpr.setInput).toHaveBeenCalledWith("activeBlock", p1);
+    } finally {
+      plugin.destroy();
+      jasmine.clock().uninstall();
+      rootHost.remove();
+    }
+  });
 });

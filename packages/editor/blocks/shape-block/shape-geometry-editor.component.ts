@@ -1,15 +1,15 @@
 import {shapeEditorClientPoint} from './shape-editor-coordinates'
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
+  effect,
   ElementRef,
-  EventEmitter,
-  Input,
-  NgZone,
+  input,
   OnDestroy,
-  Output,
-  ViewChild,
+  output,
+  signal,
+  untracked,
+  viewChild,
 } from '@angular/core'
 import {getShapeDefinition} from './shape-definitions'
 import {
@@ -26,7 +26,6 @@ import type {CustomShapeGeometry, ShapeKind} from './shape.types'
 
 @Component({
   selector: 'shape-geometry-editor',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'data-bc-placement-pick-ignore': '',
@@ -38,7 +37,7 @@ import type {CustomShapeGeometry, ShapeKind} from './shape.types'
       [attr.viewBox]="viewBox"
       preserveAspectRatio="none"
       aria-hidden="true">
-      @for (line of controlLines; track line.id) {
+      @for (line of controlLines(); track line.id) {
         <line
           [attr.data-control-line-id]="line.id"
           [attr.x1]="line.x1"
@@ -48,7 +47,7 @@ import type {CustomShapeGeometry, ShapeKind} from './shape.types'
         </line>
       }
     </svg>
-    @for (handle of handles; track handle.id) {
+    @for (handle of handles(); track handle.id) {
       <button
         type="button"
         class="shape-geometry-editor__handle"
@@ -111,12 +110,12 @@ import type {CustomShapeGeometry, ShapeKind} from './shape.types'
   `],
 })
 export class ShapeGeometryEditorComponent implements OnDestroy {
-  @ViewChild('overlay', {read: ElementRef})
-  private readonly overlay?: ElementRef<SVGSVGElement>
+  private readonly overlay = viewChild<unknown, ElementRef<SVGSVGElement>>('overlay', { read: ElementRef })
 
-  @Input({required: true}) targetSvg!: Element
-  @Input({required: true}) shapeType!: ShapeKind
-  @Output() geometryCommit = new EventEmitter<CustomShapeGeometry>()
+  readonly targetSvg = input.required<Element>()
+  readonly shapeType = input.required<ShapeKind>()
+  readonly geometry = input.required<CustomShapeGeometry>()
+  readonly geometryCommit = output<CustomShapeGeometry>()
 
   private _geometry!: CustomShapeGeometry
   private _working!: CustomShapeGeometry
@@ -126,23 +125,20 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
   private _pendingPointer: PointerEvent | null = null
   private _raf = 0
 
-  handles: ShapeGeometryHandle[] = []
-  controlLines: ShapeGeometryControlLine[] = []
+  readonly handles = signal<ShapeGeometryHandle[]>([])
+  readonly controlLines = signal<ShapeGeometryControlLine[]>([])
 
-  constructor(
-    private readonly cdr: ChangeDetectorRef,
-    private readonly ngZone: NgZone,
-  ) {}
-
-  @Input({required: true})
-  set geometry(value: CustomShapeGeometry) {
-    if (this._activePointerId !== null) return
-    const normalized = normalizeCustomShapeGeometry(value)
-    if (!normalized) return
-    this._geometry = cloneCustomShapeGeometry(normalized)
-    this._working = cloneCustomShapeGeometry(normalized)
-    this._refreshProjection()
-  }
+  private readonly _syncGeometryEffect = effect(() => {
+    const value = this.geometry()
+    untracked(() => {
+      if (this._activePointerId !== null) return
+      const normalized = normalizeCustomShapeGeometry(value)
+      if (!normalized) return
+      this._geometry = cloneCustomShapeGeometry(normalized)
+      this._working = cloneCustomShapeGeometry(normalized)
+      this._refreshProjection()
+    })
+  })
 
   get geometryWidth(): number {
     return this._working?.width ?? 1
@@ -167,18 +163,16 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
     this.startPointer = {x: event.clientX, y: event.clientY}
     this._working = cloneCustomShapeGeometry(this._geometry)
     this._originalPathData = Array.from(
-      this.targetSvg.querySelectorAll<SVGPathElement>(
+      this.targetSvg().querySelectorAll<SVGPathElement>(
         '[data-bc-shape-render-path]',
       ),
     ).map(path => path.getAttribute('d') ?? '')
     ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
-    this.ngZone.runOutsideAngular(() => {
-      window.addEventListener('pointermove', this._onPointerMove, true)
-      window.addEventListener('pointerup', this._onPointerUp, true)
-      window.addEventListener('pointercancel', this._onPointerCancel, true)
-      window.addEventListener('keydown', this._onKeyDown, true)
-      window.addEventListener('blur', this._onWindowBlur, true)
-    })
+    window.addEventListener('pointermove', this._onPointerMove, true)
+    window.addEventListener('pointerup', this._onPointerUp, true)
+    window.addEventListener('pointercancel', this._onPointerCancel, true)
+    window.addEventListener('keydown', this._onKeyDown, true)
+    window.addEventListener('blur', this._onWindowBlur, true)
   }
 
   ngOnDestroy(): void {
@@ -227,14 +221,14 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
   private readonly _onWindowBlur = (): void => this._cancel(false)
 
   private _applyPointer(event: PointerEvent): void {
-    if (!this._activeHandle || !this.overlay) return
+    if (!this._activeHandle || !this.overlay()) return
     if (event.clientX === this.startPointer?.x && event.clientY === this.startPointer?.y) {
       this._working = cloneCustomShapeGeometry(this._geometry)
       this._renderTargetPreview()
       this._updateOverlayDom()
       return
     }
-    const local = shapeEditorClientPoint(this.overlay.nativeElement, event.clientX, event.clientY)
+    const local = shapeEditorClientPoint(this.overlay()!.nativeElement, event.clientX, event.clientY)
     if (!local) return
     const x = Math.max(0, Math.min(this.geometryWidth, local.x))
     const y = Math.max(0, Math.min(this.geometryHeight, local.y))
@@ -249,13 +243,14 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
   }
 
   private _renderTargetPreview(): void {
-    const definition = getShapeDefinition(this.shapeType)
+    const shapeType = this.shapeType()
+    const definition = getShapeDefinition(shapeType)
     const resolved = resolveShapeRenderGeometry(
-      this.shapeType,
+      shapeType,
       definition,
       this._working,
     )
-    const targets = this.targetSvg.querySelectorAll<SVGPathElement>(
+    const targets = this.targetSvg().querySelectorAll<SVGPathElement>(
       '[data-bc-shape-render-path]',
     )
     resolved.paths.forEach((path, index) => {
@@ -267,7 +262,7 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
     const projection = getShapeGeometryHandles(this._working)
     const handles = new Map(projection.handles.map(handle => [handle.id, handle]))
     for (const button of Array.from(
-      this.overlay?.nativeElement.parentElement?.querySelectorAll<HTMLElement>(
+      this.overlay()?.nativeElement.parentElement?.querySelectorAll<HTMLElement>(
         '[data-geometry-handle-id]',
       ) ?? [],
     )) {
@@ -278,7 +273,7 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
     }
     const lines = new Map(projection.controlLines.map(line => [line.id, line]))
     for (const lineElement of Array.from(
-      this.overlay?.nativeElement.querySelectorAll<SVGLineElement>(
+      this.overlay()?.nativeElement.querySelectorAll<SVGLineElement>(
         '[data-control-line-id]',
       ) ?? [],
     )) {
@@ -294,9 +289,8 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
   private _refreshProjection(): void {
     if (!this._working) return
     const projection = getShapeGeometryHandles(this._working)
-    this.handles = projection.handles
-    this.controlLines = projection.controlLines
-    this.cdr.markForCheck()
+    this.handles.set(projection.handles)
+    this.controlLines.set(projection.controlLines)
   }
 
   private _cancel(keepPreview: boolean): void {
@@ -308,8 +302,9 @@ export class ShapeGeometryEditorComponent implements OnDestroy {
     if (this._raf) cancelAnimationFrame(this._raf)
     this._raf = 0
     this._pendingPointer = null
-    if (!keepPreview && this.targetSvg) {
-      const targets = this.targetSvg.querySelectorAll<SVGPathElement>(
+    const targetSvg = this.targetSvg()
+    if (!keepPreview && targetSvg) {
+      const targets = targetSvg.querySelectorAll<SVGPathElement>(
         '[data-bc-shape-render-path]',
       )
       this._originalPathData.forEach((d, index) => {

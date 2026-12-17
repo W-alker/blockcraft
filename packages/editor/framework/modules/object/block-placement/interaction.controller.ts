@@ -60,13 +60,11 @@ export class BlockPlacementInteractionController {
     this.doc.afterInit?.(root => {
       if (this.stateSubject.closed || this.rootHost) return
       this.rootHost = root.hostElement
-      this.doc.ngZone.runOutsideAngular(() => {
-        this.rootHost?.addEventListener(
-          'pointerdown',
-          this.onRootPointerDown,
-          true,
-        )
-      })
+      this.rootHost?.addEventListener(
+        'pointerdown',
+        this.onRootPointerDown,
+        true,
+      )
       if (this.doc.selection?.selectionChange$) {
         this.subscriptions.add(this.doc.selection.selectionChange$
           .subscribe(() => this.scheduleUnderlayChrome()))
@@ -440,22 +438,20 @@ export class BlockPlacementInteractionController {
     // 的内容落点不一定能被 normalizeRange 映射回块选区，因此 armed 阶段必须
     // 保护调用方刚写入的 BlockSelection；真正超过阈值后再主动 blur。
     this.doc.selection.setSuppressRecalculate(true)
-    this.doc.ngZone.runOutsideAngular(() => {
-      ownerWindow.addEventListener('pointermove', onPointerMove, true)
-      ownerWindow.addEventListener('pointerup', onPointerUp, true)
-      ownerWindow.addEventListener('pointercancel', onPointerCancel, true)
-      ownerWindow.addEventListener('keydown', onKeydown, true)
-      ownerWindow.addEventListener('blur', onWindowBlur)
-      pointerCaptureTarget?.addEventListener(
-        'lostpointercapture',
-        onLostPointerCapture,
-      )
-      ownerDocument.addEventListener('selectstart', onSelectStart, true)
-      if (recoveredFromOutside) ownerWindow.addEventListener('mousedown', onCompatibilityMouseDown, true)
-      try {
-        pointerCaptureTarget?.setPointerCapture(pointerId)
-      } catch {}
-    })
+    ownerWindow.addEventListener('pointermove', onPointerMove, true)
+    ownerWindow.addEventListener('pointerup', onPointerUp, true)
+    ownerWindow.addEventListener('pointercancel', onPointerCancel, true)
+    ownerWindow.addEventListener('keydown', onKeydown, true)
+    ownerWindow.addEventListener('blur', onWindowBlur)
+    pointerCaptureTarget?.addEventListener(
+      'lostpointercapture',
+      onLostPointerCapture,
+    )
+    ownerDocument.addEventListener('selectstart', onSelectStart, true)
+    if (recoveredFromOutside) ownerWindow.addEventListener('mousedown', onCompatibilityMouseDown, true)
+    try {
+      pointerCaptureTarget?.setPointerCapture(pointerId)
+    } catch {}
     this.cleanupDrag = cleanup
     this.stateSubject.next('armed')
     return true
@@ -625,31 +621,29 @@ export class BlockPlacementInteractionController {
     }
     const ownerWindow = this.rootHost?.ownerDocument.defaultView
     if (!ownerWindow || this.chromeFrame || (!this.underBlocks.size && !this.underlayChrome.size)) return
-    this.doc.ngZone.runOutsideAngular(() => {
-      this.chromeFrame = ownerWindow.requestAnimationFrame(() => {
-        this.chromeFrame = 0
-        const ids = this.runtime.getAbsoluteObjectSelectionIds(this.doc.selection.value) ?? []
-        const selected = new Set(ids.filter(id => {
-          const block = this.runtime.resolveBlock(id)
-          if (!block || !block.hostElement.isConnected || this.runtime.isReadonly(block)) return false
-          for (let current: BlockCraft.BlockComponent | null = block; current;) {
-            if (this.underBlocks.has(current)) return true
-            current = current.parentId ? this.runtime.resolveBlock(current.parentId) : null
-          }
-          return false
-        }))
-        for (const [id, dispose] of this.underlayChrome) {
-          if (selected.has(id)) continue
-          this.underlayChrome.delete(id)
-          dispose()
+    this.chromeFrame = ownerWindow.requestAnimationFrame(() => {
+      this.chromeFrame = 0
+      const ids = this.runtime.getAbsoluteObjectSelectionIds(this.doc.selection.value) ?? []
+      const selected = new Set(ids.filter(id => {
+        const block = this.runtime.resolveBlock(id)
+        if (!block || !block.hostElement.isConnected || this.runtime.isReadonly(block)) return false
+        for (let current: BlockCraft.BlockComponent | null = block; current;) {
+          if (this.underBlocks.has(current)) return true
+          current = current.parentId ? this.runtime.resolveBlock(current.parentId) : null
         }
-        for (const id of selected) {
-          if (this.underlayChrome.has(id)) continue
-          const block = this.runtime.resolveBlock(id)!
-          const dispose = UnderlayObjectChrome.mount(this.doc, block, event => this.startDrag(event, block))
-          if (dispose) this.underlayChrome.set(id, dispose)
-        }
-      })
+        return false
+      }))
+      for (const [id, dispose] of this.underlayChrome) {
+        if (selected.has(id)) continue
+        this.underlayChrome.delete(id)
+        dispose()
+      }
+      for (const id of selected) {
+        if (this.underlayChrome.has(id)) continue
+        const block = this.runtime.resolveBlock(id)!
+        const dispose = UnderlayObjectChrome.mount(this.doc, block, event => this.startDrag(event, block))
+        if (dispose) this.underlayChrome.set(id, dispose)
+      }
     })
   }
 

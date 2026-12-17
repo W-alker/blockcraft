@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, EventEmitter, computed, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, input, inject, output, untracked } from "@angular/core";
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
 import {LinkBlockMenuState} from '../../link-view-utils';
 
@@ -6,16 +6,16 @@ import {LinkBlockMenuState} from '../../link-view-utils';
   selector: 'inline-link-toolbar',
   template: `
     <bc-float-toolbar (onItemClick)="onItemClick($event)">
-      <bc-float-toolbar-item icon="bc_open-link" [title]="link" name="open-link">
-        <span>{{ link }}</span>
+      <bc-float-toolbar-item icon="bc_open-link" [title]="link()" name="open-link">
+        <span>{{ link() }}</span>
       </bc-float-toolbar-item>
       <span class="bc-float-toolbar__divider"></span>
-      @if (!isReadOnly) {
+      @if (!isReadOnly()) {
         <bc-float-toolbar-item icon="bc_bianji" title="编辑链接" name="edit-link"></bc-float-toolbar-item>
         <bc-float-toolbar-item icon="bc_jiebang" title="解除链接" name="unbind-link"></bc-float-toolbar-item>
       }
       <bc-float-toolbar-item icon="bc_fuzhi" title="复制链接" name="copy-link"></bc-float-toolbar-item>
-      @if (!isReadOnly) {
+      @if (!isReadOnly()) {
         <span class="bc-float-toolbar__divider"></span>
         <bc-float-toolbar-item [expandable]="true" [bcOverlayTrigger]="viewModeTpl"
                                [positions]="['bottom-left', 'bottom-right', 'top-right', 'top-left']" [offsetY]="8">
@@ -56,7 +56,6 @@ import {LinkBlockMenuState} from '../../link-view-utils';
       }
     }
   `],
-  standalone: true,
   imports: [
     BcFloatToolbarComponent,
     BcFloatToolbarItemComponent,
@@ -65,17 +64,15 @@ import {LinkBlockMenuState} from '../../link-view-utils';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class InlineLinkToolbar {
-  @Input()
-  doc!: BlockCraft.Doc
+  public readonly destroyRef = inject(DestroyRef);
 
-  @Input()
-  link: string = ''
+  readonly doc = input.required<BlockCraft.Doc>()
 
-  @Input()
-  isReadOnly = false
+  readonly link = input<string>('')
 
-  @Output()
-  itemClicked = new EventEmitter<BcFloatToolbarItemComponent>()
+  readonly isReadOnly = input(false)
+
+  readonly itemClicked = output<BcFloatToolbarItemComponent>()
 
   readonly blockView = new LinkBlockMenuState()
   protected readonly LINK_VIEW_MODE_MAP = computed(() => {
@@ -85,17 +82,16 @@ export class InlineLinkToolbar {
     return modes
   })
 
-  constructor(
-    public readonly destroyRef: DestroyRef
-  ) {
-  }
-
-  ngOnChanges() {
-    if (this.doc && !this.isReadOnly && !this.doc.isReadonly) this.blockView.load(this.link, this.doc)
-    else this.blockView.cancel()
-  }
-
-  ngOnDestroy() { this.blockView.cancel() }
+  private readonly _syncLinkViewEffect = effect(onCleanup => {
+    const doc = this.doc()
+    const link = this.link()
+    const readonly = this.isReadOnly()
+    untracked(() => {
+      if (doc && !readonly && !doc.isReadonly) this.blockView.load(link, doc)
+      else this.blockView.cancel()
+    })
+    onCleanup(() => this.blockView.cancel())
+  })
 
   onItemClick($event: BcFloatToolbarItemComponent) {
     this.itemClicked.emit($event)

@@ -23,7 +23,6 @@ import { takeUntil, takeWhile } from 'rxjs';
     }
     <div class="children-render-container column-content"></div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ColumnBlockComponent extends BaseBlockComponent<ColumnBlockModel> {

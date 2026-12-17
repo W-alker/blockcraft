@@ -4,9 +4,11 @@ import {
   Input,
   TemplateRef,
   ViewContainerRef,
-  HostListener,
-  Output, EventEmitter, OnDestroy, NgZone
+  OnDestroy,
+  inject,
+  output,
 } from '@angular/core';
+import {outputToObservable} from '@angular/core/rxjs-interop';
 import {FlexibleConnectedPositionStrategy, Overlay, OverlayRef} from '@angular/cdk/overlay';
 import {TemplatePortal} from '@angular/cdk/portal';
 import {generateId, getPositionWithOffset, OverlayPosition} from "../../framework";
@@ -19,13 +21,17 @@ const overlayDocuments = new WeakMap<HTMLElement, BlockCraft.Doc>();
 
 @Directive({
   selector: '[bcOverlayTrigger]',
-  standalone: true,
   exportAs: 'bcOverlayTrigger',
   host: {
     '[attr.data-float-binding]': 'true',
+    '(mouseenter)': 'showOverlay()',
   }
 })
 export class BcOverlayTriggerDirective implements OnDestroy {
+  private overlay = inject(Overlay);
+  private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private viewContainerRef = inject(ViewContainerRef);
+
   @Input('bcOverlayTrigger') contentTemplate!: TemplateRef<any>;
   // 默认值： ['bottom-center', 'top-center']
   @Input() positions: OverlayPosition[] = ['bottom-center', 'top-center'];
@@ -73,11 +79,9 @@ export class BcOverlayTriggerDirective implements OnDestroy {
     return this._overlayDisabled
   }
 
-  @Output()
-  close = new EventEmitter<boolean>();
+  readonly close = output<boolean>();
 
-  @Output()
-  open = new EventEmitter<boolean>();
+  readonly open = output<boolean>();
 
   private overlayRef: OverlayRef | null = null
   private persistentListeners?: Subscription
@@ -86,13 +90,6 @@ export class BcOverlayTriggerDirective implements OnDestroy {
   private positionStrategy?: FlexibleConnectedPositionStrategy
   private constraining = false
 
-  constructor(
-    private overlay: Overlay,
-    private elementRef: ElementRef<HTMLElement>,
-    private viewContainerRef: ViewContainerRef,
-    private ngZone: NgZone,
-  ) {
-  }
 
   ngAfterViewInit() {
 
@@ -111,7 +108,6 @@ export class BcOverlayTriggerDirective implements OnDestroy {
   private _dataFloatIndex = 0
   private _dataFloatBindingId: string = generateId()
 
-  @HostListener('mouseenter')
   showOverlay() {
     if (!this._hoverEnabled || this.overlayRef || this._openDelayTimer || !this.contentTemplate || this.overlayDisabled) {
       return;
@@ -174,7 +170,7 @@ export class BcOverlayTriggerDirective implements OnDestroy {
     this.elementRef.nativeElement.classList.add(this.activeClass)
 
     this.observeScroll()
-    fromEvent(document, 'pointerover', {capture: true}).pipe(takeUntil(this.close)).subscribe(this.hideOverlay)
+    fromEvent(document, 'pointerover', {capture: true}).pipe(takeUntil(outputToObservable(this.close))).subscribe(this.hideOverlay)
   }
 
   private constrainOverlay() {
@@ -207,39 +203,37 @@ export class BcOverlayTriggerDirective implements OnDestroy {
         this.constrainOverlay()
       })
     }
-    this.ngZone.runOutsideAngular(() => {
-      this.scrollSubscription = fromEvent(ownerDocument, 'scroll', {capture: true, passive: true})
-        .subscribe(event => {
-          const target = event.target
-          const origin = this._scrollOrigin ?? overlayScrollOrigins.get(familyHost)
-          if (!(target instanceof view.Node) || (!target.contains(host) && !target.contains(familyHost)
-            && !(origin && (target.contains(origin) || origin.contains(target))))) return
-          // 父菜单先注册，子菜单同帧在父菜单定位后更新。
-          schedule()
-        })
-      if (this.constraintDoc && this.overlayRef) {
-        // CDK can re-apply its viewport placement after attach; keep that
-        // placement inside the editor before the menu becomes visible.
-        this.scrollSubscription.add(this.positionStrategy!.positionChanges.subscribe(() => this.constrainOverlay()))
-        this.scrollSubscription.add(fromEvent(view, 'resize').subscribe(schedule))
-        if (this.constraintDoc.viewScale?.change$) {
-          this.scrollSubscription.add(this.constraintDoc.viewScale.change$.pipe(skip(1)).subscribe(schedule))
-        }
-        const observer = new ResizeObserver(schedule)
-        if (this.constraintDoc.scrollContainer) observer.observe(this.constraintDoc.scrollContainer)
-        observer.observe(this.overlayRef.overlayElement)
-        this.scrollSubscription.add(() => observer.disconnect())
-      } else {
-        const scaleSurface = host.closest<HTMLElement>('[data-bc-view-scale]')
-        if (scaleSurface) {
-          const scaleObserver = new MutationObserver(schedule)
-          scaleObserver.observe(scaleSurface, {attributes: true, attributeFilter: ['data-bc-view-scale']})
-          this.scrollSubscription.add(() => scaleObserver.disconnect())
-        }
-      }
-      this.scrollSubscription.add(() => {
-        if (frame !== undefined) view.cancelAnimationFrame(frame)
+    this.scrollSubscription = fromEvent(ownerDocument, 'scroll', {capture: true, passive: true})
+      .subscribe(event => {
+        const target = event.target
+        const origin = this._scrollOrigin ?? overlayScrollOrigins.get(familyHost)
+        if (!(target instanceof view.Node) || (!target.contains(host) && !target.contains(familyHost)
+          && !(origin && (target.contains(origin) || origin.contains(target))))) return
+        // 父菜单先注册，子菜单同帧在父菜单定位后更新。
+        schedule()
       })
+    if (this.constraintDoc && this.overlayRef) {
+      // CDK can re-apply its viewport placement after attach; keep that
+      // placement inside the editor before the menu becomes visible.
+      this.scrollSubscription.add(this.positionStrategy!.positionChanges.subscribe(() => this.constrainOverlay()))
+      this.scrollSubscription.add(fromEvent(view, 'resize').subscribe(schedule))
+      if (this.constraintDoc.viewScale?.change$) {
+        this.scrollSubscription.add(this.constraintDoc.viewScale.change$.pipe(skip(1)).subscribe(schedule))
+      }
+      const observer = new ResizeObserver(schedule)
+      if (this.constraintDoc.scrollContainer) observer.observe(this.constraintDoc.scrollContainer)
+      observer.observe(this.overlayRef.overlayElement)
+      this.scrollSubscription.add(() => observer.disconnect())
+    } else {
+      const scaleSurface = host.closest<HTMLElement>('[data-bc-view-scale]')
+      if (scaleSurface) {
+        const scaleObserver = new MutationObserver(schedule)
+        scaleObserver.observe(scaleSurface, {attributes: true, attributeFilter: ['data-bc-view-scale']})
+        this.scrollSubscription.add(() => scaleObserver.disconnect())
+      }
+    }
+    this.scrollSubscription.add(() => {
+      if (frame !== undefined) view.cancelAnimationFrame(frame)
     })
   }
 

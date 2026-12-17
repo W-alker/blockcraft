@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core'
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core'
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser'
 import { WeatherTone } from '../dynamic-material-data'
 import { FALLBACK_TONE, WEATHER_ICONS } from './weather-icon.const'
@@ -20,7 +20,6 @@ import { FALLBACK_TONE, WEATHER_ICONS } from './weather-icon.const'
  */
 @Component({
   selector: 'weather-mark',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'weather-mark', 'aria-hidden': 'true' },
   template: `<span class="weather-mark__svg" [innerHTML]="icon"></span>`,
@@ -33,7 +32,7 @@ import { FALLBACK_TONE, WEATHER_ICONS } from './weather-icon.const'
   `],
 })
 export class WeatherMarkComponent {
-  @Input() tone: WeatherTone = FALLBACK_TONE
+  readonly tone = input<WeatherTone>(FALLBACK_TONE);
 
   private readonly sanitizer = inject(DomSanitizer)
 
@@ -49,10 +48,11 @@ export class WeatherMarkComponent {
    * 会让 Angular 每次都重写一遍 innerHTML——DOM 整棵重建，图标闪一下且白烧性能。
    */
   protected get icon(): SafeHtml {
-    if (this.cachedTone !== this.tone || !this.cachedIcon) {
-      this.cachedTone = this.tone
+    const tone = this.tone();
+    if (this.cachedTone !== tone || !this.cachedIcon) {
+      this.cachedTone = tone
       this.cachedIcon = this.sanitizer.bypassSecurityTrustHtml(
-        WEATHER_ICONS[this.tone] ?? WEATHER_ICONS[FALLBACK_TONE]
+        WEATHER_ICONS[tone] ?? WEATHER_ICONS[FALLBACK_TONE]
       )
     }
     return this.cachedIcon

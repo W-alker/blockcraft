@@ -1,8 +1,13 @@
-import { ElementRef } from "@angular/core";
-import {fakeAsync, flushMicrotasks} from "@angular/core/testing";
+import { ChangeDetectorRef, DestroyRef, ElementRef, Injector, runInInjectionContext } from "@angular/core";
 import * as Y from "yjs";
 import {BlockNodeType, OneShotRangeAnchor} from "../../../framework";
 import { BlockTransformContextMenu } from "./contextmenu";
+
+async function drainMicrotasks(turns = 4) {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
 
 describe("BlockTransformContextMenu keyboard navigation", () => {
   function createComponent(
@@ -29,12 +34,19 @@ describe("BlockTransformContextMenu keyboard navigation", () => {
       detectChanges: jasmine.createSpy("detectChanges"),
       markForCheck: jasmine.createSpy("markForCheck"),
     };
-    const component = new BlockTransformContextMenu(
-      cdr as any,
-      new ElementRef(hostElement),
-      {
-        onDestroy: jasmine.createSpy("onDestroy"),
-      } as any,
+    const destroyRef = {
+      onDestroy: jasmine.createSpy("onDestroy"),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: ChangeDetectorRef, useValue: cdr },
+        { provide: ElementRef, useValue: new ElementRef(hostElement) },
+        { provide: DestroyRef, useValue: destroyRef },
+      ],
+    });
+    const component = runInInjectionContext(
+      injector,
+      () => new BlockTransformContextMenu(),
     );
 
     component.list = [
@@ -472,7 +484,7 @@ describe("BlockTransformContextMenu keyboard navigation", () => {
     expect(component.currentQuery()).toBe("icon");
   });
 
-  function createQuerySession() {
+  async function createQuerySession() {
     const selection = {
       collapsed: true,
       start: {type: "text", offset: 1},
@@ -500,13 +512,16 @@ describe("BlockTransformContextMenu keyboard navigation", () => {
       groupLabel: "行内内容", label: "Icon",
     }];
     const destroyCallbacks: (() => void)[] = [];
-    (component.destroyRef.onDestroy as jasmine.Spy).and.callFake(
-      (callback: () => void) => destroyCallbacks.push(callback),
+    spyOn(component.destroyRef, "onDestroy").and.callFake(
+      (callback: () => void) => {
+        destroyCallbacks.push(callback);
+        return () => {};
+      },
     );
     const closed = jasmine.createSpy("closed");
     component.close$.subscribe(closed);
     component.ngOnInit();
-    flushMicrotasks();
+    await drainMicrotasks();
     return {
       component, cdr, yText, selection, closed, doc,
       destroy: () => {
@@ -517,65 +532,77 @@ describe("BlockTransformContextMenu keyboard navigation", () => {
     };
   }
 
-  it("checks deletion after the resulting caret and keeps an empty query open", fakeAsync(() => {
-    const h = createQuerySession();
-    h.yText.insert(1, "icon");
-    h.selection.start.offset = 5;
-    flushMicrotasks();
-    expect(h.component.list.map(item => item.id)).toEqual(["inline:icon"]);
+  it("checks deletion after the resulting caret and keeps an empty query open", async () => {
+    const h = await createQuerySession();
+    try {
+      h.yText.insert(1, "icon");
+      h.selection.start.offset = 5;
+      await drainMicrotasks();
+      expect(h.component.list.map(item => item.id)).toEqual(["inline:icon"]);
 
-    h.yText.delete(4, 1);
-    // Y.Text observers see the shortened token before the caret moves left.
-    expect(h.closed).not.toHaveBeenCalled();
-    h.selection.start.offset = 4;
-    flushMicrotasks();
-    expect(h.closed).not.toHaveBeenCalled();
-    expect(h.component.currentQuery()).toBe("ico");
+      h.yText.delete(4, 1);
+      // Y.Text observers see the shortened token before the caret moves left.
+      expect(h.closed).not.toHaveBeenCalled();
+      h.selection.start.offset = 4;
+      await drainMicrotasks();
+      expect(h.closed).not.toHaveBeenCalled();
+      expect(h.component.currentQuery()).toBe("ico");
 
-    h.yText.delete(1, 3);
-    h.selection.start.offset = 1;
-    flushMicrotasks();
-    expect(h.closed).not.toHaveBeenCalled();
-    expect(h.component.list.length).toBe(2);
-    expect(h.yText.toString()).toBe("/原有正文withoutSpaces");
+      h.yText.delete(1, 3);
+      h.selection.start.offset = 1;
+      await drainMicrotasks();
+      expect(h.closed).not.toHaveBeenCalled();
+      expect(h.component.list.length).toBe(2);
+      expect(h.yText.toString()).toBe("/原有正文withoutSpaces");
 
-    h.yText.delete(0, 1);
-    h.selection.start.offset = 0;
-    flushMicrotasks();
-    expect(h.closed).toHaveBeenCalledTimes(1);
-    h.destroy();
-  }));
+      h.yText.delete(0, 1);
+      h.selection.start.offset = 0;
+      await drainMicrotasks();
+      expect(h.closed).toHaveBeenCalledTimes(1);
+    } finally {
+      h.destroy();
+    }
+  });
 
-  it("checks committed composition length and cancels queued refreshes on destruction", fakeAsync(() => {
-    const h = createQuerySession();
-    h.doc.event.status.isComposing = true;
-    h.yText.insert(1, "一二三四五六七八");
-    h.selection.start.offset = 9;
-    flushMicrotasks();
-    expect(h.closed).not.toHaveBeenCalled();
+  it("checks committed composition length and cancels queued refreshes on destruction", async () => {
+    const h = await createQuerySession();
+    let destroyed = false;
+    try {
+      h.doc.event.status.isComposing = true;
+      h.yText.insert(1, "一二三四五六七八");
+      h.selection.start.offset = 9;
+      await drainMicrotasks();
+      expect(h.closed).not.toHaveBeenCalled();
 
-    h.doc.event.status.isComposing = false;
-    h.component.refreshQuery();
-    flushMicrotasks();
-    expect(h.closed).toHaveBeenCalledTimes(1);
-    expect(h.yText.toString()).toBe("/一二三四五六七八原有正文withoutSpaces");
+      h.doc.event.status.isComposing = false;
+      h.component.refreshQuery();
+      await drainMicrotasks();
+      expect(h.closed).toHaveBeenCalledTimes(1);
+      expect(h.yText.toString()).toBe("/一二三四五六七八原有正文withoutSpaces");
 
-    h.component.refreshQuery();
-    h.destroy();
-    flushMicrotasks();
-    expect(h.closed).toHaveBeenCalledTimes(1);
-  }));
+      h.component.refreshQuery();
+      h.destroy();
+      destroyed = true;
+      await drainMicrotasks();
+      expect(h.closed).toHaveBeenCalledTimes(1);
+    } finally {
+      if (!destroyed) h.destroy();
+    }
+  });
 
-  it("preserves the active item when a selection refresh keeps the same query", fakeAsync(() => {
-    const h = createQuerySession();
-    h.component.selectDown();
-    expect((h.component as any).activeIdx).toBe(1);
-    h.component.refreshQuery();
-    flushMicrotasks();
-    expect((h.component as any).activeIdx).toBe(1);
-    expect(h.closed).not.toHaveBeenCalled();
-    h.destroy();
-  }));
+  it("preserves the active item when a selection refresh keeps the same query", async () => {
+    const h = await createQuerySession();
+    try {
+      h.component.selectDown();
+      expect((h.component as any).activeIdx).toBe(1);
+      h.component.refreshQuery();
+      await drainMicrotasks();
+      expect((h.component as any).activeIdx).toBe(1);
+      expect(h.closed).not.toHaveBeenCalled();
+    } finally {
+      h.destroy();
+    }
+  });
 
   it("rejects a middle slash query after the caret leaves its token", () => {
     const block = {id: "block-1"};

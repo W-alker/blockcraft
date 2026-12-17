@@ -1,3 +1,4 @@
+import {Injector, runInInjectionContext} from '@angular/core'
 import {BlockAppearancePickerComponent} from './block-appearance-picker'
 import {BlockNodeType} from '../../../framework'
 
@@ -132,7 +133,7 @@ function createHarness(options: {
     },
     logger: {warn: jasmine.createSpy('warn')},
   }
-  const component = new BlockAppearancePickerComponent()
+  const component = runInInjectionContext(Injector.create({providers: []}), () => new BlockAppearancePickerComponent())
   component.doc = doc as any
   component.block = block as any
   return {component, block, parent}
@@ -189,7 +190,7 @@ function createMultiHarness(options: {
     },
     logger: {warn: jasmine.createSpy('warn')},
   }
-  const component = new BlockAppearancePickerComponent()
+  const component = runInInjectionContext(Injector.create({providers: []}), () => new BlockAppearancePickerComponent())
   component.doc = doc as any
   component.block = block as any
   component.targetBlockIds = options.targetIds ?? ids

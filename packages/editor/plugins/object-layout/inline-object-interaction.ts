@@ -1,6 +1,6 @@
 import {storeBlockPosition} from '../../framework/modules/object/block-placement/state'
 import {OverlayRef} from '@angular/cdk/overlay'
-import {NgZone} from '@angular/core'
+import {outputToObservable} from '@angular/core/rxjs-interop'
 import {fromEvent, Subject, Subscription, takeUntil} from 'rxjs'
 import type {InlineObjectKind} from '../../blocks'
 import {
@@ -262,7 +262,7 @@ export class InlineObjectInteractionController {
     this._toolbarRef = overlayRef
     componentRef.setInput('label', this.kind === 'sticker' ? '' : this._label())
     componentRef.setInput('layout', currentLayout)
-    componentRef.instance.onItemClicked
+    outputToObservable(componentRef.instance.onItemClicked)
       .pipe(takeUntil(this._close$))
       .subscribe(item => this._handleInlineAction(
         context,
@@ -299,7 +299,6 @@ export class InlineObjectInteractionController {
     let dragStarted = false
     let cleaned = false
     let released = false
-    const zone = this._doc.injector.get(NgZone)
     const cleanup = () => {
       if (cleaned) return
       cleaned = true
@@ -514,18 +513,16 @@ export class InlineObjectInteractionController {
     const onSelectStart = (selectEvent: Event) => selectEvent.preventDefault()
 
     this._inlineWrapDragCancel = cancel
-    zone.runOutsideAngular(() => {
-      window.addEventListener('pointermove', onPointerMove, {
-        capture: true,
-        passive: false,
-      })
-      window.addEventListener('pointerup', onPointerUp, true)
-      window.addEventListener('pointercancel', onPointerCancel, true)
-      window.addEventListener('blur', onBlur, true)
-      document.addEventListener('keydown', onKeyDown, true)
-      document.addEventListener('selectstart', onSelectStart, true)
-      try { context.frame.setPointerCapture(pointerId) } catch {}
+    window.addEventListener('pointermove', onPointerMove, {
+      capture: true,
+      passive: false,
     })
+    window.addEventListener('pointerup', onPointerUp, true)
+    window.addEventListener('pointercancel', onPointerCancel, true)
+    window.addEventListener('blur', onBlur, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('selectstart', onSelectStart, true)
+    try { context.frame.setPointerCapture(pointerId) } catch {}
   }
 
   private _handleInlineAction(

@@ -1,4 +1,4 @@
-import {AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, Injector, NgZone, OnDestroy, ViewChild, inject, signal} from '@angular/core';
+import {AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, Injector, OnDestroy, inject, signal, viewChild} from '@angular/core';
 import {
   AdapterService, BLOCK_CREATOR_SERVICE_TOKEN, BlockCraftDoc, BlockNodeType,
   DOC_ADAPTER_SERVICE_TOKEN, DOC_FILE_SERVICE_TOKEN, DOC_LINK_PREVIEWER_SERVICE_TOKEN,
@@ -17,7 +17,6 @@ import * as Y from 'yjs';
 /** Framework fixture: real local WebSocket collaboration; personal JSON is browser-local. */
 @Component({
   selector: 'bc-region-content-composition-test',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './region-content-composition-test.component.html',
   styleUrl: './region-content-composition-test.component.scss',
@@ -31,10 +30,9 @@ import * as Y from 'yjs';
   ],
 })
 export class RegionContentCompositionTestComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('surface', {static: true}) surface!: ElementRef<HTMLDivElement>;
-  @ViewChild('viewport', {static: true}) viewport!: ElementRef<HTMLDivElement>;
+  private readonly surface = viewChild.required<ElementRef<HTMLDivElement>>('surface');
+  private readonly viewport = viewChild.required<ElementRef<HTMLDivElement>>('viewport');
   private readonly injector = inject(Injector);
-  private readonly zone = inject(NgZone);
   private readonly query = new URLSearchParams(location.search);
   readonly shell = this.query.get('shell') === 'text-box' ? 'text-box' : 'render-unit';
   readonly plainMode = this.query.get('mode') === 'plain';
@@ -59,20 +57,18 @@ export class RegionContentCompositionTestComponent implements AfterViewInit, OnD
   private tailTextId = '';
 
   ngAfterViewInit(): void {
-    this.zone.runOutsideAngular(() => {
-      this.sharedDoc.on('update', this.onSharedUpdate);
-      // Only the shared source reaches the provider. editorDoc/Awareness never do.
-      this.provider = new WebsocketProvider('ws://127.0.0.1:12345', this.room, this.sharedDoc, {disableBc: true});
-      this.provider.on('status', this.onStatus);
-      this.provider.on('sync', this.onSync);
-    });
+    this.sharedDoc.on('update', this.onSharedUpdate);
+    // Only the shared source reaches the provider. editorDoc/Awareness never do.
+    this.provider = new WebsocketProvider('ws://127.0.0.1:12345', this.room, this.sharedDoc, {disableBc: true});
+    this.provider.on('status', this.onStatus);
+    this.provider.on('sync', this.onSync);
   }
 
   private readonly onStatus = ({status}: {status: string}) => {
-    this.zone.run(() => this.connected.set(status === 'connected'));
+    this.connected.set(status === 'connected');
   };
   private readonly onSharedUpdate = () => {
-    this.zone.run(() => this.sharedUpdates.update(value => value + 1));
+    this.sharedUpdates.update(value => value + 1);
   };
   private readonly onSync = (synced: boolean) => {
     if (!synced || this.destroyed || this.doc) return;
@@ -129,18 +125,16 @@ export class RegionContentCompositionTestComponent implements AfterViewInit, OnD
       docId: this.rootId, yDoc: editorDoc, contentComposition: this.session,
       schemas: capabilities.schemas, embeds: [...capabilities.embeds], plugins: [...capabilities.plugins],
       injector: this.injector, logger: new NoopLogger(), currentUserId: `fixture-user-${this.user}`,
-      scrollContainer: this.viewport.nativeElement, virtualization: {enabled: false},
+      scrollContainer: this.viewport().nativeElement, virtualization: {enabled: false},
     });
     const editorRoot = editorDoc.getMap<YBlock>('blocks').get(this.rootId);
     if (!editorRoot) throw new Error('组合文档缺少根');
-    this.doc.initByYBlock(editorRoot, this.surface.nativeElement);
-    this.personalSubscription = this.session?.personalChanges$.subscribe(() => this.zone.run(() => this.dirty.set(true)));
-    this.zone.run(() => {
-      this.ready.set(true);
-      this.dirty.set(false);
-      this.error.set('');
-      this.openCount.update(value => value + 1);
-    });
+    this.doc.initByYBlock(editorRoot, this.surface().nativeElement);
+    this.personalSubscription = this.session?.personalChanges$.subscribe(() => this.dirty.set(true));
+    this.ready.set(true);
+    this.dirty.set(false);
+    this.error.set('');
+    this.openCount.update(value => value + 1);
   }
 
   savePersonalData(): void {
@@ -153,7 +147,7 @@ export class RegionContentCompositionTestComponent implements AfterViewInit, OnD
   }
 
   reopen(): void {
-    try { this.zone.runOutsideAngular(() => this.openDocument()); }
+    try { this.openDocument(); }
     catch (error) { this.report(error); }
   }
 
@@ -198,7 +192,7 @@ export class RegionContentCompositionTestComponent implements AfterViewInit, OnD
 
   private get storageKey(): string { return `blockcraft:composition-fixture:${this.room}:${this.user}`; }
   private report(error: unknown): void {
-    this.zone.run(() => this.error.set(error instanceof Error ? error.message : String(error)));
+    this.error.set(error instanceof Error ? error.message : String(error));
   }
   private closeEditor(): void {
     this.personalSubscription?.unsubscribe();
@@ -207,7 +201,7 @@ export class RegionContentCompositionTestComponent implements AfterViewInit, OnD
     this.doc = undefined;
     this.session?.dispose();
     this.session = undefined;
-    this.surface.nativeElement.replaceChildren();
+    this.surface().nativeElement.replaceChildren();
   }
   ngOnDestroy(): void {
     this.destroyed = true;

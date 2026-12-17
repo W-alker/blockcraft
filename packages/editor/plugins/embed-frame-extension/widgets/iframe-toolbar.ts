@@ -1,4 +1,5 @@
-import {ChangeDetectionStrategy, Component, Input, Type} from '@angular/core'
+import {ChangeDetectionStrategy, Component, Type, input} from '@angular/core'
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import {filter, Subject, take, takeUntil} from 'rxjs'
 import {CsModalService, CsTooltipDirective} from '@cses/ui'
 import {BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective} from '../../../components'
@@ -45,23 +46,22 @@ function openSourceEditor(doc: BlockCraft.Doc, block: FrameBlock, bookmark: Rela
       doc.selection.restoreBookmark(bookmark, {reveal: false})
     }
   })
-  ref.componentInstance!.onSubmit.pipe(takeUntil(close$)).subscribe(value => {
+  outputToObservable(ref.componentInstance!.onSubmit).pipe(takeUntil(close$)).subscribe(value => {
     if (isWritable(doc, block)) {
       doc.crud.updateBlockProps(block.id, {url: value})
     }
     close()
   })
-  ref.componentInstance!.onCancel.pipe(takeUntil(close$)).subscribe(close)
+  outputToObservable(ref.componentInstance!.onCancel).pipe(takeUntil(close$)).subscribe(close)
 }
 
 @Component({
   selector: 'div.iframe-toolbar',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective, CsTooltipDirective],
   template: `
     <bc-float-toolbar (onItemClick)="onItemClick($event)">
-      @if (!frameBlock.isReadonly) {
+      @if (!frameBlock().isReadonly) {
         <bc-float-toolbar-item [expandable]="true" [bcOverlayTrigger]="viewModeTpl"
           [positions]="['bottom-left', 'bottom-right', 'top-right', 'top-left']" [offsetY]="8">嵌入视图</bc-float-toolbar-item>
         @if (supportsSourceEditor()) {
@@ -85,53 +85,59 @@ function openSourceEditor(doc: BlockCraft.Doc, block: FrameBlock, bookmark: Rela
   styles: [`a { display: flex; color: inherit; text-decoration: none; }`],
 })
 export class EmbedFrameBlockToolbar {
-  @Input() frameBlock!: FrameBlock
-  @Input() doc!: BlockCraft.Doc
+  readonly frameBlock = input.required<FrameBlock>();
+  readonly doc = input.required<BlockCraft.Doc>();
 
   protected get externalUrl(): string | null {
     try {
-      if (this.doc.getBlockById(this.frameBlock.id) !== this.frameBlock) return null
-      return normalizeEmbedUrl(this.frameBlock.props.url)
+      const frameBlock = this.frameBlock();
+      if (this.doc().getBlockById(frameBlock.id) !== frameBlock) return null
+      return normalizeEmbedUrl(frameBlock.props.url)
     } catch {
       return null
     }
   }
 
   private writable() {
-    return isWritable(this.doc, this.frameBlock)
+    return isWritable(this.doc(), this.frameBlock())
   }
   protected supportsSourceEditor() {
-    return this.frameBlock.flavour === 'embed' || this.frameBlock.flavour === 'figma-embed' || this.frameBlock.flavour === 'juejin-embed'
+    const frameBlock = this.frameBlock();
+    return frameBlock.flavour === 'embed' || frameBlock.flavour === 'figma-embed' || frameBlock.flavour === 'juejin-embed'
   }
   switchViewMode(item: BcFloatToolbarItemComponent) {
     if (!this.writable()) return
-    const url = this.frameBlock.props.url
-    const flavour = item.value === 'card' ? 'bookmark' : item.value === 'inline' ? 'paragraph' : null
-    if (!flavour || !this.doc.schemas.has(flavour)) return
-    if (!this.frameBlock.parentId || !this.doc.canInsertChild(this.frameBlock.parentId, flavour)) {
-      this.doc.messageService.warn('当前位置无法转换为该视图')
+    const url = this.frameBlock().props.url
+    const value = item.value;
+    const flavour = value === 'card' ? 'bookmark' : value === 'inline' ? 'paragraph' : null
+    const doc = this.doc();
+    if (!flavour || !doc.schemas.has(flavour)) return
+    const frameBlock = this.frameBlock();
+    if (!frameBlock.parentId || !doc.canInsertChild(frameBlock.parentId, flavour)) {
+      doc.messageService.warn('当前位置无法转换为该视图')
       return
     }
-    if (item.value === 'card') {
-      const bookmark = this.doc.schemas.createSnapshot('bookmark', [url])
-      void runLinkViewChange(this.doc, this.frameBlock, bookmark.id, () => this.doc.crud.replaceWithSnapshots(this.frameBlock.id, [bookmark]))
-    } else if (item.value === 'inline') {
-      const paragraph = this.doc.schemas.createSnapshot('paragraph', [[{insert: url, attributes: {'a:link': url}}]])
-      void runLinkViewChange(this.doc, this.frameBlock, paragraph.id, () => this.doc.crud.replaceWithSnapshots(this.frameBlock.id, [paragraph]))
+    if (value === 'card') {
+      const bookmark = doc.schemas.createSnapshot('bookmark', [url])
+      void runLinkViewChange(doc, frameBlock, bookmark.id, () => this.doc().crud.replaceWithSnapshots(this.frameBlock().id, [bookmark]))
+    } else if (value === 'inline') {
+      const paragraph = doc.schemas.createSnapshot('paragraph', [[{insert: url, attributes: {'a:link': url}}]])
+      void runLinkViewChange(doc, frameBlock, paragraph.id, () => this.doc().crud.replaceWithSnapshots(this.frameBlock().id, [paragraph]))
     }
   }
 
   private editSource(item: BcFloatToolbarItemComponent) {
     if (!this.writable() || !this.supportsSourceEditor()) return
-    const bookmark = captureRelativeSelectionBookmark(this.doc.selection.value, this.doc)
+    const bookmark = captureRelativeSelectionBookmark(this.doc().selection.value, this.doc())
     // The toolbar suppresses mousedown focus. Give the modal a local return
     // target so closing it cannot focus the editor root and scroll to its top.
     item.hostEle.focus({preventScroll: true})
-    openSourceEditor(this.doc, this.frameBlock, bookmark)
+    openSourceEditor(this.doc(), this.frameBlock(), bookmark)
   }
 
   onItemClick(item: BcFloatToolbarItemComponent) {
-    if (item.name === 'reload') this.frameBlock.reloadIframe()
-    if (item.name === 'edit') this.editSource(item)
+    const name = item.name;
+    if (name === 'reload') this.frameBlock().reloadIframe()
+    if (name === 'edit') this.editSource(item)
   }
 }

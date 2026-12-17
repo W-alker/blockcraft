@@ -1,9 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  Output,
+  output,
+  input
 } from "@angular/core";
 import { CsTabComponent, CsTabsComponent, CsTooltipDirective } from "@cses/ui";
 import {
@@ -20,11 +19,10 @@ import { storeObjectTextFrame, storeObjectTextStyle } from "../../framework";
 
 @Component({
   selector: "bc-text-box-preset-picker",
-  standalone: true,
   imports: [CsTabComponent, CsTabsComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    "[class.text-box-preset-picker-host--embedded]": "embedded",
+    "[class.text-box-preset-picker-host--embedded]": "embedded()",
   },
   template: `
     <div
@@ -50,8 +48,8 @@ import { storeObjectTextFrame, storeObjectTextStyle } from "../../framework";
                   type="button"
                   class="text-box-preset-picker__item"
                   role="menuitemradio"
-                  [class.active]="current === item.id"
-                  [attr.aria-checked]="current === item.id"
+                  [class.active]="current() === item.id"
+                  [attr.aria-checked]="current() === item.id"
                   [attr.data-preset-id]="item.id"
                   [attr.aria-label]="item.label"
                   [csTooltip]="item.label"
@@ -368,14 +366,11 @@ export class TextBoxPresetPickerComponent {
   }
 
   /** Removes standalone popup chrome when hosted inside a settings panel. */
-  @Input()
-  embedded = false;
+  readonly embedded = input(false);
 
-  @Input()
-  current?: TextBoxPresetId;
+  readonly current = input<TextBoxPresetId>();
 
-  @Output()
-  readonly pick = new EventEmitter<TextBoxPresetId>();
+  readonly pick = output<TextBoxPresetId>();
 
   protected readonly categoryGroups = TEXT_BOX_PRESET_CATEGORIES.map(
     (category) => ({

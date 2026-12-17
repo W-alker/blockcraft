@@ -4,6 +4,7 @@ import {
   EventListen, getPositionWithOffset,
   resolveBlockGapSide,
 } from "../../framework";
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import { fromEvent, Subject, Subscription, takeUntil } from "rxjs";
 import type {ComponentRef} from '@angular/core';
 import { OverlayRef } from "@angular/cdk/overlay";
@@ -147,7 +148,7 @@ export class DividerExtensionPlugin extends DocPlugin {
 
       this._toolbarRef = overlayRef
       this._toolbarComponent = componentRef
-      componentRef.instance.toggle.pipe(takeUntil(this._closeToolbar$)).subscribe(() => {
+      outputToObservable(componentRef.instance.toggle).pipe(takeUntil(this._closeToolbar$)).subscribe(() => {
         if (this._settingsRef) this.closeSettings(true)
         else this.openSettings()
       })

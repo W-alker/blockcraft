@@ -6,6 +6,7 @@ import {
   INLINE_ELEMENT_TAG,
   normalizeRange,
 } from "../../framework";
+import { outputToObservable } from "@angular/core/rxjs-interop";
 import { Subject, Subscription, takeUntil } from "rxjs";
 import { FormulaBlockToolbar } from "./widgets/formula-toolbar";
 import { UIEventStateContext } from "../../framework";
@@ -85,7 +86,7 @@ export class FormulaBlockExtensionPlugin extends DocPlugin {
     componentRef.setInput("doc", this.doc);
     this._toolbarRef = componentRef;
 
-    componentRef.instance.confirm
+    outputToObservable(componentRef.instance.confirm)
       .pipe(takeUntil(this._closeToolbar$))
       .subscribe((latex) => {
         if (!this._isBlockAlive(block)) {
@@ -152,7 +153,7 @@ export class FormulaBlockExtensionPlugin extends DocPlugin {
     componentRef.setInput("initialLatex", latex);
     this._toolbarRef = componentRef;
 
-    componentRef.instance.confirm
+    outputToObservable(componentRef.instance.confirm)
       .pipe(takeUntil(this._closeToolbar$))
       .subscribe((newLatex) => {
         if (!this._isBlockAlive(block)) {

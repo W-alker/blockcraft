@@ -3,11 +3,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  EventEmitter,
   Input,
-  NgZone,
   OnDestroy,
-  Output
+  inject,
+  output,
 } from "@angular/core";
 
 export interface BlockResizeCommit {
@@ -109,10 +108,11 @@ interface ResizeGesture {
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
   `],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ResizeContainerComponent implements AfterViewInit, OnDestroy {
+  private elRef = inject<ElementRef<HTMLElement>>(ElementRef);
+
   @Input({required: true})
   container!: HTMLElement
 
@@ -131,23 +131,18 @@ export class ResizeContainerComponent implements AfterViewInit, OnDestroy {
   @Input()
   preserveRightEdge = false
 
-  @Output()
-  widthChange = new EventEmitter<number>()
+  readonly widthChange = output<number>()
 
-  @Output()
-  resizeCommit = new EventEmitter<BlockResizeCommit>()
+  readonly resizeCommit = output<BlockResizeCommit>()
 
-  @Output()
-  resizeStart = new EventEmitter<void>()
+  readonly resizeStart = output<void>()
 
-  @Output()
-  resizeEnd = new EventEmitter<void>()
+  readonly resizeEnd = output<void>()
 
   private _gesture: ResizeGesture | null = null
   private _hoverEnter?: () => void
   private _hoverLeave?: () => void
 
-  constructor(private ngZone: NgZone, private elRef: ElementRef<HTMLElement>) {}
 
   ngAfterViewInit() {
     const host = this.elRef.nativeElement;
@@ -198,31 +193,29 @@ export class ResizeContainerComponent implements AfterViewInit, OnDestroy {
 
     this.resizeStart.emit();
 
-    this.ngZone.runOutsideAngular(() => {
-      this._gesture = {
-        pointerId: event.pointerId,
-        side,
-        handle,
-        ownerWindow,
-        startX: event.clientX,
-        startWidth,
-        minWidth,
-        maxWidth,
-        basisWidth,
-        width: startWidth,
-        offsetX: 0,
-        originalWidth: this.container.style.width,
-        originalTransform: this.container.style.transform,
-        pendingClientX: event.clientX,
-        frame: null,
-      }
-      handle.setPointerCapture?.(event.pointerId)
-      ownerWindow.addEventListener('pointermove', this.onPointerMove, true)
-      ownerWindow.addEventListener('pointerup', this.onPointerUp, true)
-      ownerWindow.addEventListener('pointercancel', this.onPointerCancel, true)
-      ownerWindow.addEventListener('keydown', this.onKeyDown, true)
-      ownerWindow.addEventListener('blur', this.onWindowBlur)
-    });
+    this._gesture = {
+      pointerId: event.pointerId,
+      side,
+      handle,
+      ownerWindow,
+      startX: event.clientX,
+      startWidth,
+      minWidth,
+      maxWidth,
+      basisWidth,
+      width: startWidth,
+      offsetX: 0,
+      originalWidth: this.container.style.width,
+      originalTransform: this.container.style.transform,
+      pendingClientX: event.clientX,
+      frame: null,
+    }
+    handle.setPointerCapture?.(event.pointerId)
+    ownerWindow.addEventListener('pointermove', this.onPointerMove, true)
+    ownerWindow.addEventListener('pointerup', this.onPointerUp, true)
+    ownerWindow.addEventListener('pointercancel', this.onPointerCancel, true)
+    ownerWindow.addEventListener('keydown', this.onKeyDown, true)
+    ownerWindow.addEventListener('blur', this.onWindowBlur)
   }
 
   private readonly onPointerMove = (event: PointerEvent) => {

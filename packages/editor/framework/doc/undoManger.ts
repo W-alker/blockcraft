@@ -1,7 +1,6 @@
 import * as Y from "yjs";
 import {ORIGIN_SKIP_SYNC} from "./crud";
 import {BehaviorSubject} from "rxjs";
-import {StackItem, StackItemEvent} from "yjs/dist/src/utils/UndoManager";
 import {
   captureRelativeSelectionBookmark,
   RelativeSelectionBookmark,
@@ -12,6 +11,14 @@ import {compositionTransactionScopes, CompositionScope} from './composition-guar
 import type {DocumentCompositionSession} from './composition'
 import type {YBlock} from '../block-std'
 import {assertDocumentStructureTransformAllowed} from './structure-transform'
+
+type StackItem = Y.UndoManager['undoStack'][number]
+type StackItemEvent = {
+  stackItem: StackItem
+  origin: any
+  type: 'undo' | 'redo'
+  changedParentTypes: Map<Y.AbstractType<any>, Array<Y.YEvent<any>>>
+}
 
 type UndoManagerEventName = 'stack-item-added' | 'stack-item-updated' | 'stack-item-popped' | 'stack-cleared'
 

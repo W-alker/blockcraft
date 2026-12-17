@@ -1,9 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  Output,
+  output,
+  input
 } from '@angular/core'
 import {CsTooltipDirective} from '@cses/ui'
 import {
@@ -14,14 +13,13 @@ import {
 
 @Component({
   selector: 'bc-shape-picker',
-  standalone: true,
   imports: [ShapeIconComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[class.shape-picker-host--embedded]': 'embedded',
+    '[class.shape-picker-host--embedded]': 'embedded()',
   },
   template: `
-    <div class="shape-picker" role="menu" [attr.aria-label]="ariaLabel">
+    <div class="shape-picker" role="menu" [attr.aria-label]="ariaLabel()">
       @for (category of categories; track category.id) {
         <section
           class="shape-picker__category"
@@ -35,8 +33,8 @@ import {
                 type="button"
                 class="shape-picker__item"
                 role="menuitemradio"
-                [class.active]="current === definition.type"
-                [attr.aria-checked]="current === definition.type"
+                [class.active]="current() === definition.type"
+                [attr.aria-checked]="current() === definition.type"
                 [attr.data-shape-type]="definition.type"
                 [attr.aria-label]="definition.label"
                 [csTooltip]="definition.label"
@@ -154,24 +152,21 @@ import {
 })
 export class ShapePickerComponent {
   /** Removes standalone popup chrome when hosted inside a settings panel. */
-  @Input()
-  embedded = false
+  readonly embedded = input(false);
 
-  @Input()
-  current?: ShapeKind
+  readonly current = input<ShapeKind>();
 
-  @Input()
-  ariaLabel = '选择形状'
+  readonly ariaLabel = input('选择形状'
+/** Hides line/connectors that cannot own a text frame. */
+);
 
   /** Hides line/connectors that cannot own a text frame. */
-  @Input()
-  supportsTextOnly = false
+  readonly supportsTextOnly = input(false);
 
-  @Output()
-  readonly pick = new EventEmitter<ShapeKind>()
+  readonly pick = output<ShapeKind>()
 
   protected get categories() {
-    if (!this.supportsTextOnly) return SHAPE_CATEGORIES
+    if (!this.supportsTextOnly()) return SHAPE_CATEGORIES
     return SHAPE_CATEGORIES
       .map(category => ({
         ...category,

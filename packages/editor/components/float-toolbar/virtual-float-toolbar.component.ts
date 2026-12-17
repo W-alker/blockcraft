@@ -2,14 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  EventEmitter,
-  HostBinding,
-  HostListener,
-  Input,
-  Output,
   TrackByFunction,
-  ViewChild,
-  ViewContainerRef
+  ViewContainerRef,
+  inject,
+  output,
+  viewChild,
+  input
 } from '@angular/core';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import { BcFloatToolbarItemComponent } from "./float-toolbar-item";
@@ -63,19 +61,19 @@ export interface IVirtualToolbarClickEvent {
   template: `
 
     <div class="bc-virtual-float-toolbar__wrapper"
-         [attr.data-direction]="direction"
-         [style]="styles">
+         [attr.data-direction]="direction()"
+         [style]="styles()">
 
-      @if (direction === 'column') {
+      @if (direction() === 'column') {
         <!-- 垂直虚拟滚动 -->
         <cdk-virtual-scroll-viewport
           #viewport
-          [itemSize]="itemSize"
-          [minBufferPx]="minBufferPx"
-          [maxBufferPx]="maxBufferPx"
+          [itemSize]="itemSize()"
+          [minBufferPx]="minBufferPx()"
+          [maxBufferPx]="maxBufferPx()"
           class="bc-virtual-toolbar__viewport bc-virtual-toolbar__viewport--vertical">
 
-          <div *cdkVirtualFor="let item of items; let i = index; trackBy: trackByFn"
+          <div *cdkVirtualFor="let item of items(); let i = index; trackBy: trackByFn"
                class="bc-virtual-toolbar__item-wrapper">
             @if (item.divider) {
               <span class="bc-float-toolbar__divider"></span>
@@ -98,13 +96,13 @@ export interface IVirtualToolbarClickEvent {
         <!-- 水平虚拟滚动 -->
         <cdk-virtual-scroll-viewport
           #viewport
-          [itemSize]="itemSize"
-          [minBufferPx]="minBufferPx"
-          [maxBufferPx]="maxBufferPx"
+          [itemSize]="itemSize()"
+          [minBufferPx]="minBufferPx()"
+          [maxBufferPx]="maxBufferPx()"
           orientation="horizontal"
           class="bc-virtual-toolbar__viewport bc-virtual-toolbar__viewport--horizontal">
 
-          <div *cdkVirtualFor="let item of items; let i = index; trackBy: trackByFn"
+          <div *cdkVirtualFor="let item of items(); let i = index; trackBy: trackByFn"
                class="bc-virtual-toolbar__item-wrapper">
             @if (item.divider) {
               <span class="bc-float-toolbar__divider"></span>
@@ -201,108 +199,95 @@ export interface IVirtualToolbarClickEvent {
       margin: 0 4px;
     }
   `],
-  standalone: true,
   imports: [ScrollingModule, BcFloatToolbarItemComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[style.padding.px]': 'gapAround',
-    '[style.--item-size.px]': 'itemSize'
+    '[style.padding.px]': 'gapAround()',
+    '[style.--item-size.px]': 'itemSize()',
+    '[attr.data-direction]': 'direction()',
+    '[class]': 'theme()',
+    '(mousedown)': 'onMouseDown($event)',
   }
 })
 export class BcVirtualFloatToolbarComponent {
+  private el = inject<ElementRef<HTMLElement>>(ElementRef);
+  private vcr = inject(ViewContainerRef);
+
   /**
    * 工具栏项数组（必需）
    * 注意：每个 item 必须有唯一的 id 字段用于虚拟滚动追踪
    */
-  @Input({ required: true })
-  items!: IVirtualToolbarItem[];
+  readonly items = input.required<IVirtualToolbarItem[]>();
 
   /**
    * 工具栏方向
    * - 'row': 水平方向（默认）
    * - 'column': 垂直方向
    */
-  @Input()
-  @HostBinding('attr.data-direction')
-  direction: 'row' | 'column' = 'column';
+  readonly direction = input<'row' | 'column'>('column');
 
   /**
    * 自定义样式
    */
-  @Input()
-  styles: string = '';
+  readonly styles = input<string>('');
 
   /**
    * 主题
    */
-  @Input()
-  @HostBinding('class')
-  theme: string = 'light';
+  readonly theme = input<string>('light');
 
   /**
    * 外边距
    */
-  @Input()
-  gapAround = 0;
+  readonly gapAround = input(0);
 
   /**
    * 每个项的固定大小（像素）
    * - 垂直方向：项的高度
    * - 水平方向：项的宽度
    */
-  @Input()
-  itemSize: number = 32;
+  readonly itemSize = input<number>(32);
 
   /**
    * 最小缓冲区大小（像素）
    * 在可视区域外预渲染的最小像素数
    */
-  @Input()
-  minBufferPx: number = 100;
+  readonly minBufferPx = input<number>(100);
 
   /**
    * 最大缓冲区大小（像素）
    * 在可视区域外预渲染的最大像素数
    */
-  @Input()
-  maxBufferPx: number = 200;
+  readonly maxBufferPx = input<number>(200);
 
   /**
    * 自定义 trackBy 函数
    * 默认使用 item.id 追踪
    */
-  @Input()
-  trackBy?: TrackByFunction<IVirtualToolbarItem>;
+  readonly trackBy = input<TrackByFunction<IVirtualToolbarItem>>();
 
   /**
    * 点击事件
    */
-  @Output()
-  onItemClick = new EventEmitter<IVirtualToolbarClickEvent>();
+  readonly onItemClick = output<IVirtualToolbarClickEvent>();
 
   /**
    * 滚动事件
    * 参数：{ startIndex: number, endIndex: number }
    */
-  @Output()
-  onScroll = new EventEmitter<{ startIndex: number; endIndex: number }>();
+  readonly onScroll = output<{ startIndex: number; endIndex: number }>();
 
   /**
    * 虚拟滚动视口引用
    */
-  @ViewChild('viewport', { read: CdkVirtualScrollViewport })
-  viewport?: CdkVirtualScrollViewport;
+  readonly viewport = viewChild('viewport', { read: CdkVirtualScrollViewport });
 
-  constructor(
-    private el: ElementRef<HTMLElement>,
-    private vcr: ViewContainerRef
-  ) { }
 
   ngAfterViewInit() {
     // 监听滚动事件
-    if (this.viewport) {
-      this.viewport.scrolledIndexChange.subscribe(index => {
-        const range = this.viewport!.getRenderedRange();
+    if (this.viewport()) {
+      this.viewport()!.scrolledIndexChange.subscribe(index => {
+        const range = this.viewport()!.getRenderedRange();
         this.onScroll.emit({
           startIndex: range.start,
           endIndex: range.end
@@ -315,15 +300,15 @@ export class BcVirtualFloatToolbarComponent {
    * 默认 trackBy 函数：使用 id 追踪
    */
   protected trackByFn: TrackByFunction<IVirtualToolbarItem> = (index, item) => {
-    if (this.trackBy) {
-      return this.trackBy(index, item);
+    const trackBy = this.trackBy();
+    if (trackBy) {
+      return trackBy(index, item);
     }
     return item.id;
   };
 
   private timestamp: number = 0;
 
-  @HostListener('mousedown', ['$event'])
   onMouseDown(event: MouseEvent) {
     event.stopPropagation();
     event.preventDefault();
@@ -341,8 +326,8 @@ export class BcVirtualFloatToolbarComponent {
     const index = parseInt(closetItem.getAttribute('data-index') || '-1');
     const itemId = closetItem.getAttribute('data-id');
 
-    if (index >= 0 && index < this.items.length) {
-      const item = this.items[index];
+    if (index >= 0 && index < this.items().length) {
+      const item = this.items()[index];
 
       // 验证 ID 是否匹配（防止滚动时索引错位）
       if (item.id === itemId && !item.divider) {
@@ -355,14 +340,14 @@ export class BcVirtualFloatToolbarComponent {
    * 滚动到指定索引
    */
   scrollToIndex(index: number, behavior: ScrollBehavior = 'smooth') {
-    this.viewport?.scrollToIndex(index, behavior);
+    this.viewport()?.scrollToIndex(index, behavior);
   }
 
   /**
    * 滚动到指定的项（通过 ID）
    */
   scrollToItem(itemId: string, behavior: ScrollBehavior = 'smooth') {
-    const index = this.items.findIndex(item => item.id === itemId);
+    const index = this.items().findIndex(item => item.id === itemId);
     if (index >= 0) {
       this.scrollToIndex(index, behavior);
     }
@@ -372,21 +357,21 @@ export class BcVirtualFloatToolbarComponent {
    * 获取当前可见范围
    */
   getVisibleRange(): { start: number; end: number } | null {
-    if (!this.viewport) return null;
-    return this.viewport.getRenderedRange();
+    if (!this.viewport()) return null;
+    return this.viewport()!.getRenderedRange();
   }
 
   /**
    * 获取当前滚动位置（偏移量）
    */
   getScrollOffset(): number {
-    return this.viewport?.measureScrollOffset() || 0;
+    return this.viewport()?.measureScrollOffset() || 0;
   }
 
   /**
    * 测量总内容大小
    */
   measureContentSize(): number {
-    return this.viewport?.measureScrollOffset('bottom') || 0;
+    return this.viewport()?.measureScrollOffset('bottom') || 0;
   }
 }

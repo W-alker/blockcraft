@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, ViewChild} from '@angular/core'
+import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core'
 import {BaseBlockComponent} from '../../framework'
 import {storeBlockPosition} from '../../framework/modules/object/block-placement/state'
 import {
@@ -15,7 +15,6 @@ import {resolveStickerDimensions, normalizeStickerRotation} from './sticker-size
 
 @Component({
   selector: 'div.sticker-block',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ShapeResizerComponent],
   template: `
@@ -57,7 +56,7 @@ import {resolveStickerDimensions, normalizeStickerRotation} from './sticker-size
   `],
 })
 export class StickerBlockComponent extends BaseBlockComponent<StickerBlockModel> {
-  @ViewChild('surface') surface!: ElementRef<HTMLElement>
+  readonly surface = viewChild<ElementRef<HTMLElement>>('surface')
   private resizeStart: ShapeResizeBox | null = null
 
   override ngOnInit(): void {
@@ -78,7 +77,7 @@ export class StickerBlockComponent extends BaseBlockComponent<StickerBlockModel>
     calculateImageResize(handle, this.resizeStart ?? start, dx, dy, maxWidth, this.rotation)
 
   protected readonly resizeMaxWidth = () => {
-    const style = getComputedStyle(this.surface.nativeElement)
+    const style = getComputedStyle(this.surface()!.nativeElement)
     const width = Number.parseFloat(style.width)
     const height = Number.parseFloat(style.height)
     this.resizeStart = width > 0 && height > 0
@@ -129,15 +128,15 @@ export class StickerBlockComponent extends BaseBlockComponent<StickerBlockModel>
     const rotation = normalizeStickerRotation(event.rotation)
     if (rotation === this.rotation) return
     this.doc.placement.updateObjectGeometry(this, {rotation})
-    this.surface.nativeElement.style.transform = this.rotationTransform
+    this.surface()!.nativeElement.style.transform = this.rotationTransform
   }
 
   protected onResized(event: ShapeResizeCommit): void {
-    this.surface.nativeElement.style.height = ''
+    this.surface()!.nativeElement.style.height = ''
     if (this.isReadonly) return
     const start = this.resizeStart
     if (start && Math.abs(event.width - start.width) < .01 && Math.abs(event.height - start.height) < .01) {
-      this.surface.nativeElement.style.width = `${this.renderedWidth}px`
+      this.surface()!.nativeElement.style.width = `${this.renderedWidth}px`
       return
     }
     if (!Number.isFinite(event.width) || !Number.isFinite(event.height) || event.width <= 0 || event.height <= 0) return

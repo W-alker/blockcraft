@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, HostBinding} from "@angular/core";
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import {EditableBlockComponent} from "../../framework";
 import {BulletBlockModel} from "./index";
 
@@ -25,11 +25,12 @@ import {BulletBlockModel} from "./index";
       display: flex;
     }
   `],
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[style.justify-content]': 'listJustifyContent',
+  }
 })
 export class BulletBlockComponent extends EditableBlockComponent<BulletBlockModel> {
-  @HostBinding('style.justify-content')
   get listJustifyContent() {
     const align = this.props.textAlign
     return align === 'center' || align === 'right' ? align : undefined

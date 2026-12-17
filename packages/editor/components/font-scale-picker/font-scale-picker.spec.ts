@@ -1,3 +1,4 @@
+import { Injector, runInInjectionContext } from '@angular/core';
 import { BcFontScalePickerComponent } from "./font-scale-picker";
 
 describe('BcFontScalePickerComponent', () => {
@@ -5,7 +6,7 @@ describe('BcFontScalePickerComponent', () => {
   let picked: number[];
 
   beforeEach(() => {
-    component = new BcFontScalePickerComponent();
+    component = runInInjectionContext(Injector.create({ providers: [] }), () => new BcFontScalePickerComponent());
     picked = [];
     component.pick.subscribe(v => picked.push(v));
   });

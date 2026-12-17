@@ -1,9 +1,8 @@
-import {ChangeDetectionStrategy, Component, Input} from '@angular/core'
+import {ChangeDetectionStrategy, Component, input} from '@angular/core'
 
 /** 边缘优先的对象入口，指针移动复用 ObjectDragPlugin，不占正文布局。 */
 @Component({
   selector: 'bc-object-edge-controls',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'contenteditable': 'false',
@@ -15,7 +14,7 @@ import {ChangeDetectionStrategy, Component, Input} from '@angular/core'
     @for (edge of edges; track edge.position) {
       <button type="button" [attr.data-bc-object-entry-edge]="edge.position"
         data-bc-object-drag-handle
-        [attr.aria-label]="edge.label + '：选中' + label"
+        [attr.aria-label]="edge.label + '：选中' + label()"
         title="点击选中，拖动移动"
         (keydown)="$event.stopPropagation()"
         (click)="activate($event)"></button>
@@ -45,8 +44,8 @@ import {ChangeDetectionStrategy, Component, Input} from '@angular/core'
   `],
 })
 export class ObjectEdgeControlsComponent {
-  @Input({required: true}) block!: BlockCraft.BlockComponent
-  @Input() label = '形状'
+  readonly block = input.required<BlockCraft.BlockComponent>();
+  readonly label = input('形状');
 
   protected readonly edges = [
     {position: 'north', label: '上边缘'}, {position: 'east', label: '右边缘'},
@@ -57,8 +56,9 @@ export class ObjectEdgeControlsComponent {
     event.preventDefault()
     event.stopPropagation()
     // 指针点击/拖动由 ObjectDragPlugin 完成；键盘激活没有 pointerdown。
-    if (event.button === 0 && event.detail === 0 && !this.block.isReadonly) {
-      this.block.doc.selection.selectBlock(this.block)
+    const block = this.block();
+    if (event.button === 0 && event.detail === 0 && !block.isReadonly) {
+      block.doc.selection.selectBlock(block)
     }
   }
 }

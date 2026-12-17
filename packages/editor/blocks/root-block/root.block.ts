@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, HostListener} from "@angular/core";
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import {
   BaseBlockComponent,
   BlockNodeType,
@@ -14,7 +14,6 @@ import {BehaviorSubject, fromEvent, skip, take, takeUntil} from "rxjs";
 @Component({
   selector: 'div.root-block[data-blockcraft-root="true"]',
   template: ``,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[style.font-family]': 'documentFontFamily',
@@ -22,6 +21,8 @@ import {BehaviorSubject, fromEvent, skip, take, takeUntil} from "rxjs";
     '[style.--bc-lh]': 'documentLineHeight',
     '[style.color]': 'props.color',
     '[style.--bc-color]': 'props.color',
+    '(contextmenu)': 'onContextMenu($event)',
+    '(mousedown)': 'onSelectStart($event)',
   }
 })
 export class RootBlockComponent extends BaseBlockComponent<RootBlockModel> {
@@ -41,12 +42,10 @@ export class RootBlockComponent extends BaseBlockComponent<RootBlockModel> {
     return lineHeight === null ? null : `${lineHeight}`
   }
 
-  @HostListener('contextmenu', ['$event'])
   onContextMenu(event: MouseEvent) {
     event.preventDefault()
   }
 
-  @HostListener('mousedown', ['$event'])
   onSelectStart(event: MouseEvent) {
     if (event.target === this.hostElement) {
       // event.preventDefault()

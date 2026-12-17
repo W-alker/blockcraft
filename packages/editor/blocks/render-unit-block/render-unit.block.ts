@@ -48,7 +48,6 @@ import {applyRenderUnitTypography} from './typography'
         (resizeCommit)="onResized($event)" />
     }
   `,
-  standalone: true,
   imports: [ObjectCornerControlsComponent, ShapeResizerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {

@@ -1,4 +1,4 @@
-import {Component} from "@angular/core";
+import {Component, signal} from "@angular/core";
 import {TestBed} from "@angular/core/testing";
 import {By} from "@angular/platform-browser";
 import {CsIconRegistry} from "@cses/ui";
@@ -15,11 +15,11 @@ import {
 @Component({
   standalone: true,
   imports: [SnapshotViewerComponent],
-  template: `<bc-snapshot-viewer [snapshot]="snapshot" [options]="options"></bc-snapshot-viewer>`,
+  template: `<bc-snapshot-viewer [snapshot]="snapshot()" [options]="options()"></bc-snapshot-viewer>`,
 })
 class SnapshotViewerHostComponent {
-  snapshot: BlockSnapshot | null = createRootSnapshot("before");
-  options: SnapshotViewerOptions = {};
+  snapshot = signal<BlockSnapshot | null>(createRootSnapshot("before"));
+  options = signal<SnapshotViewerOptions>({});
 }
 
 describe("SnapshotViewerComponent", () => {
@@ -32,13 +32,13 @@ describe("SnapshotViewerComponent", () => {
     let viewer = fixture.debugElement.query(By.css("bc-snapshot-viewer")).nativeElement as HTMLElement;
     expect(viewer.textContent).toContain("before");
 
-    fixture.componentInstance.snapshot = createRootSnapshot("after");
+    fixture.componentInstance.snapshot.set(createRootSnapshot("after"));
     fixture.detectChanges();
 
     viewer = fixture.debugElement.query(By.css("bc-snapshot-viewer")).nativeElement as HTMLElement;
     expect(viewer.textContent).toContain("after");
 
-    fixture.componentInstance.snapshot = null;
+    fixture.componentInstance.snapshot.set(null);
     fixture.detectChanges();
     expect(viewer.childNodes.length).toBe(0);
   });
@@ -114,7 +114,7 @@ describe("SnapshotViewerComponent", () => {
       ],
     }).createComponent(SnapshotViewerHostComponent);
 
-    fixture.componentInstance.snapshot = {
+    fixture.componentInstance.snapshot.set({
       id: "root-ext",
       flavour: "root",
       nodeType: BlockNodeType.root,
@@ -138,7 +138,7 @@ describe("SnapshotViewerComponent", () => {
           children: [{insert: {hostBadge: "Beta"}}],
         },
       ],
-    };
+    });
     fixture.detectChanges();
 
     const viewer = fixture.debugElement.query(By.css("bc-snapshot-viewer")).nativeElement as HTMLElement;
@@ -146,7 +146,7 @@ describe("SnapshotViewerComponent", () => {
     expect(viewer.querySelector(".di-host-badge")?.textContent).toBe("Beta");
 
     // Instance [options] overrides DI blockRenderer while preserving DI inlineEmbeds
-    fixture.componentInstance.options = {blockRenderers: [instanceBlockRenderer]};
+    fixture.componentInstance.options.set({blockRenderers: [instanceBlockRenderer]});
     fixture.detectChanges();
     expect(viewer.querySelector(".instance-host-card")?.textContent).toBe("instance:Alpha");
     expect(viewer.querySelector(".di-host-badge")?.textContent).toBe("Beta");
@@ -178,7 +178,7 @@ describe("SnapshotViewerComponent", () => {
     fixture.detectChanges();
     expect(loadCalls).toBe(0);
 
-    fixture.componentInstance.snapshot = {
+    fixture.componentInstance.snapshot.set({
       id: "root-lazy",
       flavour: "root",
       nodeType: BlockNodeType.root,
@@ -192,7 +192,7 @@ describe("SnapshotViewerComponent", () => {
         props: {label: "Loaded"},
         children: [],
       }],
-    };
+    });
     fixture.detectChanges();
     await new Promise(resolve => setTimeout(resolve, 0));
 

@@ -36,8 +36,8 @@ for (const [rows, cols] of [[20, 8], [100, 20]]) {
         return rect.call(this)
       }
       state.restore=()=>{Element.prototype.getBoundingClientRect=rect;table._refreshEdgeControls=refresh}
-      const sub=table.doc.ngZone.onUnstable.subscribe(()=>{if(state.phase)state.data[state.phase].zoneTurns++})
-      table.onDestroy$.subscribe(()=>sub.unsubscribe())
+      const sub=table.doc.ngZone?.onUnstable?.subscribe(()=>{if(state.phase)state.data[state.phase].zoneTurns++})
+      table.onDestroy$.subscribe(()=>sub?.unsubscribe())
     })
     const cdp=await page.context().newCDPSession(page)
     await cdp.send('Performance.enable')

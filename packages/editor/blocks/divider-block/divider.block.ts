@@ -22,7 +22,6 @@ import {DividerPresentation, resolveDividerPresentation} from "./divider-present
            contenteditable="false"></div>
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DividerBlockComponent extends BaseBlockComponent<DividerBlockModel> {

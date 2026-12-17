@@ -5,7 +5,6 @@ import {BlockquoteBlockModel} from "./index";
 @Component({
   selector: 'blockquote.blockquote-block',
   template: ``,
-  standalone: true,
   host: {
     '[class.edit-container]': 'true'
   },

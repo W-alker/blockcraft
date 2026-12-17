@@ -6,7 +6,7 @@
         <p>{{ current.items.length }} 组记录 · epoch {{ current.epoch }}</p>
       </div>
       <span class="revision-panel__pending">{{ current.pendingItemCount }} 待审</span>
-      @if (closable) {
+      @if (closable()) {
         <button
           cs-button
           csType="text"

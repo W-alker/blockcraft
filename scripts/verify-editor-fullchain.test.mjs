@@ -50,6 +50,8 @@ test('parseArgs 与 buildExecutionPlan 正确拆分并行与隔离协同批次',
   assert.equal(plan.stages.buildAndGates, false)
   assert.equal(plan.stages.unitEditor, true)
   assert.equal(plan.stages.e2e, true)
+  assert.equal(plan.zoneless, true)
+  assert.equal(plan.playgroundMode, 'zoneless')
   assert.equal(plan.workers, 3)
   assert.equal(plan.e2e.missingSpecs.length, 0)
   assert.ok(plan.e2e.parallelSpecs.length > 30)

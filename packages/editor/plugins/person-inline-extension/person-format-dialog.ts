@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, EventEmitter, Input, Output, signal} from '@angular/core'
+import { ChangeDetectionStrategy, Component, input, linkedSignal, output } from '@angular/core'
 import {CsButtonComponent, CsOptionComponent, CsSelectComponent} from '@cses/ui'
 import type {DeltaInsertEmbed} from '../../framework/block-std/types'
 import {
@@ -8,7 +8,6 @@ import {
 
 @Component({
   selector: 'div.bc-inline-person-dialog',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {role: 'dialog', 'aria-label': '行内人员格式'},
   imports: [CsButtonComponent, CsOptionComponent, CsSelectComponent],
@@ -36,19 +35,17 @@ import {
   `],
 })
 export class InlinePersonFormatDialog {
-  protected readonly format = signal<InlinePersonFormat>('name')
-  protected options: {value: InlinePersonFormat; label: string}[] = []
-  @Output() close = new EventEmitter<void>()
-  @Output() update = new EventEmitter<InlinePersonFormat>()
-
-  @Input({required: true}) set delta(delta: DeltaInsertEmbed) {
-    const format = delta.attributes?.['personFormat']
-    this.format.set(isInlinePersonFormat(format) ? format : 'name')
-    this.options = INLINE_PERSON_FORMATS.map(value => ({
-      value,
-      label: INLINE_PERSON_FORMAT_LABELS[value],
-    }))
-  }
+  readonly delta = input.required<DeltaInsertEmbed>()
+  protected readonly format = linkedSignal<InlinePersonFormat>(() => {
+    const format = this.delta().attributes?.['personFormat']
+    return isInlinePersonFormat(format) ? format : 'name'
+  })
+  protected readonly options = INLINE_PERSON_FORMATS.map(value => ({
+    value,
+    label: INLINE_PERSON_FORMAT_LABELS[value],
+  }))
+  readonly close = output<void>()
+  readonly update = output<InlinePersonFormat>()
 
   protected selectFormat(value: unknown): void {
     if (isInlinePersonFormat(value)) this.format.set(value)

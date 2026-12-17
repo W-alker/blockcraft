@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, inject, output } from "@angular/core";
 
 @Component({
   selector: 'demo-control-bar',
@@ -139,28 +139,28 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, In
       }
     }
   `],
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DemoControlBarComponent {
+  private cdr = inject(ChangeDetectorRef);
+
   @Input() currentPage = 1;
   @Input() totalPages = 1;
   @Input() showZoomControls = false;
   @Input() zoomPercent = 100;
   @Input() fitPageActive = false;
-  @Output() prev = new EventEmitter<void>();
-  @Output() next = new EventEmitter<void>();
-  @Output() zoomIn = new EventEmitter<void>();
-  @Output() zoomOut = new EventEmitter<void>();
-  @Output() fitPage = new EventEmitter<void>();
-  @Output() exit = new EventEmitter<void>();
-  @Output() toggleDrawing = new EventEmitter<void>();
+  readonly prev = output<void>();
+  readonly next = output<void>();
+  readonly zoomIn = output<void>();
+  readonly zoomOut = output<void>();
+  readonly fitPage = output<void>();
+  readonly exit = output<void>();
+  readonly toggleDrawing = output<void>();
 
   isHidden = false;
   pinned = false;
   private hideTimer?: number;
 
-  constructor(private cdr: ChangeDetectorRef) {}
 
   ngOnInit() {
     // 初始显示，3秒后自动隐藏

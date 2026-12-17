@@ -10,7 +10,6 @@ import {TableCellBlockModel} from "./index";
       <!--      <ng-container #childrenContainer></ng-container>-->
     </div>
   `,
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[style.vertical-align]': 'props.verticalAlign',

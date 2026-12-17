@@ -17,7 +17,6 @@ const SIDES = ['top', 'right', 'bottom', 'left'] as const
 
 @Component({
   selector: 'render-unit-toolbar',
-  standalone: true,
   imports: [FloatingToolbarComponent, FormsModule, CsButtonComponent, CsColorPickerComponent, CsInputNumberComponent, CsOptionComponent, CsSegmentedComponent, CsSelectComponent, CsSliderComponent, CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `

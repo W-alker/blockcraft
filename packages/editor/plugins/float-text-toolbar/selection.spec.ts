@@ -1,4 +1,3 @@
-import {fakeAsync, tick} from "@angular/core/testing";
 import {Subject} from "rxjs";
 import {BlockNodeType} from "../../framework";
 import {FloatTextToolbarPlugin} from "./rich-text-toolbar";
@@ -6,6 +5,15 @@ import {TextMarkerPlugin} from "./text-marker-toolbar";
 import {isFloatTextToolbarSelection} from "./selection";
 
 describe("float text toolbar selection guard", () => {
+  const withFakeClock = (fn: () => void) => () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate();
+    try {
+      fn();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  };
   const makeTextSelection = () => {
     const hostElement = document.createElement("div");
     hostElement.getBoundingClientRect = () => ({
@@ -206,7 +214,7 @@ describe("float text toolbar selection guard", () => {
     expect(isFloatTextToolbarSelection(makeTableTextSelection(true))).toBeTrue();
   });
 
-  it("does not open rich text toolbar for table-cell selections", fakeAsync(() => {
+  it("does not open rich text toolbar for table-cell selections", withFakeClock(() => {
     const selectionValue = {current: makeTableCellSelection()};
     const {doc, selection$, getSelectionRects} = makeDoc(selectionValue);
     const plugin = new FloatTextToolbarPlugin();
@@ -214,14 +222,14 @@ describe("float text toolbar selection guard", () => {
 
     plugin.init();
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     expect(getSelectionRects).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("does not open rich text toolbar for an inline-image-only range", fakeAsync(() => {
+  it("does not open rich text toolbar for an inline-image-only range", withFakeClock(() => {
     const selectionValue = {current: makeInlineEmbedSelection()};
     const {doc, selection$, getSelectionRects} = makeDoc(selectionValue);
     const plugin = new FloatTextToolbarPlugin();
@@ -229,14 +237,14 @@ describe("float text toolbar selection guard", () => {
 
     plugin.init();
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     expect(getSelectionRects).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("closes an existing rich text toolbar when selection becomes table-cell", fakeAsync(() => {
+  it("closes an existing rich text toolbar when selection becomes table-cell", withFakeClock(() => {
     const selectionValue = {current: makeTableCellSelection()};
     const {doc, selection$, overlayRef, getSelectionRects} = makeDoc(selectionValue);
     const plugin = new FloatTextToolbarPlugin();
@@ -245,7 +253,7 @@ describe("float text toolbar selection guard", () => {
 
     plugin.init();
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
 
     expect(overlayRef.dispose).toHaveBeenCalled();
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
@@ -253,7 +261,7 @@ describe("float text toolbar selection guard", () => {
     plugin.destroy();
   }));
 
-  it("still opens rich text toolbar for text-range selections", fakeAsync(() => {
+  it("still opens rich text toolbar for text-range selections", withFakeClock(() => {
     const selectionValue = {current: makeTextSelection()};
     const {doc, selection$, getSelectionRects} = makeDoc(selectionValue);
     const plugin = new FloatTextToolbarPlugin();
@@ -261,14 +269,14 @@ describe("float text toolbar selection guard", () => {
 
     plugin.init();
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
 
     expect(doc.overlayService.createConnectedOverlay).toHaveBeenCalled();
     expect(getSelectionRects).toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("does not open rich text toolbar for a readonly text selection", fakeAsync(() => {
+  it("does not open rich text toolbar for a readonly text selection", withFakeClock(() => {
     const selectionValue = {current: makeTextSelection()};
     const {doc, selection$, getSelectionRects} = makeDoc(selectionValue);
     doc.readonlyManager.isSelectionReadonly.and.returnValue(true);
@@ -277,14 +285,14 @@ describe("float text toolbar selection guard", () => {
 
     plugin.init();
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     expect(getSelectionRects).not.toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("does not open rich text toolbar when a text selection has no DOM rect", fakeAsync(() => {
+  it("does not open rich text toolbar when a text selection has no DOM rect", withFakeClock(() => {
     const selectionValue = {current: makeTextSelection()};
     const {doc, selection$, getSelectionRects} = makeDoc(selectionValue, null);
     const plugin = new FloatTextToolbarPlugin();
@@ -292,14 +300,14 @@ describe("float text toolbar selection guard", () => {
 
     plugin.init();
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     expect(getSelectionRects).toHaveBeenCalled();
     plugin.destroy();
   }));
 
-  it("does not open rich text toolbar for stale text selections", fakeAsync(() => {
+  it("does not open rich text toolbar for stale text selections", withFakeClock(() => {
     const selectionValue = {current: makeTextSelection()};
     const {doc, selection$, getSelectionRects} = makeDoc(selectionValue);
     doc.getBlockById.and.throwError("missing");
@@ -311,7 +319,7 @@ describe("float text toolbar selection guard", () => {
 
     plugin.init();
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
 
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     expect(getSelectionRects).not.toHaveBeenCalled();
@@ -319,7 +327,7 @@ describe("float text toolbar selection guard", () => {
     plugin.destroy();
   }));
 
-  it("tears down rich text toolbar observers on destroy", fakeAsync(() => {
+  it("tears down rich text toolbar observers on destroy", withFakeClock(() => {
     const selectionValue = {current: makeTextSelection()};
     const {doc, selection$, dragState$, overlayRef, getSelectionRects} = makeDoc(selectionValue);
     const plugin = new FloatTextToolbarPlugin();
@@ -329,7 +337,7 @@ describe("float text toolbar selection guard", () => {
     plugin.destroy();
 
     selection$.next(selectionValue.current);
-    tick(351);
+    jasmine.clock().tick(351);
     expect(doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
     expect(getSelectionRects).not.toHaveBeenCalled();
 

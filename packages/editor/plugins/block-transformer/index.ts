@@ -2,7 +2,7 @@ import {preserveTransformPlaceholder} from './placeholder';
 import {TextToolbarHelper} from '../../framework/utils/text-toolbar-helper';
 import {headingPropsPatch} from '../../framework/utils/heading-format';
 import {focusAfterImageInsertion} from '../../framework/modules/selection/after-insertion';
-import {effect, NgZone} from '@angular/core';
+import {effect} from '@angular/core';
 import {
   filter,
   auditTime,
@@ -839,7 +839,7 @@ export class BlockTransformerPlugin extends DocPlugin {
       );
     componentRef.setInput("doc", this.doc);
     componentRef.setInput("initialLatex", "");
-    componentRef.instance.confirm.pipe(takeUntil(close$)).subscribe(latex => {
+    outputToObservable(componentRef.instance.confirm).pipe(takeUntil(close$)).subscribe(latex => {
       if (!latex.trim()) return;
       context.replace([{insert: {latex}}]);
       close$.next();
@@ -1385,8 +1385,8 @@ export class BlockTransformerPlugin extends DocPlugin {
     componentRef.setInput("text", "链接文字");
     componentRef.setInput("href", "");
     requestAnimationFrame(() => componentRef.instance.focus());
-    componentRef.instance.close.pipe(takeUntil(close$)).subscribe(() => close$.next());
-    componentRef.instance.update.pipe(takeUntil(close$)).subscribe(value => {
+    outputToObservable(componentRef.instance.close).pipe(takeUntil(close$)).subscribe(() => close$.next());
+    outputToObservable(componentRef.instance.update).pipe(takeUntil(close$)).subscribe(value => {
       context.replace([{
         insert: value.text,
         attributes: {"a:link": value.href},
@@ -1478,9 +1478,9 @@ export class BlockTransformerPlugin extends DocPlugin {
     this.doc.selection.selectionChange$.pipe(
       auditTime(0, animationFrameScheduler),
       takeUntil(this.closeMenu$),
-    ).subscribe(() => this.doc.injector.get(NgZone).runOutsideAngular(updatePosition));
+    ).subscribe(() => updatePosition());
 
-    cpr.instance.commandSelected
+    outputToObservable(cpr.instance.commandSelected)
       .pipe(takeUntil(this.closeMenu$))
       .subscribe(item => {
         const range = queryRange.resolve();
@@ -1499,7 +1499,7 @@ export class BlockTransformerPlugin extends DocPlugin {
     ).subscribe(() => cpr.instance.refreshQuery());
 
     merge(
-      cpr.instance.close$,
+      outputToObservable(cpr.instance.close$),
       block.onDestroy$,
     )
       .pipe(takeUntil(this.closeMenu$))

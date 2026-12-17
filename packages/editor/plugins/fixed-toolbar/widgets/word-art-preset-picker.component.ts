@@ -1,9 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  EventEmitter,
-  Input,
-  Output,
+  output,
+  input
 } from "@angular/core";
 import { CsTooltipDirective } from "@cses/ui";
 import {
@@ -14,11 +13,10 @@ import {
 
 @Component({
   selector: "bc-word-art-preset-picker",
-  standalone: true,
   imports: [CsTooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    "[class.word-art-preset-picker-host--embedded]": "embedded",
+    "[class.word-art-preset-picker-host--embedded]": "embedded()",
   },
   template: `
     <div
@@ -161,11 +159,9 @@ import {
 })
 export class WordArtPresetPickerComponent {
   /** Removes standalone popup chrome when hosted inside a settings panel. */
-  @Input()
-  embedded = false;
+  readonly embedded = input(false);
 
-  @Output()
-  readonly pick = new EventEmitter<WordArtPresetId>();
+  readonly pick = output<WordArtPresetId>();
 
   protected preserveSelection(event: MouseEvent): void {
     event.preventDefault();

@@ -1,4 +1,5 @@
 import {ComponentRef} from '@angular/core'
+import {outputToObservable} from '@angular/core/rxjs-interop'
 import {Subject, Subscription, takeUntil} from 'rxjs'
 import {
   closetBlockId,
@@ -91,11 +92,11 @@ export class DateInlineExtensionPlugin extends DocPlugin {
     componentRef.setInput('format', format)
     this._dialogRef = componentRef
 
-    componentRef.instance.close
+    outputToObservable(componentRef.instance.close)
       .pipe(takeUntil(this._closeDialog$))
       .subscribe(() => this.closeDialog())
 
-    componentRef.instance.update
+    outputToObservable(componentRef.instance.update)
       .pipe(takeUntil(this._closeDialog$))
       .subscribe(result => {
         this._applyUpdate(block, dateEl, result.value, result.format)

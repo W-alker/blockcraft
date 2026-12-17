@@ -16,6 +16,7 @@ import {
   normalizeShapeProps,
   rotateShapeVector,
 } from './index'
+import {Injector, runInInjectionContext} from '@angular/core'
 import {TestBed} from '@angular/core/testing'
 import * as Y from 'yjs'
 import type {IBlockSnapshot} from '../../framework'
@@ -479,7 +480,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '180px'
     target.style.height = '100px'
@@ -532,7 +533,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '320px'
     target.style.height = '96px'
@@ -574,7 +575,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     spyOn(target, 'getBoundingClientRect').and.returnValue({
       width: 180,
@@ -621,7 +622,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '180px'
     target.style.height = '100px'
@@ -675,7 +676,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '180px'
     target.style.height = '100px'
@@ -727,7 +728,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '180px'
     target.style.height = '100px'
@@ -779,7 +780,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '180px'
     target.style.height = '100px'
@@ -910,7 +911,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '100px'
     target.style.height = '100px'
@@ -951,7 +952,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '180px'
     target.style.height = '100px'
@@ -998,7 +999,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '180px'
     target.style.height = '100px'
@@ -1044,7 +1045,7 @@ describe('Shape block domain', () => {
       runOutsideAngular: (fn: () => void) => fn(),
       run: (fn: () => void) => fn(),
     } as any
-    const resizer = new ShapeResizerComponent(zone)
+    const resizer = runInInjectionContext(Injector.create({providers: []}), () => new ShapeResizerComponent())
     const target = document.createElement('div')
     target.style.width = '100px'
     target.style.height = '100px'
@@ -1092,7 +1093,7 @@ describe('Shape block domain', () => {
       shapeFormat: {lockAspectRatio: false},
       doc: {placement: {updateObjectGeometry}},
       id: 'shape-1',
-      _shapeShell: {nativeElement: shell},
+      _shapeShell: () => ({nativeElement: shell}),
     } as unknown as ShapeBlockComponent
 
     ShapeBlockComponent.prototype.onResizeCommit.call(
@@ -1136,7 +1137,7 @@ describe('Shape block domain', () => {
         },
       },
       id: 'shape-1',
-      _shapeShell: {nativeElement: shell},
+      _shapeShell: () => ({nativeElement: shell}),
     } as unknown as ShapeBlockComponent
 
     ShapeBlockComponent.prototype.onResizeCommit.call(
@@ -1163,7 +1164,7 @@ describe('Shape block domain', () => {
     const context = {
       isReadonly: false,
       doc: {placement: {updateObjectGeometry}},
-      _shapeShell: {nativeElement: shell},
+      _shapeShell: () => ({nativeElement: shell}),
     } as unknown as ShapeBlockComponent
 
     ShapeBlockComponent.prototype.onRotateCommit.call(
@@ -1187,7 +1188,7 @@ describe('Shape block domain', () => {
       isReadonly: false,
       isEditingPoints: true,
       doc: {placement: {updateObjectGeometry}},
-      _shapeGeometry: {nativeElement: svg},
+      _shapeGeometry: () => ({nativeElement: svg}),
     } as unknown as ShapeBlockComponent
     Object.defineProperty(context, 'props', {value: {shape: 'rectangle'}})
     Object.defineProperty(context, 'shapeProps', {get: () => normalizeShapeProps(context.props)})
