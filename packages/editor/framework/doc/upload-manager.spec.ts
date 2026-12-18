@@ -480,4 +480,64 @@ describe('DocUploadManager', () => {
     expect(h.manager.hasActiveLocalUploads()).toBeFalse();
     h.yDoc.destroy();
   });
+
+  it('defers queue execution until after an enclosing transaction commits BlockModelGraph updates', async () => {
+    const h = createHarness();
+    const visibleInModel = new Set<string>();
+    h.doc.model.exists = (id: string) => visibleInModel.has(id);
+
+    const file = new File(['png-bytes'], 'paste.png', {type: 'image/png'});
+    const localUrl = h.fileService.createObjectURL(file);
+    const snapshot: IBlockSnapshot = {
+      id: 'img-nested-tx',
+      flavour: 'image',
+      nodeType: 'void' as any,
+      props: {src: localUrl},
+      meta: {},
+      children: [],
+    };
+    const uploadDeferred = deferred<string>();
+    h.fileService.uploadImg.and.returnValue(uploadDeferred.promise);
+
+    // 模拟外层 crud.transact 包裹 insertBlocksAfter：
+    // commit() 同步执行时外层事务尚未结束，BlockModelGraph 尚未收录该块；
+    // 事务结束时 Yjs observer 才同步更新 model.exists(blockId) = true。
+    const prepared = h.manager.prepareSnapshotsForInsert([snapshot]);
+    expect(prepared).not.toBeNull();
+    const yProps = h.addBlock('img-nested-tx', 'image', prepared!.snapshots[0].props);
+    prepared!.commit();
+    // 此时尚未同步调用 uploadImg，且任务处于 queued 而非被误杀
+    expect(h.fileService.uploadImg).not.toHaveBeenCalled();
+    expect(h.manager.getBlockState('img-nested-tx').phase).toBe('queued');
+
+    // 外层事务提交完毕，BlockModelGraph 刷新可见性
+    visibleInModel.add('img-nested-tx');
+    await flushMicrotasks();
+
+    expect(h.fileService.uploadImg).toHaveBeenCalledTimes(1);
+    expect(h.manager.getBlockState('img-nested-tx').phase).toBe('uploading');
+
+    uploadDeferred.resolve('https://cdn.test/paste.png');
+    await flushMicrotasks();
+    expect(yProps.get('src')).toBe('https://cdn.test/paste.png');
+    expect(h.manager.getBlockState('img-nested-tx').phase).toBe('idle');
+
+    // 若块在同一外层事务结束前就被撤销/不可达，微任务派发时仍会被安全中止且不调用 uploadImg
+    const doomedFile = new File(['x'], 'doomed.png', {type: 'image/png'});
+    const doomedUrl = h.fileService.createObjectURL(doomedFile);
+    const doomedPrepared = h.manager.prepareSnapshotsForInsert([{
+      id: 'img-doomed',
+      flavour: 'image',
+      nodeType: 'void' as any,
+      props: {src: doomedUrl},
+      meta: {},
+      children: [],
+    }]);
+    doomedPrepared!.commit();
+    await flushMicrotasks();
+    expect(h.fileService.uploadImg).toHaveBeenCalledTimes(1);
+    expect(h.manager.getBlockState('img-doomed').phase).toBe('idle');
+
+    h.cleanup();
+  });
 });

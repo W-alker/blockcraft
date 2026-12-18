@@ -274,6 +274,7 @@ export class DocUploadManager {
   private peerSweepTimer: ReturnType<typeof setInterval> | null = null;
 
   private internalWriteDepth = 0;
+  private queueDrainScheduled = false;
   private disposed = false;
 
   constructor(
@@ -751,6 +752,19 @@ export class DocUploadManager {
   }
 
   private scheduleQueue(): void {
+    if (this.disposed || this.queueDrainScheduled) return;
+    if (this.running.size >= this.maxConcurrent || this.queue.length === 0) return;
+    // 延迟至微任务统一派发，确保嵌套在外部 crud.transact / yDoc.transact 内的
+    // insertBlockSnapshots / replaceBlockSnapshots 在外层事务提交并刷新 BlockModelGraph
+    // 后再执行可达性与只读校验，避免未刷新的 model 误杀刚插入块的上传任务。
+    this.queueDrainScheduled = true;
+    queueMicrotask(() => {
+      this.queueDrainScheduled = false;
+      this.drainQueue();
+    });
+  }
+
+  private drainQueue(): void {
     if (this.disposed) return;
     while (this.running.size < this.maxConcurrent && this.queue.length > 0) {
       const blockId = this.queue.shift()!;
