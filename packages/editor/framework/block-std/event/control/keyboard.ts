@@ -200,6 +200,10 @@ export class KeyboardControl {
     }
   }
 
+  clear(): void {
+    this._hotKeyRegistrations.clear()
+  }
+
   listen(root: BlockCraft.IBlockComponents['root']) {
     fromEvent<KeyboardEvent>(root.hostElement, 'keydown').pipe(takeUntil(root.onDestroy$)).subscribe(this._down)
     fromEvent<KeyboardEvent>(root.hostElement, 'keyup').pipe(takeUntil(root.onDestroy$)).subscribe(this._up)

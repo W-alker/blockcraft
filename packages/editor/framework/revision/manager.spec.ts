@@ -11,6 +11,7 @@ import {DocumentRevisionManager} from './manager'
 import {
   RevisionActorRequiredError,
   RevisionConflictError,
+  RevisionOverlapError,
 } from './errors'
 import {setAttributes} from '../block-std/inline/setAttributes'
 import {EmbedBlot} from '../block-std/inline/blot'
@@ -849,7 +850,317 @@ describe('DocumentRevisionManager', () => {
     compacted.manager.importDocumentSnapshot(snapshot)
     expect(compacted.manager.epoch).toBe(0)
   })
+
+  it('keeps local yDoc.share clean and avoids redundant clones/allocations on idle documents', () => {
+    const yDoc = new Y.Doc({gc: false})
+    const yBlockMap = yDoc.getMap<YBlock>('blocks')
+    const root = containerYBlock(ROOT_ID, [FIRST_ID])
+    const first = editableYBlock(FIRST_ID, 'hello world')
+    yDoc.transact(() => {
+      yBlockMap.set(ROOT_ID, root)
+      yBlockMap.set(FIRST_ID, first)
+    })
+    const exportedSnapshot = exportRoot(yBlockMap)
+    const exportSnapshotSpy = jasmine.createSpy('exportSnapshot').and.returnValue(exportedSnapshot)
+    const doc: any = {
+      yDoc,
+      yBlockMap,
+      rootId: ROOT_ID,
+      isInitialized: true,
+      onDestroy: () => undefined,
+      vm: {get: () => undefined},
+      model: {
+        exists: (id: string) => yBlockMap.has(id),
+        getParentId: (id: string) => id === ROOT_ID ? null : ROOT_ID,
+        getChildrenIds: (id: string) => id === ROOT_ID ? [FIRST_ID] : [],
+        toSnapshot: () => exportedSnapshot,
+      },
+      crud: {
+        undoManager: null,
+        transact: (callback: () => void, origin: unknown = null) => yDoc.transact(callback, origin),
+        deleteBlockById: () => undefined,
+      },
+      exportSnapshot: exportSnapshotSpy,
+    }
+    const manager = new DocumentRevisionManager(doc)
+    try {
+      expect(yDoc.share.has('bc:revisions')).toBeFalse()
+      expect(yDoc.share.has('bc:revision-decisions')).toBeFalse()
+      expect(yDoc.share.has('bc:revision-meta')).toBeFalse()
+      expect(manager.peekRevisionMap()).toBeNull()
+      expect(manager.hasTextRevisions(FIRST_ID)).toBeFalse()
+
+      const pres1 = manager.getBlockPresentation(FIRST_ID)
+      const pres2 = manager.getBlockPresentation(FIRST_ID)
+      expect(pres1).toBe(pres2)
+      expect(pres1).toEqual({
+        revisionIds: [],
+        kind: null,
+        state: null,
+        hidden: false,
+        boundaryBefore: null,
+      })
+
+      const rawDeltas: DeltaInsert[] = [{insert: 'hello world'}]
+      expect(manager.projectInlineDeltas(FIRST_ID, rawDeltas)).toBe(rawDeltas)
+
+      expect(manager.projectFinalSnapshot()).toBe(exportedSnapshot)
+      expect(exportSnapshotSpy).toHaveBeenCalledTimes(1)
+      expect(yDoc.share.has('bc:revisions')).toBeFalse()
+    } finally {
+      manager.destroy()
+      yDoc.destroy()
+    }
+  })
+
+  it('lazily attaches bc:revisions on remote sync and dynamically extends UndoManager scope on first local edit', async () => {
+    const peerA = createLazyUndoHarness('abc')
+    const peerB = createLazyUndoHarness('abc')
+    try {
+      expect(peerA.yDoc.share.has('bc:revisions')).toBeFalse()
+      expect(peerB.yDoc.share.has('bc:revisions')).toBeFalse()
+
+      const attachedOnPeerB = jasmine.createSpy('attachedOnPeerB')
+      peerB.manager.onRevisionMapAttached(attachedOnPeerB)
+
+      peerA.manager.setActor({actorId: 'author-a', displayName: 'Author A'})
+      peerA.manager.setMode('track')
+      expect(peerA.yDoc.share.has('bc:revisions')).toBeFalse()
+
+      const revId = peerA.manager.insertText(FIRST_ID, 1, 'X')!
+      expect(peerA.yDoc.share.has('bc:revisions')).toBeTrue()
+      expect(peerA.yDoc.share.has('bc:revision-decisions')).toBeFalse()
+      expect(peerA.yDoc.share.has('bc:revision-meta')).toBeFalse()
+      expect(peerA.text(FIRST_ID)).toBe('aXbc')
+
+      // Undo/redo on very first lazily-attached revision transaction works atomically.
+      peerA.undo()
+      expect(peerA.text(FIRST_ID)).toBe('abc')
+      expect(peerA.manager.list()).toEqual([])
+      peerA.redo()
+      expect(peerA.text(FIRST_ID)).toBe('aXbc')
+      expect(peerA.manager.list().map(item => item.id)).toEqual([revId])
+
+      // Remote sync into completely idle peerB auto-attaches bc:revisions and updates state.
+      Y.applyUpdate(peerB.yDoc, Y.encodeStateAsUpdate(peerA.yDoc))
+      await Promise.resolve()
+      expect(attachedOnPeerB).toHaveBeenCalledTimes(1)
+      expect(peerB.manager.peekRevisionMap()).not.toBeNull()
+      expect(peerB.manager.hasTextRevisions(FIRST_ID)).toBeTrue()
+      expect(peerB.manager.list().map(item => item.id)).toEqual([revId])
+    } finally {
+      peerA.destroy()
+      peerB.destroy()
+    }
+  })
+
+  it('merges chained boundary revisions in one transaction, rejects non-adjacent merges, and handles deleted intermediate blocks', () => {
+    const THIRD_ID = 'p3'
+    const MID_ID = 'mid'
+    const setupThree = () => {
+      const h = createHarness('one', 'two')
+      h.yDoc.transact(() => {
+        h.doc.yBlockMap.set(THIRD_ID, editableYBlock(THIRD_ID, 'three'))
+        ;(h.doc.yBlockMap.get(ROOT_ID).get('children') as Y.Array<string>).push([THIRD_ID])
+      })
+      h.doc.model.getChildrenIds = (id: string) =>
+        id === ROOT_ID
+          ? (h.doc.yBlockMap.get(ROOT_ID).get('children') as Y.Array<string>).toArray()
+          : []
+      return h
+    }
+
+    // 1. Chained split reject (A|B + B|C) with surviving text revision inside C
+    const chained = setupThree()
+    const split1 = chained.manager.recordBoundary('block-split', ROOT_ID, FIRST_ID, SECOND_ID, 'chain')
+    const split2 = chained.manager.recordBoundary('block-split', ROOT_ID, SECOND_ID, THIRD_ID, 'chain')
+    const tailInsert = chained.manager.insertText(THIRD_ID, 5, '!')!
+    expect(snapshotText(chained.manager.projectFinalSnapshot(), FIRST_ID)).toBe('one')
+    chained.manager.rejectGroup('chain')
+    expect(chained.text(FIRST_ID)).toBe('onetwothree!')
+    expect(chained.doc.yBlockMap.has(SECOND_ID)).toBeFalse()
+    expect(chained.doc.yBlockMap.has(THIRD_ID)).toBeFalse()
+    const migrated = chained.manager.get(tailInsert)
+    expect(migrated.target.kind).toBe('text')
+    expect((migrated.target as any).blockId).toBe(FIRST_ID)
+    expect(chained.manager.readRevisionContent(tailInsert)).toBe('!')
+    chained.manager.destroy()
+    chained.yDoc.destroy()
+
+    // 2. Non-adjacent boundary merge throws RevisionOverlapError atomically without mutating blocks
+    const nonAdjacent = setupThree()
+    const mergeId = nonAdjacent.manager.recordBoundary('block-merge', ROOT_ID, FIRST_ID, SECOND_ID)
+    nonAdjacent.yDoc.transact(() => {
+      nonAdjacent.doc.yBlockMap.set(MID_ID, editableYBlock(MID_ID, 'X'))
+      ;(nonAdjacent.doc.yBlockMap.get(ROOT_ID).get('children') as Y.Array<string>).insert(1, [MID_ID])
+    })
+    expect(() => nonAdjacent.manager.accept(mergeId)).toThrowError(RevisionOverlapError)
+    expect(nonAdjacent.text(FIRST_ID)).toBe('one')
+    expect(nonAdjacent.text(SECOND_ID)).toBe('two')
+    expect(nonAdjacent.doc.yBlockMap.has(SECOND_ID)).toBeTrue()
+    nonAdjacent.manager.destroy()
+    nonAdjacent.yDoc.destroy()
+
+    // 3. Cross-block deletion with intermediate block-delete + boundary merge
+    const crossBlock = setupThree()
+    crossBlock.manager.runInGroup(() => {
+      crossBlock.manager.recordBlockDeletion([SECOND_ID], ROOT_ID)
+      crossBlock.manager.recordBoundary('block-merge', ROOT_ID, FIRST_ID, THIRD_ID)
+    }, 'cross-delete')
+    expect(snapshotText(crossBlock.manager.projectFinalSnapshot(), FIRST_ID)).toBe('onethree')
+    crossBlock.manager.acceptGroup('cross-delete')
+    expect(crossBlock.text(FIRST_ID)).toBe('onethree')
+    expect(crossBlock.doc.yBlockMap.has(SECOND_ID)).toBeFalse()
+    expect(crossBlock.doc.yBlockMap.has(THIRD_ID)).toBeFalse()
+    crossBlock.manager.destroy()
+    crossBlock.yDoc.destroy()
+  })
+
+  it('splits crossing and trailing text revisions cleanly across block splits and restores them on reject', () => {
+    const h = createHarness('abcdef', '')
+    h.doc.model.getChildrenIds = (id: string) =>
+      id === ROOT_ID
+        ? (h.doc.yBlockMap.get(ROOT_ID).get('children') as Y.Array<string>).toArray()
+        : []
+    const insertId = h.manager.insertText(FIRST_ID, 2, '1234')!
+    // Text is now 'ab1234cdef'; mark 'de' (index 7..9) as text-delete
+    const deleteId = h.manager.deleteText(FIRST_ID, 7, 2)!
+    const splitBlockId = 'p-split'
+    const splitOffset = 4 // right inside '1234' -> left 'ab12', right '34cdef'
+    const migrate = h.manager.prepareBlockSplitTextRevisions(FIRST_ID, splitOffset)
+    expect(migrate).not.toBeNull()
+
+    let splitBoundaryId!: string
+    h.yDoc.transact(() => {
+      h.manager.runWithoutTracking(() => {
+        const tailText = h.yText(FIRST_ID).toString().slice(splitOffset)
+        h.yText(FIRST_ID).delete(splitOffset, tailText.length)
+        h.doc.yBlockMap.set(splitBlockId, editableYBlock(splitBlockId, tailText))
+        ;(h.doc.yBlockMap.get(ROOT_ID).get('children') as Y.Array<string>).insert(1, [splitBlockId])
+      })
+      migrate!(splitBlockId)
+      splitBoundaryId = h.manager.recordBoundary('block-split', ROOT_ID, FIRST_ID, splitBlockId)
+    })
+
+    expect(h.text(FIRST_ID)).toBe('ab12')
+    expect(h.text(splitBlockId)).toBe('34cdef')
+    const finalSnap = h.manager.projectFinalSnapshot()
+    expect(snapshotText(finalSnap, FIRST_ID)).toBe('ab12')
+    expect(snapshotText(finalSnap, splitBlockId)).toBe('34cf')
+    expect(h.manager.readRevisionContent(insertId)).toBe('12')
+    expect(h.manager.readRevisionContent(deleteId)).toBe('de')
+
+    // Reject split -> merges back and preserves both halves + deletion
+    h.manager.reject(splitBoundaryId)
+    expect(h.text(FIRST_ID)).toBe('ab1234cdef')
+    expect(snapshotText(h.manager.projectFinalSnapshot(), FIRST_ID)).toBe('ab1234cf')
+    h.manager.destroy()
+    h.yDoc.destroy()
+  })
+
+  it('filters pending deletions and rejected insertions from copy helpers', () => {
+    const h = createHarness('hello world', 'remove me')
+    h.manager.deleteText(FIRST_ID, 5, 6) // pending text-delete ' world'
+    h.manager.recordBlockDeletion([SECOND_ID], ROOT_ID)
+
+    const rawDeltas: DeltaInsert[] = [{insert: 'hello world'}]
+    expect(h.manager.filterCopyDeltas(FIRST_ID, rawDeltas, 0, 11)).toEqual([{insert: 'hello'}])
+    expect(h.manager.isBlockHiddenInFinal(SECOND_ID)).toBeTrue()
+    expect(h.manager.filterCopySnapshot(h.doc.model.toSnapshot(SECOND_ID)!)).toBeNull()
+    const filteredRoot = h.manager.filterCopySnapshot(h.doc.exportSnapshot())!
+    expect(snapshotText(filteredRoot, FIRST_ID)).toBe('hello')
+    expect((filteredRoot as any).children.map((c: any) => c.id)).toEqual([FIRST_ID])
+    h.manager.destroy()
+    h.yDoc.destroy()
+  })
+
+  it('short-circuits getOverlapConflicts for text-only revisions and indexes concurrent structural conflicts accurately', () => {
+    const peerA = createHarness('a'.repeat(300), 'b')
+    const seed = Y.encodeStateAsUpdate(peerA.yDoc)
+    const peerB = createHarness('', '')
+    Y.applyUpdate(peerB.yDoc, seed)
+    peerB.manager.setActor({actorId: 'author-b'})
+
+    for (let i = 0; i < 60; i += 1) {
+      peerA.manager.startTrackingSession()
+      peerA.manager.insertText(FIRST_ID, i * 2, 'x')
+    }
+    expect(peerA.manager.getOverlapConflicts()).toEqual([])
+
+    const groupA = peerA.manager.recordBlockDeletion([FIRST_ID], ROOT_ID, 'group-del')!
+    const groupB = peerB.manager.recordBoundary('block-merge', ROOT_ID, FIRST_ID, SECOND_ID, 'group-merge')
+    exchange(peerA.yDoc, peerB.yDoc)
+
+    const conflicts = peerA.manager.getOverlapConflicts()
+    expect(conflicts.some(c =>
+      c.revisionIds.includes(groupA) && c.revisionIds.includes(groupB),
+    )).toBeTrue()
+    // Repeated reads reuse cached result safely without mutating internal cache.
+    conflicts[0].blockIds.push('mutated')
+    expect(peerA.manager.getOverlapConflicts()[0].blockIds).not.toContain('mutated')
+
+    peerA.manager.destroy()
+    peerA.yDoc.destroy()
+    peerB.manager.destroy()
+    peerB.yDoc.destroy()
+  })
 })
+
+function createLazyUndoHarness(firstText: string) {
+  const yDoc = new Y.Doc({gc: false})
+  const yBlockMap = yDoc.getMap<YBlock>('blocks')
+  const root = containerYBlock(ROOT_ID, [FIRST_ID])
+  const first = editableYBlock(FIRST_ID, firstText)
+  yDoc.transact(() => {
+    yBlockMap.set(ROOT_ID, root)
+    yBlockMap.set(FIRST_ID, first)
+  })
+  const doc: any = {
+    yDoc,
+    yBlockMap,
+    rootId: ROOT_ID,
+    isInitialized: true,
+    onDestroy: () => undefined,
+    vm: {get: () => undefined},
+    model: {
+      exists: (id: string) => yBlockMap.has(id),
+      getParentId: (id: string) => id === ROOT_ID ? null : ROOT_ID,
+      getChildrenIds: (id: string) => id === ROOT_ID ? [FIRST_ID] : [],
+      toSnapshot: () => exportRoot(yBlockMap),
+    },
+    crud: {
+      undoManager: null,
+      transact: (callback: () => void, origin: unknown = null) => yDoc.transact(callback, origin),
+      deleteBlockById: () => undefined,
+    },
+    exportSnapshot: () => exportRoot(yBlockMap),
+  }
+  const manager = new DocumentRevisionManager(doc)
+  doc.revisions = manager
+  const revisionUndo = new Y.UndoManager([yBlockMap], {
+    captureTimeout: 0,
+    trackedOrigins: new Set([null]),
+  })
+  manager.onRevisionMapAttached(map => revisionUndo.addToScope(map))
+  doc.crud.undoManager = {
+    captureSelectionBeforeChange: () => undefined,
+    stopCapturing: () => revisionUndo.stopCapturing(),
+    addToScope: (type: any) => revisionUndo.addToScope(type),
+  }
+  return {
+    doc,
+    yDoc,
+    manager,
+    text: (id: string) => (yBlockMap.get(id)!.get('children') as unknown as Y.Text).toString(),
+    undo: () => revisionUndo.undo(),
+    redo: () => revisionUndo.redo(),
+    destroy: () => {
+      revisionUndo.destroy()
+      manager.destroy()
+      yDoc.destroy()
+    },
+  }
+}
 
 function createHarness(firstText: string, secondText: string, withActor = true) {
   const yDoc = new Y.Doc({gc: false})

@@ -79,6 +79,17 @@ export interface RevisionBlockPresentation {
   boundaryBefore: 'insert' | 'delete' | 'conflict' | null
 }
 
+const EMPTY_REVISION_IDS: readonly string[] = Object.freeze([])
+const EMPTY_BLOCK_PRESENTATION: RevisionBlockPresentation = Object.freeze({
+  revisionIds: EMPTY_REVISION_IDS as string[],
+  kind: null,
+  state: null,
+  hidden: false,
+  boundaryBefore: null,
+})
+const EMPTY_RESOLVED_REVISIONS: ResolvedRevision[] = []
+const EMPTY_OVERLAP_CONFLICTS: RevisionOverlapConflict[] = []
+
 /**
  * Document-owned revision domain.
  *
@@ -88,9 +99,9 @@ export interface RevisionBlockPresentation {
  * another.
  */
 export class DocumentRevisionManager {
-  readonly yRevisionMap: Y.Map<RevisionRecord>
-  readonly yDecisionMap: Y.Map<RevisionDecision>
-  readonly yMetaMap: Y.Map<unknown>
+  private _yRevisionMap: Y.Map<RevisionRecord> | null = null
+  private _yDecisionMap: Y.Map<RevisionDecision> | null = null
+  private _yMetaMap: Y.Map<unknown> | null = null
 
   readonly mode$ = new BehaviorSubject<RevisionMode>('off')
   readonly viewMode$ = new BehaviorSubject<RevisionViewMode>('markup')
@@ -121,6 +132,16 @@ export class DocumentRevisionManager {
   private readonly revisionsByGroup = new Map<string, Set<string>>()
   private readonly decisionsByRevision = new Map<string, Set<string>>()
   private readonly resolvedByRevision = new Map<string, ResolvedRevision>()
+  private readonly structuralRevisionIds = new Set<string>()
+  private readonly unflushedRecordIds = new Set<string>()
+  private readonly blockPresentationCache = new Map<string, RevisionBlockPresentation>()
+  private readonly revisionMapAttachedListeners = new Set<(map: Y.Map<RevisionRecord>) => void>()
+  private conflictRevisionVersion = 0
+  private cachedConflicts: {
+    version: number
+    structureRevision: number
+    conflicts: RevisionOverlapConflict[]
+  } | null = null
   private readonly attribution: RevisionAttributionAdapter =
     new Yjs13RevisionAttributionAdapter()
   private stateEmitQueued = false
@@ -130,24 +151,141 @@ export class DocumentRevisionManager {
     private readonly doc: CoreBlockCraftDoc,
     config?: RevisionConfig,
   ) {
-    this.yRevisionMap = this.doc.yDoc.getMap<RevisionRecord>(Y_REVISION_MAP_NAME)
-    this.yDecisionMap = this.doc.yDoc.getMap<RevisionDecision>(Y_REVISION_DECISION_MAP_NAME)
-    this.yMetaMap = this.doc.yDoc.getMap(Y_REVISION_META_MAP_NAME)
-
     if (config?.actor) this.setActor(config.actor)
     if (config?.mode) this.setMode(config.mode)
 
-    this.rebuildBlockIndex()
-    this.rebuildGroupIndex()
-    this.rebuildDecisionIndex()
-    this.rebuildResolvedIndex()
-    this.yRevisionMap.observe(this.onRevisionMapChange)
-    this.yDecisionMap.observe(this.onDecisionMapChange)
-    this.yMetaMap.observe(this.onMetaMapChange)
+    const share = this.doc.yDoc.share
+    if (share.has(Y_REVISION_DECISION_MAP_NAME)) this.ensureDecisionMap()
+    if (share.has(Y_REVISION_MAP_NAME)) this.ensureRevisionMap()
+    if (share.has(Y_REVISION_META_MAP_NAME)) this.ensureMetaMap()
+
+    this.doc.yDoc.on('afterTransaction', this.onYDocAfterTransaction)
     this.mode$.subscribe(() => this.queueStateEmit())
     this.viewMode$.subscribe(() => this.queueStateEmit())
     this.doc.onDestroy(() => this.destroy())
     this.emitState()
+  }
+
+  get yRevisionMap(): Y.Map<RevisionRecord> {
+    return this.ensureRevisionMap()
+  }
+
+  get yDecisionMap(): Y.Map<RevisionDecision> {
+    return this.ensureDecisionMap()
+  }
+
+  get yMetaMap(): Y.Map<unknown> {
+    return this.ensureMetaMap()
+  }
+
+  /** @internal Returns the revision map without materializing it on idle documents. */
+  peekRevisionMap(): Y.Map<RevisionRecord> | null {
+    return this._yRevisionMap
+  }
+
+  /** @internal Subscribes to lazy attachment of `bc:revisions` (e.g. for DocUndoManger scope). */
+  onRevisionMapAttached(listener: (map: Y.Map<RevisionRecord>) => void): () => void {
+    if (this.destroyed) return () => undefined
+    if (this._yRevisionMap) {
+      listener(this._yRevisionMap)
+      return () => undefined
+    }
+    this.revisionMapAttachedListeners.add(listener)
+    return () => {
+      this.revisionMapAttachedListeners.delete(listener)
+    }
+  }
+
+  private ensureRevisionMap(): Y.Map<RevisionRecord> {
+    if (this._yRevisionMap) return this._yRevisionMap
+    const map = this.doc.yDoc.getMap<RevisionRecord>(Y_REVISION_MAP_NAME)
+    this._yRevisionMap = map
+    this.rebuildBlockIndex()
+    this.rebuildGroupIndex()
+    this.rebuildResolvedIndex()
+    this.rebuildStructuralIndex()
+    this.blockPresentationCache.clear()
+    this.invalidateConflictCache()
+    if (!this.destroyed) {
+      map.observe(this.onRevisionMapChange)
+    }
+    if (this.revisionMapAttachedListeners.size) {
+      const listeners = [...this.revisionMapAttachedListeners]
+      this.revisionMapAttachedListeners.clear()
+      listeners.forEach(listener => listener(map))
+    }
+    return map
+  }
+
+  private ensureDecisionMap(): Y.Map<RevisionDecision> {
+    if (this._yDecisionMap) return this._yDecisionMap
+    const map = this.doc.yDoc.getMap<RevisionDecision>(Y_REVISION_DECISION_MAP_NAME)
+    this._yDecisionMap = map
+    this.rebuildDecisionIndex()
+    if (this._yRevisionMap) {
+      this.rebuildResolvedIndex()
+      this.blockPresentationCache.clear()
+      this.invalidateConflictCache()
+    }
+    if (!this.destroyed) {
+      map.observe(this.onDecisionMapChange)
+    }
+    return map
+  }
+
+  private ensureMetaMap(): Y.Map<unknown> {
+    if (this._yMetaMap) return this._yMetaMap
+    const map = this.doc.yDoc.getMap(Y_REVISION_META_MAP_NAME)
+    this._yMetaMap = map
+    if (!this.destroyed) {
+      map.observe(this.onMetaMapChange)
+    }
+    return map
+  }
+
+  private readonly onYDocAfterTransaction = () => {
+    if (this.destroyed) return
+    if (this._yRevisionMap && this._yDecisionMap && this._yMetaMap) return
+    const share = this.doc.yDoc.share
+    let attachedDecision = false
+    let attachedRevision = false
+    let attachedMeta = false
+    if (!this._yDecisionMap && share.has(Y_REVISION_DECISION_MAP_NAME)) {
+      this.ensureDecisionMap()
+      attachedDecision = true
+    }
+    if (!this._yRevisionMap && share.has(Y_REVISION_MAP_NAME)) {
+      this.ensureRevisionMap()
+      attachedRevision = true
+    }
+    if (!this._yMetaMap && share.has(Y_REVISION_META_MAP_NAME)) {
+      this.ensureMetaMap()
+      attachedMeta = true
+    }
+    if (!attachedDecision && !attachedRevision && !attachedMeta) return
+    if (attachedRevision || attachedDecision) {
+      const affected = new Set(this.revisionsByBlock.keys())
+      if (affected.size) {
+        this.refreshBlocks(affected)
+        emitRevisionPresentationChange(this, affected)
+      }
+      if (this._yRevisionMap?.size) {
+        this.change$.next({
+          kind: attachedRevision ? 'records' : 'decisions',
+          revisionIds: [...this._yRevisionMap.keys()].sort(),
+          groupIds: [...this.revisionsByGroup.keys()].sort(),
+          conflictsChanged: this.structuralRevisionIds.size > 0,
+        })
+      }
+    } else if (attachedMeta) {
+      this.change$.next({
+        kind: 'meta',
+        revisionIds: [],
+        groupIds: [],
+        conflictsChanged: false,
+      })
+    }
+    this.queueStateEmit()
   }
 
   get mode(): RevisionMode {
@@ -168,12 +306,17 @@ export class DocumentRevisionManager {
   }
 
   hasTextRevisions(blockId: string): boolean {
-    return [...(this.revisionsByBlock.get(blockId) ?? [])].some(id =>
-      this.yRevisionMap.get(id)?.target.kind === 'text')
+    const ids = this.revisionsByBlock.get(blockId)
+    if (!ids?.size || !this._yRevisionMap) return false
+    for (const id of ids) {
+      if (this._yRevisionMap.get(id)?.target.kind === 'text') return true
+    }
+    return false
   }
 
   get epoch(): number {
-    const value = this.yMetaMap.get(REVISION_EPOCH_KEY)
+    if (!this._yMetaMap) return 0
+    const value = this._yMetaMap.get(REVISION_EPOCH_KEY)
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
       ? value
       : 0
@@ -200,6 +343,7 @@ export class DocumentRevisionManager {
       this.assertNoConflicts()
     }
     if (this.viewMode$.value === mode) return
+    this.blockPresentationCache.clear()
     this.viewMode$.next(mode)
     // Only blocks carrying Revision presentation need an inline rebuild. The
     // root owns the view-mode attribute; readonly propagation is handled once
@@ -271,6 +415,7 @@ export class DocumentRevisionManager {
   }
 
   list(query: RevisionListQuery = {}): ResolvedRevision[] {
+    if (!this.resolvedByRevision.size) return []
     const statuses = query.status === undefined
       ? null
       : new Set(Array.isArray(query.status) ? query.status : [query.status])
@@ -441,7 +586,7 @@ export class DocumentRevisionManager {
         target: this.createTextTarget(blockId, index, index + length, 1, -1),
         dependsOn: [...dependsOn],
       }
-      this.yRevisionMap.set(id, record)
+      this.writeRevisionRecord(record)
     }, origin)
     return id
   }
@@ -496,7 +641,7 @@ export class DocumentRevisionManager {
     const mutableInsertionIds = new Set<string>()
     const activeOwnDeletionIds = new Set<string>()
     for (const id of this.revisionsByBlock.get(blockId) ?? []) {
-      const record = this.yRevisionMap.get(id)
+      const record = this._yRevisionMap?.get(id)
       if (!record || record.actor.actorId !== actor.actorId) continue
       const status = this.resolveRecord(record).status
       if (record.kind === 'text-insert' && status === 'pending') {
@@ -565,8 +710,14 @@ export class DocumentRevisionManager {
       ? this.resolveTextGroup('text-delete', blockId, index, end)
       : null
     const createdAt = new Date().toISOString()
+    const structuralDependencies = deletionSegments.length
+      ? this.findStructuralDependencies(blockId)
+      : []
     const records = groupId === null ? [] : deletionSegments.map(segment => {
       const id = generateId()
+      const dependsOn = structuralDependencies.length
+        ? [...new Set([...segment.dependsOn, ...structuralDependencies])].sort()
+        : segment.dependsOn
       return {
         id,
         groupId,
@@ -574,7 +725,7 @@ export class DocumentRevisionManager {
         actor,
         createdAt,
         target: this.createTextTarget(blockId, segment.start, segment.end, 1, -1),
-        dependsOn: segment.dependsOn,
+        dependsOn,
       }
     })
     this.doc.crud.undoManager?.captureSelectionBeforeChange?.()
@@ -582,12 +733,12 @@ export class DocumentRevisionManager {
       // Create stable relative anchors before consuming insert-only fragments.
       // The anchors follow the subsequent Y.Text deletions and resolve to the
       // now-adjacent baseline text at transaction commit.
-      records.forEach(record => this.yRevisionMap.set(record.id, record))
+      records.forEach(record => this.writeRevisionRecord(record))
       for (const segment of [...mutableSegments].reverse()) {
-        const record = this.yRevisionMap.get(segment.revisionId)
+        const record = this._yRevisionMap?.get(segment.revisionId)
         if (!record || record.kind !== 'text-insert') continue
         yText.delete(segment.start, segment.end - segment.start)
-        const remainingRecord = this.yRevisionMap.get(segment.revisionId)
+        const remainingRecord = this._yRevisionMap?.get(segment.revisionId)
         const remainingRange = remainingRecord?.kind === 'text-insert'
           ? this.resolveTextRange(remainingRecord.target as RevisionTextTarget)
           : null
@@ -675,12 +826,14 @@ export class DocumentRevisionManager {
         : this.insertText(blockId, index, text, attributes, origin)
       if (id) ids.push(id)
     }
-    this.doc.crud.transact(() => {
-      ids.forEach(id => {
-        const record = this.yRevisionMap.get(id)
-        if (record) this.yRevisionMap.set(id, {...record, groupId})
-      })
-    }, origin)
+    if (ids.length && this._yRevisionMap) {
+      this.doc.crud.transact(() => {
+        ids.forEach(id => {
+          const record = this._yRevisionMap?.get(id)
+          if (record) this._yRevisionMap!.set(id, {...record, groupId})
+        })
+      }, origin)
+    }
     this.lastGroup = previousGroup
     return ids
   }
@@ -823,7 +976,7 @@ export class DocumentRevisionManager {
   ): string | null {
     if (!this.isTracking || blockIds.length === 0) return null
     const id = generateId()
-    this.yRevisionMap.set(id, {
+    this.writeRevisionRecord({
       id,
       groupId: groupId ?? this.forcedGroupId ?? generateId(),
       kind: 'block-insert',
@@ -846,7 +999,8 @@ export class DocumentRevisionManager {
     if (!this.isTracking || blockIds.length === 0) return null
     const actor = this.requireActor()
     const requestedBlockIds = [...new Set(blockIds)]
-    const activeOwnDeletions = [...this.yRevisionMap.values()]
+    const existingRecords = this._yRevisionMap ? [...this._yRevisionMap.values()] : []
+    const activeOwnDeletions = existingRecords
       .filter(record => {
         if (
           record.kind !== 'block-delete' ||
@@ -870,7 +1024,7 @@ export class DocumentRevisionManager {
       })?.id ?? null
     }
 
-    const ownInsertions = [...this.yRevisionMap.values()].filter(record => {
+    const ownInsertions = existingRecords.filter(record => {
       if (
         record.kind !== 'block-insert' ||
         this.resolveRecord(record).status !== 'pending' ||
@@ -894,7 +1048,7 @@ export class DocumentRevisionManager {
         if (!remainingBlockIds.length) {
           this.removeRevisionAndDecisions(insertion.id)
         } else {
-          this.yRevisionMap.set(insertion.id, {
+          this.ensureRevisionMap().set(insertion.id, {
             ...insertion,
             target: {...insertion.target, blockIds: remainingBlockIds},
           })
@@ -903,7 +1057,7 @@ export class DocumentRevisionManager {
       return ownInsertions[0].id
     }
     const id = generateId()
-    this.yRevisionMap.set(id, {
+    this.writeRevisionRecord({
       id,
       groupId: groupId ?? this.forcedGroupId ?? generateId(),
       kind: 'block-delete',
@@ -929,7 +1083,7 @@ export class DocumentRevisionManager {
       leftBlockId,
       rightBlockId,
     }
-    this.yRevisionMap.set(id, {
+    this.writeRevisionRecord({
       id,
       groupId: groupId ?? this.forcedGroupId ?? generateId(),
       kind,
@@ -941,19 +1095,196 @@ export class DocumentRevisionManager {
     return id
   }
 
+  /**
+   * @internal Captures text revisions on `sourceBlockId` around `offset` before
+   * canonical text is split, returning a migration callback that splits crossing
+   * revisions and moves tail revisions onto `targetBlockId` in the same transaction.
+   */
+  prepareBlockSplitTextRevisions(
+    sourceBlockId: string,
+    offset: number,
+  ): ((targetBlockId: string) => void) | null {
+    const ids = this.revisionsByBlock.get(sourceBlockId)
+    if (!ids?.size || !this._yRevisionMap) return null
+    const captured: Array<{record: RevisionRecord; start: number; end: number}> = []
+    for (const id of ids) {
+      const record = this._yRevisionMap.get(id)
+      if (!record || record.target.kind !== 'text') continue
+      const range = this.resolveTextRange(record.target)
+      if (!range || range.end <= offset) continue
+      captured.push({record: cloneRecord(record), start: range.start, end: range.end})
+    }
+    if (!captured.length) return null
+
+    return (targetBlockId: string) => {
+      const revisionMap = this.ensureRevisionMap()
+      const splitTailIdMap = new Map<string, string>()
+      for (const item of captured) {
+        if (item.start < offset && item.end > offset) {
+          splitTailIdMap.set(item.record.id, generateId())
+        }
+      }
+
+      for (const item of captured) {
+        const current = revisionMap.get(item.record.id) ?? item.record
+        if (item.start < offset && item.end > offset) {
+          this.writeRevisionRecord({
+            ...current,
+            target: this.createTextTarget(sourceBlockId, item.start, offset, 1, -1),
+          })
+          const tailId = splitTailIdMap.get(item.record.id)!
+          const tailRecord: RevisionRecord = {
+            ...cloneRecord(current),
+            id: tailId,
+            target: this.createTextTarget(targetBlockId, 0, item.end - offset, 1, -1),
+            dependsOn: current.dependsOn.map(dep => splitTailIdMap.get(dep) ?? dep),
+          }
+          this.writeRevisionRecord(tailRecord)
+          if (this._yDecisionMap?.size) {
+            const legacyDecisionIds = this.decisionsByRevision.get(current.id)
+            if (legacyDecisionIds?.size) {
+              const idMap = new Map<string, string>()
+              const existingDecisions: RevisionDecision[] = []
+              for (const decisionId of legacyDecisionIds) {
+                const decision = this._yDecisionMap.get(decisionId)
+                if (decision) {
+                  idMap.set(decision.id, generateId())
+                  existingDecisions.push(decision)
+                }
+              }
+              for (const decision of existingDecisions) {
+                const clonedId = idMap.get(decision.id)!
+                this._yDecisionMap.set(clonedId, {
+                  ...cloneDecision(decision),
+                  id: clonedId,
+                  revisionId: tailId,
+                  supersedes: decision.supersedes.map(sup => idMap.get(sup) ?? sup),
+                })
+              }
+            }
+          }
+        } else {
+          this.writeRevisionRecord({
+            ...current,
+            target: this.createTextTarget(
+              targetBlockId,
+              item.start - offset,
+              item.end - offset,
+              1,
+              -1,
+            ),
+            dependsOn: current.dependsOn.map(dep => splitTailIdMap.get(dep) ?? dep),
+          })
+        }
+      }
+    }
+  }
+
+  /** @internal Returns true if a block should be excluded from final/clean copies. */
+  isBlockHiddenInFinal(blockId: string): boolean {
+    if (!this._yRevisionMap?.size) return false
+    const ids = this.revisionsByBlock.get(blockId)
+    if (!ids?.size) return false
+    for (const id of ids) {
+      const record = this.getResolvedRecord(id)
+      if (!record || record.target.kind !== 'block') continue
+      if (record.kind === 'block-insert' && record.status === 'rejected') return true
+      if (record.kind === 'block-delete' && record.status !== 'rejected') return true
+    }
+    return false
+  }
+
+  /** @internal Filters pending-deleted / rejected text ranges from a copied slice. */
+  filterCopyDeltas(
+    blockId: string,
+    raw: readonly DeltaInsert[],
+    sliceStart = 0,
+    sliceEnd = deltaLength(raw),
+  ): DeltaInsert[] {
+    if (sliceEnd <= sliceStart) return []
+    const ids = this.revisionsByBlock.get(blockId)
+    if (!ids?.size || !this._yRevisionMap) {
+      return sliceDeltas(raw, sliceStart, sliceEnd)
+    }
+    const hiddenRanges = this.getHiddenTextRangesInFinal(blockId)
+    if (!hiddenRanges.length) {
+      return sliceDeltas(raw, sliceStart, sliceEnd)
+    }
+    const sliced = sliceDeltas(raw, sliceStart, sliceEnd)
+    const localHidden: Array<{start: number; end: number}> = []
+    for (const range of hiddenRanges) {
+      const start = Math.max(sliceStart, range.start)
+      const end = Math.min(sliceEnd, range.end)
+      if (end > start) {
+        localHidden.push({start: start - sliceStart, end: end - sliceStart})
+      }
+    }
+    if (!localHidden.length) return sliced
+    return removeDeltaRanges(sliced, mergeRanges(localHidden))
+  }
+
+  /** @internal Recursively strips hidden blocks and pending-deleted text from a copied snapshot. */
+  filterCopySnapshot(snapshot: IBlockSnapshot): IBlockSnapshot | null {
+    if (!this._yRevisionMap?.size) return snapshot
+    if (this.isBlockHiddenInFinal(snapshot.id)) return null
+    if (snapshot.nodeType === BlockNodeType.editable) {
+      const hiddenRanges = this.getHiddenTextRangesInFinal(snapshot.id)
+      if (!hiddenRanges.length) return snapshot
+      return {
+        ...snapshot,
+        children: removeDeltaRanges(snapshot.children, hiddenRanges),
+      }
+    }
+    if (snapshot.nodeType === BlockNodeType.block || snapshot.nodeType === BlockNodeType.root) {
+      let changed = false
+      const nextChildren: IBlockSnapshot[] = []
+      for (const child of snapshot.children) {
+        const filtered = this.filterCopySnapshot(child)
+        if (!filtered) {
+          changed = true
+          continue
+        }
+        if (filtered !== child) changed = true
+        nextChildren.push(filtered)
+      }
+      return changed ? {...snapshot, children: nextChildren} : snapshot
+    }
+    return snapshot
+  }
+
+  private getHiddenTextRangesInFinal(blockId: string): Array<{start: number; end: number}> {
+    const ids = this.revisionsByBlock.get(blockId)
+    if (!ids?.size || !this._yRevisionMap) return []
+    const lookup = this.createResolvedLookup()
+    const ranges: Array<{start: number; end: number}> = []
+    for (const id of ids) {
+      const record = this.getResolvedRecord(id)
+      if (!record || record.target.kind !== 'text') continue
+      const hide =
+        hasRejectedInsertionAncestor(record, lookup) ||
+        (record.kind === 'text-insert' && record.status === 'rejected') ||
+        (record.kind === 'text-delete' && record.status !== 'rejected')
+      if (!hide) continue
+      const range = this.resolveTextRange(record.target)
+      if (range && range.end > range.start) ranges.push(range)
+    }
+    return ranges.length ? mergeRanges(ranges) : []
+  }
+
   projectInlineDeltas(blockId: string, raw: readonly DeltaInsert[]): DeltaInsert[] {
     const ids = this.revisionsByBlock.get(blockId)
-    if (!ids?.size) return raw.map(cloneDelta)
-    const ranges = [...ids]
-      .map(id => this.yRevisionMap.get(id))
-      .filter((record): record is RevisionRecord => !!record && record.target.kind === 'text')
-      .map(record => {
-        const range = this.resolveTextRange(record.target as RevisionTextTarget)
-        return range ? {...range, revision: this.resolveRecord(record)} : null
-      })
-      .filter((range): range is TextRange => !!range && range.end > range.start)
+    if (!ids?.size || !this._yRevisionMap) return raw as DeltaInsert[]
+    const ranges: TextRange[] = []
+    for (const id of ids) {
+      const record = this._yRevisionMap.get(id)
+      if (!record || record.target.kind !== 'text') continue
+      const range = this.resolveTextRange(record.target)
+      if (!range || range.end <= range.start) continue
+      const resolved = this.resolvedByRevision.get(id) ?? this.resolveRecord(record)
+      ranges.push({...range, revision: resolved})
+    }
     const total = deltaLength(raw)
-    if (!ranges.length || total === 0) return raw.map(cloneDelta)
+    if (!ranges.length || total === 0) return raw as DeltaInsert[]
 
     const boundaries = new Set<number>([0, total])
     ranges.forEach(range => {
@@ -961,7 +1292,7 @@ export class DocumentRevisionManager {
       boundaries.add(clamp(range.end, 0, total))
     })
     const points = [...boundaries].sort((a, b) => a - b)
-    const resolvedById = new Map(this.list().map(record => [record.id, record]))
+    const resolvedLookup = this.createResolvedLookup()
     const out: DeltaInsert[] = []
     for (let index = 0; index < points.length - 1; index += 1) {
       const start = points[index]
@@ -972,7 +1303,7 @@ export class DocumentRevisionManager {
         .map(range => range.revision)
       const presentation = resolveInlinePresentation(
         covering,
-        resolvedById,
+        resolvedLookup,
         this.viewMode,
       )
       for (const op of sliceDeltas(raw, start, end)) {
@@ -988,19 +1319,23 @@ export class DocumentRevisionManager {
   }
 
   getBlockPresentation(blockId: string): RevisionBlockPresentation {
-    const records = [...(this.revisionsByBlock.get(blockId) ?? [])]
-      .map(id => this.yRevisionMap.get(id))
-      .filter((record): record is RevisionRecord => !!record)
-      .map(record => this.resolveRecord(record))
-    const marked = records.filter(record =>
-      record.status === 'pending' || record.status === 'conflict')
-    const markedIds = new Set(marked.map(record => record.id))
-    const blockMarkers: ResolvedRevision[] = []
+    if (!this.revisionsByBlock.size || !this._yRevisionMap) {
+      return EMPTY_BLOCK_PRESENTATION
+    }
+    const ids = this.revisionsByBlock.get(blockId)
+    if (!ids?.size) return EMPTY_BLOCK_PRESENTATION
+    const cached = this.blockPresentationCache.get(blockId)
+    if (cached) return cached
+
+    const blockMarkerIds: string[] = []
     let hidden = false
     let kind: RevisionBlockPresentation['kind'] = null
     let state: RevisionStatus | null = null
     let boundaryBefore: RevisionBlockPresentation['boundaryBefore'] = null
-    for (const record of records) {
+
+    for (const id of ids) {
+      const record = this.getResolvedRecord(id)
+      if (!record) continue
       if (record.target.kind === 'block') {
         if (record.kind === 'block-insert') {
           hidden ||= record.status === 'rejected'
@@ -1009,62 +1344,145 @@ export class DocumentRevisionManager {
             (this.viewMode === 'final' && record.status === 'pending')
         }
       }
-      if (!markedIds.has(record.id)) continue
+      if (record.status !== 'pending' && record.status !== 'conflict') continue
       if (record.target.kind === 'block') {
-        blockMarkers.push(record)
+        blockMarkerIds.push(record.id)
         kind = record.kind === 'block-insert' ? 'insert' : 'delete'
         state = mergeStatus(state, record.status)
       } else if (
         record.target.kind === 'boundary' &&
         record.target.rightBlockId === blockId
       ) {
-        blockMarkers.push(record)
+        blockMarkerIds.push(record.id)
         const pendingKind = record.kind === 'block-split' ? 'insert' : 'delete'
         boundaryBefore = record.status === 'conflict' ? 'conflict' : pendingKind
         state = mergeStatus(state, record.status)
       }
     }
-    return {
-      // Text Revision IDs belong only to the exact projected inline Delta
-      // ranges. Putting them on the block host makes every click in the
-      // paragraph look like a click on the changed text.
-      revisionIds: blockMarkers.map(record => record.id).sort(),
-      kind,
-      state,
-      hidden,
-      boundaryBefore,
-    }
+
+    const presentation: RevisionBlockPresentation =
+      !blockMarkerIds.length && !hidden && !kind && !state && !boundaryBefore
+        ? EMPTY_BLOCK_PRESENTATION
+        : {
+            // Text Revision IDs belong only to the exact projected inline Delta
+            // ranges. Putting them on the block host makes every click in the
+            // paragraph look like a click on the changed text.
+            revisionIds: blockMarkerIds.sort(),
+            kind,
+            state,
+            hidden,
+            boundaryBefore,
+          }
+    this.blockPresentationCache.set(blockId, presentation)
+    return presentation
   }
 
   getOverlapConflicts(): RevisionOverlapConflict[] {
-    const active = this.list().filter(record => record.status !== 'rejected')
-    const conflicts = new Map<string, RevisionOverlapConflict>()
-    for (let i = 0; i < active.length; i += 1) {
-      for (let j = i + 1; j < active.length; j += 1) {
-        const left = active[i]
-        const right = active[j]
-        if (left.groupId === right.groupId) continue
-        if (left.dependsOn.includes(right.id) || right.dependsOn.includes(left.id)) continue
-        if (!isStructural(left) && !isStructural(right)) continue
-        const blockIds = intersectAffectedBlocks(
-          affectedBlockIds(left, this.doc),
-          affectedBlockIds(right, this.doc),
-        )
-        if (!blockIds.length) continue
-        const revisionIds = [left.id, right.id].sort()
-        const id = `structure:${revisionIds.join(':')}`
-        conflicts.set(id, {
-          id,
-          revisionIds,
-          blockIds,
-          kind: 'structure-overlap',
-        })
+    if (!this.structuralRevisionIds.size) return []
+    const structureRevision = typeof this.doc.model?.structureRevision === 'number'
+      ? this.doc.model.structureRevision
+      : null
+    if (
+      structureRevision !== null &&
+      this.cachedConflicts &&
+      this.cachedConflicts.version === this.conflictRevisionVersion &&
+      this.cachedConflicts.structureRevision === structureRevision
+    ) {
+      return this.cachedConflicts.conflicts.map(cloneOverlapConflict)
+    }
+
+    const activeStructural: ResolvedRevision[] = []
+    for (const id of this.structuralRevisionIds) {
+      const record = this.getResolvedRecord(id)
+      if (record && record.status !== 'rejected') activeStructural.push(record)
+    }
+    if (!activeStructural.length) {
+      if (structureRevision !== null) {
+        this.cachedConflicts = {
+          version: this.conflictRevisionVersion,
+          structureRevision,
+          conflicts: [],
+        }
+      }
+      return []
+    }
+
+    const affectedById = new Map<string, Set<string>>()
+    const structuralByBlock = new Map<string, ResolvedRevision[]>()
+    for (const record of activeStructural) {
+      const affected = affectedBlockIds(record, this.doc)
+      affectedById.set(record.id, affected)
+      for (const blockId of affected) {
+        let list = structuralByBlock.get(blockId)
+        if (!list) {
+          list = []
+          structuralByBlock.set(blockId, list)
+        }
+        list.push(record)
       }
     }
-    return [...conflicts.values()].sort((a, b) => a.id.localeCompare(b.id))
+
+    const conflicts = new Map<string, RevisionOverlapConflict>()
+    const checkedPairs = new Set<string>()
+    const comparePair = (left: ResolvedRevision, right: ResolvedRevision) => {
+      if (left.id === right.id || left.groupId === right.groupId) return
+      const pairKey = left.id < right.id ? `${left.id}:${right.id}` : `${right.id}:${left.id}`
+      if (checkedPairs.has(pairKey)) return
+      checkedPairs.add(pairKey)
+      if (left.dependsOn.includes(right.id) || right.dependsOn.includes(left.id)) return
+      const leftAffected = affectedById.get(left.id) ?? affectedBlockIds(left, this.doc)
+      const rightAffected = affectedById.get(right.id) ?? affectedBlockIds(right, this.doc)
+      const blockIds = intersectAffectedBlocks(leftAffected, rightAffected)
+      if (!blockIds.length) return
+      const revisionIds = left.id < right.id ? [left.id, right.id] : [right.id, left.id]
+      const id = `structure:${revisionIds.join(':')}`
+      conflicts.set(id, {
+        id,
+        revisionIds,
+        blockIds,
+        kind: 'structure-overlap',
+      })
+    }
+
+    for (const structural of activeStructural) {
+      const affected = affectedById.get(structural.id)!
+      for (const blockId of affected) {
+        const peerStructurals = structuralByBlock.get(blockId)
+        if (peerStructurals) {
+          for (const other of peerStructurals) {
+            comparePair(structural, other)
+          }
+        }
+        const blockRevisions = this.revisionsByBlock.get(blockId)
+        if (blockRevisions) {
+          for (const revId of blockRevisions) {
+            if (revId === structural.id || this.structuralRevisionIds.has(revId)) continue
+            const other = this.getResolvedRecord(revId)
+            if (other && other.status !== 'rejected') {
+              comparePair(structural, other)
+            }
+          }
+        }
+      }
+    }
+
+    const result = [...conflicts.values()].sort((a, b) => a.id.localeCompare(b.id))
+    if (structureRevision !== null) {
+      this.cachedConflicts = {
+        version: this.conflictRevisionVersion,
+        structureRevision,
+        conflicts: result,
+      }
+    }
+    return result.map(cloneOverlapConflict)
   }
 
   projectFinalSnapshot(): IBlockSnapshot {
+    if (!this._yRevisionMap?.size && !this._yDecisionMap?.size) {
+      const exported = this.doc.exportSnapshot()
+      if (!exported) throw new RevisionCheckpointError('文档尚未初始化')
+      return exported
+    }
     this.assertNoConflicts()
     const exported = this.doc.exportSnapshot()
     if (!exported) throw new RevisionCheckpointError('文档尚未初始化')
@@ -1103,12 +1521,16 @@ export class DocumentRevisionManager {
     }
     filterSnapshotBlocks(root, removeBlocks)
 
+    const boundaryMerges: RevisionBoundaryTarget[] = []
     for (const record of resolved) {
       if (record.target.kind !== 'boundary') continue
       const shouldMerge =
         (record.kind === 'block-split' && record.status === 'rejected') ||
         (record.kind === 'block-merge' && record.status !== 'rejected')
-      if (shouldMerge) mergeSnapshotBoundary(root, record.target)
+      if (shouldMerge) boundaryMerges.push(record.target)
+    }
+    if (boundaryMerges.length) {
+      mergeSnapshotBoundaries(root, boundaryMerges)
     }
     return root
   }
@@ -1117,16 +1539,21 @@ export class DocumentRevisionManager {
     const root = this.doc.exportSnapshot()
     if (!root) throw new RevisionCheckpointError('文档尚未初始化')
     const revisions: RevisionSnapshotRecord[] = []
-    for (const record of this.yRevisionMap.values()) {
-      const target = this.serializeTarget(record.target)
-      if (!target) continue
-      revisions.push({...cloneRecord(record), target})
+    if (this._yRevisionMap?.size) {
+      for (const record of this._yRevisionMap.values()) {
+        const target = this.serializeTarget(record.target)
+        if (!target) continue
+        revisions.push({...cloneRecord(record), target})
+      }
     }
+    const decisions = this._yDecisionMap?.size
+      ? [...this._yDecisionMap.values()].map(cloneDecision).sort(compareDecision)
+      : []
     return {
       version: 1,
       root,
       revisions: revisions.sort(compareRevision),
-      decisions: [...this.yDecisionMap.values()].map(cloneDecision).sort(compareDecision),
+      decisions,
       revisionEpoch: this.epoch,
     }
   }
@@ -1136,21 +1563,37 @@ export class DocumentRevisionManager {
     if (snapshot.version !== 1) {
       throw new RevisionCheckpointError(`不支持的 BlockCraftDocumentSnapshot 版本：${snapshot.version}`)
     }
+    const nextEpoch = normalizeEpoch(snapshot.revisionEpoch)
+    const hasIncoming =
+      snapshot.revisions.length > 0 ||
+      snapshot.decisions.length > 0 ||
+      nextEpoch > 0
+    const hasExisting =
+      !!this._yRevisionMap?.size ||
+      !!this._yDecisionMap?.size ||
+      !!this._yMetaMap?.has(REVISION_EPOCH_KEY)
+    if (!hasIncoming && !hasExisting) return
+
     this.runWithoutTracking(() => {
       this.doc.yDoc.transact(() => {
-        this.yRevisionMap.clear()
-        this.yDecisionMap.clear()
-        const nextEpoch = normalizeEpoch(snapshot.revisionEpoch)
-        if (nextEpoch > 0 || this.yMetaMap.has(REVISION_EPOCH_KEY)) {
-          this.yMetaMap.set(REVISION_EPOCH_KEY, nextEpoch)
+        if (this._yRevisionMap) this._yRevisionMap.clear()
+        if (this._yDecisionMap) this._yDecisionMap.clear()
+        if (nextEpoch > 0 || this._yMetaMap?.has(REVISION_EPOCH_KEY)) {
+          this.ensureMetaMap().set(REVISION_EPOCH_KEY, nextEpoch)
         }
-        for (const record of snapshot.revisions) {
-          const target = this.deserializeTarget(record.target, record.kind)
-          if (!target) continue
-          this.yRevisionMap.set(record.id, {...cloneRecord(record as RevisionRecord), target})
+        if (snapshot.revisions.length) {
+          const revisionMap = this.ensureRevisionMap()
+          for (const record of snapshot.revisions) {
+            const target = this.deserializeTarget(record.target, record.kind)
+            if (!target) continue
+            revisionMap.set(record.id, {...cloneRecord(record as RevisionRecord), target})
+          }
         }
-        snapshot.decisions.forEach(decision =>
-          this.yDecisionMap.set(decision.id, cloneDecision(decision)))
+        if (snapshot.decisions.length) {
+          const decisionMap = this.ensureDecisionMap()
+          snapshot.decisions.forEach(decision =>
+            decisionMap.set(decision.id, cloneDecision(decision)))
+        }
       }, ORIGIN_NO_RECORD)
     })
   }
@@ -1207,6 +1650,12 @@ export class DocumentRevisionManager {
       }
     }
 
+    const orderedBoundaryMerges = this.prepareBoundaryMerges(
+      boundaries.filter(item => item.merge).map(item => item.target),
+      blockDeletes,
+    )
+    const allResolvedIds = new Set(resolved.map(record => record.id))
+
     this.runWithoutTracking(() => {
       this.doc.crud.transact(() => {
         for (const [blockId, ranges] of textDeletes) {
@@ -1216,16 +1665,16 @@ export class DocumentRevisionManager {
             yText.delete(range.start, range.end - range.start)
           }
         }
-        boundaries.filter(item => item.merge).forEach(item =>
-          this.materializeBoundaryMerge(item.target))
         for (const blockId of [...blockDeletes]) {
           if (this.doc.model.exists(blockId)) this.doc.crud.deleteBlockById(blockId)
         }
-        this.yRevisionMap.clear()
-        this.yDecisionMap.clear()
-        this.yMetaMap.set(REVISION_EPOCH_KEY, this.epoch + 1)
+        this.materializeBoundaryMerges(orderedBoundaryMerges, allResolvedIds)
+        this._yRevisionMap?.clear()
+        this._yDecisionMap?.clear()
+        this.ensureMetaMap().set(REVISION_EPOCH_KEY, this.epoch + 1)
       }, ORIGIN_NO_RECORD)
     })
+    this.doc.crud.undoManager?.clearHistory?.()
     this.startTrackingSession()
     return this.exportDocumentSnapshot()
   }
@@ -1245,9 +1694,19 @@ export class DocumentRevisionManager {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
-    this.yRevisionMap.unobserve(this.onRevisionMapChange)
-    this.yDecisionMap.unobserve(this.onDecisionMapChange)
-    this.yMetaMap.unobserve(this.onMetaMapChange)
+    this.doc.yDoc?.off?.('afterTransaction', this.onYDocAfterTransaction)
+    this._yRevisionMap?.unobserve(this.onRevisionMapChange)
+    this._yDecisionMap?.unobserve(this.onDecisionMapChange)
+    this._yMetaMap?.unobserve(this.onMetaMapChange)
+    this.revisionMapAttachedListeners.clear()
+    this.blockPresentationCache.clear()
+    this.cachedConflicts = null
+    this.structuralRevisionIds.clear()
+    this.unflushedRecordIds.clear()
+    this.revisionsByBlock.clear()
+    this.revisionsByGroup.clear()
+    this.decisionsByRevision.clear()
+    this.resolvedByRevision.clear()
     this.mode$.complete()
     this.viewMode$.complete()
     this.state$.complete()
@@ -1255,6 +1714,7 @@ export class DocumentRevisionManager {
   }
 
   private readonly onRevisionMapChange = (event: Y.YMapEvent<RevisionRecord>) => {
+    this.unflushedRecordIds.clear()
     const affected = new Set<string>()
     const revisionIds = new Set<string>()
     const groupIds = new Set<string>()
@@ -1262,11 +1722,12 @@ export class DocumentRevisionManager {
     for (const key of event.keysChanged) {
       const change = event.changes.keys.get(key)
       const previous = change?.oldValue as RevisionRecord | undefined
-      const next = this.yRevisionMap.get(key)
+      const next = this._yRevisionMap?.get(key)
       if (previous) {
         revisionIds.add(previous.id)
         groupIds.add(previous.groupId)
         conflictsChanged ||= isStructural(previous)
+        this.structuralRevisionIds.delete(previous.id)
         this.resolvedByRevision.delete(previous.id)
         this.revisionsByGroup.get(previous.groupId)?.delete(previous.id)
         if (!this.revisionsByGroup.get(previous.groupId)?.size) {
@@ -1280,7 +1741,10 @@ export class DocumentRevisionManager {
       if (next) {
         revisionIds.add(next.id)
         groupIds.add(next.groupId)
-        conflictsChanged ||= isStructural(next)
+        if (isStructural(next)) {
+          conflictsChanged = true
+          this.structuralRevisionIds.add(next.id)
+        }
         this.resolvedByRevision.set(next.id, this.resolveRecord(next))
         const groupRevisionIds = this.revisionsByGroup.get(next.groupId) ?? new Set<string>()
         groupRevisionIds.add(next.id)
@@ -1293,6 +1757,8 @@ export class DocumentRevisionManager {
         })
       }
     }
+    affected.forEach(blockId => this.blockPresentationCache.delete(blockId))
+    this.invalidateConflictCache()
     this.refreshBlocks(affected)
     emitRevisionPresentationChange(this, affected)
     this.change$.next({
@@ -1311,9 +1777,11 @@ export class DocumentRevisionManager {
     let conflictsChanged = false
     for (const key of event.keysChanged) {
       const previous = event.changes.keys.get(key)?.oldValue as RevisionDecision | undefined
-      const next = this.yDecisionMap.get(key)
+      const next = this._yDecisionMap?.get(key)
       if (previous) {
-        this.decisionsByRevision.get(previous.revisionId)?.delete(previous.id)
+        const prevIds = this.decisionsByRevision.get(previous.revisionId)
+        prevIds?.delete(previous.id)
+        if (prevIds && !prevIds.size) this.decisionsByRevision.delete(previous.revisionId)
       }
       if (next) {
         const ids = this.decisionsByRevision.get(next.revisionId) ?? new Set<string>()
@@ -1323,7 +1791,7 @@ export class DocumentRevisionManager {
       const revisionId = next?.revisionId ?? previous?.revisionId
       if (!revisionId) continue
       revisionIds.add(revisionId)
-      const record = this.yRevisionMap.get(revisionId)
+      const record = this._yRevisionMap?.get(revisionId)
       if (record) {
         groupIds.add(record.groupId)
         conflictsChanged ||= isStructural(record)
@@ -1331,6 +1799,8 @@ export class DocumentRevisionManager {
         revisionBlockIds(record).forEach(id => affected.add(id))
       }
     }
+    affected.forEach(blockId => this.blockPresentationCache.delete(blockId))
+    this.invalidateConflictCache()
     this.refreshBlocks(affected)
     emitRevisionPresentationChange(this, affected)
     this.change$.next({
@@ -1370,7 +1840,7 @@ export class DocumentRevisionManager {
     const actor = this.requireActor()
     const byRevisionId = new Map<string, RevisionFinalizeEntry>()
     entries.forEach(entry => {
-      const current = this.yRevisionMap.get(entry.revision.id)
+      const current = this._yRevisionMap?.get(entry.revision.id)
       if (!current) throw new RevisionNotFoundError(`修订不存在：${entry.revision.id}`)
       byRevisionId.set(entry.revision.id, {
         revision: this.resolveRecord(current),
@@ -1430,6 +1900,8 @@ export class DocumentRevisionManager {
       if (removesBlocks) revision.target.blockIds.forEach(id => blockDeletes.add(id))
     })
 
+    const orderedBoundaryMerges = this.prepareBoundaryMerges(boundaryMerges, blockDeletes)
+
     const undoManager = this.doc.crud.undoManager
     undoManager?.captureSelectionBeforeChange?.()
     undoManager?.stopCapturing?.()
@@ -1444,11 +1916,10 @@ export class DocumentRevisionManager {
               yText.delete(range.start, range.end - range.start)
             }
           }
-          boundaryMerges.forEach(target =>
-            this.materializeBoundaryMergePreservingTextRevisions(target, plannedIds))
           for (const blockId of blockDeletes) {
             if (this.doc.model.exists(blockId)) this.doc.crud.deleteBlockById(blockId)
           }
+          this.materializeBoundaryMerges(orderedBoundaryMerges, plannedIds)
           this.removeRevisionsAndDecisions(plannedIds)
           this.pruneConsumedRevisionReferences()
         })
@@ -1478,9 +1949,13 @@ export class DocumentRevisionManager {
   }
 
   private activeDecisions(revisionId: string): RevisionDecision[] {
-    const decisions = [...(this.decisionsByRevision.get(revisionId) ?? [])]
-      .map(id => this.yDecisionMap.get(id))
+    if (!this._yDecisionMap) return []
+    const ids = this.decisionsByRevision.get(revisionId)
+    if (!ids?.size) return []
+    const decisions = [...ids]
+      .map(id => this._yDecisionMap!.get(id))
       .filter((decision): decision is RevisionDecision => !!decision)
+    if (!decisions.length) return []
     const superseded = new Set(decisions.flatMap(decision => decision.supersedes))
     return decisions.filter(decision => !superseded.has(decision.id)).sort(compareDecision)
   }
@@ -1529,13 +2004,47 @@ export class DocumentRevisionManager {
       : null
   }
 
+  private writeRevisionRecord(record: RevisionRecord): void {
+    this.unflushedRecordIds.add(record.id)
+    this.ensureRevisionMap().set(record.id, record)
+  }
+
+  private findStructuralDependencies(blockId: string): string[] {
+    if (!this.structuralRevisionIds.size && !this.unflushedRecordIds.size) return []
+    if (!this._yRevisionMap) return []
+    const dependencies = new Set<string>()
+    const ancestorIds = new Set<string>()
+    let current: string | null = blockId
+    while (current) {
+      ancestorIds.add(current)
+      this.revisionsByBlock.get(current)?.forEach(id => {
+        if (!this.structuralRevisionIds.has(id)) return
+        const record = this.getResolvedRecord(id)
+        if (record && record.status !== 'rejected') dependencies.add(id)
+      })
+      current = this.doc.model?.getParentId(current) ?? null
+    }
+    if (this.unflushedRecordIds.size) {
+      for (const id of this.unflushedRecordIds) {
+        const record = this._yRevisionMap.get(id)
+        if (!record || !isStructural(record)) continue
+        if (revisionBlockIds(record).some(targetBlockId => ancestorIds.has(targetBlockId))) {
+          if (this.resolveRecord(record).status !== 'rejected') dependencies.add(id)
+        }
+      }
+    }
+    return [...dependencies].sort()
+  }
+
   private findTextDependencies(blockId: string, start: number, end: number): string[] {
-    return this.getTextDependencyRanges(blockId)
+    const textDeps = this.getTextDependencyRanges(blockId)
       .filter(range => start === end
         ? range.start < start && range.end > start
         : range.start < end && range.end > start)
       .map(range => range.revisionId)
-      .sort()
+    const structuralDeps = this.findStructuralDependencies(blockId)
+    if (!structuralDeps.length) return textDeps.sort()
+    return [...new Set([...textDeps, ...structuralDeps])].sort()
   }
 
   private findTextDependenciesCoveringRange(
@@ -1543,10 +2052,12 @@ export class DocumentRevisionManager {
     start: number,
     end: number,
   ): string[] {
-    return this.getTextDependencyRanges(blockId)
+    const textDeps = this.getTextDependencyRanges(blockId)
       .filter(range => range.start <= start && range.end >= end)
       .map(range => range.revisionId)
-      .sort()
+    const structuralDeps = this.findStructuralDependencies(blockId)
+    if (!structuralDeps.length) return textDeps.sort()
+    return [...new Set([...textDeps, ...structuralDeps])].sort()
   }
 
   private insertReplacementContent(
@@ -1567,8 +2078,10 @@ export class DocumentRevisionManager {
   }
 
   private getTextDependencyRanges(blockId: string): TextDependencyRange[] {
-    return [...(this.revisionsByBlock.get(blockId) ?? [])]
-      .map(id => this.yRevisionMap.get(id))
+    const ids = this.revisionsByBlock.get(blockId)
+    if (!ids?.size || !this._yRevisionMap) return []
+    return [...ids]
+      .map(id => this._yRevisionMap!.get(id))
       .filter((record): record is RevisionRecord =>
         !!record && record.target.kind === 'text')
       .filter(record => this.resolveRecord(record).status !== 'rejected')
@@ -1633,13 +2146,24 @@ export class DocumentRevisionManager {
 
   private findBlockDependencies(blockIds: readonly string[]): string[] {
     const dependencies = new Set<string>()
+    const ancestorIds = new Set<string>()
     blockIds.forEach(blockId => {
       let current: string | null = blockId
       while (current) {
+        ancestorIds.add(current)
         this.revisionsByBlock.get(current)?.forEach(id => dependencies.add(id))
         current = this.doc.model?.getParentId(current) ?? null
       }
     })
+    if (this.unflushedRecordIds.size && this._yRevisionMap) {
+      for (const id of this.unflushedRecordIds) {
+        const record = this._yRevisionMap.get(id)
+        if (!record) continue
+        if (revisionBlockIds(record).some(targetBlockId => ancestorIds.has(targetBlockId))) {
+          dependencies.add(id)
+        }
+      }
+    }
     return [...dependencies].sort()
   }
 
@@ -1649,9 +2173,11 @@ export class DocumentRevisionManager {
     end: number,
     options: {allowCoveringDependencies?: boolean} = {},
   ): ResolvedRevision | null {
+    const ids = this.revisionsByBlock.get(blockId)
+    if (!ids?.size || !this._yRevisionMap) return null
     const actorId = this.requireActor().actorId
-    const candidates = [...(this.revisionsByBlock.get(blockId) ?? [])]
-      .map(id => this.yRevisionMap.get(id))
+    const candidates = [...ids]
+      .map(id => this._yRevisionMap!.get(id))
       .filter((record): record is RevisionRecord => !!record && record.kind === 'text-insert')
       .map(record => this.resolveRecord(record))
       .filter(record => record.status === 'pending' && record.actor.actorId === actorId)
@@ -1713,9 +2239,14 @@ export class DocumentRevisionManager {
   }
 
   private removeRevisionsAndDecisions(revisionIds: ReadonlySet<string>): void {
-    revisionIds.forEach(id => this.yRevisionMap.delete(id))
-    for (const [id, decision] of this.yDecisionMap.entries()) {
-      if (revisionIds.has(decision.revisionId)) this.yDecisionMap.delete(id)
+    if (!revisionIds.size) return
+    if (this._yRevisionMap) {
+      revisionIds.forEach(id => this._yRevisionMap!.delete(id))
+    }
+    if (this._yDecisionMap?.size) {
+      for (const [id, decision] of this._yDecisionMap.entries()) {
+        if (revisionIds.has(decision.revisionId)) this._yDecisionMap.delete(id)
+      }
     }
   }
 
@@ -1731,59 +2262,151 @@ export class DocumentRevisionManager {
     start: number,
     end: number,
   ): void {
-    const record = this.yRevisionMap.get(revisionId)
+    const record = this._yRevisionMap?.get(revisionId)
     if (!record || record.kind !== 'text-insert') return
-    this.yRevisionMap.set(revisionId, {
+    this._yRevisionMap!.set(revisionId, {
       ...record,
       target: this.createTextTarget(blockId, start, end, 1, -1),
     })
   }
 
-  private materializeBoundaryMerge(target: RevisionBoundaryTarget): void {
-    const left = this.tryGetYText(target.leftBlockId)
-    const right = this.tryGetYText(target.rightBlockId)
-    if (!left || !right || !this.doc.model.exists(target.rightBlockId)) return
-    const append = right.toDelta() as DeltaInsert[]
-    left.applyDelta([{retain: left.length}, ...append])
-    this.doc.crud.deleteBlockById(target.rightBlockId)
+  private getSiblingIds(parentId: string): string[] {
+    const yChildren = this.doc.yBlockMap?.get(parentId)?.get('children')
+    if (yChildren instanceof Y.Array) return yChildren.toArray() as string[]
+    return [...(this.doc.model?.getChildrenIds?.(parentId) ?? [])]
+  }
+
+  private prepareBoundaryMerges(
+    targets: readonly RevisionBoundaryTarget[],
+    blockDeletes: ReadonlySet<string>,
+  ): RevisionBoundaryTarget[] {
+    if (!targets.length) return []
+    const survivingByParent = new Map<string, string[]>()
+    const getSurvivingSiblings = (parentId: string): string[] => {
+      let siblings = survivingByParent.get(parentId)
+      if (!siblings) {
+        siblings = this.getSiblingIds(parentId).filter(id => !blockDeletes.has(id))
+        survivingByParent.set(parentId, siblings)
+      }
+      return siblings
+    }
+
+    const validated: Array<{target: RevisionBoundaryTarget; leftIndex: number}> = []
+    for (const target of targets) {
+      if (blockDeletes.has(target.leftBlockId) || blockDeletes.has(target.rightBlockId)) {
+        continue
+      }
+      const siblings = getSurvivingSiblings(target.parentId)
+      const leftIndex = siblings.indexOf(target.leftBlockId)
+      const rightIndex = siblings.indexOf(target.rightBlockId)
+      if (leftIndex < 0 || rightIndex < 0) continue
+      if (rightIndex !== leftIndex + 1) {
+        throw new RevisionOverlapError(
+          `边界合并的相邻块已发生变化，无法直接合并：${target.leftBlockId} -> ${target.rightBlockId}`,
+        )
+      }
+      validated.push({target, leftIndex})
+    }
+
+    return validated
+      .sort((a, b) => a.target.parentId.localeCompare(b.target.parentId) || a.leftIndex - b.leftIndex)
+      .map(item => item.target)
+  }
+
+  private materializeBoundaryMerges(
+    targets: readonly RevisionBoundaryTarget[],
+    consumedRevisionIds: ReadonlySet<string>,
+  ): void {
+    if (!targets.length) return
+    const mergedInto = new Map<string, string>()
+    const resolveEffectiveLeft = (blockId: string): string => {
+      let current = blockId
+      while (mergedInto.has(current)) {
+        current = mergedInto.get(current)!
+      }
+      return current
+    }
+    for (const target of targets) {
+      const effectiveLeftId = resolveEffectiveLeft(target.leftBlockId)
+      const effectiveRightId = resolveEffectiveLeft(target.rightBlockId)
+      if (effectiveLeftId === effectiveRightId) continue
+      const merged = this.materializeBoundaryMergePreservingTextRevisions(
+        {
+          parentId: target.parentId,
+          leftBlockId: effectiveLeftId,
+          rightBlockId: effectiveRightId,
+        },
+        consumedRevisionIds,
+      )
+      if (merged) mergedInto.set(effectiveRightId, effectiveLeftId)
+    }
   }
 
   private materializeBoundaryMergePreservingTextRevisions(
-    target: RevisionBoundaryTarget,
+    target: Omit<RevisionBoundaryTarget, 'kind'>,
     consumedRevisionIds: ReadonlySet<string>,
-  ): void {
+  ): boolean {
     const left = this.tryGetYText(target.leftBlockId)
     const right = this.tryGetYText(target.rightBlockId)
-    if (!left || !right || !this.doc.model.exists(target.rightBlockId)) return
+    if (!left || !right || !this.doc.model.exists(target.rightBlockId)) return false
     const leftLength = left.length
     const migrations: TextRevisionMigration[] = []
-    for (const record of this.yRevisionMap.values()) {
-      if (
-        consumedRevisionIds.has(record.id) ||
-        record.target.kind !== 'text' ||
-        record.target.blockId !== target.rightBlockId
-      ) continue
-      const range = this.resolveTextRange(record.target)
-      if (range) migrations.push({revisionId: record.id, ...range})
+    const boundaryRewrites: Array<{revisionId: string; record: RevisionRecord}> = []
+    if (this._yRevisionMap?.size) {
+      for (const record of this._yRevisionMap.values()) {
+        if (consumedRevisionIds.has(record.id)) continue
+        if (record.target.kind === 'text' && record.target.blockId === target.rightBlockId) {
+          const range = this.resolveTextRange(record.target)
+          if (range) migrations.push({revisionId: record.id, ...range})
+        } else if (
+          record.target.kind === 'boundary' &&
+          (record.target.leftBlockId === target.rightBlockId ||
+            record.target.rightBlockId === target.rightBlockId)
+        ) {
+          boundaryRewrites.push({revisionId: record.id, record})
+        }
+      }
     }
 
     const append = right.toDelta() as DeltaInsert[]
     left.applyDelta([{retain: leftLength}, ...append])
-    migrations.forEach(migration => {
-      const record = this.yRevisionMap.get(migration.revisionId)
-      if (!record || record.target.kind !== 'text') return
-      this.yRevisionMap.set(record.id, {
-        ...record,
-        target: this.createTextTarget(
-          target.leftBlockId,
-          leftLength + migration.start,
-          leftLength + migration.end,
-          1,
-          -1,
-        ),
+    if (this._yRevisionMap) {
+      migrations.forEach(migration => {
+        const record = this._yRevisionMap!.get(migration.revisionId)
+        if (!record || record.target.kind !== 'text') return
+        this._yRevisionMap!.set(record.id, {
+          ...record,
+          target: this.createTextTarget(
+            target.leftBlockId,
+            leftLength + migration.start,
+            leftLength + migration.end,
+            1,
+            -1,
+          ),
+        })
       })
-    })
+      boundaryRewrites.forEach(({revisionId}) => {
+        const record = this._yRevisionMap!.get(revisionId)
+        if (!record || record.target.kind !== 'boundary') return
+        const nextLeft = record.target.leftBlockId === target.rightBlockId
+          ? target.leftBlockId
+          : record.target.leftBlockId
+        const nextRight = record.target.rightBlockId === target.rightBlockId
+          ? target.leftBlockId
+          : record.target.rightBlockId
+        if (nextLeft === nextRight) return
+        this._yRevisionMap!.set(record.id, {
+          ...record,
+          target: {
+            ...record.target,
+            leftBlockId: nextLeft,
+            rightBlockId: nextRight,
+          },
+        })
+      })
+    }
     this.doc.crud.deleteBlockById(target.rightBlockId)
+    return true
   }
 
   /**
@@ -1791,9 +2414,10 @@ export class DocumentRevisionManager {
    * and detaches surviving proposals from consumed dependency records.
    */
   private pruneConsumedRevisionReferences(): void {
+    if (!this._yRevisionMap?.size) return
     const stale = new Set<string>()
     const blockTargetRewrites = new Map<string, RevisionBlockTarget>()
-    for (const record of this.yRevisionMap.values()) {
+    for (const record of this._yRevisionMap.values()) {
       if (record.target.kind === 'text') {
         const range = this.resolveTextRange(record.target)
         if (!range || range.end <= range.start) stale.add(record.id)
@@ -1818,15 +2442,15 @@ export class DocumentRevisionManager {
     }
 
     this.removeRevisionsAndDecisions(stale)
-    const survivingIds = new Set(this.yRevisionMap.keys())
-    for (const record of this.yRevisionMap.values()) {
+    const survivingIds = new Set(this._yRevisionMap.keys())
+    for (const record of this._yRevisionMap.values()) {
       const dependencies = record.dependsOn.filter(id => survivingIds.has(id))
       const target = blockTargetRewrites.get(record.id) ?? record.target
       if (
         target !== record.target ||
         !sameStringArray(dependencies, record.dependsOn)
       ) {
-        this.yRevisionMap.set(record.id, {...record, target, dependsOn: dependencies})
+        this._yRevisionMap.set(record.id, {...record, target, dependsOn: dependencies})
       }
     }
   }
@@ -1851,9 +2475,28 @@ export class DocumentRevisionManager {
       : this.createTextTarget(target.blockId, start, end, 1, -1)
   }
 
+  private getResolvedRecord(id: string): ResolvedRevision | undefined {
+    const cached = this.resolvedByRevision.get(id)
+    if (cached) return cached
+    const raw = this._yRevisionMap?.get(id)
+    return raw ? this.resolveRecord(raw) : undefined
+  }
+
+  private createResolvedLookup(): Pick<ReadonlyMap<string, ResolvedRevision>, 'get'> {
+    return {
+      get: (id: string) => this.getResolvedRecord(id),
+    }
+  }
+
+  private invalidateConflictCache(): void {
+    this.conflictRevisionVersion += 1
+    this.cachedConflicts = null
+  }
+
   private rebuildBlockIndex(): void {
     this.revisionsByBlock.clear()
-    for (const record of this.yRevisionMap.values()) {
+    if (!this._yRevisionMap) return
+    for (const record of this._yRevisionMap.values()) {
       revisionBlockIds(record).forEach(blockId => {
         const ids = this.revisionsByBlock.get(blockId) ?? new Set<string>()
         ids.add(record.id)
@@ -1864,7 +2507,8 @@ export class DocumentRevisionManager {
 
   private rebuildGroupIndex(): void {
     this.revisionsByGroup.clear()
-    for (const record of this.yRevisionMap.values()) {
+    if (!this._yRevisionMap) return
+    for (const record of this._yRevisionMap.values()) {
       const ids = this.revisionsByGroup.get(record.groupId) ?? new Set<string>()
       ids.add(record.id)
       this.revisionsByGroup.set(record.groupId, ids)
@@ -1873,7 +2517,8 @@ export class DocumentRevisionManager {
 
   private rebuildDecisionIndex(): void {
     this.decisionsByRevision.clear()
-    for (const decision of this.yDecisionMap.values()) {
+    if (!this._yDecisionMap) return
+    for (const decision of this._yDecisionMap.values()) {
       const ids = this.decisionsByRevision.get(decision.revisionId) ?? new Set<string>()
       ids.add(decision.id)
       this.decisionsByRevision.set(decision.revisionId, ids)
@@ -1882,8 +2527,17 @@ export class DocumentRevisionManager {
 
   private rebuildResolvedIndex(): void {
     this.resolvedByRevision.clear()
-    for (const record of this.yRevisionMap.values()) {
+    if (!this._yRevisionMap) return
+    for (const record of this._yRevisionMap.values()) {
       this.resolvedByRevision.set(record.id, this.resolveRecord(record))
+    }
+  }
+
+  private rebuildStructuralIndex(): void {
+    this.structuralRevisionIds.clear()
+    if (!this._yRevisionMap) return
+    for (const record of this._yRevisionMap.values()) {
+      if (isStructural(record)) this.structuralRevisionIds.add(record.id)
     }
   }
 
@@ -1911,11 +2565,14 @@ export class DocumentRevisionManager {
 
   private emitState(): void {
     if (this.state$.closed) return
+    const hasRecords = this.resolvedByRevision.size > 0
     this.state$.next({
       mode: this.mode,
       viewMode: this.viewMode,
-      revisions: this.list(),
-      conflicts: this.doc.isInitialized ? this.getOverlapConflicts() : [],
+      revisions: hasRecords ? this.list() : EMPTY_RESOLVED_REVISIONS,
+      conflicts: hasRecords && this.doc.isInitialized
+        ? this.getOverlapConflicts()
+        : EMPTY_OVERLAP_CONFLICTS,
       epoch: this.epoch,
     })
   }
@@ -2104,9 +2761,18 @@ function mergeStatus(current: RevisionStatus | null, next: RevisionStatus): Revi
   return 'conflict'
 }
 
+function cloneOverlapConflict(conflict: RevisionOverlapConflict): RevisionOverlapConflict {
+  return {
+    id: conflict.id,
+    revisionIds: [...conflict.revisionIds],
+    blockIds: [...conflict.blockIds],
+    kind: conflict.kind,
+  }
+}
+
 function resolveInlinePresentation(
   revisions: readonly ResolvedRevision[],
-  byId: ReadonlyMap<string, ResolvedRevision>,
+  byId: Pick<ReadonlyMap<string, ResolvedRevision>, 'get'>,
   viewMode: RevisionViewMode,
 ): {
   ids: string[]
@@ -2142,14 +2808,14 @@ function resolveInlinePresentation(
 
 function hasRejectedInsertionAncestor(
   record: RevisionRecord,
-  byId: ReadonlyMap<string, ResolvedRevision>,
+  byId: Pick<ReadonlyMap<string, ResolvedRevision>, 'get'>,
   visited = new Set<string>(),
 ): boolean {
   if (visited.has(record.id)) return false
   visited.add(record.id)
   return record.dependsOn.some(id => {
     const dependency = byId.get(id)
-    if (!dependency) return false
+    if (!dependency || dependency.target.kind !== 'text') return false
     return (
       dependency.kind === 'text-insert' && dependency.status === 'rejected'
     ) || hasRejectedInsertionAncestor(dependency, byId, visited)
@@ -2211,22 +2877,54 @@ function filterSnapshotBlocks(snapshot: IBlockSnapshot, remove: ReadonlySet<stri
   snapshot.children.forEach(child => filterSnapshotBlocks(child, remove))
 }
 
-function mergeSnapshotBoundary(root: IBlockSnapshot, target: RevisionBoundaryTarget): boolean {
-  let merged = false
+function mergeSnapshotBoundaries(
+  root: IBlockSnapshot,
+  targets: readonly RevisionBoundaryTarget[],
+): void {
+  const byParent = new Map<string, RevisionBoundaryTarget[]>()
+  for (const target of targets) {
+    let list = byParent.get(target.parentId)
+    if (!list) {
+      list = []
+      byParent.set(target.parentId, list)
+    }
+    list.push(target)
+  }
+
   visitSnapshots(root, parent => {
-    if (merged || parent.id !== target.parentId) return
+    const parentTargets = byParent.get(parent.id)
+    if (!parentTargets?.length) return
     if (parent.nodeType !== BlockNodeType.root && parent.nodeType !== BlockNodeType.block) return
-    const leftIndex = parent.children.findIndex(child => child.id === target.leftBlockId)
-    const rightIndex = parent.children.findIndex(child => child.id === target.rightBlockId)
-    if (leftIndex < 0 || rightIndex !== leftIndex + 1) return
-    const left = parent.children[leftIndex]
-    const right = parent.children[rightIndex]
-    if (left.nodeType !== BlockNodeType.editable || right.nodeType !== BlockNodeType.editable) return
-    left.children = [...left.children, ...right.children]
-    parent.children.splice(rightIndex, 1)
-    merged = true
+
+    const indexById = new Map<string, number>()
+    parent.children.forEach((child, index) => indexById.set(child.id, index))
+    const ordered = [...parentTargets].sort((a, b) =>
+      (indexById.get(a.leftBlockId) ?? Number.MAX_SAFE_INTEGER) -
+      (indexById.get(b.leftBlockId) ?? Number.MAX_SAFE_INTEGER),
+    )
+
+    const mergedInto = new Map<string, string>()
+    const resolveEffective = (id: string): string => {
+      let current = id
+      while (mergedInto.has(current)) current = mergedInto.get(current)!
+      return current
+    }
+
+    for (const target of ordered) {
+      const leftId = resolveEffective(target.leftBlockId)
+      const rightId = resolveEffective(target.rightBlockId)
+      if (leftId === rightId) continue
+      const leftIndex = parent.children.findIndex(child => child.id === leftId)
+      const rightIndex = parent.children.findIndex(child => child.id === rightId)
+      if (leftIndex < 0 || rightIndex !== leftIndex + 1) continue
+      const left = parent.children[leftIndex]
+      const right = parent.children[rightIndex]
+      if (left.nodeType !== BlockNodeType.editable || right.nodeType !== BlockNodeType.editable) continue
+      left.children = [...left.children, ...right.children]
+      parent.children.splice(rightIndex, 1)
+      mergedInto.set(rightId, leftId)
+    }
   })
-  return merged
 }
 
 function removeDeltaRanges(

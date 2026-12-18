@@ -566,4 +566,40 @@ describe("ClipboardManager selection copy", () => {
     );
     rootHost.remove();
   });
+
+  it("strips pending deleted text and hidden blocks from copied payloads when revisions exist", () => {
+    const {addBlock, manager, doc, makeSelection, rootHost} = makeHarness();
+    const first = addBlock("first", "hello world", BlockNodeType.editable);
+    addBlock("deleted-mid", "deleted block", BlockNodeType.editable);
+    const last = addBlock("last", "tail keep", BlockNodeType.editable);
+
+    (doc as any).revisions = {
+      isBlockHiddenInFinal: (id: string) => id === "deleted-mid",
+      hasTextRevisions: (id: string) => id === "first",
+      filterCopyDeltas: (id: string, deltas: DeltaInsert[], start: number, end: number) =>
+        id === "first" ? [{insert: "hello"}] : deltas.slice(start, end),
+      filterCopySnapshot: (snapshot: IBlockSnapshot) =>
+        snapshot.id === "deleted-mid" ? null : snapshot,
+    };
+
+    const singleSelection = makeSelection(
+      {blockId: "first", type: "text", offset: 0, block: first},
+      {blockId: "first", type: "text", offset: 11, block: first},
+    );
+    const singlePayload = (manager as any)._buildCopyPayload(singleSelection);
+    expect(singlePayload.plainText).toBe("hello");
+    expect((singlePayload.snapshot.children[0] as any).children).toEqual([{insert: "hello"}]);
+
+    const crossSelection = makeSelection(
+      {blockId: "first", type: "text", offset: 0, block: first},
+      {blockId: "last", type: "text", offset: 4, block: last},
+    );
+    const crossPayload = (manager as any)._buildCopyPayload(crossSelection);
+    expect(crossPayload.plainText).toBe("hello\ntail");
+    expect(crossPayload.snapshot.children.map((child: IBlockSnapshot) => child.id)).toEqual([
+      "first",
+      "last",
+    ]);
+    rootHost.remove();
+  });
 });

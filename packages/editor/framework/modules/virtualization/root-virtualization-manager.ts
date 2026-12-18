@@ -35,6 +35,7 @@ import {
 } from './root-idle-prefetch-controller'
 import {RootVirtualizationDiagnostics} from './root-virtualization-diagnostics'
 import {arraysEqual, RootVirtualizationWindow} from './root-virtualization-window'
+import {subscribeRevisionPresentationChange} from '../../revision/presentation-change'
 const BLOCK_VIEW_LEASE_PIN = 'block-view-leases'
 const MAX_RECONCILE_FAILURES = 3
 const MAX_CUSTOM_PROJECTION_FAILURES = 3
@@ -416,6 +417,27 @@ export class RootVirtualizationManager implements SelectionProjectionMountAdapte
               change,
             ),
             stronglyInvalidRootIds,
+          )
+        }),
+      )
+    }
+    const revisionManager = this.doc.revisions
+    if (revisionManager) {
+      this.subscriptions.add(
+        subscribeRevisionPresentationChange(revisionManager, change => {
+          const affectedRootIds = change.blockIds.flatMap(blockId => {
+            const path = this.doc.model.getPath(blockId)
+            const rootId = path?.[0] === this.doc.rootId ? path[1] : undefined
+            return rootId ? [rootId] : []
+          })
+          if (!affectedRootIds.length) return
+          const uniqueRootIds = [...new Set(affectedRootIds)]
+          this.idlePrefetch.invalidateIdlePrefetch('revision-presentation', true)
+          this.refreshModelEstimates(
+            uniqueRootIds,
+            true,
+            () => true,
+            uniqueRootIds,
           )
         }),
       )

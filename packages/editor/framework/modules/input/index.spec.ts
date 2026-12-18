@@ -4551,4 +4551,122 @@ describe('IME paired-bracket auto-completion caret sync (end-to-end pipeline)', 
       }
     })
   }
+
+  it('inserts a tracked block-insert instead of block-split at offset 0 while preserving original block identity', () => {
+    const insertBlocksBefore = jasmine.createSpy('insertBlocksBefore')
+    const recordBoundary = jasmine.createSpy('recordBoundary')
+    const runInGroup = jasmine.createSpy('runInGroup').and.callFake((fn: () => unknown) => fn())
+    const runWithoutTracking = jasmine.createSpy('runWithoutTracking').and.callFake((fn: () => unknown) => fn())
+    const doc: any = {
+      yDoc: new Y.Doc(),
+      rootId: 'root',
+      schemas: {
+        createSnapshot: jasmine.createSpy('createSnapshot').and.callFake((flavour: string, args: any[]) => ({
+          id: 'inserted-before',
+          flavour,
+          nodeType: BlockNodeType.editable,
+          props: {...(args[1] ?? {})},
+          meta: {},
+          children: args[0] ?? [],
+        })),
+      },
+      crud: {
+        insertBlocksBefore,
+        transact: (fn: () => void) => fn(),
+        undoManager: {captureSelectionBeforeChange: jasmine.createSpy('captureSelectionBeforeChange')},
+      },
+      revisions: {
+        isTracking: true,
+        runInGroup,
+        runWithoutTracking,
+        recordBoundary,
+      },
+      selection: {
+        blur: jasmine.createSpy('blur'),
+        setCursorAtBlock: jasmine.createSpy('setCursorAtBlock'),
+      },
+      vm: {get: () => undefined},
+      logger: {warn: jasmine.createSpy('warn')},
+    }
+    const transformer = Object.create(InputTransformer.prototype) as any
+    transformer.doc = doc
+    transformer._setTextSelectionWhenReady = jasmine.createSpy('_setTextSelectionWhenReady')
+
+    const headingBlock: any = {
+      id: 'heading-1',
+      parentId: 'root',
+      flavour: 'paragraph',
+      props: {heading: 2},
+      textLength: 5,
+      textDeltas: () => [{insert: 'Title'}],
+    }
+
+    expect(transformer._trackParagraphSplit(headingBlock, 0)).toBeTrue()
+    expect(insertBlocksBefore).toHaveBeenCalledTimes(1)
+    expect(insertBlocksBefore.calls.mostRecent().args[1][0].props).toEqual({heading: 2})
+    expect(runWithoutTracking).not.toHaveBeenCalled()
+    expect(recordBoundary).not.toHaveBeenCalled()
+    expect(transformer._setTextSelectionWhenReady).toHaveBeenCalledWith('heading-1', 0)
+    doc.yDoc.destroy()
+  })
+
+  it('does not record heterogeneous block-merge between plainTextOnly and rich editable blocks on Backspace', () => {
+    const recordBoundary = jasmine.createSpy('recordBoundary')
+    const deleteBlockById = jasmine.createSpy('deleteBlockById')
+    const prevCodeBlock: any = {
+      id: 'code-1',
+      parentId: 'root',
+      flavour: 'code',
+      plainTextOnly: true,
+      textLength: 10,
+      setInlineRange: jasmine.createSpy('setInlineRange'),
+    }
+    const paraBlock: any = {
+      id: 'para-1',
+      parentId: 'root',
+      flavour: 'paragraph',
+      plainTextOnly: false,
+      props: {},
+      textLength: 4,
+      parentBlock: {nodeType: BlockNodeType.root, childrenLength: 2},
+    }
+    const doc: any = {
+      prevSibling: () => prevCodeBlock,
+      isEditable: () => true,
+      readonlyManager: {
+        assertTextWritable: () => undefined,
+        assertRemovable: () => undefined,
+      },
+      revisions: {
+        isTracking: true,
+        runInGroup: (fn: () => unknown) => fn(),
+        recordBoundary,
+      },
+      crud: {deleteBlockById},
+      schemas: {get: () => ({metadata: {isLeaf: false}})},
+    }
+    const transformer = Object.create(InputTransformer.prototype) as any
+    transformer.doc = doc
+    transformer._consumeReadonlyTextDeleteKey = () => false
+    transformer._handleModelDeleteSelection = () => null
+
+    const preventDefault = jasmine.createSpy('preventDefault')
+    const context: any = {
+      preventDefault,
+      get: () => ({
+        selection: {
+          collapsed: true,
+          firstBlock: paraBlock,
+          start: {type: 'text', blockId: paraBlock.id, offset: 0},
+          end: {type: 'text', blockId: paraBlock.id, offset: 0},
+        },
+      }),
+    }
+
+    expect(transformer._handleBackspace(context)).toBeTrue()
+    expect(preventDefault).toHaveBeenCalled()
+    expect(prevCodeBlock.setInlineRange).toHaveBeenCalledWith(10)
+    expect(recordBoundary).not.toHaveBeenCalled()
+    expect(deleteBlockById).not.toHaveBeenCalled()
+  })
 })

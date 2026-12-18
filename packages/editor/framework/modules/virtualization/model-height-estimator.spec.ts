@@ -767,6 +767,36 @@ describe('estimateModelBlockHeight', () => {
       isUndoRedo: false,
     })).toBeTrue()
   })
+  it('returns model-driven zero height when revision presentation hides the block', () => {
+    const doc: any = createDoc({
+      paragraph: {
+        flavour: 'paragraph',
+        nodeType: BlockNodeType.editable,
+        props: {},
+        children: [],
+        deltas: [{insert: '待删除正文'}],
+      },
+    })
+    doc.objectSizing.resolve.and.returnValue(null)
+    let hidden = true
+    doc.revisions = {
+      getBlockPresentation: (id: string) => ({
+        revisionIds: [],
+        kind: null,
+        state: null,
+        hidden: id === 'paragraph' && hidden,
+        boundaryBefore: null,
+      }),
+    }
+
+    expect(estimateModelBlockHeightDetails(doc, 'paragraph')).toEqual({
+      height: 0,
+      modelDriven: true,
+    })
+
+    hidden = false
+    expect(estimateModelBlockHeightDetails(doc, 'paragraph').height).toBeGreaterThan(0)
+  })
 })
 
 function block(

@@ -167,6 +167,7 @@ export class CoreBlockCraftDoc {
   readonly revisions: DocumentRevisionManager
 
   private readonly _plugins: DocPlugin[] = []
+  private readonly _registeredPlugins: DocPlugin[] = []
 
   public readonly messageService = this.injector.get(DOC_MESSAGE_SERVICE_TOKEN)
   public readonly overlayService = new DocOverlayService(this)
@@ -182,6 +183,9 @@ export class CoreBlockCraftDoc {
   private _subscriptions: Subscription = new Subscription()
   private _lastReadonlyFeedbackAt = Number.NEGATIVE_INFINITY
   private _subsystemsDisposed = false
+  private _destroyEmitted = false
+  private _pluginsDestroyed = false
+  private _subjectsCompleted = false
 
   private _root: BlockCraft.IBlockComponents['root'] | null = null
   private _yBlockMap!: Y.Map<YBlock>
@@ -302,10 +306,36 @@ export class CoreBlockCraftDoc {
     }
   }
 
+  private _emitDestroy(): void {
+    if (this._destroyEmitted) return
+    this._destroyEmitted = true
+    if (!this.onDestroy$.closed && !this.onDestroy$.isStopped) {
+      this.onDestroy$.next(true)
+    }
+  }
+
+  private _destroyPlugins(): void {
+    if (this._pluginsDestroyed) return
+    this._pluginsDestroyed = true
+    const registered = this._registeredPlugins.splice(0)
+    registered.forEach(plugin => plugin.destroy())
+  }
+
+  private _completeDocSubjects(): void {
+    if (this._subjectsCompleted) return
+    this._subjectsCompleted = true
+    if (!this.afterInit$.closed) this.afterInit$.complete()
+    if (!this.onDestroy$.closed) this.onDestroy$.complete()
+    if (!this.readonlySwitch$.closed) this.readonlySwitch$.complete()
+    if (!this.themeChange$.closed) this.themeChange$.complete()
+  }
+
   private _disposeSubsystems(): void {
     if (this._subsystemsDisposed) return
     this._subsystemsDisposed = true
     detachCompositionDocument(this)
+    this.uploads.dispose()
+    this.revisions.destroy()
     this.interaction.destroy()
     this.objectAnimation.destroy()
     this.blockNavigation.destroy()
@@ -317,6 +347,7 @@ export class CoreBlockCraftDoc {
     this.placement.destroy()
     this.dndService.destroy()
     this.dragController.destroy()
+    this.afterInitFnStack.clear()
     this._subscriptions.unsubscribe()
   }
 
@@ -441,12 +472,15 @@ export class CoreBlockCraftDoc {
     // this.afterInitFnStack.clear()
 
     // init plugins
-    this._plugins.forEach(plugin => plugin.register(this))
+    this._plugins.forEach(plugin => {
+      plugin.register(this)
+      this._registeredPlugins.push(plugin)
+    })
 
     // listen root destroy, release all resources
     comp.onDestroy$.pipe(take(1)).subscribe(() => {
-      this.onDestroy$.next(true)
-      this.plugins.forEach(plugin => plugin.destroy())
+      this._emitDestroy()
+      this._destroyPlugins()
       this.vm.clear()
     })
 
@@ -511,15 +545,25 @@ export class CoreBlockCraftDoc {
     clearPendingFileUploads(this);
     this.blockNavigation.destroy()
     if (!this._root) {
+      this._emitDestroy()
+      this._destroyPlugins()
       this._disposeSubsystems()
+      this._completeDocSubjects()
       return
     }
     this.vm.clear()
-    this.afterInit$.next(this._root = null)
+    this._root = null
+    if (!this.afterInit$.closed && !this.afterInit$.isStopped) {
+      this.afterInit$.next(null)
+    }
+    this._emitDestroy()
+    this._destroyPlugins()
     this._disposeSubsystems()
+    this._completeDocSubjects()
   }
 
   afterInit(fn: (root: BlockCraft.IBlockComponents['root']) => void) {
+    if (this._subsystemsDisposed) return
     this.afterInit$.value ? fn(this.root) : this.afterInitFnStack.add(fn)
   }
 

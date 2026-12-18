@@ -218,6 +218,7 @@ export class SelectionManager {
       this._primaryPointerHost = null
       this._remoteSelectionReconciler?.destroy()
       this._historyRestorer.destroy()
+      if (!this.selectionChange$.closed) this.selectionChange$.complete()
     })
   }
 

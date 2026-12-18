@@ -598,6 +598,11 @@ export class DocUndoManger {
     return target
   }
 
+  /** @internal Dynamically adds a lazy-attached Yjs root type to the undo scope. */
+  addToScope(type: Y.AbstractType<any> | Y.AbstractType<any>[]): void {
+    this._yUndoManager?.addToScope(type)
+  }
+
   clearHistory() {
     this._yUndoManager.clear()
     this._pendingUndoSnapshot = undefined

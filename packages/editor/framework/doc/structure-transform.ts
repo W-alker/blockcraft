@@ -35,7 +35,7 @@ export function assertDocumentStructureTransformAllowed(
   if (!doc.isInitialized || doc.isReadonly) reject('当前文档不可编辑')
   if (doc.event?.status.isComposing || doc.inputManger?.compositionSession.isActive) reject('请完成当前输入后再切换模板')
   if (doc.revisions?.isTracking || doc.revisions?.viewMode === 'final' || doc.revisions?.state$.value.revisions.length) {
-    reject('请结束修订并处理已有修订后再切换模板')
+    reject('请结束修订并处理已有修订后再执行当前操作')
   }
   if (doc.config.authorizeStructureTransform?.({purpose, operation}) !== true) reject('当前用户无权切换文档结构')
   // Template locks are the only exception. User locks remain effective even

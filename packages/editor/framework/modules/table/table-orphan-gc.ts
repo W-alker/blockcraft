@@ -28,7 +28,10 @@ export interface PruneUnreachableTableBlocksResult {
 const TABLE_FLAVOURS = new Set(["table", "table-row", "table-cell"]);
 
 function collectRevisionReferencedIds(doc: BlockCraft.Doc, reachable: Set<string>): void {
-  const yRevisionMap = (doc as any).revisions?.yRevisionMap;
+  const revisions = (doc as any).revisions;
+  const yRevisionMap = typeof revisions?.peekRevisionMap === "function"
+    ? revisions.peekRevisionMap()
+    : revisions?.yRevisionMap;
   if (!(yRevisionMap instanceof Y.Map)) return;
   const visitValue = (value: unknown) => {
     if (typeof value === "string") {

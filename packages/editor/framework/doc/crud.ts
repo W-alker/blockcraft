@@ -148,11 +148,17 @@ export class DocCRUD {
     this._tableReconciler = new TableInvariantReconciler(doc)
     this.doc.afterInit(() => {
 
-      const revisionMap = this.doc.revisions?.yRevisionMap
+      const revisionManager = this.doc.revisions
+      const revisionMap = typeof revisionManager?.peekRevisionMap === 'function'
+        ? revisionManager.peekRevisionMap()
+        : revisionManager?.yRevisionMap
       this.undoManager = new DocUndoManger(
         this.doc,
         revisionMap ? [this.yBlockMap, revisionMap] : this.yBlockMap,
       )
+      const detachRevisionUndoScope = revisionManager?.onRevisionMapAttached?.(map => {
+        this.undoManager?.addToScope(map)
+      })
 
       // 注：children 完整性修复已前移到 initByYBlock 构建组件树【之前】执行
       // （见 repairChildRefsOnLoad）。afterInit 在构建之后，此处再修会让删除的
@@ -162,6 +168,7 @@ export class DocCRUD {
         change.affectedParentIds.forEach(id => this._pendingModelParentIds.add(id))
       })
       this.doc.onDestroy(() => {
+        detachRevisionUndoScope?.()
         modelStructureSubscription.unsubscribe()
         this._pendingModelParentIds.clear()
       })
@@ -198,7 +205,12 @@ export class DocCRUD {
         this.yBlockMap.unobserveDeep(this._yObserverHandler)
         this._yObserverHandler = null
       }
-      this._remoteSyncLifecycle$.complete()
+      this._pendingModelParentIds.clear()
+      if (!this._remoteSyncLifecycle$.closed) this._remoteSyncLifecycle$.complete()
+      if (!this.onChildrenUpdate$.closed) this.onChildrenUpdate$.complete()
+      if (!this.onPropsUpdate$.closed) this.onPropsUpdate$.complete()
+      if (!this.onTextUpdate$.closed) this.onTextUpdate$.complete()
+      if (!this.onMetaUpdate$.closed) this.onMetaUpdate$.complete()
     })
   }
 

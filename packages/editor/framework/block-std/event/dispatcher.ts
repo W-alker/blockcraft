@@ -75,6 +75,10 @@ export class UIEventDispatcher {
     this.doc.afterInit(this._bindEvents)
     this.doc.onDestroy$?.pipe(take(1)).subscribe(() => {
       this.selectionControl.dispose()
+      this.keyboardControl.clear()
+      for (const key of Object.keys(this._handlersMap) as EditorEventName[]) {
+        delete this._handlersMap[key]
+      }
     })
   }
 
@@ -121,7 +125,7 @@ export class UIEventDispatcher {
     this._handlersMap[name] ||= []
     this._handlersMap[name].push(runner);
     return () => {
-      if (this._handlersMap[name].includes(runner)) {
+      if (this._handlersMap[name]?.includes(runner)) {
         this._handlersMap[name] = this._handlersMap[name].filter(x => x !== runner);
       }
     };
@@ -183,7 +187,7 @@ export class UIEventDispatcher {
   }
 
   hasHandler(name: EditorEventName) {
-    return this._handlersMap[name].length > 0
+    return (this._handlersMap[name]?.length ?? 0) > 0
   }
 
   get currentSelection() {

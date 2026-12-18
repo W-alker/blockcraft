@@ -2257,6 +2257,15 @@ export class InputTransformer {
         return true;
       }
       if (this.doc.revisions?.isTracking) {
+        if (prevBlock.plainTextOnly !== block.plainTextOnly) {
+          prevBlock.setInlineRange(prevBlock.textLength);
+          if (!block.textLength) {
+            this._runRevisionGroup(() => {
+              this.doc.crud.deleteBlockById(block.id);
+            });
+          }
+          return true;
+        }
         prevBlock.setInlineRange(prevBlock.textLength);
         this._runRevisionGroup(() => {
           this.doc.revisions.recordBoundary(
@@ -2342,6 +2351,14 @@ export class InputTransformer {
           return true;
         }
         if (this.doc.revisions?.isTracking) {
+          if (block.plainTextOnly !== nextBlock.plainTextOnly) {
+            if (!nextBlock.textLength) {
+              this._runRevisionGroup(() => {
+                this.doc.crud.deleteBlockById(nextBlock.id);
+              });
+            }
+            return true;
+          }
           block.setInlineRange(block.textLength);
           this._runRevisionGroup(() => {
             this.doc.revisions.recordBoundary(
@@ -2623,44 +2640,58 @@ export class InputTransformer {
       this.doc.selection.blur();
       return true;
     }
+
+    if (offset === 0) {
+      const inserted = this.doc.schemas.createSnapshot(block.flavour, [
+        [],
+        block.props,
+      ]);
+      this.doc.crud.undoManager.captureSelectionBeforeChange();
+      this._runRevisionGroup(() => {
+        this.doc.crud.transact(() => {
+          this.doc.crud.insertBlocksBefore(block, [inserted]);
+        });
+      });
+      this._setTextSelectionWhenReady(block.id, 0);
+      return true;
+    }
+
     const typingAttrs = this.peekNextInsertAttrs({blockId: block.id, index: offset});
     const nextStyle = resolveNextParagraphStyle(block.flavour, block.props, offset === block.textLength);
     const defaults = nextStyle.continueTextFormat ? normalizeParagraphTextDefaults(typingAttrs) : {};
 
     const tail = sliceDelta(block.textDeltas(), offset);
-    const right = offset === 0
-      ? block
-      : null;
     const paragraph = this.doc.schemas.createSnapshot(
       nextStyle.flavour,
       [
-        offset === 0 ? [] : tail,
+        tail,
         {...nextStyle.props, textDefaults: Object.keys(defaults).length ? defaults : undefined},
       ],
+    );
+
+    const migrateTextRevisions = this.doc.revisions.prepareBlockSplitTextRevisions(
+      block.id,
+      offset,
     );
 
     this.doc.crud.undoManager.captureSelectionBeforeChange();
     this._runRevisionGroup(() => {
       this.doc.crud.transact(() => {
         this.doc.revisions.runWithoutTracking(() => {
-          if (offset === 0) {
-            this.doc.crud.insertBlocksBefore(block, [paragraph]);
-          } else {
-            block.yText.delete(offset, block.textLength - offset);
-            this.doc.crud.insertBlocksAfter(block, [paragraph]);
-          }
+          block.yText.delete(offset, block.textLength - offset);
+          this.doc.crud.insertBlocksAfter(block, [paragraph]);
         });
+        migrateTextRevisions?.(paragraph.id);
         this.doc.revisions.recordBoundary(
           "block-split",
           parentId,
-          offset === 0 ? paragraph.id : block.id,
-          right?.id ?? paragraph.id,
+          block.id,
+          paragraph.id,
         );
       });
     });
-    const targetId = offset === 0 ? block.id : paragraph.id;
-    this.setNextInsertAttrs(defaults, {blockId: targetId, index: 0});
-    this._setTextSelectionWhenReady(targetId, 0);
+    this.setNextInsertAttrs(defaults, {blockId: paragraph.id, index: 0});
+    this._setTextSelectionWhenReady(paragraph.id, 0);
     return true;
   }
 }

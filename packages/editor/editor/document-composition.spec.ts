@@ -104,4 +104,49 @@ describe('默认文档装配与领域实现', () => {
     expect(doc.yDoc).not.toBe(options.yDoc);
   });
 
+  it('未挂载 root 直接 destroy() 时不污染 yDoc.share、不误调未注册插件并完整释放修订与子系统资源', () => {
+    const unregisteredPluginDestroy = jasmine.createSpy('unregisteredPluginDestroy');
+    const unregisteredPlugin = {
+      name: 'unregistered-test-plugin',
+      version: 1,
+      interactionConfigs: [],
+      register: jasmine.createSpy('register'),
+      init: jasmine.createSpy('init'),
+      destroy: unregisteredPluginDestroy,
+    };
+    const options = {...config(), plugins: [unregisteredPlugin as any]};
+    const doc = new LegacyDocument(options);
+    const onDestroySpy = jasmine.createSpy('onDestroy');
+    doc.onDestroy(onDestroySpy);
+
+    expect(options.yDoc.share.has('bc:revisions')).toBeFalse();
+    expect(options.yDoc.share.has('bc:revision-decisions')).toBeFalse();
+    expect(options.yDoc.share.has('bc:revision-meta')).toBeFalse();
+    expect(doc.revisions.peekRevisionMap()).toBeNull();
+
+    // 不手工触发 onDestroy$，仅调用 doc.destroy()
+    doc.destroy();
+
+    expect(onDestroySpy).toHaveBeenCalledTimes(1);
+    expect(unregisteredPluginDestroy).not.toHaveBeenCalled();
+    expect(doc.onDestroy$.isStopped).toBeTrue();
+    expect(doc.afterInit$.isStopped).toBeTrue();
+    expect(doc.readonlySwitch$.isStopped).toBeTrue();
+    expect(doc.themeChange$.isStopped).toBeTrue();
+    expect(doc.revisions.state$.isStopped).toBeTrue();
+    expect(doc.revisions.change$.isStopped).toBeTrue();
+    expect(doc.onChildrenUpdate$.isStopped).toBeTrue();
+    expect(doc.onTextUpdate$.isStopped).toBeTrue();
+    expect(doc.selection.selectionChange$.isStopped).toBeTrue();
+    expect(doc.event.hasHandler('paste')).toBeFalse();
+
+    // 销毁后即便外部向 yDoc 写入修订域，也不应触发旧 manager 的监听或异常
+    expect(() => {
+      options.yDoc.getMap('bc:revisions').set('r-after', {id: 'r-after'});
+    }).not.toThrow();
+    expect(doc.revisions.peekRevisionMap()).toBeNull();
+    // 幂等重复销毁安全
+    expect(() => doc.destroy()).not.toThrow();
+  });
+
 });

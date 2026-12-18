@@ -6,6 +6,8 @@ import {BlockCraftError, ErrorCode} from "../../../../global";
 type IDocModuleConstructor<T = {}> = new (...args: any[]) => T;
 
 export function registerClassEvents<U extends BlockCraft.Doc>(this: any, doc: U) {
+  const disposers: Array<() => void> = []
+
   const hotKeys = Reflect.getMetadata('hotKeyListeners', this) as string[]
   if (hotKeys?.length) {
     hotKeys.forEach(propKey => {
@@ -16,7 +18,8 @@ export function registerClassEvents<U extends BlockCraft.Doc>(this: any, doc: U)
       if (!events?.length) return
       events.forEach((params: any) => {
         const {binding, options} = params
-        doc.event.bindHotkey(binding, listener.bind(this), options)
+        const dispose = doc.event.bindHotkey(binding, listener.bind(this), options)
+        if (typeof dispose === 'function') disposers.push(dispose)
       })
     })
   }
@@ -31,8 +34,16 @@ export function registerClassEvents<U extends BlockCraft.Doc>(this: any, doc: U)
       if (!events?.length) return
       events.forEach((params: any) => {
         const {name, options} = params
-        doc.event.add(name, listener.bind(this), options)
+        const dispose = doc.event.add(name, listener.bind(this), options)
+        if (typeof dispose === 'function') disposers.push(dispose)
       })
+    })
+  }
+
+  if (disposers.length && typeof doc.onDestroy === 'function') {
+    doc.onDestroy(() => {
+      for (const dispose of disposers) dispose()
+      disposers.length = 0
     })
   }
 

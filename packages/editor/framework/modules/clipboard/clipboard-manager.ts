@@ -380,9 +380,16 @@ export class CoreClipboardManager {
   }
 
   private _buildCopyPayload(selection: BlockCraft.Selection): {snapshot: IBlockSnapshot, plainText: string} {
+    const revisions = this.doc.revisions
     const boundaryChildIds = selection.getBoundarySelectedChildIds()
     if (boundaryChildIds) {
-      const snapshots = boundaryChildIds.map(id => this._copyBlockSnapshot(id))
+      const snapshots: IBlockSnapshot[] = []
+      for (const id of boundaryChildIds) {
+        if (revisions?.isBlockHiddenInFinal?.(id)) continue
+        const raw = this._copyBlockSnapshot(id)
+        const filtered = revisions?.filterCopySnapshot?.(raw) ?? raw
+        if (filtered) snapshots.push(filtered)
+      }
       return {
         snapshot: this._wrapSnapshotsByRoot(snapshots),
         plainText: snapshots2Text(snapshots),
@@ -396,18 +403,53 @@ export class CoreClipboardManager {
 
     if (selection.isInSameBlock) {
       if (s.type === 'text') {
+        if (revisions?.isBlockHiddenInFinal?.(startId)) {
+          return {
+            snapshot: this._wrapDeltaByRoot([]),
+            plainText: '',
+          }
+        }
         const deltas = this._copyBlockDeltas(startId)
         const eOff = e.type === 'text' ? e.offset : deltaStrLength(deltas)
-        const sliceDeltas = sliceDelta(deltas, s.offset, eOff)
+        const hasTextRevisions = !!revisions?.hasTextRevisions?.(startId)
+        const sliceDeltas = hasTextRevisions
+          ? revisions!.filterCopyDeltas(startId, deltas, s.offset, eOff)
+          : sliceDelta(deltas, s.offset, eOff)
         const wholeBlock = s.offset === 0 && eOff === deltaStrLength(deltas)
+        let plainText: string
+        if (wholeBlock && !hasTextRevisions) {
+          plainText = this._copyBlockText(startId)
+        } else if (wholeBlock) {
+          const sn = this._copyBlockSnapshot(startId)
+          sn.children = sliceDeltas
+          plainText = snapshots2Text([sn]).replace(/\n$/, '')
+        } else {
+          plainText = deltaToString(sliceDeltas)
+        }
         return {
           snapshot: this._wrapDeltaByRoot(sliceDeltas),
-          plainText: wholeBlock ? this._copyBlockText(startId) : deltaToString(sliceDeltas),
+          plainText,
+        }
+      }
+      if (revisions?.isBlockHiddenInFinal?.(startId)) {
+        return {
+          snapshot: this._wrapSnapshotsByRoot([]),
+          plainText: '',
+        }
+      }
+      const raw = this._copyBlockSnapshot(startId)
+      const filtered = revisions?.filterCopySnapshot?.(raw) ?? raw
+      if (!filtered) {
+        return {
+          snapshot: this._wrapSnapshotsByRoot([]),
+          plainText: '',
         }
       }
       return {
-        snapshot: this._wrapSnapshotsByRoot([this._copyBlockSnapshot(startId)]),
-        plainText: this._copyBlockText(startId),
+        snapshot: this._wrapSnapshotsByRoot([filtered]),
+        plainText: filtered === raw
+          ? this._copyBlockText(startId)
+          : snapshots2Text([filtered]).replace(/\n$/, ''),
       }
     }
 
@@ -419,19 +461,38 @@ export class CoreClipboardManager {
       ? this.doc.queryBlocksBetween(startId, endId)
       : this.doc.queryBlocksBetween(startBlock!, endBlock!)
     const pushSnapshot = (blockId: string) => {
-      snapshots.push(this._copyBlockSnapshot(blockId))
-      plainTextParts.push(this._copyBlockText(blockId))
+      if (revisions?.isBlockHiddenInFinal?.(blockId)) return
+      const raw = this._copyBlockSnapshot(blockId)
+      const filtered = revisions?.filterCopySnapshot?.(raw) ?? raw
+      if (!filtered) return
+      snapshots.push(filtered)
+      plainTextParts.push(
+        filtered === raw
+          ? this._copyBlockText(blockId)
+          : snapshots2Text([filtered]).replace(/\n$/, ''),
+      )
     }
 
     if (s.type === 'text') {
-      const deltas = this._copyBlockDeltas(startId)
-      const textLength = deltaStrLength(deltas)
-      if (s.offset < textLength) {
-        const sliceDeltas = sliceDelta(deltas, s.offset, textLength)
-        const sn = this._copyBlockSnapshot(startId)
-        sn.children = sliceDeltas
-        snapshots.push(sn)
-        plainTextParts.push(s.offset === 0 ? this._copyBlockText(startId) : deltaToString(sliceDeltas))
+      if (!revisions?.isBlockHiddenInFinal?.(startId)) {
+        const deltas = this._copyBlockDeltas(startId)
+        const textLength = deltaStrLength(deltas)
+        if (s.offset < textLength) {
+          const hasTextRevisions = !!revisions?.hasTextRevisions?.(startId)
+          const sliceDeltas = hasTextRevisions
+            ? revisions!.filterCopyDeltas(startId, deltas, s.offset, textLength)
+            : sliceDelta(deltas, s.offset, textLength)
+          const sn = this._copyBlockSnapshot(startId)
+          sn.children = sliceDeltas
+          snapshots.push(sn)
+          plainTextParts.push(
+            s.offset === 0 && !hasTextRevisions
+              ? this._copyBlockText(startId)
+              : s.offset === 0
+                ? snapshots2Text([sn]).replace(/\n$/, '')
+                : deltaToString(sliceDeltas),
+          )
+        }
       }
     } else {
       pushSnapshot(startId)
@@ -442,13 +503,22 @@ export class CoreClipboardManager {
     }
 
     if (e.type === 'text') {
-      if (e.offset > 0) {
+      if (!revisions?.isBlockHiddenInFinal?.(endId) && e.offset > 0) {
         const deltas = this._copyBlockDeltas(endId)
-        const sliceDeltas = sliceDelta(deltas, 0, e.offset)
+        const hasTextRevisions = !!revisions?.hasTextRevisions?.(endId)
+        const sliceDeltas = hasTextRevisions
+          ? revisions!.filterCopyDeltas(endId, deltas, 0, e.offset)
+          : sliceDelta(deltas, 0, e.offset)
         const sn = this._copyBlockSnapshot(endId)
         sn.children = sliceDeltas
         snapshots.push(sn)
-        plainTextParts.push(e.offset === deltaStrLength(deltas) ? this._copyBlockText(endId) : deltaToString(sliceDeltas))
+        plainTextParts.push(
+          e.offset === deltaStrLength(deltas) && !hasTextRevisions
+            ? this._copyBlockText(endId)
+            : e.offset === deltaStrLength(deltas)
+              ? snapshots2Text([sn]).replace(/\n$/, '')
+              : deltaToString(sliceDeltas),
+        )
       }
     } else {
       pushSnapshot(endId)
@@ -906,16 +976,32 @@ export class CoreClipboardManager {
           return
         }
 
-        if (fromIndex + fromLength < textLength) {
-          ops.push({delete: textLength - fromIndex})
-          const sliceDeltas = sliceDelta(editableBlock.textDeltas(), fromIndex + fromLength, textLength)
-          const splitSnapshot = this.doc.schemas.createSnapshot('paragraph', [sliceDeltas, editableBlock.props])
-          this.doc.crud.insertBlocksAfter(editableBlock, [splitSnapshot])
+        if (this.doc.revisions?.isTracking && fromIndex + fromLength < textLength) {
+          this._pasteMultipleSnapshotsWithRevisionTracking(
+            editableBlock,
+            fromIndex,
+            fromLength,
+            ops.slice(1) as DeltaInsert[],
+            snapshots,
+          )
+        } else if (this.doc.revisions?.isTracking) {
+          this.doc.revisions.runInGroup(() => {
+            editableBlock.deleteText(fromIndex, fromLength)
+            editableBlock.applyDeltaOperations(ops)
+            this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
+          })
         } else {
-          editableBlock.deleteText(fromIndex, fromLength)
+          if (fromIndex + fromLength < textLength) {
+            ops.push({delete: textLength - fromIndex})
+            const sliceDeltas = sliceDelta(editableBlock.textDeltas(), fromIndex + fromLength, textLength)
+            const splitSnapshot = this.doc.schemas.createSnapshot('paragraph', [sliceDeltas, editableBlock.props])
+            this.doc.crud.insertBlocksAfter(editableBlock, [splitSnapshot])
+          } else {
+            editableBlock.deleteText(fromIndex, fromLength)
+          }
+          editableBlock.applyDeltaOperations(ops)
+          this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
         }
-        editableBlock.applyDeltaOperations(ops)
-        this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
         hasTrailingBlocks = true
       } else {
         this.deleteContentFromSelection(selection)
@@ -1437,6 +1523,24 @@ export class CoreClipboardManager {
         // 拆分/删除 + 行内合并 + 插入后续块并入同一事务（原先分散在 2-3 个
         // 事务，远端会闪现拆分了但内容未到的中间态）
         this.doc.crud.transact(() => {
+          if (this.doc.revisions?.isTracking && fromIndex + fromLength < textLength) {
+            this._pasteMultipleSnapshotsWithRevisionTracking(
+              editableBlock,
+              fromIndex,
+              fromLength,
+              ops.slice(1) as DeltaInsert[],
+              snapshots,
+            )
+            return
+          }
+          if (this.doc.revisions?.isTracking) {
+            this.doc.revisions.runInGroup(() => {
+              editableBlock.deleteText(fromIndex, fromLength)
+              editableBlock.applyDeltaOperations(ops)
+              this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
+            })
+            return
+          }
           // 文本中间位置
           if (fromIndex + fromLength < textLength) {
             ops.push({delete: textLength - fromIndex})
@@ -1582,5 +1686,74 @@ export class CoreClipboardManager {
     }
 
     return false
+  }
+
+  private _pasteMultipleSnapshotsWithRevisionTracking(
+    editableBlock: EditableBlockComponent,
+    fromIndex: number,
+    fromLength: number,
+    inlineInsertDeltas: DeltaInsert[],
+    trailingSnapshots: IBlockSnapshot[],
+  ): void {
+    const revisions = this.doc.revisions
+    const parentId = editableBlock.parentId
+    if (!revisions || !parentId) return
+
+    revisions.runInGroup(() => {
+      const tailRelPos = Y.createRelativePositionFromTypeIndex(
+        editableBlock.yText,
+        fromIndex + fromLength,
+        0,
+      )
+      if (fromLength > 0) {
+        editableBlock.deleteText(fromIndex, fromLength)
+      }
+      const resolvedTail = Y.createAbsolutePositionFromRelativePosition(
+        tailRelPos,
+        this.doc.yDoc,
+      )
+      const splitOffset = resolvedTail?.type === editableBlock.yText
+        ? resolvedTail.index
+        : Math.min(editableBlock.textLength, fromIndex + fromLength)
+
+      if (splitOffset < editableBlock.textLength) {
+        const migrateTextRevisions = revisions.prepareBlockSplitTextRevisions(
+          editableBlock.id,
+          splitOffset,
+        )
+        const sliceDeltas = sliceDelta(
+          editableBlock.textDeltas(),
+          splitOffset,
+          editableBlock.textLength,
+        )
+        const splitSnapshot = this.doc.schemas.createSnapshot('paragraph', [
+          sliceDeltas,
+          editableBlock.props,
+        ])
+        revisions.runWithoutTracking(() => {
+          editableBlock.yText.delete(splitOffset, editableBlock.textLength - splitOffset)
+          this.doc.crud.insertBlocksAfter(editableBlock, [splitSnapshot])
+        })
+        migrateTextRevisions?.(splitSnapshot.id)
+        revisions.recordBoundary(
+          'block-split',
+          parentId,
+          editableBlock.id,
+          splitSnapshot.id,
+        )
+      }
+
+      if (inlineInsertDeltas.length > 0) {
+        const insertOffset = Math.min(fromIndex, editableBlock.textLength)
+        const insertOps: DeltaOperation[] = insertOffset > 0
+          ? [{retain: insertOffset}, ...inlineInsertDeltas]
+          : [...inlineInsertDeltas]
+        editableBlock.applyDeltaOperations(insertOps)
+      }
+
+      if (trailingSnapshots.length > 0) {
+        this.doc.crud.insertBlocksAfter(editableBlock, trailingSnapshots)
+      }
+    })
   }
 }

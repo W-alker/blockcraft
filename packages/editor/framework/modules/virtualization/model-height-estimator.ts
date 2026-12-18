@@ -151,7 +151,10 @@ function estimateBlock(
 
   const flavour = knownFacts?.flavour ?? doc.model.getFlavour(blockId)
   if (!flavour) return {height: defaultHeight, modelDriven: false}
-  if (flavour === 'placement-layout') {
+  if (
+    flavour === 'placement-layout' ||
+    doc.revisions?.getBlockPresentation?.(blockId)?.hidden
+  ) {
     return {height: 0, modelDriven: true}
   }
 
