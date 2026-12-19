@@ -4,18 +4,20 @@
 >
 > Adapters handle HTML ↔ BlockSnapshot and Markdown ↔ BlockSnapshot conversion.
 >
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
-## 独立二级子包入口：`@ccc/blockcraft/adapters` / `adapters/bundled` / `adapters/yne`（未发布）
+## 独立二级子包入口：`@ccc/blockcraft/adapters` / `adapters/bundled` / `adapters/yne` / `adapters/docx`（`0.12.39-beta.22+`）
 
 - `@ccc/blockcraft/adapters`：通用 HTML / Markdown ↔ `BlockSnapshot` 转换核（`HtmlAdapter`、`MarkdownAdapter`、`AdapterRegistry`、`ASTWalker`、`createGenericBlockAdapterContribution` 等）。零 Angular / Yjs / DOM / Shiki / KaTeX / Mermaid，可在纯 Node.js 环境运行；所有 matcher 回调与公开类型使用通用 `BlockSnapshot`（无需加载 `BlockCraft` 全局命名空间）。
 - `@ccc/blockcraft/adapters/bundled`：全量 35 个内置块适配器 + 10 个行内 Embed 适配器与 `BUNDLED_ADAPTER_REGISTRY` / `createBundledAdapterRegistry()`。与 `adapters` 核严格隔离（`adapters` 核不反向依赖 `bundled`），原 `blocks/*/adapter`、`embeds/*/adapter` 与 `editor/bundled-adapter-registry` 路径保留具名转导出。
 - `@ccc/blockcraft/adapters/yne`：有道云笔记独立纯解析器（`parseYneJson`、`parseYoudaoHtml`、`isYoudaoHtml`、`collectAndStripRehostMarkers`、`YNE_JSON_MIME` 等），零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；编辑器剪贴板运行时装配（`YNE_CLIPBOARD_SOURCE_ADAPTER`、`parseYneClipboard`、`rehostYneAttachments`）留在主包 `editor/sources/yne/`。
+- `@ccc/blockcraft/adapters/docx`：零新增外部依赖的 OOXML（`.docx`）独立纯解析器（`parseDocx`、`parseDocxBlob`、`parseDocxPageSetup`、`detectWordDocumentFormat`、`extractHtmlFromPseudoDoc`、`convertOmmlToLatex`、`DocxParseError` 等）。支持在浏览器、Tauri WebView 与纯 Node.js 中直接运行；覆盖标题（含 `outlineLvl` 与 `Title` + `Heading 1` 层级校准）、段落排版（对齐/行距/段前段后距/首行缩进/底纹/边框）、行内样式（颜色/主题色/高亮/字号/字体/加粗斜体下划线删除线/上下标/超链接）、多级列表与 12 种 Word 编号样式映射、复杂合并表格（`gridSpan` + `vMerge` + 按纸张内容宽等比缩放 + 单元格底纹/垂直对齐 + 嵌套表格自动展平）、图片资源解析（块图经 `DocUploadManager`、行内/环绕图经 `uploadImg`/预览 URL 解包、自由浮动定位图片入 `placement-layout`）、原生高级对象映射（Word 文本框 → `text-box` 含竖排/填充/边框/旋转/阴影，WordArt → `word-art` 含渐变/描边/阴影/变形，DrawingML 几何形状 → `shape` + `shape-text`，支持 `behindDoc` 的 `over`/`under` 层级定位）、OMML 公式转 LaTeX、分页符、脚注，以及框架中立的 `pageSetup`（`<w:sectPr>` 纸张/横竖向/边距与 `header*.xml`/`footer*.xml` 三槽文本及 `PAGE`/`NUMPAGES` 页码识别）；同时提供魔数检测区分真 `.docx`、伪 `.doc`（HTML/MHTML）与旧版二进制 `.doc`（OLE2）。
 
 ```typescript
 import { MarkdownAdapter, HtmlAdapter } from '@ccc/blockcraft/adapters';
 import { BUNDLED_ADAPTER_REGISTRY } from '@ccc/blockcraft/adapters/bundled';
 import { parseYneJson } from '@ccc/blockcraft/adapters/yne';
+import { parseDocx, detectWordDocumentFormat, extractHtmlFromPseudoDoc } from '@ccc/blockcraft/adapters/docx';
 ```
 
 ## 行内文字填充的 HTML 往返（未发布）

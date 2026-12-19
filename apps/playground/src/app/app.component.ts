@@ -92,6 +92,7 @@ type DebugActionId =
   | 'logTable'
   | 'fixTable'
   | 'toggleCopyFilter'
+  | 'importWord'
   | 'importHtml'
   | 'importMarkdown'
   | 'importBlockSnapshotTxt'
@@ -279,6 +280,7 @@ const ACTION_SECTIONS: DebugSection[] = [
   {
     title: '导入导出',
     actions: [
+      { id: 'importWord', label: '导入 Word', tone: 'primary' },
       { id: 'importHtml', label: '导入 HTML' },
       { id: 'importMarkdown', label: '导入 Markdown' },
       { id: 'importBlockSnapshotTxt', label: '导入 TXT' },
@@ -2125,6 +2127,9 @@ graph TD
       case 'toggleCopyFilter':
         this.toggleCopyFilter();
         return;
+      case 'importWord':
+        void this.importWord();
+        return;
       case 'importHtml':
         void this.importHTML();
         return;
@@ -3198,6 +3203,136 @@ graph TD
       new Blob([markdown], {type: 'text/markdown'}),
       'blockcraft-export-test.md',
     );
+  }
+
+  async importWord() {
+    const editor = this.ensureEditorInitialized();
+    const fileService = editor.doc.injector.get(DOC_FILE_SERVICE_TOKEN);
+    const files = await fileService.inputFiles('.docx,.doc', false);
+    if (!files?.length) {
+      return;
+    }
+
+    const file = files[0]!;
+    try {
+      const buffer = await file.arrayBuffer();
+      const {
+        detectWordDocumentFormat,
+        extractHtmlFromPseudoDoc,
+        parseDocx,
+        DocxParseError,
+      } = await import('@ccc/blockcraft/adapters/docx');
+
+      const format = detectWordDocumentFormat(buffer);
+      let rootSnapshot: IBlockSnapshot;
+      let summary = '';
+      let warningsCount = 0;
+      let importedPageSetup: import('@ccc/blockcraft/adapters/docx').DocxPageSetup | undefined;
+
+      if (format === 'html') {
+        const html = extractHtmlFromPseudoDoc(buffer);
+        const htmlAdapter = editor.doc.injector.get(DOC_ADAPTER_SERVICE_TOKEN).getAdapter(ClipboardDataType.HTML);
+        if (!htmlAdapter) {
+          editor.doc.messageService.warn('HTML adapter 未注册，无法导入伪 .doc 文档');
+          return;
+        }
+        rootSnapshot = await htmlAdapter.toSnapshot(html);
+        summary = `已按 HTML 伪 .doc 导入「${file.name}」`;
+      } else if (format === 'docx') {
+        const result = await parseDocx(buffer, {fileService});
+        rootSnapshot = result.snapshot as IBlockSnapshot;
+        importedPageSetup = result.pageSetup;
+        warningsCount = result.warnings.length;
+        const {stats} = result;
+        const extras = [
+          stats.textBoxes ? `${stats.textBoxes} 文本框` : '',
+          stats.shapes ? `${stats.shapes} 形状` : '',
+          stats.wordArts ? `${stats.wordArts} 艺术字` : '',
+          stats.floatingObjects ? `含 ${stats.floatingObjects} 浮动对象` : '',
+        ].filter(Boolean).join('、');
+        summary = `已导入「${result.title || file.name}」：${stats.headings} 标题、${stats.paragraphs} 段落、${stats.listItems} 列表、${stats.tables} 表格、${stats.images} 图片${extras ? `（${extras}）` : ''}`;
+        if (result.warnings.length) {
+          console.warn('[playground] DOCX import warnings:', result.warnings);
+        }
+        console.info('[playground] DOCX import stats:', stats, 'pageSetup:', importedPageSetup);
+      } else if (format === 'legacy-doc') {
+        editor.doc.messageService.warn('检测到旧版 Word 97–2003 二进制格式（.doc），暂不支持纯前端直接解析，请另存为 .docx 后重试');
+        return;
+      } else if (format === 'rtf') {
+        editor.doc.messageService.warn('检测到 RTF 格式，暂不支持直接导入，请另存为 .docx 后重试');
+        return;
+      } else {
+        throw new DocxParseError('invalid-zip', '无法识别的文件格式，请选择有效的 .docx 文件');
+      }
+
+      const children = (rootSnapshot.children as IBlockSnapshot[] | undefined) ?? [];
+      if (!children.length) {
+        editor.doc.messageService.warn('Word 文档中没有可导入的内容');
+        return;
+      }
+      if (!checkIncomingContentSize(editor.doc, {snapshots: children})) return;
+
+      this.stopMarkdownStreamTest();
+      const prepared = this.prepareImportedSnapshotChildren(rootSnapshot, editor.doc);
+      editor.doc.crud.transact(() => {
+        const existingCount = editor.doc.root.childrenLength;
+        if (existingCount > 0) {
+          editor.doc.crud.deleteBlocks(editor.doc.rootId, 0, existingCount, false);
+        }
+        editor.doc.crud.insertBlocks(editor.doc.rootId, 0, prepared);
+      });
+
+      // Word imports default to paginated view and apply parsed page geometry / header / footer
+      const pagination = this.paginationPlugin;
+      if (pagination) {
+        if (importedPageSetup) {
+          const headerSlots = {
+            left: importedPageSetup.header?.left ?? '',
+            center: importedPageSetup.header?.center ?? '',
+            right: importedPageSetup.header?.right ?? '',
+          };
+          const footerSlots = {
+            left: importedPageSetup.footer?.left ?? '',
+            center: importedPageSetup.footer?.center ?? '',
+            right: importedPageSetup.footer?.right ?? '',
+          };
+          const pn = importedPageSetup.pageNumber;
+          if (pn?.enabled) {
+            const [area, slot] = pn.position.split('-') as ['header' | 'footer', 'left' | 'center' | 'right'];
+            const target = area === 'header' ? headerSlots : footerSlots;
+            if (!target[slot]) target[slot] = pn.template;
+          }
+          const hasHeader = Boolean(headerSlots.left || headerSlots.center || headerSlots.right);
+          const hasFooter = Boolean(footerSlots.left || footerSlots.center || footerSlots.right);
+          pagination.updateConfig({
+            pageSize: importedPageSetup.pageSize,
+            orientation: importedPageSetup.orientation,
+            margins: importedPageSetup.margins,
+            header: hasHeader
+              ? {...headerSlots, ...(importedPageSetup.headerDistance !== undefined ? {distance: importedPageSetup.headerDistance} : {})}
+              : undefined,
+            footer: hasFooter
+              ? {...footerSlots, ...(importedPageSetup.footerDistance !== undefined ? {distance: importedPageSetup.footerDistance} : {})}
+              : undefined,
+          });
+        }
+        pagination.enable();
+      }
+
+      this.editorInitialized = true;
+      this.cdr.markForCheck();
+
+      if (warningsCount > 0) {
+        editor.doc.messageService.warn(`${summary}（${warningsCount} 条降级提示，详见控制台）`);
+      } else {
+        editor.doc.messageService.success(summary);
+      }
+    } catch (error) {
+      console.error('Import Word failed:', error);
+      editor.doc.messageService.error(
+        error instanceof Error ? `Word 导入失败：${error.message}` : 'Word 导入失败',
+      );
+    }
   }
 
   async importHTML() {

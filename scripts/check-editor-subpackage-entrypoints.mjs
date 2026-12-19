@@ -88,6 +88,18 @@ const SUBPACKAGE_BOUNDARIES = {
       '@ccc/blockcraft/framework/ports',
     ],
   },
+  'adapters/docx': {
+    runtime: [
+      '@ccc/blockcraft/framework/block-std/block/object-format',
+      '@ccc/blockcraft/framework/block-std/primitives',
+      '@ccc/blockcraft/framework/block-std/typography',
+      '@ccc/blockcraft/framework/model',
+    ],
+    types: [
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/framework/ports',
+    ],
+  },
   'adapters/bundled': {
     runtime: [
       '@ccc/blockcraft/adapters',
@@ -275,6 +287,7 @@ const isolatedEntries = [
   'framework/block-std/primitives',
   'adapters',
   'adapters/yne',
+  'adapters/docx',
   'adapters/bundled',
   'snapshot-viewer/specs',
   'snapshot-viewer',
@@ -349,6 +362,7 @@ import assert from 'node:assert/strict';
 import {MarkdownAdapter, HtmlAdapter, AdapterRegistry} from '@ccc/blockcraft/adapters';
 import {BUNDLED_ADAPTER_REGISTRY, createBundledAdapterRegistry} from '@ccc/blockcraft/adapters/bundled';
 import {parseYneJson, isYoudaoHtml, collectAndStripRehostMarkers, YNE_JSON_MIME} from '@ccc/blockcraft/adapters/yne';
+import {detectWordDocumentFormat, extractHtmlFromPseudoDoc, parseDocx, DocxParseError} from '@ccc/blockcraft/adapters/docx';
 import {createSnapshotRenderer, SnapshotRenderEngine} from '@ccc/blockcraft/snapshot-viewer';
 import {createMarkdownStreamViewer, MarkdownStreamSession} from '@ccc/blockcraft/markdown-stream';
 
@@ -398,6 +412,15 @@ const markers = collectAndStripRehostMarkers(yneRoot);
 assert.equal(markers.length, 1);
 assert.equal(markers[0].fileName, 'a.pdf');
 
+// adapters/docx pure Node.js format detection & error boundary smoke
+assert.equal(detectWordDocumentFormat(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])), 'legacy-doc');
+assert.equal(detectWordDocumentFormat(new TextEncoder().encode('<html><body><p>hi</p></body></html>')), 'html');
+assert.ok(extractHtmlFromPseudoDoc(new TextEncoder().encode('<html><body><p>ok</p></body></html>')).includes('ok'));
+await assert.rejects(
+  () => parseDocx(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])),
+  err => err instanceof DocxParseError && err.code === 'legacy-doc-unsupported',
+);
+
 // snapshot-viewer & markdown-stream import-safe in Node + pure MarkdownStreamSession
 assert.equal(typeof createSnapshotRenderer, 'function');
 assert.equal(typeof SnapshotRenderEngine, 'function');
@@ -437,6 +460,17 @@ import {
   collectAndStripRehostMarkers,
 } from '@ccc/blockcraft/adapters/yne';
 import {
+  parseDocx,
+  parseDocxBlob,
+  parseDocxPageSetup,
+  detectWordDocumentFormat,
+  extractHtmlFromPseudoDoc,
+  DocxParseError,
+  type DocxPageSetup,
+  type DocxParseResult,
+  type WordDocumentFormat,
+} from '@ccc/blockcraft/adapters/docx';
+import {
   createSnapshotRenderer,
   createBlockShell,
   type SnapshotViewerOptions,
@@ -471,6 +505,13 @@ const matcher: BlockMarkdownAdapterMatcher = {
 const yneSnap: BlockSnapshot | null = parseYneJson('[]', {fileService: filePort});
 const yneHtmlSnap: BlockSnapshot | null = isYoudaoHtml('') ? parseYoudaoHtml('', filePort) : null;
 if (yneSnap) collectAndStripRehostMarkers(yneSnap);
+const wordFmt: WordDocumentFormat = detectWordDocumentFormat(new Uint8Array(4));
+const pseudoHtml: string = extractHtmlFromPseudoDoc(new Uint8Array(4));
+const docxResultPromise: Promise<DocxParseResult> = parseDocx(new ArrayBuffer(0), {fileService: filePort});
+const docxBlobPromise: Promise<DocxParseResult> = parseDocxBlob(new Blob([]), {fileService: filePort});
+const docxPageSetupTypeCheck: DocxPageSetup | undefined = undefined;
+const docxErr: DocxParseError = new DocxParseError('empty-file', 'empty');
+void [wordFmt, pseudoHtml, docxResultPromise, docxBlobPromise, docxPageSetupTypeCheck, parseDocxPageSetup, docxErr];
 
 const viewerOpts: SnapshotViewerOptions = {resourcePolicy: 'visible'};
 const renderer = createSnapshotRenderer(viewerOpts);
@@ -503,7 +544,7 @@ void [snapPromise, htmlPromise, matcher];
     getNewLine: () => '\n',
   }));
 
-  console.log('PASS: adapters / adapters/bundled / adapters/yne / snapshot-viewer / markdown-stream 7 个子包依赖隔离、纯 Node 运行、无全局命名空间严格类型检查及主入口兼容');
+  console.log('PASS: adapters / adapters/bundled / adapters/yne / adapters/docx / snapshot-viewer / markdown-stream 8 个子包依赖隔离、纯 Node 运行、无全局命名空间严格类型检查及主入口兼容');
 } finally {
   await rm(temporaryRoot, {recursive: true, force: true});
 }
