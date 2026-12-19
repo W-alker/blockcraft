@@ -2,7 +2,40 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-17 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-18 | Tracks `@ccc/blockcraft` npm releases.
+
+## `0.12.39-beta.22` — 新增零依赖独立子包 `@ccc/blockcraft/adapters/docx`（2026-12-18）
+
+- Severity: minor（新增独立二级子包入口 `@ccc/blockcraft/adapters/docx`，无破坏性变更，零新增外部依赖）。
+- What changed / Why:
+  - 新增纯 TypeScript、零三方依赖的 OOXML（`.docx`）解析器子包 `@ccc/blockcraft/adapters/docx`，将 Word 文档直接转换为规范化 `BlockSnapshot` 树（无需经第三方重库或 DOM 依赖，支持浏览器、Tauri WebView 与纯 Node.js）。
+  - 原生还原 Word 高级视觉与浮动对象：文本框（`text-box`，含竖排/填充/边框/旋转/阴影）、艺术字（`word-art`，含渐变/描边/阴影/文字变形）、几何形状（`shape` + `shape-text`）以及自由定位图片，统一经 `placement-layout` 维护 `(x, y)` 坐标与 `over`/`under` 层级；同时输出框架中立的 `pageSetup`（纸张、方向、边距、页眉页脚三槽及页码字段）。
+  - 同时提供文件魔数检测 `detectWordDocumentFormat` 与伪 `.doc`（HTML/MHTML）抽取器 `extractHtmlFromPseudoDoc`，便于宿主区分真 `.docx`、伪 `.doc` HTML 与旧版二进制 `.doc`（OLE2）。
+- New APIs:
+  - `@ccc/blockcraft/adapters/docx` 导出：
+    - 函数：`parseDocx`、`parseDocxBlob`、`parseDocxPageSetup`、`detectWordDocumentFormat`、`extractHtmlFromPseudoDoc`、`convertOmmlToLatex`、`openZipArchive`、`parseXml`
+    - 错误类：`DocxParseError`
+    - 类型：`DocxParseOptions`、`DocxParseResult`、`DocxPageSetup`、`DocxPageSizeName`、`DocxPageOrientation`、`DocxPageMarginsPx`、`DocxPageChromeSlots`、`DocxPageNumberPosition`、`DocxPageNumberFormatHint`、`DocxPageNumberSetup`、`DocxParseLimits`、`DocxParseErrorCode`、`DocxImportWarning`、`DocxImportWarningCode`、`DocxImportStats`、`DocxMediaAsset`、`WordDocumentFormat`、`ZipArchive`、`ZipEntryInfo`、`XmlElement`、`XmlNode`、`XmlText`
+- Migration Recipe:
+  ```typescript
+  import {
+    detectWordDocumentFormat,
+    extractHtmlFromPseudoDoc,
+    parseDocx,
+  } from '@ccc/blockcraft/adapters/docx';
+
+  const buffer = await file.arrayBuffer();
+  const format = detectWordDocumentFormat(buffer);
+  if (format === 'docx') {
+    const {snapshot, title, warnings, stats} = await parseDocx(buffer, {
+      fileService, // 或自定义 resolveImage: async asset => uploadToOss(asset)
+    });
+  } else if (format === 'html') {
+    const html = extractHtmlFromPseudoDoc(buffer);
+    const snapshot = await htmlAdapter.toBlockSnapshot(html);
+  }
+  ```
+- Affected ai-skills files: `blockcraft-adapter.md`。
 
 ## 0.12.39-beta.20 — 文档级媒体上传架构 `DocUploadManager` 与协同 `Awareness` 存活判定（2026-12-17）
 
