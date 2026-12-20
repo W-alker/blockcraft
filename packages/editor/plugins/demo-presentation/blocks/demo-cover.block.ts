@@ -30,7 +30,7 @@ export interface DemoCoverBlockModel extends NoEditableBlockNative {
       <div class="auth-info">
         @if(props.author?.avatar) {
           <div class="author-avatar">
-            <img [src]="props.author?.avatar" alt="Author Avatar">
+            <img [src]="props.author?.avatar ?? ''" alt="Author Avatar">
           </div>
         }
         <div class="author-text">{{ props.author?.name }} {{ props.author?.info }}</div>

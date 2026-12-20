@@ -6,7 +6,7 @@
   "scripts": {
     "start": "../../node_modules/.bin/ng serve --configuration development --port 4201",
     "build": "../../node_modules/.bin/ng build --configuration production",
-    "test": "../../node_modules/.bin/ng test --watch=false --browsers=ChromeHeadless",
+    "test": "../../node_modules/.bin/ng test --watch=false",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
   },

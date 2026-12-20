@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  },
   "scripts": {
     "ng": "ng",
     "playground": "ng serve playground --configuration development --port 8081 --host 0.0.0.0",
@@ -39,13 +42,13 @@
     "verify:editor:list": "node ./scripts/verify-editor-fullchain.mjs --list"
   },
   "dependencies": {
-    "@angular/cdk": "^20.2.14",
-    "@angular/common": "^20.3.16",
-    "@angular/compiler": "^20.3.16",
-    "@angular/core": "^20.3.16",
-    "@angular/forms": "^20.3.16",
-    "@angular/platform-browser": "^20.3.16",
-    "@angular/router": "^20.3.16",
+    "@angular/cdk": "^22.3.4",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/router": "^22.3.4",
     "@cses/ui": "4.40.0-beta.0",
     "@types/hast": "^3.0.4",
     "@types/mdast": "^4.0.4",
@@ -84,19 +87,15 @@
     "yjs": "^13.6.18"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "^20.3.15",
-    "@angular/cli": "^20.3.15",
-    "@angular/compiler-cli": "^20.3.16",
+    "@angular-devkit/build-angular": "^22.3.2",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
     "@playwright/test": "^1.61.1",
-    "@types/jasmine": "~5.1.4",
     "@types/katex": "^0.16.7",
-    "jasmine-core": "~5.7.0",
-    "karma": "~6.4.4",
-    "karma-chrome-launcher": "~3.2.0",
-    "karma-coverage": "~2.2.1",
-    "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "^2.1.0",
-    "ng-packagr": "^20.2.0",
-    "typescript": "5.9.3"
+    "@vitest/browser-playwright": "^5.1.2",
+    "ng-packagr": "^22.3.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   }
 }

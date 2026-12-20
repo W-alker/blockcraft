@@ -2,11 +2,11 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-17
+> Last updated: 2026-12-20
 
 ## 全 Zoneless 架构、Angular 20 最佳实践与功能性 Provider 接入（未发布）
 
-- **依赖范围**：`@ccc/blockcraft` 已彻底移除 `NgZone`、`zone.js`、`@angular/material` 与 `@angular/animations`；`@angular/core` peerDependency 下限为 `>=20.2.0 <23.0.0`（支持稳定的 `provideZonelessChangeDetection()` 与动态组件 `inputBinding`/`outputBinding`），其余 `@angular/*` 与 `@angular/cdk` 为 `>=20.0.0 <23.0.0`，`@cses/ui` 为 `>=4.40.0-beta.0 <5.0.0`。
+- **依赖范围**：`@ccc/blockcraft` 已彻底移除 `NgZone`、`zone.js`、`@angular/material` 与 `@angular/animations`；构建工具链已升级至 Angular 22（`^22.3.4`）+ TypeScript 6.0（`~6.0.3`）并保持 100% Ivy Partial Compilation；`@angular/core` peerDependency 范围为 `>=20.2.0 <23.0.0`（支持稳定的 `provideZonelessChangeDetection()` 与动态组件 `inputBinding`/`outputBinding`），其余 `@angular/*` 与 `@angular/cdk` 为 `>=20.0.0 <23.0.0`，`@cses/ui` 为 `>=4.40.0-beta.0 <6.0.0`（同时兼容 `@cses/ui` 4.40.0-beta.0+ 与 5.x）。
 - **纯 Zoneless 架构**：`CoreBlockCraftDoc` / `BlockCraftDoc` 已彻底移除 `doc.ngZone` 属性；包内全部 162 个组件均为 `OnPush`、零 `NgZone` 注入与零 `zone.js` 依赖，通过 Signal / `ChangeDetectorRef.markForCheck()` 驱动视图刷新；`SnapshotViewer` 卡片渲染器（`material-renderers.ts`）固定使用 `provideZonelessChangeDetection()` + `inputBinding(...)`。宿主应用应启用 `provideZonelessChangeDetection()` 且无需加载 `zone.js` 或 `provideAnimations()`。
 - **功能性 Provider**：主入口新增 `provideBlockCraft(options)`（返回 `EnvironmentProviders`，用于 `bootstrapApplication` / 路由级 providers）与 `provideBlockCraftProviders(options)`（返回 `Provider[]`，用于组件级 `providers`），统一声明 `fileService` / `messageService` / `blockCreator` / `adapterService` / `linkPreviewer` / `weatherService` / `expansionHost` 等宿主 DI Token，并可按需附带多色图标注册：
   ```typescript

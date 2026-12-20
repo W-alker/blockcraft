@@ -4,12 +4,9 @@
   "compilerOptions": {
     "outDir": "../../dist/out-tsc/editor/spec",
     "types": [
-      "jasmine"
+      "vitest/globals"
     ]
   },
-  "files": [
-    "test.ts"
-  ],
   "include": [
     "**/*.spec.ts",
     "**/*.d.ts"

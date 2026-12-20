@@ -1,7 +1,7 @@
 import {Observable, Subject, Subscription} from 'rxjs';
 import {DOC_FILE_SERVICE_TOKEN} from '../angular/host-service-tokens';
 import type {IBlockProps, IBlockSnapshot} from '../block-std';
-import type {DocAttachmentInfo, DocFilePort} from '../ports/file';
+import type {DocAttachmentInfo, DocFilePort} from '@ccc/blockcraft/framework/ports';
 import {ORIGIN_NO_RECORD} from './origins';
 
 export type DocUploadMediaKind = 'image' | 'attachment' | 'video' | 'audio';

@@ -2,10 +2,10 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "outDir": "../../dist/out-tsc/blockcraft-agent/spec",
-    "types": ["jasmine"],
+    "types": ["vitest/globals"],
     "paths": {
-      "@ccc/blockcraft": ["./dist/editor"],
-      "@ccc/blockcraft/*": ["./dist/editor/*"]
+      "@ccc/blockcraft": ["../../dist/editor"],
+      "@ccc/blockcraft/*": ["../../dist/editor/*"]
     }
   },
   "include": [

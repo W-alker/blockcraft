@@ -1,101 +1,101 @@
-import "../../blocks"
-import { BlockNodeType, IBlockSnapshot } from "../block-std"
-import { DocChain } from "./doc-chain"
-import {BlockReadonlyError, BlockReadonlyOperation} from "../doc"
+import "../../blocks";
+import { BlockNodeType, IBlockSnapshot } from "../block-std";
+import { DocChain } from "./doc-chain";
+import { BlockReadonlyError, BlockReadonlyOperation } from "../doc";
 
 const createSnapshot = (id: string): IBlockSnapshot => ({
-  id,
-  flavour: 'paragraph',
-  nodeType: BlockNodeType.editable,
-  props: {depth: 0},
-  meta: {},
-  children: []
-})
+    id,
+    flavour: 'paragraph',
+    nodeType: BlockNodeType.editable,
+    props: { depth: 0 },
+    meta: {},
+    children: []
+});
 
 describe('DocChain', () => {
-  it('runs CRUD steps before selection helpers', async () => {
-    const order: string[] = []
-    const doc = {
-      crud: {
-        insertBlocksAfter: jasmine.createSpy('insertBlocksAfter').and.callFake(() => {
-          order.push('insert')
-          return []
-        }),
-        transact: jasmine.createSpy('transact').and.callFake((fn: () => unknown) => fn())
-      },
-      selection: {
-        setCursorAtBlock: jasmine.createSpy('setCursorAtBlock').and.callFake(() => {
-          order.push('cursor')
-        }),
-        selectBlock: jasmine.createSpy('selectBlock'),
-        setSelection: jasmine.createSpy('setSelection'),
-        selectOrSetCursorAtBlock: jasmine.createSpy('selectOrSetCursorAtBlock'),
-        recalculate: jasmine.createSpy('recalculate')
-      }
-    }
+    it('runs CRUD steps before selection helpers', async () => {
+        const order: string[] = [];
+        const doc = {
+            crud: {
+                insertBlocksAfter: vi.fn().mockName('insertBlocksAfter').mockImplementation(() => {
+                    order.push('insert');
+                    return [];
+                }),
+                transact: vi.fn().mockName('transact').mockImplementation((fn: () => unknown) => fn())
+            },
+            selection: {
+                setCursorAtBlock: vi.fn().mockName('setCursorAtBlock').mockImplementation(() => {
+                    order.push('cursor');
+                }),
+                selectBlock: vi.fn().mockName('selectBlock'),
+                setSelection: vi.fn().mockName('setSelection'),
+                selectOrSetCursorAtBlock: vi.fn().mockName('selectOrSetCursorAtBlock'),
+                recalculate: vi.fn().mockName('recalculate')
+            }
+        };
 
-    await new DocChain(doc as unknown as BlockCraft.Doc)
-      .insertAfterSnapshots('anchor', [createSnapshot('paragraph-1')])
-      .setCursorAtBlock('paragraph-1', true)
-      .run()
+        await new DocChain(doc as unknown as BlockCraft.Doc)
+            .insertAfterSnapshots('anchor', [createSnapshot('paragraph-1')])
+            .setCursorAtBlock('paragraph-1', true)
+            .run();
 
-    expect(order).toEqual(['insert', 'cursor'])
-  })
+        expect(order).toEqual(['insert', 'cursor']);
+    });
 
-  it('wraps custom mutations in a CRUD transaction', async () => {
-    const order: string[] = []
-    const doc = {
-      crud: {
-        transact: jasmine.createSpy('transact').and.callFake((fn: () => unknown) => {
-          order.push('transact')
-          return fn()
+    it('wraps custom mutations in a CRUD transaction', async () => {
+        const order: string[] = [];
+        const doc = {
+            crud: {
+                transact: vi.fn().mockName('transact').mockImplementation((fn: () => unknown) => {
+                    order.push('transact');
+                    return fn();
+                })
+            },
+            selection: {
+                setCursorAtBlock: vi.fn().mockName('setCursorAtBlock'),
+                selectBlock: vi.fn().mockName('selectBlock'),
+                setSelection: vi.fn().mockName('setSelection'),
+                selectOrSetCursorAtBlock: vi.fn().mockName('selectOrSetCursorAtBlock'),
+                recalculate: vi.fn().mockName('recalculate')
+            }
+        };
+
+        const result = await new DocChain(doc as unknown as BlockCraft.Doc)
+            .transact(() => {
+            order.push('body');
+            return 'done';
         })
-      },
-      selection: {
-        setCursorAtBlock: jasmine.createSpy('setCursorAtBlock'),
-        selectBlock: jasmine.createSpy('selectBlock'),
-        setSelection: jasmine.createSpy('setSelection'),
-        selectOrSetCursorAtBlock: jasmine.createSpy('selectOrSetCursorAtBlock'),
-        recalculate: jasmine.createSpy('recalculate')
-      }
-    }
+            .tap(({ lastResult }) => {
+            order.push(`tap:${lastResult}`);
+        })
+            .run();
 
-    const result = await new DocChain(doc as unknown as BlockCraft.Doc)
-      .transact(() => {
-        order.push('body')
-        return 'done'
-      })
-      .tap(({lastResult}) => {
-        order.push(`tap:${lastResult}`)
-      })
-      .run()
+        expect(doc.crud.transact).toHaveBeenCalled();
+        expect(order).toEqual(['transact', 'body', 'tap:done']);
+        expect(result.lastResult).toBe('done');
+    });
 
-    expect(doc.crud.transact).toHaveBeenCalled()
-    expect(order).toEqual(['transact', 'body', 'tap:done'])
-    expect(result.lastResult).toBe('done')
-  })
+    it('evaluates a queued CRUD step at run time', async () => {
+        let locked = false;
+        const doc = {
+            crud: {
+                deleteBlockById: vi.fn().mockName('deleteBlockById').mockImplementation(() => {
+                    if (locked) {
+                        throw new BlockReadonlyError({
+                            operation: BlockReadonlyOperation.Delete,
+                            blockIds: ['p1'],
+                            source: { kind: 'self', blockId: 'p1' },
+                        });
+                    }
+                    return [];
+                }),
+            },
+        };
+        const chain = new DocChain(doc as unknown as BlockCraft.Doc).deleteById('p1');
 
-  it('evaluates a queued CRUD step at run time', async () => {
-    let locked = false
-    const doc = {
-      crud: {
-        deleteBlockById: jasmine.createSpy('deleteBlockById').and.callFake(() => {
-          if (locked) {
-            throw new BlockReadonlyError({
-              operation: BlockReadonlyOperation.Delete,
-              blockIds: ['p1'],
-              source: {kind: 'self', blockId: 'p1'},
-            })
-          }
-          return []
-        }),
-      },
-    }
-    const chain = new DocChain(doc as unknown as BlockCraft.Doc).deleteById('p1')
+        locked = true;
 
-    locked = true
-
-    await expectAsync(chain.run()).toBeRejectedWithError(BlockReadonlyError)
-    expect(doc.crud.deleteBlockById).toHaveBeenCalledTimes(1)
-  })
-})
+        await expect(chain.run()).rejects.toThrowError(BlockReadonlyError);
+        expect(doc.crud.deleteBlockById).toHaveBeenCalledTimes(1);
+    });
+});

@@ -31,6 +31,7 @@ import {
   type ShapeResizeCommit,
   type ShapeRotateCommit,
 } from '../shape-block'
+import type {ShapeAdjustmentProjection} from '@ccc/blockcraft/snapshot-viewer/specs'
 import {
   resolveAdjustedShapeTextInsets,
   resolveShapeAdjustmentProjection,
@@ -295,7 +296,7 @@ export class TextBoxBlockComponent extends BaseBlockComponent<TextBoxBlockModel>
     return getShapeDefinition(this.textBoxProps.shapeType)
   }
 
-  get shapeAdjustmentProjection() {
+  get shapeAdjustmentProjection(): ShapeAdjustmentProjection | undefined {
     return resolveShapeAdjustmentProjection(
       this.textBoxProps.shapeType,
       this.textBoxProps.adjustments,

@@ -29,10 +29,10 @@ await checkEntrypointDependencies(packageRoot, manifest, {
 // 排版计算层在不加载 DOM lib 的条件下也必须成立；DOM 实现只能向它单向依赖。
 const coreProgram = ts.createProgram(['core.ts', 'paragraph-alignment.ts'].map(file => path.join(workspaceRoot, 'packages/editor/framework/block-std/typography', file)), {
   noEmit: true, strict: true, types: [], target: ts.ScriptTarget.ES2022, lib: ['lib.es2022.d.ts'],
-  moduleResolution: ts.ModuleResolutionKind.Node10, baseUrl: workspaceRoot,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
   paths: {
-    '@ccc/blockcraft/framework/model': ['packages/editor/framework/model/index.ts'],
-    '@ccc/blockcraft/global/types': ['packages/editor/global/types/index.ts'],
+    '@ccc/blockcraft/framework/model': [path.join(workspaceRoot, 'packages/editor/framework/model/index.ts')],
+    '@ccc/blockcraft/global/types': [path.join(workspaceRoot, 'packages/editor/global/types/index.ts')],
   },
 });
 const coreDiagnostics = ts.getPreEmitDiagnostics(coreProgram);
@@ -76,10 +76,30 @@ const entries = Object.fromEntries([...Object.keys(contract), 'global/types'].ma
 const mainFile = path.join(packageRoot, manifest.exports['.'].default);
 const mainSource = ts.createSourceFile(mainFile, await readFile(mainFile, 'utf8'), ts.ScriptTarget.Latest, true);
 const forwarded = new Map();
+const mainImports = new Map();
 for (const node of mainSource.statements) {
-  if (!ts.isExportDeclaration(node) || !node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
-  if (!node.exportClause || !ts.isNamedExports(node.exportClause)) continue;
-  for (const element of node.exportClause.elements) forwarded.set(element.name.text, node.moduleSpecifier.text);
+  if (
+    ts.isImportDeclaration(node) &&
+    ts.isStringLiteral(node.moduleSpecifier) &&
+    node.importClause?.namedBindings &&
+    ts.isNamedImports(node.importClause.namedBindings)
+  ) {
+    for (const element of node.importClause.namedBindings.elements) {
+      mainImports.set(element.name.text, node.moduleSpecifier.text);
+    }
+    continue;
+  }
+  if (!ts.isExportDeclaration(node)) continue;
+  if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+    if (!node.exportClause || !ts.isNamedExports(node.exportClause)) continue;
+    for (const element of node.exportClause.elements) forwarded.set(element.name.text, node.moduleSpecifier.text);
+  } else if (!node.moduleSpecifier && node.exportClause && ts.isNamedExports(node.exportClause)) {
+    for (const element of node.exportClause.elements) {
+      const localName = (element.propertyName ?? element.name).text;
+      const specifier = mainImports.get(localName);
+      if (specifier) forwarded.set(element.name.text, specifier);
+    }
+  }
 }
 for (const [name, {runtime}] of Object.entries(contract)) {
   for (const symbol of runtime) {

@@ -2,23 +2,23 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-17
+> Last updated: 2026-12-20
 
-## Test Setup (Pure Zoneless)
+## Test Setup (Pure Zoneless + Vitest)
 
-The project runs unit tests with Jasmine and Karma in **pure Zoneless mode** (no `zone.js` and no `zone.js/testing`). `packages/editor/test.ts` registers `provideZonelessChangeDetection()` in `TestBed.initTestEnvironment(...)`.
+The project runs unit tests with Angular 22's built-in `@angular/build:unit-test` (Vitest + Playwright Chromium Browser Mode via `vitest-base.config.mts`) in **pure Zoneless mode** (no `zone.js` and no `zone.js/testing`). `packages/editor/test-providers.ts` registers `provideZonelessChangeDetection()` and restores `vi.restoreAllMocks()` / native `requestAnimationFrame` after each test.
 
 Build and test commands:
 ```bash
-pnpm build:editor                                      # Build all 24 entrypoints + boundary/Zoneless/DTS gates
-pnpm exec ng test editor --watch=false --browsers=ChromeHeadless
-pnpm build:playground                                  # Build pure Zoneless esbuild playground
+pnpm build:editor                                      # Build all 25 entrypoints + boundary/Zoneless/DTS gates
+pnpm exec ng test editor --watch=false                 # Run Vitest unit tests in headless Chromium
+pnpm build:playground                                  # Build pure Zoneless application playground
 ```
 
 ### Zoneless Testing Rules
 
-- **No `fakeAsync()` / `tick()` / `flush()`**: `zone.js/testing` is removed. Use `jasmine.clock().install()` + `jasmine.clock().tick(ms)` (with `try / finally { jasmine.clock().uninstall(); }`) for timers/RxJS schedulers, and `async () => { await Promise.resolve(); }` for microtasks (`nextTick()`). Never `await` a real `setTimeout` while `jasmine.clock()` is installed.
-- **Explicit change detection**: Use `await fixture.whenStable()` (when `jasmine.clock()` is not installed) or `fixture.detectChanges()` after mutating state or dispatching external DOM events.
+- **No `fakeAsync()` / `tick()` / `flush()`**: `zone.js/testing` is removed. Use `vi.useFakeTimers()` + `vi.advanceTimersByTime(ms)` (with `try / finally { vi.useRealTimers(); }`) for timers/RxJS schedulers, and `async () => { await Promise.resolve(); }` for microtasks (`nextTick()`). Never `await` a real `setTimeout` while fake timers are installed.
+- **Explicit change detection**: Use `await fixture.whenStable()` (when fake timers are not active) or `fixture.detectChanges()` after mutating state or dispatching external DOM events.
 - **Instantiating `inject()`-based classes without TestBed DOM**: Use `runInInjectionContext(Injector.create({ providers: [...] }), () => new MyComponent())` (attach `parent: TestBed.inject(EnvironmentInjector)` if the class calls `effect()`).
 - **No `NgZone` mocks**: Do not construct `new NgZone(...)` or pass `doc.ngZone` in test doubles.
 
@@ -93,13 +93,14 @@ import { BlockCraftDoc } from '../../framework';
 describe('MyBlockComponent', () => {
   let component: MyBlockComponent;
   let fixture: ComponentFixture<MyBlockComponent>;
-  let mockDoc: jasmine.SpyObj<BlockCraftDoc>;
+  let mockDoc: BlockCraftDoc;
 
   beforeEach(async () => {
-    mockDoc = jasmine.createSpyObj('BlockCraftDoc', ['chain'], {
+    mockDoc = {
+      chain: vi.fn(),
       isReadonly: false,
       selection: { selectionChange$: new BehaviorSubject(null) },
-    });
+    } as unknown as BlockCraftDoc;
 
     await TestBed.configureTestingModule({
       imports: [MyBlockComponent],
@@ -150,15 +151,15 @@ describe('MyPlugin', () => {
     mockDoc = {
       selection: {
         selectionChange$: new BehaviorSubject(null),
-        setCursorAt: jasmine.createSpy('setCursorAt'),
+        setCursorAt: vi.fn(),
       },
       event: {
-        on: jasmine.createSpy('on').and.returnValue(() => {}),
-        bindHotkey: jasmine.createSpy('bindHotkey').and.returnValue(() => {}),
+        on: vi.fn().mockReturnValue(() => {}),
+        bindHotkey: vi.fn().mockReturnValue(() => {}),
       },
       overlayService: {
-        createConnectedOverlay: jasmine.createSpy('createConnectedOverlay')
-          .and.returnValue({ componentRef: { setInput: () => {} }, overlayRef: { dispose: () => {} } }),
+        createConnectedOverlay: vi.fn()
+          .mockReturnValue({ componentRef: { setInput: () => {} }, overlayRef: { dispose: () => {} } }),
       },
       isReadonly: false,
       readonlySwitch$: new BehaviorSubject(false),

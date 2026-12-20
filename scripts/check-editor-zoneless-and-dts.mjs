@@ -424,7 +424,6 @@ export function getBlockCraftIconProviders() {
     emitDeclarationOnly: true,
     skipLibCheck: true,
     experimentalDecorators: true,
-    baseUrl: rootDir,
     paths: pathsMap,
   }
 

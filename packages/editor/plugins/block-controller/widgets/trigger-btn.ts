@@ -127,7 +127,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
          #handleTooltip="csTooltip" (pointerdown)="handleTooltip.hide()"
          #menuTrigger="bcOverlayTrigger"
          [bcOverlayTrigger]="contextMenuTpl" [positions]="['left-top', 'right-top', 'bottom-left', 'top-left']" [offsetX]="6"
-         [bcOverlayScrollOrigin]="activeBlock?.hostElement"
+         [bcOverlayScrollOrigin]="activeBlock?.hostElement ?? null"
          [bcOverlayDoc]="doc"
          [bcOverlayDisabled]="menuDisabled" [bcOverlayHover]="hoverMenu" (open)="onMenuOpened()" [delay]="500"
          (close)="onMenuClosed()"
@@ -144,7 +144,7 @@ const BUILTIN_TOOL_LIST: IContextMenuItem[] = [
       @if (item?.svgIcon) {
         <cs-icon class="bc-block-svg-icon" [csType]="item.svgIcon" useSvg [attr.data-bc-svg-icon]="item.svgIcon"></cs-icon>
       } @else {
-        <i [class]="item?.icon" style="color: var(--bc-active-color);"></i>
+        <i [class]="item?.icon ?? null" style="color: var(--bc-active-color);"></i>
       }
     </ng-template>
 

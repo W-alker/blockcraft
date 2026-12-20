@@ -8,10 +8,10 @@
     "types": [],
     "paths": {
       "@ccc/blockcraft": [
-        "./dist/editor"
+        "../../dist/editor"
       ],
       "@ccc/blockcraft/*": [
-        "./dist/editor/*"
+        "../../dist/editor/*"
       ]
     }
   },

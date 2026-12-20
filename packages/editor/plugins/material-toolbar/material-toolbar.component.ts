@@ -199,7 +199,7 @@ export class MaterialToolbarComponent implements OnInit {
     this.cdr.markForCheck();
     this.layoutChange.emit();
   }
-  protected onEscape(event: KeyboardEvent): void {
+  protected onEscape(event: Event): void {
     // 子设置面板可能已同步取消；在稳定的工具栏 host 消费同一次 Escape。
     if (event.target instanceof Element && event.target.closest('.object-format__panel')) this.closeSettings(event);
   }

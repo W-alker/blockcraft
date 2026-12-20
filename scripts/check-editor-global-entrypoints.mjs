@@ -58,15 +58,40 @@ for (const [name, entry] of Object.entries(entries)) {
   const source = name === 'global' ? mainSource : globalSource;
   const sourceFile = name === 'global' ? mainFile : globalFile;
   const forwardedNames = new Set();
+  const importedBindings = new Map();
   for (const node of source.statements) {
-    if (!ts.isExportDeclaration(node) || !node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
-    const specifier = node.moduleSpecifier.text;
-    if (specifier !== '@ccc/blockcraft/' + name &&
-        path.resolve(path.dirname(sourceFile), specifier) !== path.resolve(packageRoot, entry.default)) continue;
-    if (!node.exportClause) {
-      for (const symbol of entryExports[name]) forwardedNames.add(symbol);
-    } else if (ts.isNamedExports(node.exportClause)) {
-      for (const element of node.exportClause.elements) forwardedNames.add(element.name.text);
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.importClause?.namedBindings &&
+      ts.isNamedImports(node.importClause.namedBindings)
+    ) {
+      const specifier = node.moduleSpecifier.text;
+      if (
+        specifier === '@ccc/blockcraft/' + name ||
+        path.resolve(path.dirname(sourceFile), specifier) === path.resolve(packageRoot, entry.default)
+      ) {
+        for (const element of node.importClause.namedBindings.elements) {
+          importedBindings.set(element.name.text, (element.propertyName ?? element.name).text);
+        }
+      }
+      continue;
+    }
+    if (!ts.isExportDeclaration(node)) continue;
+    if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const specifier = node.moduleSpecifier.text;
+      if (specifier !== '@ccc/blockcraft/' + name &&
+          path.resolve(path.dirname(sourceFile), specifier) !== path.resolve(packageRoot, entry.default)) continue;
+      if (!node.exportClause) {
+        for (const symbol of entryExports[name]) forwardedNames.add(symbol);
+      } else if (ts.isNamedExports(node.exportClause)) {
+        for (const element of node.exportClause.elements) forwardedNames.add(element.name.text);
+      }
+    } else if (!node.moduleSpecifier && node.exportClause && ts.isNamedExports(node.exportClause)) {
+      for (const element of node.exportClause.elements) {
+        const localName = (element.propertyName ?? element.name).text;
+        if (importedBindings.has(localName)) forwardedNames.add(element.name.text);
+      }
     }
   }
   for (const symbol of forwardedNames) {

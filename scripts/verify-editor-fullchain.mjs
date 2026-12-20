@@ -233,91 +233,68 @@ export function stripAnsi(text) {
   return String(text).replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '')
 }
 
-export function parseKarmaOutput(rawOutput) {
+export function parseVitestOutput(rawOutput) {
   const clean = stripAnsi(rawOutput)
   const lines = clean.split('\n')
 
   let total = 0
-  let executed = 0
   let passed = 0
   let failed = 0
   let skipped = 0
-  let unexecuted = 0
+  let errors = 0
   let loadError = null
-  const disconnected = /\bDISCONNECTED\b|Disconnected .* reconnect failed/i.test(clean)
 
-  const totalMatch = clean.match(
-    /TOTAL:\s*(?:(\d+)\s+FAILED,\s*)?(\d+)\s+SUCCESS/i,
-  )
-  if (totalMatch) {
-    failed = totalMatch[1] ? Number(totalMatch[1]) : 0
-    passed = Number(totalMatch[2])
-    executed = passed + failed
-    total = executed
-  } else {
-    const execMatches = [
-      ...clean.matchAll(
-        /Executed\s+(\d+)\s+of\s+(\d+)(?:\s+\((\d+)\s+FAILED\))?(?:\s+\(skipped\s+(\d+)\))?/g,
-      ),
-    ]
-    const last = execMatches.at(-1)
-    if (last) {
-      executed = Number(last[1])
-      total = Number(last[2])
-      failed = last[3] ? Number(last[3]) : 0
-      skipped = last[4] ? Number(last[4]) : 0
-      passed = Math.max(0, executed - failed)
-      unexecuted = Math.max(0, total - executed - skipped)
-    }
+  const testsLine = [...clean.matchAll(/^\s*Tests\s+(.+)$/gm)].at(-1)?.[1] ?? ''
+  if (testsLine) {
+    passed = Number(testsLine.match(/(\d+)\s+passed\b/)?.[1] ?? 0)
+    failed = Number(testsLine.match(/(\d+)\s+failed\b/)?.[1] ?? 0)
+    skipped = Number(testsLine.match(/(\d+)\s+(?:skipped|todo)\b/)?.[1] ?? 0)
+    const totalMatch = testsLine.match(/\((\d+)\)/)
+    total = totalMatch ? Number(totalMatch[1]) : passed + failed + skipped
   }
 
-  const skippedMatch = clean.match(/\(skipped\s+(\d+)\)/i)
-  if (skippedMatch) {
-    skipped = Number(skippedMatch[1])
+  const errorsLine = [...clean.matchAll(/^\s*Errors\s+(\d+)\s+error/gm)].at(-1)
+  if (errorsLine) {
+    errors = Number(errorsLine[1])
   }
 
-  const moduleErrorLine = lines.find(line =>
-    /Module not found:|Error: Found \d+ load error/i.test(line),
+  const loadErrorLine = lines.find(line =>
+    /Failed to import test file|Application bundle generation failed|Module not found:|Executable doesn't exist/i.test(
+      line,
+    ),
   )
-  if (moduleErrorLine) {
-    loadError = moduleErrorLine.trim()
+  if (loadErrorLine) {
+    loadError = loadErrorLine.trim()
   }
 
   const failures = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
-    const failMatch = line.match(
-      /^Chrome Headless[^)]+\)\s+(.+?)\s+FAILED$/,
-    )
+    const failMatch = line.match(/^FAIL\s+(?:\|[^|]+\|\s+)?(.+)$/)
     if (!failMatch) continue
     const title = failMatch[1].trim()
     const detailLines = []
-    for (let j = i + 1; j < Math.min(lines.length, i + 8); j++) {
+    for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) {
       const candidate = lines[j].trim()
       if (!candidate) continue
-      if (
-        /^Chrome Headless/.test(candidate) ||
-        /^TOTAL:/.test(candidate)
-      ) {
-        break
-      }
+      if (/^(?:FAIL\s+|⎯+|❯\s)/.test(candidate)) break
       detailLines.push(candidate)
       if (detailLines.length >= 2) break
     }
     failures.push({
       title,
-      error: detailLines.join(' | ') || 'Karma assertion failed',
+      error: detailLines.join(' | ') || 'Vitest assertion failed',
     })
   }
 
   return {
     total,
-    executed,
+    executed: passed + failed,
     passed,
     failed,
     skipped,
-    unexecuted,
-    disconnected,
+    errors,
+    unexecuted: Math.max(0, total - passed - failed - skipped),
     loadError,
     failures,
   }
@@ -1082,16 +1059,13 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
     if (!passed && options.failFast) abortedByFailFast = true
   }
 
-  // Stage 2: packages/editor Karma unit tests
+  // Stage 2: packages/editor Vitest unit tests (@angular/build:unit-test)
   if (plan.stages.unitEditor && shouldContinue()) {
-    console.log('\n[Stage 2] 运行 packages/editor Karma 单测...')
+    console.log('\n[Stage 2] 运行 packages/editor Vitest 单测...')
     const logFile = 'logs/02-unit-editor.log'
-    const karmaConfigArgs = existsSync(join(repoRoot, 'scripts', 'karma.verify.conf.cjs'))
-      ? ['--karma-config=scripts/karma.verify.conf.cjs']
-      : []
     const res = await runProcessCapture(
       'pnpm',
-      ['exec', 'ng', 'test', 'editor', '--watch=false', '--browsers=ChromeHeadless', '--progress=false', ...karmaConfigArgs],
+      ['exec', 'ng', 'test', 'editor', '--watch=false', '--progress=false'],
       {
         cwd: repoRoot,
         env: runtimeEnv,
@@ -1099,17 +1073,15 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
         streamOutput: false,
       },
     )
-    const parsed = parseKarmaOutput(res.output)
-    const passed = res.exitCode === 0 && parsed.failed === 0 && !parsed.loadError && !parsed.disconnected
+    const parsed = parseVitestOutput(res.output)
+    const passed = res.exitCode === 0 && parsed.failed === 0 && parsed.errors === 0 && !parsed.loadError
     const summary = parsed.loadError
       ? `加载失败：${parsed.loadError}`
-      : parsed.disconnected
-        ? `浏览器中途断连（已执行 ${parsed.executed}/${parsed.total}）· ${parsed.passed} 通过 · ${parsed.failed} 失败`
-        : `${parsed.passed}/${parsed.total} 通过 · ${parsed.failed} 失败${parsed.skipped ? ` · ${parsed.skipped} 跳过` : ''}`
+      : `${parsed.passed}/${parsed.total} 通过 · ${parsed.failed} 失败${parsed.errors ? ` · ${parsed.errors} 错误` : ''}${parsed.skipped ? ` · ${parsed.skipped} 跳过` : ''}`
     console.log(`  -> editor 单测完成 (${formatDuration(res.durationMs)}): ${summary}`)
     stages.push({
       id: 'unit-editor',
-      label: '内核单测 (packages/editor)',
+      label: '内核单测 (packages/editor · Vitest)',
       status: passed ? 'passed' : 'failed',
       exitCode: res.exitCode,
       durationMs: res.durationMs,
@@ -1117,22 +1089,19 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
       summary,
       logFile,
       failures: parsed.loadError
-        ? [{title: 'Karma load error', error: parsed.loadError}]
+        ? [{title: 'Vitest load error', error: parsed.loadError}]
         : parsed.failures,
     })
     if (!passed && options.failFast) abortedByFailFast = true
   }
 
-  // Stage 3: packages/blockcraft-agent Karma unit tests
+  // Stage 3: packages/blockcraft-agent Vitest unit tests (@angular/build:unit-test)
   if (plan.stages.unitAgent && shouldContinue()) {
-    console.log('\n[Stage 3] 运行 packages/blockcraft-agent Karma 单测...')
+    console.log('\n[Stage 3] 运行 packages/blockcraft-agent Vitest 单测...')
     const logFile = 'logs/03-unit-agent.log'
-    const karmaConfigArgs = existsSync(join(repoRoot, 'scripts', 'karma.verify.conf.cjs'))
-      ? ['--karma-config=scripts/karma.verify.conf.cjs']
-      : []
     const res = await runProcessCapture(
       'pnpm',
-      ['exec', 'ng', 'test', 'blockcraft-agent', '--watch=false', '--browsers=ChromeHeadless', '--progress=false', ...karmaConfigArgs],
+      ['exec', 'ng', 'test', 'blockcraft-agent', '--watch=false', '--progress=false'],
       {
         cwd: repoRoot,
         env: runtimeEnv,
@@ -1140,15 +1109,15 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
         streamOutput: false,
       },
     )
-    const parsed = parseKarmaOutput(res.output)
-    const passed = res.exitCode === 0 && parsed.failed === 0 && !parsed.loadError
+    const parsed = parseVitestOutput(res.output)
+    const passed = res.exitCode === 0 && parsed.failed === 0 && parsed.errors === 0 && !parsed.loadError
     const summary = parsed.loadError
       ? `加载失败：${parsed.loadError}`
-      : `${parsed.passed}/${parsed.total} 通过 · ${parsed.failed} 失败`
+      : `${parsed.passed}/${parsed.total} 通过 · ${parsed.failed} 失败${parsed.errors ? ` · ${parsed.errors} 错误` : ''}`
     console.log(`  -> agent 单测完成 (${formatDuration(res.durationMs)}): ${summary}`)
     stages.push({
       id: 'unit-agent',
-      label: 'Agent 包单测 (blockcraft-agent)',
+      label: 'Agent 包单测 (blockcraft-agent · Vitest)',
       status: passed ? 'passed' : 'failed',
       exitCode: res.exitCode,
       durationMs: res.durationMs,
@@ -1156,7 +1125,7 @@ export async function runFullChainVerification(argv = process.argv.slice(2), rep
       summary,
       logFile,
       failures: parsed.loadError
-        ? [{title: 'blockcraft-agent Karma load error', error: parsed.loadError}]
+        ? [{title: 'blockcraft-agent Vitest load error', error: parsed.loadError}]
         : parsed.failures,
     })
     if (!passed && options.failFast) abortedByFailFast = true

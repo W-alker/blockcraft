@@ -13,7 +13,7 @@ import {
   buildExecutionPlan,
   detectPlaygroundModeFromHtml,
   parseArgs,
-  parseKarmaOutput,
+  parseVitestOutput,
   parseNodeTestOutput,
   renderMarkdownReport,
   resolvePlaywrightChromium,
@@ -92,36 +92,42 @@ test('detectPlaygroundModeFromHtml 准确区分 Zone.js 与纯 Zoneless 页面',
   assert.equal(detectPlaygroundModeFromHtml('<html><body>empty</body></html>'), 'unknown')
 })
 
-test('parseKarmaOutput 准确提取通过数、失败数、失败用例及加载错误', () => {
-  const sample = [
-    'Chrome Headless 158.0.0.0 (Mac OS 10.15.7) BlockCraftDoc lifecycle fails cleanly FAILED\r',
-    '\tExpected true to be false.\r',
-    '\t    at UserContext.<anonymous> (spec.ts:12)\r',
-    'Chrome Headless 158.0.0.0 (Mac OS 10.15.7): Executed 5208 of 5208 (1 FAILED) (53.7 secs / 45.9 secs)\r',
-    'TOTAL: 1 FAILED, 5207 SUCCESS\r',
+test('parseVitestOutput 准确提取通过数、失败数、失败用例、错误数及加载错误', () => {
+  const passSample = [
+    ' Test Files  427 passed (427)',
+    '      Tests  5403 passed (5403)',
+    '   Start at  09:56:57',
+    '   Duration  30.41s',
   ].join('\n')
+  const passParsed = parseVitestOutput(passSample)
+  assert.equal(passParsed.total, 5403)
+  assert.equal(passParsed.passed, 5403)
+  assert.equal(passParsed.failed, 0)
+  assert.equal(passParsed.errors, 0)
+  assert.equal(passParsed.loadError, null)
 
-  const parsed = parseKarmaOutput(sample)
-  assert.equal(parsed.total, 5208)
-  assert.equal(parsed.passed, 5207)
+  const failSample = [
+    ' FAIL  |chromium| packages/editor/foo.spec.ts > BlockCraftDoc > fails cleanly',
+    'AssertionError: expected true to be false',
+    ' ❯ packages/editor/foo.spec.ts:12:5',
+    ' Test Files  1 failed | 426 passed (427)',
+    '      Tests  1 failed | 5401 passed | 1 skipped (5403)',
+    '     Errors  2 errors',
+  ].join('\n')
+  const parsed = parseVitestOutput(failSample)
+  assert.equal(parsed.total, 5403)
+  assert.equal(parsed.passed, 5401)
   assert.equal(parsed.failed, 1)
-  assert.equal(parsed.loadError, null)
+  assert.equal(parsed.skipped, 1)
+  assert.equal(parsed.errors, 2)
   assert.equal(parsed.failures.length, 1)
-  assert.equal(parsed.failures[0].title, 'BlockCraftDoc lifecycle fails cleanly')
-  assert.match(parsed.failures[0].error, /Expected true to be false/)
+  assert.equal(parsed.failures[0].title, 'packages/editor/foo.spec.ts > BlockCraftDoc > fails cleanly')
+  assert.match(parsed.failures[0].error, /expected true to be false/)
 
-  const loadErr = parseKarmaOutput(
-    './dist/editor/fesm2022/ccc-blockcraft.mjs: Error: Module not found: Can\'t resolve \'remark-directive\'\nERROR [karma-server]: Error: Found 1 load error',
+  const loadErr = parseVitestOutput(
+    'Error: Failed to import test file /repo/packages/editor/a.spec.ts\nCaused by: Error: Could not resolve "@angular/animations/browser"',
   )
-  assert.match(loadErr.loadError ?? '', /Module not found/)
-
-  const disconnected = parseKarmaOutput(
-    'Chrome Headless 158.0.0.0 (Mac OS 10.15.7): Executed 2944 of 5208 (19 FAILED) DISCONNECTED (25.4 secs / 11.7 secs)',
-  )
-  assert.equal(disconnected.disconnected, true)
-  assert.equal(disconnected.executed, 2944)
-  assert.equal(disconnected.unexecuted, 2264)
-  assert.equal(disconnected.skipped, 0)
+  assert.match(loadErr.loadError ?? '', /Failed to import test file/)
 
   const tapStats = parseNodeTestOutput('1..23\n# tests 23\n# pass 23\n# fail 0\n# skipped 0\n')
   assert.deepEqual(tapStats, {total: 23, passed: 23, failed: 0, skipped: 0})

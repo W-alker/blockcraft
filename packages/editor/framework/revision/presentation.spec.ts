@@ -1,11 +1,11 @@
-import {Component, ViewEncapsulation} from '@angular/core'
-import {TestBed} from '@angular/core/testing'
+import { Component, ViewEncapsulation } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 @Component({
-  standalone: true,
-  encapsulation: ViewEncapsulation.None,
-  styleUrl: '../../themes/base.scss',
-  template: `
+    standalone: true,
+    encapsulation: ViewEncapsulation.None,
+    styleUrl: '../../themes/base.scss',
+    template: `
     <div
       data-blockcraft-root="true"
       style="
@@ -35,56 +35,45 @@ import {TestBed} from '@angular/core/testing'
     </div>
   `,
 })
-class RevisionPresentationHarness {}
+class RevisionPresentationHarness {
+}
 
 describe('revision presentation', () => {
-  afterEach(() => TestBed.resetTestingModule())
+    afterEach(() => TestBed.resetTestingModule());
 
-  it('uses an external outline for absolute objects without changing their layer', async () => {
-    await TestBed.configureTestingModule({
-      imports: [RevisionPresentationHarness],
-    }).compileComponents()
-    const fixture = TestBed.createComponent(RevisionPresentationHarness)
-    fixture.detectChanges()
-    const host = fixture.nativeElement as HTMLElement
+    it('uses an external outline for absolute objects without changing their layer', async () => {
+        await TestBed.configureTestingModule({
+            imports: [RevisionPresentationHarness],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(RevisionPresentationHarness);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
 
-    const insertion = getComputedStyle(
-      host.querySelector<HTMLElement>('[data-block-id="absolute-insert"]')!,
-    )
-    expect(insertion.backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    expect(insertion.boxShadow).toBe('none')
-    expect(insertion.outlineColor).toBe('rgb(19, 115, 51)')
-    expect(insertion.outlineStyle).toBe('solid')
-    expect(insertion.outlineWidth).toBe('2px')
-    expect(insertion.outlineOffset).toBe('3px')
-    expect(insertion.zIndex).toBe('auto')
+        const insertion = getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-insert"]')!);
+        expect(insertion.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+        expect(insertion.boxShadow).toBe('none');
+        expect(insertion.outlineColor).toBe('rgb(19, 115, 51)');
+        expect(insertion.outlineStyle).toBe('solid');
+        expect(insertion.outlineWidth).toBe('2px');
+        expect(insertion.outlineOffset).toBe('3px');
+        expect(insertion.zIndex).toBe('auto');
 
-    const deletion = getComputedStyle(
-      host.querySelector<HTMLElement>('[data-block-id="absolute-delete"]')!,
-    )
-    expect(deletion.outlineColor).toBe('rgb(197, 34, 31)')
-    expect(deletion.outlineStyle).toBe('dashed')
+        const deletion = getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-delete"]')!);
+        expect(deletion.outlineColor).toBe('rgb(197, 34, 31)');
+        expect(deletion.outlineStyle).toBe('dashed');
 
-    const conflict = getComputedStyle(
-      host.querySelector<HTMLElement>('[data-block-id="absolute-conflict"]')!,
-    )
-    expect(conflict.backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    expect(conflict.outlineColor).toBe('rgb(176, 96, 0)')
-    expect(conflict.outlineStyle).toBe('double')
-    expect(conflict.outlineWidth).toBe('3px')
+        const conflict = getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-conflict"]')!);
+        expect(conflict.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+        expect(conflict.outlineColor).toBe('rgb(176, 96, 0)');
+        expect(conflict.outlineStyle).toBe('double');
+        expect(conflict.outlineWidth).toBe('3px');
 
-    const root = host.querySelector<HTMLElement>('[data-blockcraft-root="true"]')!
-    root.setAttribute('data-bc-revision-view', 'final')
-    expect(getComputedStyle(
-      host.querySelector<HTMLElement>('[data-block-id="absolute-insert"]')!,
-    ).outlineStyle).toBe('none')
-    expect(getComputedStyle(
-      host.querySelector<HTMLElement>('[data-block-id="absolute-delete"]')!,
-    ).outlineStyle).toBe('none')
-    expect(getComputedStyle(
-      host.querySelector<HTMLElement>('[data-block-id="absolute-conflict"]')!,
-    ).outlineStyle).toBe('none')
+        const root = host.querySelector<HTMLElement>('[data-blockcraft-root="true"]')!;
+        root.setAttribute('data-bc-revision-view', 'final');
+        expect(getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-insert"]')!).outlineStyle).toBe('none');
+        expect(getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-delete"]')!).outlineStyle).toBe('none');
+        expect(getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-conflict"]')!).outlineStyle).toBe('none');
 
-    fixture.destroy()
-  })
-})
+        fixture.destroy();
+    });
+});

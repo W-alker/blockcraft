@@ -43,12 +43,12 @@ describe('template region mutation policy', () => {
       operation: 'delete',
       blockIds: ['region'],
       parentId: 'section',
-    }, doc)).toBeTrue()
+    }, doc)).toBe(true)
     expect(policy({
       operation: 'delete',
       blockIds: ['section'],
       parentId: 'root',
-    }, doc)).toBeTrue()
+    }, doc)).toBe(true)
   })
 
   it('still protects a region shell from replacement and movement', () => {
@@ -81,7 +81,7 @@ describe('template region mutation policy', () => {
       operation: 'delete',
       blockIds: ['content'],
       parentId: 'region',
-    }, doc)).toBeTrue()
+    }, doc)).toBe(true)
   })
 
   it('protects the paragraph that owns a template region placeholder', () => {
@@ -113,10 +113,10 @@ describe('template region mutation policy', () => {
     expect(policy({
       operation: 'undo',
       blockIds: ['placeholder'],
-    }, doc)).toBeTrue()
+    }, doc)).toBe(true)
     expect(policy({
       operation: 'redo',
       blockIds: ['placeholder'],
-    }, doc)).toBeTrue()
+    }, doc)).toBe(true)
   })
 })

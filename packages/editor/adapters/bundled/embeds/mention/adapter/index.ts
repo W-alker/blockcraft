@@ -2,6 +2,7 @@ import type {Link, PhrasingContent} from 'mdast'
 import {createInlineDirectiveAdapterContribution} from '@ccc/blockcraft/adapters'
 import type {
   InlineDeltaToMarkdownAdapterMatcher,
+  InlineEmbedAdapterContribution,
   MarkdownASTToDeltaMatcher,
 } from '@ccc/blockcraft/adapters'
 import {type DeltaInsert, type DeltaInsertEmbed} from '@ccc/blockcraft/framework/model'
@@ -130,7 +131,7 @@ const mentionUrnMarkdownAstMatcher: MarkdownASTToDeltaMatcher = {
   },
 }
 
-export const mentionEmbedAdapters = {
+export const mentionEmbedAdapters: InlineEmbedAdapterContribution = {
   ...baseMentionEmbedAdapters,
   markdownSyntax: [{
     id: 'inline:mention',

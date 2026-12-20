@@ -1,26 +1,31 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Injector } from '@angular/core';
-import {
-    BlockCraftDoc, BookmarkBlockExtensionPlugin, BookmarkBlockSchema,
-    DOC_ADAPTER_SERVICE_TOKEN, DOC_LINK_PREVIEWER_SERVICE_TOKEN, DOC_MESSAGE_SERVICE_TOKEN, DOC_FILE_SERVICE_TOKEN,
-    EmbedBlockSchema, InlineLinkExtension, ParagraphBlockSchema, RootBlockSchema,
-    SchemaManager, LINK_BLOCK_RESOLVER, AttachmentBlockSchema, DividerBlockSchema,
-    type LinkBlockResolver, type LinkBlockResolution, type LinkBlockTarget, type IBlockSchemaOptions, type IBlockSnapshot
-} from '../index';
+import { BlockCraftDoc, BookmarkBlockExtensionPlugin, BookmarkBlockSchema, DOC_ADAPTER_SERVICE_TOKEN, DOC_LINK_PREVIEWER_SERVICE_TOKEN, DOC_MESSAGE_SERVICE_TOKEN, DOC_FILE_SERVICE_TOKEN, EmbedBlockSchema, InlineLinkExtension, ParagraphBlockSchema, RootBlockSchema, SchemaManager, LINK_BLOCK_RESOLVER, AttachmentBlockSchema, DividerBlockSchema, type LinkBlockResolver, type LinkBlockResolution, type LinkBlockTarget, type IBlockSchemaOptions, type IBlockSnapshot } from '../index';
 import * as Y from 'yjs';
 
-const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+const settle = async () => { for (let i = 0; i < 8; i++)
+    await Promise.resolve(); };
 
 declare global {
     namespace BlockCraft {
-        interface IBlockComponents { 'resource-reference': BlockCraft.IBlockComponents['divider'] }
-        interface IBlockCreateParameters { 'resource-reference': [{resourceId: string}] }
+        interface IBlockComponents {
+            'resource-reference': BlockCraft.IBlockComponents['divider'];
+        }
+        interface IBlockCreateParameters {
+            'resource-reference': [
+                {
+                    resourceId: string;
+                }
+            ];
+        }
     }
 }
 const ResourceSchema = {
     ...DividerBlockSchema, flavour: 'resource-reference',
-    createSnapshot: (params: {resourceId: string}) => ({
-        ...DividerBlockSchema.createSnapshot(), flavour: 'resource-reference', props: {resourceId: params.resourceId}
+    createSnapshot: (params: {
+        resourceId: string;
+    }) => ({
+        ...DividerBlockSchema.createSnapshot(), flavour: 'resource-reference', props: { resourceId: params.resourceId }
     })
 } as unknown as IBlockSchemaOptions;
 
@@ -36,21 +41,26 @@ describe('host link to block conversion with native menus and document transacti
 
     beforeEach(() => {
         TestBed.configureTestingModule({ providers: [
-            { provide: DOC_MESSAGE_SERVICE_TOKEN, useValue: { error: jasmine.createSpy(), warn: jasmine.createSpy(), success: jasmine.createSpy() } },
-            { provide: DOC_FILE_SERVICE_TOKEN, useValue: { isLocalObjectURL: () => false, getFileByObjectURL: () => undefined } },
-            { provide: DOC_LINK_PREVIEWER_SERVICE_TOKEN, useValue: { query: async () => ({}) } },
-            { provide: DOC_ADAPTER_SERVICE_TOKEN, useValue: { supportedAdapters: [], getAdapter: () => undefined } }
-        ] });
+                { provide: DOC_MESSAGE_SERVICE_TOKEN, useValue: { error: vi.fn(), warn: vi.fn(), success: vi.fn() } },
+                { provide: DOC_FILE_SERVICE_TOKEN, useValue: { isLocalObjectURL: () => false, getFileByObjectURL: () => undefined } },
+                { provide: DOC_LINK_PREVIEWER_SERVICE_TOKEN, useValue: { query: async () => ({}) } },
+                { provide: DOC_ADAPTER_SERVICE_TOKEN, useValue: { supportedAdapters: [], getAdapter: () => undefined } }
+            ] });
     });
 
     afterEach(() => {
-        doc?.destroy(); doc?.yDoc.destroy(); toolbar?.destroy(); toolbar = undefined;
-        container?.remove(); TestBed.resetTestingModule();
+        doc?.destroy();
+        doc?.yDoc.destroy();
+        toolbar?.destroy();
+        toolbar = undefined;
+        container?.remove();
+        TestBed.resetTestingModule();
     });
 
     function documentSnapshot() {
         const snapshot = doc.exportSnapshot();
-        if (!snapshot) throw new Error('Expected an initialized document snapshot');
+        if (!snapshot)
+            throw new Error('Expected an initialized document snapshot');
         return snapshot;
     }
 
@@ -63,23 +73,24 @@ describe('host link to block conversion with native menus and document transacti
             injector: Injector.create({
                 parent: TestBed.inject(Injector),
                 providers: filtered ? [{ provide: LINK_BLOCK_RESOLVER, useValue: resolver ?? {
-                    resolve: (value: string) => ({kind: new URL(value).pathname.startsWith('/internal/') ? 'blocked' : 'unhandled'})
-                } }] : []
+                            resolve: (value: string) => ({ kind: new URL(value).pathname.startsWith('/internal/') ? 'blocked' : 'unhandled' })
+                        } }] : []
             }), readonly: false,
             plugins: [link, bookmarks], virtualization: { enabled: false },
-            logger: { info: jasmine.createSpy(), debug: jasmine.createSpy(), warn: jasmine.createSpy(), error: jasmine.createSpy() } as any
+            logger: { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as any
         });
         const snapshot = source === 'inline'
             ? ParagraphBlockSchema.createSnapshot([{ insert: '来源链接', attributes: { 'a:link': url } }])
             : BookmarkBlockSchema.createSnapshot(url);
-        container = document.createElement('div'); document.body.append(container);
+        container = document.createElement('div');
+        document.body.append(container);
         doc.initBySnapshot(RootBlockSchema.createSnapshot('host-doc', [snapshot]), container);
         await settle();
         doc.crud.undoManager.stopCapturing();
         // 捕获原生工具栏组件，让 TestBed 驱动它的真实模板；仅替换浮层定位设施。
-        spyOn(doc.overlayService, 'createConnectedOverlay').and.callFake((options: any) => {
+        vi.spyOn(doc.overlayService, 'createConnectedOverlay').mockImplementation((options: any) => {
             toolbar = TestBed.createComponent(options.component);
-            return { componentRef: toolbar.componentRef, overlayRef: { dispose: () => {} } } as any;
+            return { componentRef: toolbar.componentRef, overlayRef: { dispose: () => { } } } as any;
         });
         const block = doc.getBlockById(snapshot.id);
         if (source === 'inline') {
@@ -87,13 +98,15 @@ describe('host link to block conversion with native menus and document transacti
             expect(target).not.toBeNull();
             doc.selection.setCursorAt(block as any, 0);
             (link as any).openToolbar(target, url, block);
-        } else {
+        }
+        else {
             doc.selection.selectBlock(block);
             await new Promise(resolve => setTimeout(resolve, 220));
         }
         expect(toolbar).toBeDefined();
         toolbar!.detectChanges();
-        await settle(); toolbar!.detectChanges();
+        await settle();
+        toolbar!.detectChanges();
         return block;
     }
 
@@ -111,8 +124,10 @@ describe('host link to block conversion with native menus and document transacti
     }
 
     async function convert(source: 'inline' | 'card', mode: 'embed' | 'card' | 'inline') {
-        if (source === 'inline') await (link as any).switchView(mode);
-        else await toolbar!.componentInstance.switchViewMode({ value: mode });
+        if (source === 'inline')
+            await (link as any).switchView(mode);
+        else
+            await toolbar!.componentInstance.switchViewMode({ value: mode });
         await settle();
     }
 
@@ -124,7 +139,8 @@ describe('host link to block conversion with native menus and document transacti
             const menu = await openViewMenu();
             expect(menu.map(item => item.textContent!.trim())).toEqual(['链接视图', '卡片视图']);
             const before = documentSnapshot();
-            const updates = jasmine.createSpy(); doc.yDoc.on('update', updates);
+            const updates = vi.fn();
+            doc.yDoc.on('update', updates);
             await convert(source, 'embed');
             expect(documentSnapshot()).toEqual(before);
             expect(updates).not.toHaveBeenCalled();
@@ -142,17 +158,21 @@ describe('host link to block conversion with native menus and document transacti
             const after = documentSnapshot();
             const children = after.children as IBlockSnapshot[];
             expect(children.some(block => block.flavour === 'embed' && block.props['url'] === webUrl)).toBe(true);
-            doc.crud.undoManager.undo(); await settle();
+            doc.crud.undoManager.undo();
+            await settle();
             expect(documentSnapshot()).toEqual(before);
-            doc.crud.undoManager.redo(); await settle();
+            doc.crud.undoManager.redo();
+            await settle();
             expect(documentSnapshot()).toEqual(after);
         });
 
         it(`${source} 执行转换时重新检查 URL，已打开菜单不能绕过限制`, async () => {
             const block = await create(source, webUrl);
             expect(viewModes(source).has('embed')).toBe(true);
-            if (source === 'card') block.updateProps({ url: blockedUrl });
-            else (block as any).formatText(0, (block as any).textLength, { 'a:link': blockedUrl });
+            if (source === 'card')
+                block.updateProps({ url: blockedUrl });
+            else
+                (block as any).formatText(0, (block as any).textLength, { 'a:link': blockedUrl });
             await settle();
             const before = documentSnapshot();
             await convert(source, 'embed');
@@ -181,66 +201,80 @@ describe('host link to block conversion with native menus and document transacti
         const paragraph = (documentSnapshot().children as IBlockSnapshot[]).find(block => block.flavour === 'paragraph')!;
         expect(paragraph.children).toEqual([{ insert: blockedUrl, attributes: { 'a:link': blockedUrl } }]);
     });
-    const attachmentTarget: LinkBlockTarget<'attachment'> = {kind: 'block' as const, label: '附件预览', flavour: 'attachment' as const,
-        params: [{url: 'https://example.com/file.pdf', name: '报告.pdf', type: 'application/pdf', size: 42}]};
-    const resourceTarget: LinkBlockTarget<'resource-reference'> = {kind: 'block' as const, label: '内嵌业务块', flavour: 'resource-reference' as const,
-        params: [{resourceId: 'original-resource'}]};
+    const attachmentTarget: LinkBlockTarget<'attachment'> = { kind: 'block' as const, label: '附件预览', flavour: 'attachment' as const,
+        params: [{ url: 'https://example.com/file.pdf', name: '报告.pdf', type: 'application/pdf', size: 42 }] };
+    const resourceTarget: LinkBlockTarget<'resource-reference'> = { kind: 'block' as const, label: '内嵌业务块', flavour: 'resource-reference' as const,
+        params: [{ resourceId: 'original-resource' }] };
 
     for (const source of ['inline', 'card'] as const) {
         for (const target of [attachmentTarget, resourceTarget]) {
             it(`${source} 能转为宿主指定的 ${target.flavour} 并独立撤销重做`, async () => {
-                await create(source, blockedUrl, true, {resolve: async () => target});
+                await create(source, blockedUrl, true, { resolve: async () => target });
                 expect(viewModes(source).get('embed')).toBe(target.label);
                 const menu = await openViewMenu();
                 const item = menu.find(item => item.textContent!.trim() === target.label)!;
                 expect(item).toBeDefined();
                 const before = documentSnapshot();
-                item.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}));
+                item.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
                 await settle();
                 const after = documentSnapshot();
                 const block = (after.children as IBlockSnapshot[]).find(block => block.flavour === target.flavour)!;
                 expect(block).toBeDefined();
-                if (target.flavour === 'attachment') expect(block.props['url']).toBe('https://example.com/file.pdf');
-                else expect(block.props['resourceId']).toBe('original-resource');
-                doc.crud.undoManager.undo(); await settle(); expect(documentSnapshot()).toEqual(before);
-                doc.crud.undoManager.redo(); await settle(); expect(documentSnapshot()).toEqual(after);
+                if (target.flavour === 'attachment')
+                    expect(block.props['url']).toBe('https://example.com/file.pdf');
+                else
+                    expect(block.props['resourceId']).toBe('original-resource');
+                doc.crud.undoManager.undo();
+                await settle();
+                expect(documentSnapshot()).toEqual(before);
+                doc.crud.undoManager.redo();
+                await settle();
+                expect(documentSnapshot()).toEqual(after);
             });
         }
 
         it(`${source} 异步转换期间源链接变化会取消，不能替换新内容`, async () => {
             let finish!: (value: LinkBlockResolution) => void;
-            const block = await create(source, webUrl, true, {resolve: (_url, context) => context.phase === 'menu'
-                ? resourceTarget : new Promise(resolve => finish = resolve)});
+            const block = await create(source, webUrl, true, { resolve: (_url, context) => context.phase === 'menu'
+                    ? resourceTarget : new Promise(resolve => finish = resolve) });
             const pending = source === 'inline' ? (link as any).switchView('embed')
-                : toolbar!.componentInstance.switchViewMode({value: 'embed'});
-            if (source === 'inline') (block as any).formatText(0, (block as any).textLength, {'a:link': blockedUrl});
-            else block.updateProps({url: blockedUrl});
-            const before = documentSnapshot(); finish(resourceTarget); await pending;
+                : toolbar!.componentInstance.switchViewMode({ value: 'embed' });
+            if (source === 'inline')
+                (block as any).formatText(0, (block as any).textLength, { 'a:link': blockedUrl });
+            else
+                block.updateProps({ url: blockedUrl });
+            const before = documentSnapshot();
+            finish(resourceTarget);
+            await pending;
             expect(documentSnapshot()).toEqual(before);
         });
 
         it(`${source} 异步返回时已只读不会写入`, async () => {
             let finish!: (value: LinkBlockResolution) => void;
-            await create(source, webUrl, true, {resolve: (_url, context) => context.phase === 'menu'
-                ? resourceTarget : new Promise(resolve => finish = resolve)});
+            await create(source, webUrl, true, { resolve: (_url, context) => context.phase === 'menu'
+                    ? resourceTarget : new Promise(resolve => finish = resolve) });
             const pending = source === 'inline' ? (link as any).switchView('embed')
-                : toolbar!.componentInstance.switchViewMode({value: 'embed'});
+                : toolbar!.componentInstance.switchViewMode({ value: 'embed' });
             doc.toggleReadonly(true);
-            const before = documentSnapshot(); finish(resourceTarget); await pending;
+            const before = documentSnapshot();
+            finish(resourceTarget);
+            await pending;
             expect(documentSnapshot()).toEqual(before);
         });
 
         it(`${source} 执行时的拒绝或解析失败不会回退成网页`, async () => {
-            await create(source, webUrl, true, {resolve: (_url, context) => context.phase === 'menu'
-                ? resourceTarget : {kind: 'blocked'}});
-            const before = documentSnapshot(); await convert(source, 'embed');
+            await create(source, webUrl, true, { resolve: (_url, context) => context.phase === 'menu'
+                    ? resourceTarget : { kind: 'blocked' } });
+            const before = documentSnapshot();
+            await convert(source, 'embed');
             expect(documentSnapshot()).toEqual(before);
         });
 
         it(`${source} 父容器拒绝目标块时保留原链接`, async () => {
-            await create(source, webUrl, true, {resolve: () => resourceTarget});
-            spyOn(doc, 'canInsertChild').and.callFake((_parent, flavour) => flavour !== 'resource-reference');
-            const before = documentSnapshot(); await convert(source, 'embed');
+            await create(source, webUrl, true, { resolve: () => resourceTarget });
+            vi.spyOn(doc, 'canInsertChild').mockImplementation((_parent, flavour) => flavour !== 'resource-reference');
+            const before = documentSnapshot();
+            await convert(source, 'embed');
             expect(documentSnapshot()).toEqual(before);
         });
     }
@@ -249,61 +283,77 @@ describe('host link to block conversion with native menus and document transacti
         it(`${source} 销毁执行者会取消请求，迟到结果不写入`, async () => {
             let finish!: (value: LinkBlockResolution) => void;
             let signal!: AbortSignal;
-            await create(source, webUrl, true, {resolve: (_url, context) => {
-                if (context.phase === 'menu') return resourceTarget;
-                signal = context.signal; return new Promise(resolve => finish = resolve);
-            }});
+            await create(source, webUrl, true, { resolve: (_url, context) => {
+                    if (context.phase === 'menu')
+                        return resourceTarget;
+                    signal = context.signal;
+                    return new Promise(resolve => finish = resolve);
+                } });
             const pending = source === 'inline' ? (link as any).switchView('embed')
-                : toolbar!.componentInstance.switchViewMode({value: 'embed'});
+                : toolbar!.componentInstance.switchViewMode({ value: 'embed' });
             const before = documentSnapshot();
-            if (source === 'inline') link.destroy(); else toolbar!.destroy();
-            expect(signal.aborted).toBeTrue(); finish(resourceTarget); await pending;
+            if (source === 'inline')
+                link.destroy();
+            else
+                toolbar!.destroy();
+            expect(signal.aborted).toBe(true);
+            finish(resourceTarget);
+            await pending;
             expect(documentSnapshot()).toEqual(before);
         });
 
         it(`${source} 源块被删除后异步结果不复活该块`, async () => {
             let finish!: (value: LinkBlockResolution) => void;
-            const block = await create(source, webUrl, true, {resolve: (_url, context) => context.phase === 'menu'
-                ? resourceTarget : new Promise(resolve => finish = resolve)});
+            const block = await create(source, webUrl, true, { resolve: (_url, context) => context.phase === 'menu'
+                    ? resourceTarget : new Promise(resolve => finish = resolve) });
             const pending = source === 'inline' ? (link as any).switchView('embed')
-                : toolbar!.componentInstance.switchViewMode({value: 'embed'});
+                : toolbar!.componentInstance.switchViewMode({ value: 'embed' });
             doc.crud.deleteBlockById(block.id);
-            const before = documentSnapshot(); finish(resourceTarget); await pending;
+            const before = documentSnapshot();
+            finish(resourceTarget);
+            await pending;
             expect(documentSnapshot()).toEqual(before);
         });
 
         it(`${source} 新转换取消旧请求且只生成一个目标块`, async () => {
             const finishes: Array<(value: LinkBlockResolution) => void> = [];
             const signals: AbortSignal[] = [];
-            await create(source, webUrl, true, {resolve: (_url, context) => {
-                if (context.phase === 'menu') return resourceTarget;
-                signals.push(context.signal); return new Promise(resolve => finishes.push(resolve));
-            }});
+            await create(source, webUrl, true, { resolve: (_url, context) => {
+                    if (context.phase === 'menu')
+                        return resourceTarget;
+                    signals.push(context.signal);
+                    return new Promise(resolve => finishes.push(resolve));
+                } });
             const start = () => source === 'inline' ? (link as any).switchView('embed')
-                : toolbar!.componentInstance.switchViewMode({value: 'embed'});
-            const first = start(); const second = start();
-            expect(signals[0].aborted).toBeTrue();
-            finishes[0](resourceTarget); await first;
-            finishes[1](resourceTarget); await second;
+                : toolbar!.componentInstance.switchViewMode({ value: 'embed' });
+            const first = start();
+            const second = start();
+            expect(signals[0].aborted).toBe(true);
+            finishes[0](resourceTarget);
+            await first;
+            finishes[1](resourceTarget);
+            await second;
             expect((documentSnapshot().children as IBlockSnapshot[]).filter(block => block.flavour === 'resource-reference').length).toBe(1);
         });
     }
 
     it('异步解析期间前文变化通过相对锚点跟随，链接之外的格式和后文保留', async () => {
         let finish!: (value: LinkBlockResolution) => void;
-        const block = await create('inline', webUrl, true, {resolve: (_url, context) => context.phase === 'menu'
-            ? resourceTarget : new Promise(resolve => finish = resolve)});
-        (block as any).insertText(0, '前文', {bold: true});
-        (block as any).insertText((block as any).textLength, '后文', {italic: true});
+        const block = await create('inline', webUrl, true, { resolve: (_url, context) => context.phase === 'menu'
+                ? resourceTarget : new Promise(resolve => finish = resolve) });
+        (block as any).insertText(0, '前文', { bold: true });
+        (block as any).insertText((block as any).textLength, '后文', { italic: true });
         const target = block.hostElement.querySelector<HTMLElement>('[link] > *')!;
-        (link as any).closeToolbar(); (link as any).openToolbar(target, webUrl, block);
+        (link as any).closeToolbar();
+        (link as any).openToolbar(target, webUrl, block);
         const pending = (link as any).switchView('embed');
-        (block as any).insertText(0, '新增', {bold: true});
-        finish(resourceTarget); await pending;
+        (block as any).insertText(0, '新增', { bold: true });
+        finish(resourceTarget);
+        await pending;
         const children = documentSnapshot().children as IBlockSnapshot[];
-        expect(children[0].children).toEqual([{insert: '新增前文', attributes: {bold: true}}]);
+        expect(children[0].children).toEqual([{ insert: '新增前文', attributes: { bold: true } }]);
         expect(children[1].flavour).toBe('resource-reference');
-        expect(children[2].children).toEqual([{insert: '后文', attributes: {italic: true}}]);
+        expect(children[2].children).toEqual([{ insert: '后文', attributes: { italic: true } }]);
     });
 
 });

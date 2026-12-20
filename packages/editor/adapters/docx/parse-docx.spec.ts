@@ -1,79 +1,71 @@
-import type {BlockSnapshot, DeltaInsert} from '@ccc/blockcraft/framework/model';
-import {
-  convertOmmlToLatex,
-  detectWordDocumentFormat,
-  DocxParseError,
-  extractHtmlFromPseudoDoc,
-  openZipArchive,
-  parseDocx,
-  parseXml,
-} from './index';
+import type { BlockSnapshot, DeltaInsert } from '@ccc/blockcraft/framework/model';
+import { convertOmmlToLatex, detectWordDocumentFormat, DocxParseError, extractHtmlFromPseudoDoc, openZipArchive, parseDocx, parseXml, } from './index';
 
 /**
  * Minimal standard ZIP builder (Stored method 0) used in unit tests to produce
  * genuine `.docx` binary archives without external dependencies.
  */
 function buildStoredZip(files: Record<string, string | Uint8Array>): Uint8Array {
-  const encoder = new TextEncoder();
-  const localParts: Uint8Array[] = [];
-  const centralParts: Uint8Array[] = [];
-  let offset = 0;
+    const encoder = new TextEncoder();
+    const localParts: Uint8Array[] = [];
+    const centralParts: Uint8Array[] = [];
+    let offset = 0;
 
-  const entries = Object.entries(files);
-  for (const [name, raw] of entries) {
-    const nameBytes = encoder.encode(name);
-    const data = typeof raw === 'string' ? encoder.encode(raw) : raw;
+    const entries = Object.entries(files);
+    for (const [name, raw] of entries) {
+        const nameBytes = encoder.encode(name);
+        const data = typeof raw === 'string' ? encoder.encode(raw) : raw;
 
-    const lfh = new Uint8Array(30 + nameBytes.length);
-    const lv = new DataView(lfh.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(8, 0, true); // stored
-    lv.setUint32(18, data.length, true);
-    lv.setUint32(22, data.length, true);
-    lv.setUint16(26, nameBytes.length, true);
-    lfh.set(nameBytes, 30);
+        const lfh = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(lfh.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(8, 0, true); // stored
+        lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lfh.set(nameBytes, 30);
 
-    const cd = new Uint8Array(46 + nameBytes.length);
-    const cv = new DataView(cd.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(10, 0, true); // stored
-    cv.setUint32(20, data.length, true);
-    cv.setUint32(24, data.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint32(42, offset, true);
-    cd.set(nameBytes, 46);
+        const cd = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(cd.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(10, 0, true); // stored
+        cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, offset, true);
+        cd.set(nameBytes, 46);
 
-    localParts.push(lfh, data);
-    centralParts.push(cd);
-    offset += lfh.length + data.length;
-  }
+        localParts.push(lfh, data);
+        centralParts.push(cd);
+        offset += lfh.length + data.length;
+    }
 
-  const cdStart = offset;
-  const cdSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+    const cdStart = offset;
+    const cdSize = centralParts.reduce((sum, p) => sum + p.length, 0);
 
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, cdSize, true);
-  ev.setUint32(16, cdStart, true);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, cdStart, true);
 
-  const total = cdStart + cdSize + eocd.length;
-  const out = new Uint8Array(total);
-  let cursor = 0;
-  for (const part of [...localParts, ...centralParts, eocd]) {
-    out.set(part, cursor);
-    cursor += part.length;
-  }
-  return out;
+    const total = cdStart + cdSize + eocd.length;
+    const out = new Uint8Array(total);
+    let cursor = 0;
+    for (const part of [...localParts, ...centralParts, eocd]) {
+        out.set(part, cursor);
+        cursor += part.length;
+    }
+    return out;
 }
 
 function wrapDocXml(bodyInner: string): string {
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
   xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
   xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
@@ -87,67 +79,70 @@ function wrapDocXml(bodyInner: string): string {
 }
 
 function deltaPlainText(block: BlockSnapshot): string {
-  if (!Array.isArray(block.children)) return '';
-  return (block.children as DeltaInsert[])
-    .map(op => (typeof op.insert === 'string' ? op.insert : ''))
-    .join('');
+    if (!Array.isArray(block.children))
+        return '';
+    return (block.children as DeltaInsert[])
+        .map(op => (typeof op.insert === 'string' ? op.insert : ''))
+        .join('');
 }
 
 describe('adapters/docx', () => {
-  describe('format detection & pseudo-doc', () => {
-    it('detects docx, legacy ole2 doc, html/mhtml pseudo-doc, and rtf accurately', () => {
-      const zipBytes = buildStoredZip({'word/document.xml': wrapDocXml('')});
-      expect(detectWordDocumentFormat(zipBytes)).toBe('docx');
+    describe('format detection & pseudo-doc', () => {
+        it('detects docx, legacy ole2 doc, html/mhtml pseudo-doc, and rtf accurately', () => {
+            const zipBytes = buildStoredZip({ 'word/document.xml': wrapDocXml('') });
+            expect(detectWordDocumentFormat(zipBytes)).toBe('docx');
 
-      const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x00]);
-      expect(detectWordDocumentFormat(ole2)).toBe('legacy-doc');
+            const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x00]);
+            expect(detectWordDocumentFormat(ole2)).toBe('legacy-doc');
 
-      const htmlBytes = new TextEncoder().encode('<!DOCTYPE html><html><body><p>OA Export</p></body></html>');
-      expect(detectWordDocumentFormat(htmlBytes)).toBe('html');
-      expect(extractHtmlFromPseudoDoc(htmlBytes)).toContain('OA Export');
+            const htmlBytes = new TextEncoder().encode('<!DOCTYPE html><html><body><p>OA Export</p></body></html>');
+            expect(detectWordDocumentFormat(htmlBytes)).toBe('html');
+            expect(extractHtmlFromPseudoDoc(htmlBytes)).toContain('OA Export');
 
-      const mhtml = [
-        'MIME-Version: 1.0',
-        'Content-Type: multipart/related; boundary="----=_NextPart_01"',
-        '',
-        '------=_NextPart_01',
-        'Content-Type: text/html; charset="utf-8"',
-        'Content-Transfer-Encoding: quoted-printable',
-        '',
-        '<html><body><p>Hello=20World</p></body></html>',
-        '------=_NextPart_01--',
-      ].join('\r\n');
-      const mhtmlBytes = new TextEncoder().encode(mhtml);
-      expect(detectWordDocumentFormat(mhtmlBytes)).toBe('html');
-      expect(extractHtmlFromPseudoDoc(mhtmlBytes)).toContain('Hello World');
+            const mhtml = [
+                'MIME-Version: 1.0',
+                'Content-Type: multipart/related; boundary="----=_NextPart_01"',
+                '',
+                '------=_NextPart_01',
+                'Content-Type: text/html; charset="utf-8"',
+                'Content-Transfer-Encoding: quoted-printable',
+                '',
+                '<html><body><p>Hello=20World</p></body></html>',
+                '------=_NextPart_01--',
+            ].join('\r\n');
+            const mhtmlBytes = new TextEncoder().encode(mhtml);
+            expect(detectWordDocumentFormat(mhtmlBytes)).toBe('html');
+            expect(extractHtmlFromPseudoDoc(mhtmlBytes)).toContain('Hello World');
 
-      const rtfBytes = new TextEncoder().encode('{\\rtf1\\ansi Hello}');
-      expect(detectWordDocumentFormat(rtfBytes)).toBe('rtf');
+            const rtfBytes = new TextEncoder().encode('{\\rtf1\\ansi Hello}');
+            expect(detectWordDocumentFormat(rtfBytes)).toBe('rtf');
+        });
+
+        it('rejects legacy OLE2 .doc and HTML pseudo-.doc with typed DocxParseError codes', async () => {
+            const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+            await expect(parseDocx(ole2)).rejects.toThrowError(DocxParseError);
+            try {
+                await parseDocx(ole2);
+            }
+            catch (err) {
+                expect((err as DocxParseError).code).toBe('legacy-doc-unsupported');
+            }
+
+            const htmlBytes = new TextEncoder().encode('<html><body><p>Pseudo</p></body></html>');
+            try {
+                await parseDocx(htmlBytes);
+                expect.fail('Expected html-pseudo-doc error');
+            }
+            catch (err) {
+                expect(err).toBeInstanceOf(DocxParseError);
+                expect((err as DocxParseError).code).toBe('html-pseudo-doc');
+            }
+        });
     });
 
-    it('rejects legacy OLE2 .doc and HTML pseudo-.doc with typed DocxParseError codes', async () => {
-      const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-      await expectAsync(parseDocx(ole2)).toBeRejectedWithError(DocxParseError);
-      try {
-        await parseDocx(ole2);
-      } catch (err) {
-        expect((err as DocxParseError).code).toBe('legacy-doc-unsupported');
-      }
-
-      const htmlBytes = new TextEncoder().encode('<html><body><p>Pseudo</p></body></html>');
-      try {
-        await parseDocx(htmlBytes);
-        fail('Expected html-pseudo-doc error');
-      } catch (err) {
-        expect(err).toBeInstanceOf(DocxParseError);
-        expect((err as DocxParseError).code).toBe('html-pseudo-doc');
-      }
-    });
-  });
-
-  describe('headings, typography, colors, theme resolution, and revisions', () => {
-    it('parses styles inheritance, outlineLvl headings, theme colors, fonts, alignment, spacing, and skips deleted revisions', async () => {
-      const themeXml = `<?xml version="1.0" encoding="UTF-8"?>
+    describe('headings, typography, colors, theme resolution, and revisions', () => {
+        it('parses styles inheritance, outlineLvl headings, theme colors, fonts, alignment, spacing, and skips deleted revisions', async () => {
+            const themeXml = `<?xml version="1.0" encoding="UTF-8"?>
 <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
   <a:themeElements>
     <a:clrScheme name="Office">
@@ -162,7 +157,7 @@ describe('adapters/docx', () => {
   </a:themeElements>
 </a:theme>`;
 
-      const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
+            const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults>
     <w:rPrDefault><w:rPr><w:sz w:val="21"/></w:rPr></w:rPrDefault>
@@ -178,13 +173,13 @@ describe('adapters/docx', () => {
   </w:style>
 </w:styles>`;
 
-      const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+            const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rIdLink" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/docs" TargetMode="External"/>
   <Relationship Id="rIdBad" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="javascript:alert(1)" TargetMode="External"/>
 </Relationships>`;
 
-      const docXml = wrapDocXml(`
+            const docXml = wrapDocXml(`
         <w:p>
           <w:pPr><w:pStyle w:val="Heading1"/><w:jc w:val="center"/></w:pPr>
           <w:r><w:t>年度规划报告</w:t></w:r>
@@ -217,67 +212,67 @@ describe('adapters/docx', () => {
         </w:p>
       `);
 
-      const bytes = buildStoredZip({
-        'word/document.xml': docXml,
-        'word/styles.xml': stylesXml,
-        'word/theme/theme1.xml': themeXml,
-        'word/_rels/document.xml.rels': relsXml,
-      });
+            const bytes = buildStoredZip({
+                'word/document.xml': docXml,
+                'word/styles.xml': stylesXml,
+                'word/theme/theme1.xml': themeXml,
+                'word/_rels/document.xml.rels': relsXml,
+            });
 
-      const result = await parseDocx(bytes);
-      const children = result.snapshot.children as BlockSnapshot[];
-      expect(children.length).toBe(3);
-      expect(result.title).toBe('年度规划报告');
+            const result = await parseDocx(bytes);
+            const children = result.snapshot.children as BlockSnapshot[];
+            expect(children.length).toBe(3);
+            expect(result.title).toBe('年度规划报告');
 
-      // H1 with center align & theme accent1 color
-      const h1 = children[0]!;
-      expect(h1.flavour).toBe('paragraph');
-      expect(h1.props['heading']).toBe(1);
-      expect(h1.props['textAlign']).toBe('center');
-      const h1Run = (h1.children as DeltaInsert[])[0]!;
-      expect(h1Run.attributes?.['a:bold']).toBeTrue();
-      expect(h1Run.attributes?.['s:color']).toBe('#2F5496');
+            // H1 with center align & theme accent1 color
+            const h1 = children[0]!;
+            expect(h1.flavour).toBe('paragraph');
+            expect(h1.props['heading']).toBe(1);
+            expect(h1.props['textAlign']).toBe('center');
+            const h1Run = (h1.children as DeltaInsert[])[0]!;
+            expect(h1Run.attributes?.['a:bold']).toBe(true);
+            expect(h1Run.attributes?.['s:color']).toBe('#2F5496');
 
-      // H2 via outlineLvl
-      expect(children[1]!.props['heading']).toBe(2);
+            // H2 via outlineLvl
+            expect(children[1]!.props['heading']).toBe(2);
 
-      // Styled paragraph
-      const para = children[2]!;
-      expect(para.props['textAlign']).toBe('justify');
-      expect(para.props['psb']).toBe(6);
-      expect(para.props['psa']).toBe(10);
-      expect(para.props['lh']).toBe(1.5);
-      expect(para.props['fli']).toBe(2);
-      expect(para.props['backColor']).toBe('#F5F7FA');
+            // Styled paragraph
+            const para = children[2]!;
+            expect(para.props['textAlign']).toBe('justify');
+            expect(para.props['psb']).toBe(6);
+            expect(para.props['psa']).toBe(10);
+            expect(para.props['lh']).toBe(1.5);
+            expect(para.props['fli']).toBe(2);
+            expect(para.props['backColor']).toBe('#F5F7FA');
 
-      const text = deltaPlainText(para);
-      expect(text).toContain('重点内容');
-      expect(text).toContain('新增文字');
-      expect(text).not.toContain('已删除');
-      expect(text).not.toContain('也不应出现');
+            const text = deltaPlainText(para);
+            expect(text).toContain('重点内容');
+            expect(text).toContain('新增文字');
+            expect(text).not.toContain('已删除');
+            expect(text).not.toContain('也不应出现');
 
-      const deltas = para.children as DeltaInsert[];
-      const styled = deltas.find(d => d.insert === '重点内容')!;
-      expect(styled.attributes?.['a:bold']).toBeTrue();
-      expect(styled.attributes?.['a:italic']).toBeTrue();
-      expect(styled.attributes?.['a:underline']).toBeTrue();
-      expect(styled.attributes?.['a:strike']).toBeTrue();
-      expect(styled.attributes?.['s:color']).toBe('#C00000');
-      expect(styled.attributes?.['s:background']).toBe('#FFF200');
-      expect(styled.attributes?.['t:ff']).toBe('fang');
-      expect(styled.attributes?.['t:px']).toBeCloseTo(18.667, 2);
+            const deltas = para.children as DeltaInsert[];
+            const styled = deltas.find(d => d.insert === '重点内容')!;
+            expect(styled.attributes?.['a:bold']).toBe(true);
+            expect(styled.attributes?.['a:italic']).toBe(true);
+            expect(styled.attributes?.['a:underline']).toBe(true);
+            expect(styled.attributes?.['a:strike']).toBe(true);
+            expect(styled.attributes?.['s:color']).toBe('#C00000');
+            expect(styled.attributes?.['s:background']).toBe('#FFF200');
+            expect(styled.attributes?.['t:ff']).toBe('fang');
+            expect(styled.attributes?.['t:px']).toBeCloseTo(18.667, 2);
 
-      const safeLink = deltas.find(d => d.insert === '官网链接')!;
-      expect(safeLink.attributes?.['a:link']).toBe('https://example.com/docs');
+            const safeLink = deltas.find(d => d.insert === '官网链接')!;
+            expect(safeLink.attributes?.['a:link']).toBe('https://example.com/docs');
 
-      const badLink = deltas.find(d => d.insert === '危险链接')!;
-      expect(badLink.attributes?.['a:link']).toBeUndefined();
+            const badLink = deltas.find(d => d.insert === '危险链接')!;
+            expect(badLink.attributes?.['a:link']).toBeUndefined();
+        });
     });
-  });
 
-  describe('lists and Word numbering styles', () => {
-    it('maps multi-level ordered (Chinese & decimal) and bullet lists with counter resets', async () => {
-      const numberingXml = `<?xml version="1.0" encoding="UTF-8"?>
+    describe('lists and Word numbering styles', () => {
+        it('maps multi-level ordered (Chinese & decimal) and bullet lists with counter resets', async () => {
+            const numberingXml = `<?xml version="1.0" encoding="UTF-8"?>
 <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:abstractNum w:abstractNumId="1">
     <w:lvl w:ilvl="0">
@@ -301,7 +296,7 @@ describe('adapters/docx', () => {
   <w:num w:numId="20"><w:abstractNumId w:val="2"/></w:num>
 </w:numbering>`;
 
-      const docXml = wrapDocXml(`
+            const docXml = wrapDocXml(`
         <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>第一项</w:t></w:r></w:p>
         <w:p><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>子项 A</w:t></w:r></w:p>
         <w:p><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>子项 B</w:t></w:r></w:p>
@@ -310,33 +305,31 @@ describe('adapters/docx', () => {
         <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="20"/></w:numPr></w:pPr><w:r><w:t>无序项</w:t></w:r></w:p>
       `);
 
-      const result = await parseDocx(
-        buildStoredZip({'word/document.xml': docXml, 'word/numbering.xml': numberingXml}),
-      );
-      const children = result.snapshot.children as BlockSnapshot[];
-      expect(children.length).toBe(6);
+            const result = await parseDocx(buildStoredZip({ 'word/document.xml': docXml, 'word/numbering.xml': numberingXml }));
+            const children = result.snapshot.children as BlockSnapshot[];
+            expect(children.length).toBe(6);
 
-      expect(children[0]!.flavour).toBe('ordered');
-      expect(children[0]!.props['depth']).toBe(0);
-      expect(children[0]!.props['order']).toBe(0);
-      expect(children[0]!.props['ms']).toBe('c1');
+            expect(children[0]!.flavour).toBe('ordered');
+            expect(children[0]!.props['depth']).toBe(0);
+            expect(children[0]!.props['order']).toBe(0);
+            expect(children[0]!.props['ms']).toBe('c1');
 
-      expect(children[1]!.flavour).toBe('ordered');
-      expect(children[1]!.props['depth']).toBe(1);
-      expect(children[1]!.props['order']).toBe(0);
-      expect(children[1]!.props['ms']).toBe('n3');
+            expect(children[1]!.flavour).toBe('ordered');
+            expect(children[1]!.props['depth']).toBe(1);
+            expect(children[1]!.props['order']).toBe(0);
+            expect(children[1]!.props['ms']).toBe('n3');
 
-      expect(children[2]!.props['order']).toBe(1);
-      expect(children[3]!.props['order']).toBe(1);
-      // Nested level resets when level 0 advances
-      expect(children[4]!.props['order']).toBe(0);
-      expect(children[5]!.flavour).toBe('bullet');
+            expect(children[2]!.props['order']).toBe(1);
+            expect(children[3]!.props['order']).toBe(1);
+            // Nested level resets when level 0 advances
+            expect(children[4]!.props['order']).toBe(0);
+            expect(children[5]!.flavour).toBe('bullet');
+        });
     });
-  });
 
-  describe('tables with gridSpan, vMerge, colWidths, fill, verticalAlign, and nested table flattening', () => {
-    it('converts merged cells into normalized BlockCraft table matrix and flattens nested tables', async () => {
-      const docXml = wrapDocXml(`
+    describe('tables with gridSpan, vMerge, colWidths, fill, verticalAlign, and nested table flattening', () => {
+        it('converts merged cells into normalized BlockCraft table matrix and flattens nested tables', async () => {
+            const docXml = wrapDocXml(`
         <w:tbl>
           <w:tblGrid>
             <w:gridCol w:w="2400"/>
@@ -371,55 +364,55 @@ describe('adapters/docx', () => {
         </w:tbl>
       `);
 
-      const result = await parseDocx(buildStoredZip({'word/document.xml': docXml}));
-      const children = result.snapshot.children as BlockSnapshot[];
-      expect(children.length).toBe(1);
-      const table = children[0]!;
-      expect(table.flavour).toBe('table');
-      // 2400 + 3000 + 3600 = 9000 twips fits inside default printable page width (~594px) without clipping
-      const widths = table.props['colWidths'] as number[];
-      expect(widths.length).toBe(3);
-      expect(widths.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(600);
-      expect(widths[0]!).toBeLessThan(widths[1]!);
-      expect(widths[1]!).toBeLessThan(widths[2]!);
+            const result = await parseDocx(buildStoredZip({ 'word/document.xml': docXml }));
+            const children = result.snapshot.children as BlockSnapshot[];
+            expect(children.length).toBe(1);
+            const table = children[0]!;
+            expect(table.flavour).toBe('table');
+            // 2400 + 3000 + 3600 = 9000 twips fits inside default printable page width (~594px) without clipping
+            const widths = table.props['colWidths'] as number[];
+            expect(widths.length).toBe(3);
+            expect(widths.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(600);
+            expect(widths[0]!).toBeLessThan(widths[1]!);
+            expect(widths[1]!).toBeLessThan(widths[2]!);
 
-      const rows = table.children as BlockSnapshot[];
-      expect(rows.length).toBe(2);
-      expect(rows[0]!.props['height']).toBe(40);
+            const rows = table.children as BlockSnapshot[];
+            expect(rows.length).toBe(2);
+            expect(rows[0]!.props['height']).toBe(40);
 
-      const r0Cells = rows[0]!.children as BlockSnapshot[];
-      expect(r0Cells.length).toBe(3);
-      expect(r0Cells[0]!.props['rowspan']).toBe(2);
-      expect(r0Cells[0]!.props['backColor']).toBe('#D9E1F2');
-      expect(r0Cells[0]!.props['verticalAlign']).toBe('middle');
-      expect(r0Cells[1]!.props['colspan']).toBe(2);
-      expect(r0Cells[1]!.props['backColor']).toBe('#E2EFDA');
-      expect(r0Cells[2]!.props['display']).toBe('none');
+            const r0Cells = rows[0]!.children as BlockSnapshot[];
+            expect(r0Cells.length).toBe(3);
+            expect(r0Cells[0]!.props['rowspan']).toBe(2);
+            expect(r0Cells[0]!.props['backColor']).toBe('#D9E1F2');
+            expect(r0Cells[0]!.props['verticalAlign']).toBe('middle');
+            expect(r0Cells[1]!.props['colspan']).toBe(2);
+            expect(r0Cells[1]!.props['backColor']).toBe('#E2EFDA');
+            expect(r0Cells[2]!.props['display']).toBe('none');
 
-      const r1Cells = rows[1]!.children as BlockSnapshot[];
-      expect(r1Cells.length).toBe(3);
-      expect(r1Cells[0]!.props['display']).toBe('none');
-      expect(deltaPlainText((r1Cells[1]!.children as BlockSnapshot[])[0]!)).toBe('B2');
-      expect(deltaPlainText((r1Cells[2]!.children as BlockSnapshot[])[0]!)).toBe('嵌套表格内容');
-      expect(result.warnings.some(w => w.code === 'nested-table-flattened')).toBeTrue();
+            const r1Cells = rows[1]!.children as BlockSnapshot[];
+            expect(r1Cells.length).toBe(3);
+            expect(r1Cells[0]!.props['display']).toBe('none');
+            expect(deltaPlainText((r1Cells[1]!.children as BlockSnapshot[])[0]!)).toBe('B2');
+            expect(deltaPlainText((r1Cells[2]!.children as BlockSnapshot[])[0]!)).toBe('嵌套表格内容');
+            expect(result.warnings.some(w => w.code === 'nested-table-flattened')).toBe(true);
+        });
     });
-  });
 
-  describe('images, textboxes (AlternateContent dedup), formulas, page breaks, and footnotes', () => {
-    it('resolves images via custom resolver, deduplicates mc:AlternateContent, converts OMML to LaTeX, and handles page breaks & footnotes', async () => {
-      const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+    describe('images, textboxes (AlternateContent dedup), formulas, page breaks, and footnotes', () => {
+        it('resolves images via custom resolver, deduplicates mc:AlternateContent, converts OMML to LaTeX, and handles page breaks & footnotes', async () => {
+            const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rIdImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/photo.png"/>
   <Relationship Id="rIdEmf" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/vector.emf"/>
 </Relationships>`;
 
-      const footnotesXml = `<?xml version="1.0" encoding="UTF-8"?>
+            const footnotesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:t>---</w:t></w:r></w:p></w:footnote>
   <w:footnote w:id="1"><w:p><w:r><w:t>这是一条脚注说明</w:t></w:r></w:p></w:footnote>
 </w:footnotes>`;
 
-      const docXml = wrapDocXml(`
+            const docXml = wrapDocXml(`
         <w:p>
           <w:r>
             <w:drawing>
@@ -464,50 +457,50 @@ describe('adapters/docx', () => {
         </w:p>
       `);
 
-      const uploadedAssets: string[] = [];
-      const bytes = buildStoredZip({
-        'word/document.xml': docXml,
-        'word/_rels/document.xml.rels': relsXml,
-        'word/footnotes.xml': footnotesXml,
-        'word/media/photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-        'word/media/vector.emf': new Uint8Array([0x01, 0x00, 0x00, 0x00]),
-      });
+            const uploadedAssets: string[] = [];
+            const bytes = buildStoredZip({
+                'word/document.xml': docXml,
+                'word/_rels/document.xml.rels': relsXml,
+                'word/footnotes.xml': footnotesXml,
+                'word/media/photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+                'word/media/vector.emf': new Uint8Array([0x01, 0x00, 0x00, 0x00]),
+            });
 
-      const result = await parseDocx(bytes, {
-        resolveImage: async asset => {
-          uploadedAssets.push(asset.entryPath);
-          return `https://cdn.example.com/${asset.fileName}`;
-        },
-      });
+            const result = await parseDocx(bytes, {
+                resolveImage: async (asset) => {
+                    uploadedAssets.push(asset.entryPath);
+                    return `https://cdn.example.com/${asset.fileName}`;
+                },
+            });
 
-      const children = result.snapshot.children as BlockSnapshot[];
-      expect(uploadedAssets).toEqual(['word/media/photo.png']);
+            const children = result.snapshot.children as BlockSnapshot[];
+            expect(uploadedAssets).toEqual(['word/media/photo.png']);
 
-      const img = children.find(b => b.flavour === 'image')!;
-      expect(img).toBeDefined();
-      expect(img.props['src']).toBe('https://cdn.example.com/photo.png');
-      expect(img.props['wr']).toBe(50); // 340px / 680px = 50%
-      expect(img.props['ar']).toBeCloseTo(1.7, 1);
+            const img = children.find(b => b.flavour === 'image')!;
+            expect(img).toBeDefined();
+            expect(img.props['src']).toBe('https://cdn.example.com/photo.png');
+            expect(img.props['wr']).toBe(50); // 340px / 680px = 50%
+            expect(img.props['ar']).toBeCloseTo(1.7, 1);
 
-      expect(result.warnings.some(w => w.code === 'unsupported-image-format')).toBeTrue();
+            expect(result.warnings.some(w => w.code === 'unsupported-image-format')).toBe(true);
 
-      // mc:AlternateContent deduplication: textbox is converted once into a native `text-box` inside `placement-layout`
-      const placement = children.find(b => b.flavour === 'placement-layout')!;
-      expect(placement).toBeDefined();
-      const floatingBoxes = (placement.children as BlockSnapshot[]).filter(b => b.flavour === 'text-box');
-      expect(floatingBoxes.length).toBe(1);
-      expect(deltaPlainText((floatingBoxes[0]!.children as BlockSnapshot[])[0]!)).toBe('文本框只出现一次');
+            // mc:AlternateContent deduplication: textbox is converted once into a native `text-box` inside `placement-layout`
+            const placement = children.find(b => b.flavour === 'placement-layout')!;
+            expect(placement).toBeDefined();
+            const floatingBoxes = (placement.children as BlockSnapshot[]).filter(b => b.flavour === 'text-box');
+            expect(floatingBoxes.length).toBe(1);
+            expect(deltaPlainText((floatingBoxes[0]!.children as BlockSnapshot[])[0]!)).toBe('文本框只出现一次');
 
-      const formula = children.find(b => b.flavour === 'formula')!;
-      expect(formula).toBeDefined();
-      expect(formula.props['latex']).toBe('\\frac{a+b}{c}');
+            const formula = children.find(b => b.flavour === 'formula')!;
+            expect(formula).toBeDefined();
+            expect(formula.props['latex']).toBe('\\frac{a+b}{c}');
 
-      expect(children.some(b => b.flavour === 'page-divider')).toBeTrue();
-      expect(children.some(b => deltaPlainText(b).includes('这是一条脚注说明'))).toBeTrue();
-    });
+            expect(children.some(b => b.flavour === 'page-divider')).toBe(true);
+            expect(children.some(b => deltaPlainText(b).includes('这是一条脚注说明'))).toBe(true);
+        });
 
-    it('converts OMML radicals, scripts, nary operators, and matrices to LaTeX', () => {
-      const xml = parseXml(`<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+        it('converts OMML radicals, scripts, nary operators, and matrices to LaTeX', () => {
+            const xml = parseXml(`<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
         <m:nary>
           <m:naryPr><m:chr m:val="∑"/></m:naryPr>
           <m:sub><m:r><m:t>i=1</m:t></m:r></m:sub>
@@ -515,22 +508,22 @@ describe('adapters/docx', () => {
           <m:e><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:e>
         </m:nary>
       </m:oMath>`);
-      expect(convertOmmlToLatex(xml)).toBe('\\sum_{i=1}^{n} {x}^{2}');
-    });
+            expect(convertOmmlToLatex(xml)).toBe('\\sum_{i=1}^{n} {x}^{2}');
+        });
 
-    it('enforces archive safety limits against oversized entries', async () => {
-      const bigBody = 'A'.repeat(2048);
-      const bytes = buildStoredZip({'word/document.xml': wrapDocXml(`<w:p><w:r><w:t>${bigBody}</w:t></w:r></w:p>`)});
-      expect(() => openZipArchive(bytes, {maxEntryUncompressedBytes: 512})).toThrowError(DocxParseError);
-    });
+        it('enforces archive safety limits against oversized entries', async () => {
+            const bigBody = 'A'.repeat(2048);
+            const bytes = buildStoredZip({ 'word/document.xml': wrapDocXml(`<w:p><w:r><w:t>${bigBody}</w:t></w:r></w:p>`) });
+            expect(() => openZipArchive(bytes, { maxEntryUncompressedBytes: 512 })).toThrowError(DocxParseError);
+        });
 
-    it('decompresses real DEFLATE (method 8) .docx entries, anchored wrapped images, and complex HYPERLINK fields', async () => {
-      const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+        it('decompresses real DEFLATE (method 8) .docx entries, anchored wrapped images, and complex HYPERLINK fields', async () => {
+            const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rIdWrap" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/wrap.png"/>
 </Relationships>`;
 
-      const docXml = wrapDocXml(`
+            const docXml = wrapDocXml(`
         <w:p>
           <w:r>
             <w:drawing>
@@ -551,119 +544,127 @@ describe('adapters/docx', () => {
         </w:p>
       `);
 
-      // Build a real DEFLATE (method 8) ZIP entry using CompressionStream('deflate-raw')
-      const rawXml = new TextEncoder().encode(docXml);
-      const cs = new CompressionStream('deflate-raw');
-      const writer = cs.writable.getWriter();
-      void writer.write(rawXml).then(() => writer.close());
-      const reader = cs.readable.getReader();
-      const chunks: Uint8Array[] = [];
-      let totalLen = 0;
-      while (true) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          totalLen += value.byteLength;
-        }
-      }
-      const deflatedXml = new Uint8Array(totalLen);
-      let pos = 0;
-      for (const c of chunks) {
-        deflatedXml.set(c, pos);
-        pos += c.byteLength;
-      }
+            // Build a real DEFLATE (method 8) ZIP entry using CompressionStream('deflate-raw')
+            const rawXml = new TextEncoder().encode(docXml);
+            const cs = new CompressionStream('deflate-raw');
+            const writer = cs.writable.getWriter();
+            void writer.write(rawXml).then(() => writer.close());
+            const reader = cs.readable.getReader();
+            const chunks: Uint8Array[] = [];
+            let totalLen = 0;
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done)
+                    break;
+                if (value) {
+                    chunks.push(value);
+                    totalLen += value.byteLength;
+                }
+            }
+            const deflatedXml = new Uint8Array(totalLen);
+            let pos = 0;
+            for (const c of chunks) {
+                deflatedXml.set(c, pos);
+                pos += c.byteLength;
+            }
 
-      const zipWithDeflate = (() => {
-        const encoder = new TextEncoder();
-        const items: {name: string; method: number; compressed: Uint8Array; uncompressedLen: number}[] = [
-          {name: 'word/document.xml', method: 8, compressed: deflatedXml, uncompressedLen: rawXml.byteLength},
-          {name: 'word/_rels/document.xml.rels', method: 0, compressed: encoder.encode(relsXml), uncompressedLen: encoder.encode(relsXml).byteLength},
-          {name: 'word/media/wrap.png', method: 0, compressed: new Uint8Array([0x89, 0x50, 0x4e, 0x47]), uncompressedLen: 4},
-        ];
-        const localParts: Uint8Array[] = [];
-        const centralParts: Uint8Array[] = [];
-        let offset = 0;
-        for (const item of items) {
-          const nameBytes = encoder.encode(item.name);
-          const lfh = new Uint8Array(30 + nameBytes.length);
-          const lv = new DataView(lfh.buffer);
-          lv.setUint32(0, 0x04034b50, true);
-          lv.setUint16(4, 20, true);
-          lv.setUint16(8, item.method, true);
-          lv.setUint32(18, item.compressed.byteLength, true);
-          lv.setUint32(22, item.uncompressedLen, true);
-          lv.setUint16(26, nameBytes.length, true);
-          lfh.set(nameBytes, 30);
+            const zipWithDeflate = (() => {
+                const encoder = new TextEncoder();
+                const items: {
+                    name: string;
+                    method: number;
+                    compressed: Uint8Array;
+                    uncompressedLen: number;
+                }[] = [
+                    { name: 'word/document.xml', method: 8, compressed: deflatedXml, uncompressedLen: rawXml.byteLength },
+                    { name: 'word/_rels/document.xml.rels', method: 0, compressed: encoder.encode(relsXml), uncompressedLen: encoder.encode(relsXml).byteLength },
+                    { name: 'word/media/wrap.png', method: 0, compressed: new Uint8Array([0x89, 0x50, 0x4e, 0x47]), uncompressedLen: 4 },
+                ];
+                const localParts: Uint8Array[] = [];
+                const centralParts: Uint8Array[] = [];
+                let offset = 0;
+                for (const item of items) {
+                    const nameBytes = encoder.encode(item.name);
+                    const lfh = new Uint8Array(30 + nameBytes.length);
+                    const lv = new DataView(lfh.buffer);
+                    lv.setUint32(0, 0x04034b50, true);
+                    lv.setUint16(4, 20, true);
+                    lv.setUint16(8, item.method, true);
+                    lv.setUint32(18, item.compressed.byteLength, true);
+                    lv.setUint32(22, item.uncompressedLen, true);
+                    lv.setUint16(26, nameBytes.length, true);
+                    lfh.set(nameBytes, 30);
 
-          const cd = new Uint8Array(46 + nameBytes.length);
-          const cv = new DataView(cd.buffer);
-          cv.setUint32(0, 0x02014b50, true);
-          cv.setUint16(4, 20, true);
-          cv.setUint16(6, 20, true);
-          cv.setUint16(10, item.method, true);
-          cv.setUint32(20, item.compressed.byteLength, true);
-          cv.setUint32(24, item.uncompressedLen, true);
-          cv.setUint16(28, nameBytes.length, true);
-          cv.setUint32(42, offset, true);
-          cd.set(nameBytes, 46);
+                    const cd = new Uint8Array(46 + nameBytes.length);
+                    const cv = new DataView(cd.buffer);
+                    cv.setUint32(0, 0x02014b50, true);
+                    cv.setUint16(4, 20, true);
+                    cv.setUint16(6, 20, true);
+                    cv.setUint16(10, item.method, true);
+                    cv.setUint32(20, item.compressed.byteLength, true);
+                    cv.setUint32(24, item.uncompressedLen, true);
+                    cv.setUint16(28, nameBytes.length, true);
+                    cv.setUint32(42, offset, true);
+                    cd.set(nameBytes, 46);
 
-          localParts.push(lfh, item.compressed);
-          centralParts.push(cd);
-          offset += lfh.length + item.compressed.byteLength;
-        }
-        const cdStart = offset;
-        const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
-        const eocd = new Uint8Array(22);
-        const ev = new DataView(eocd.buffer);
-        ev.setUint32(0, 0x06054b50, true);
-        ev.setUint16(8, items.length, true);
-        ev.setUint16(10, items.length, true);
-        ev.setUint32(12, cdSize, true);
-        ev.setUint32(16, cdStart, true);
-        const out = new Uint8Array(cdStart + cdSize + eocd.length);
-        let cur = 0;
-        for (const p of [...localParts, ...centralParts, eocd]) {
-          out.set(p, cur);
-          cur += p.length;
-        }
-        return out;
-      })();
+                    localParts.push(lfh, item.compressed);
+                    centralParts.push(cd);
+                    offset += lfh.length + item.compressed.byteLength;
+                }
+                const cdStart = offset;
+                const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+                const eocd = new Uint8Array(22);
+                const ev = new DataView(eocd.buffer);
+                ev.setUint32(0, 0x06054b50, true);
+                ev.setUint16(8, items.length, true);
+                ev.setUint16(10, items.length, true);
+                ev.setUint32(12, cdSize, true);
+                ev.setUint32(16, cdStart, true);
+                const out = new Uint8Array(cdStart + cdSize + eocd.length);
+                let cur = 0;
+                for (const p of [...localParts, ...centralParts, eocd]) {
+                    out.set(p, cur);
+                    cur += p.length;
+                }
+                return out;
+            })();
 
-      const result = await parseDocx(zipWithDeflate, {
-        resolveImage: async asset => `https://cdn.example.com/${asset.fileName}`,
-      });
+            const result = await parseDocx(zipWithDeflate, {
+                resolveImage: async (asset) => `https://cdn.example.com/${asset.fileName}`,
+            });
 
-      const children = result.snapshot.children as BlockSnapshot[];
-      expect(children.length).toBe(1);
-      const deltas = children[0]!.children as DeltaInsert[];
+            const children = result.snapshot.children as BlockSnapshot[];
+            expect(children.length).toBe(1);
+            const deltas = children[0]!.children as DeltaInsert[];
 
-      const inlineImg = deltas.find(d => typeof d.insert === 'object' && d.insert !== null && 'image' in d.insert);
-      expect(inlineImg).toBeDefined();
-      expect((inlineImg!.insert as {image: string}).image).toBe('https://cdn.example.com/wrap.png');
-      expect(inlineImg!.attributes?.['wrap']).toBeTrue();
-      // Right-aligned anchored image maps to text-side `'left'` (image floats right)
-      expect(inlineImg!.attributes?.['side']).toBe('left');
-      expect(inlineImg!.attributes?.['width']).toBe(200);
-      expect(inlineImg!.attributes?.['height']).toBe(150);
+            const inlineImg = deltas.find(d => typeof d.insert === 'object' && d.insert !== null && 'image' in d.insert);
+            expect(inlineImg).toBeDefined();
+            expect((inlineImg!.insert as {
+                image: string;
+            }).image).toBe('https://cdn.example.com/wrap.png');
+            expect(inlineImg!.attributes?.['wrap']).toBe(true);
+            // Right-aligned anchored image maps to text-side `'left'` (image floats right)
+            expect(inlineImg!.attributes?.['side']).toBe('left');
+            expect(inlineImg!.attributes?.['width']).toBe(200);
+            expect(inlineImg!.attributes?.['height']).toBe(150);
 
-      const linkDelta = deltas.find(d => d.insert === '查看指南');
-      expect(linkDelta?.attributes?.['a:link']).toBe('https://docs.example.com/guide');
-    });
+            const linkDelta = deltas.find(d => d.insert === '查看指南');
+            expect(linkDelta?.attributes?.['a:link']).toBe('https://docs.example.com/guide');
+        });
 
-    it('resolves inline wrapped images via uploadImg / preview URL without leaking __blockcraft_local__ prefix and calibrates Title + Heading1 hierarchy', async () => {
-      const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
+        it('resolves inline wrapped images via uploadImg / preview URL without leaking __blockcraft_local__ prefix and calibrates Title + Heading1 hierarchy', async () => {
+            const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/></w:style>
   <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>
 </w:styles>`;
 
-      const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+            const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rIdWrap" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/wrap.png"/>
 </Relationships>`;
 
-      const docXml = wrapDocXml(`
+            const docXml = wrapDocXml(`
         <w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>文档主标题</w:t></w:r></w:p>
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第一节</w:t></w:r></w:p>
         <w:p>
@@ -682,51 +683,53 @@ describe('adapters/docx', () => {
         <w:p/>
       `);
 
-      const bytes = buildStoredZip({
-        'word/document.xml': docXml,
-        'word/styles.xml': stylesXml,
-        'word/_rels/document.xml.rels': relsXml,
-        'word/media/wrap.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
-      });
+            const bytes = buildStoredZip({
+                'word/document.xml': docXml,
+                'word/styles.xml': stylesXml,
+                'word/_rels/document.xml.rels': relsXml,
+                'word/media/wrap.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+            });
 
-      const uploadedFiles: string[] = [];
-      const result = await parseDocx(bytes, {
-        fileService: {
-          createObjectURL: () => '__blockcraft_local__:blob:http://localhost/local-1',
-          uploadImg: async file => {
-            uploadedFiles.push(file.name);
-            return 'https://oss.example.com/wrap.png';
-          },
-        },
-      });
+            const uploadedFiles: string[] = [];
+            const result = await parseDocx(bytes, {
+                fileService: {
+                    createObjectURL: () => '__blockcraft_local__:blob:http://localhost/local-1',
+                    uploadImg: async (file) => {
+                        uploadedFiles.push(file.name);
+                        return 'https://oss.example.com/wrap.png';
+                    },
+                },
+            });
 
-      const children = result.snapshot.children as BlockSnapshot[];
-      // Trailing empty paragraph is trimmed
-      expect(children.length).toBe(3);
-      expect(children[0]!.props['heading']).toBe(1);
-      expect(children[1]!.props['heading']).toBe(2);
-      expect(uploadedFiles).toEqual(['wrap.png']);
+            const children = result.snapshot.children as BlockSnapshot[];
+            // Trailing empty paragraph is trimmed
+            expect(children.length).toBe(3);
+            expect(children[0]!.props['heading']).toBe(1);
+            expect(children[1]!.props['heading']).toBe(2);
+            expect(uploadedFiles).toEqual(['wrap.png']);
 
-      const deltas = children[2]!.children as DeltaInsert[];
-      const inlineImg = deltas.find(d => typeof d.insert === 'object' && d.insert !== null && 'image' in d.insert);
-      expect((inlineImg!.insert as {image: string}).image).toBe('https://oss.example.com/wrap.png');
-    });
+            const deltas = children[2]!.children as DeltaInsert[];
+            const inlineImg = deltas.find(d => typeof d.insert === 'object' && d.insert !== null && 'image' in d.insert);
+            expect((inlineImg!.insert as {
+                image: string;
+            }).image).toBe('https://oss.example.com/wrap.png');
+        });
 
-    it('parses pageSetup (paper size, orientation, margins, header/footer slots, and PAGE/NUMPAGES fields)', async () => {
-      const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+        it('parses pageSetup (paper size, orientation, margins, header/footer slots, and PAGE/NUMPAGES fields)', async () => {
+            const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rIdHdr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
   <Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
 </Relationships>`;
 
-      const headerXml = `<?xml version="1.0" encoding="UTF-8"?>
+            const headerXml = `<?xml version="1.0" encoding="UTF-8"?>
 <w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:p>
     <w:r><w:t>CSES 机密文档</w:t><w:tab/><w:tab/><w:t>V1.0</w:t></w:r>
   </w:p>
 </w:hdr>`;
 
-      const footerXml = `<?xml version="1.0" encoding="UTF-8"?>
+            const footerXml = `<?xml version="1.0" encoding="UTF-8"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:p>
     <w:r><w:t>内部评审专用</w:t><w:tab/></w:r>
@@ -742,7 +745,7 @@ describe('adapters/docx', () => {
   </w:p>
 </w:ftr>`;
 
-      const docXml = wrapDocXml(`
+            const docXml = wrapDocXml(`
         <w:p><w:r><w:t>横向 A4 测试正文</w:t></w:r></w:p>
         <w:sectPr>
           <w:headerReference w:type="default" r:id="rIdHdr"/>
@@ -752,40 +755,40 @@ describe('adapters/docx', () => {
         </w:sectPr>
       `);
 
-      const bytes = buildStoredZip({
-        'word/document.xml': docXml,
-        'word/_rels/document.xml.rels': relsXml,
-        'word/header1.xml': headerXml,
-        'word/footer1.xml': footerXml,
-      });
+            const bytes = buildStoredZip({
+                'word/document.xml': docXml,
+                'word/_rels/document.xml.rels': relsXml,
+                'word/header1.xml': headerXml,
+                'word/footer1.xml': footerXml,
+            });
 
-      const result = await parseDocx(bytes);
-      expect(result.pageSetup).toBeDefined();
-      const ps = result.pageSetup!;
-      expect(ps.pageSize).toBe('A4');
-      expect(ps.orientation).toBe('landscape');
-      expect(ps.margins).toEqual({top: 72, right: 96, bottom: 72, left: 96});
-      expect(ps.headerDistance).toBe(48);
-      expect(ps.footerDistance).toBe(48);
-      expect(ps.header).toEqual({left: 'CSES 机密文档', center: '', right: 'V1.0'});
-      // Footer center was pure page number so it moved into pageNumber while left text stays
-      expect(ps.footer).toEqual({left: '内部评审专用', center: '', right: ''});
-      expect(ps.pageNumber).toEqual({
-        enabled: true,
-        position: 'footer-center',
-        includesTotal: true,
-        formatHint: 'page-total',
-        template: '第 {page} 页 共 {total} 页',
-      });
-    });
+            const result = await parseDocx(bytes);
+            expect(result.pageSetup).toBeDefined();
+            const ps = result.pageSetup!;
+            expect(ps.pageSize).toBe('A4');
+            expect(ps.orientation).toBe('landscape');
+            expect(ps.margins).toEqual({ top: 72, right: 96, bottom: 72, left: 96 });
+            expect(ps.headerDistance).toBe(48);
+            expect(ps.footerDistance).toBe(48);
+            expect(ps.header).toEqual({ left: 'CSES 机密文档', center: '', right: 'V1.0' });
+            // Footer center was pure page number so it moved into pageNumber while left text stays
+            expect(ps.footer).toEqual({ left: '内部评审专用', center: '', right: '' });
+            expect(ps.pageNumber).toEqual({
+                enabled: true,
+                position: 'footer-center',
+                includesTotal: true,
+                formatHint: 'page-total',
+                template: '第 {page} 页 共 {total} 页',
+            });
+        });
 
-    it('maps native floating text-boxes, WordArt, geometric shapes (over/under), and free-floating images into placement-layout', async () => {
-      const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+        it('maps native floating text-boxes, WordArt, geometric shapes (over/under), and free-floating images into placement-layout', async () => {
+            const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rIdFloatImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/badge.png"/>
 </Relationships>`;
 
-      const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
   xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
   xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
@@ -882,52 +885,49 @@ describe('adapters/docx', () => {
   </w:body>
 </w:document>`;
 
-      const result = await parseDocx(
-        buildStoredZip({
-          'word/document.xml': docXml,
-          'word/_rels/document.xml.rels': relsXml,
-          'word/media/badge.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
-        }),
-        {resolveImage: async asset => `https://cdn.example.com/${asset.fileName}`},
-      );
+            const result = await parseDocx(buildStoredZip({
+                'word/document.xml': docXml,
+                'word/_rels/document.xml.rels': relsXml,
+                'word/media/badge.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+            }), { resolveImage: async (asset) => `https://cdn.example.com/${asset.fileName}` });
 
-      expect(result.stats.shapes).toBe(1);
-      expect(result.stats.wordArts).toBe(1);
-      expect(result.stats.textBoxes).toBe(1);
-      expect(result.stats.images).toBe(1);
-      expect(result.stats.floatingObjects).toBe(4);
+            expect(result.stats.shapes).toBe(1);
+            expect(result.stats.wordArts).toBe(1);
+            expect(result.stats.textBoxes).toBe(1);
+            expect(result.stats.images).toBe(1);
+            expect(result.stats.floatingObjects).toBe(4);
 
-      const children = result.snapshot.children as BlockSnapshot[];
-      const placement = children.find(b => b.flavour === 'placement-layout')!;
-      expect(placement).toBeDefined();
-      const floats = placement.children as BlockSnapshot[];
-      expect(floats.length).toBe(4);
+            const children = result.snapshot.children as BlockSnapshot[];
+            const placement = children.find(b => b.flavour === 'placement-layout')!;
+            expect(placement).toBeDefined();
+            const floats = placement.children as BlockSnapshot[];
+            expect(floats.length).toBe(4);
 
-      const bgShape = floats.find(b => b.flavour === 'shape')!;
-      expect(bgShape.props['shape']).toBe('rounded-rectangle');
-      expect(bgShape.props['placementLayer']).toBe('under');
-      expect(bgShape.props['fill']).toBe('#EEF4FB');
+            const bgShape = floats.find(b => b.flavour === 'shape')!;
+            expect(bgShape.props['shape']).toBe('rounded-rectangle');
+            expect(bgShape.props['placementLayer']).toBe('under');
+            expect(bgShape.props['fill']).toBe('#EEF4FB');
 
-      const wordArt = floats.find(b => b.flavour === 'word-art')!;
-      expect(deltaPlainText(wordArt)).toBe('年度创新发布');
-      expect(wordArt.props['textTransform']).toBe('arch-up');
-      expect(String(wordArt.props['textFill'])).toContain('linear-gradient');
-      expect(wordArt.props['position']).toBe('40 30');
+            const wordArt = floats.find(b => b.flavour === 'word-art')!;
+            expect(deltaPlainText(wordArt)).toBe('年度创新发布');
+            expect(wordArt.props['textTransform']).toBe('arch-up');
+            expect(String(wordArt.props['textFill'])).toContain('linear-gradient');
+            expect(wordArt.props['position']).toBe('40 30');
 
-      const textBox = floats.find(b => b.flavour === 'text-box')!;
-      expect(textBox.props['shape']).toBe('rounded-rectangle');
-      expect(textBox.props['rotation']).toBe(5);
-      expect(textBox.props['fill']).toBe('#FEF3C7');
-      expect(deltaPlainText((textBox.children as BlockSnapshot[])[0]!)).toBe('浮动批注卡片');
+            const textBox = floats.find(b => b.flavour === 'text-box')!;
+            expect(textBox.props['shape']).toBe('rounded-rectangle');
+            expect(textBox.props['rotation']).toBe(5);
+            expect(textBox.props['fill']).toBe('#FEF3C7');
+            expect(deltaPlainText((textBox.children as BlockSnapshot[])[0]!)).toBe('浮动批注卡片');
 
-      const floatImg = floats.find(b => b.flavour === 'image')!;
-      expect(floatImg.props['src']).toBe('https://cdn.example.com/badge.png');
-      expect(floatImg.props['rotation']).toBe(357);
-      expect(floatImg.props['position']).toBe('480 20');
-    });
+            const floatImg = floats.find(b => b.flavour === 'image')!;
+            expect(floatImg.props['src']).toBe('https://cdn.example.com/badge.png');
+            expect(floatImg.props['rotation']).toBe(357);
+            expect(floatImg.props['position']).toBe('480 20');
+        });
 
-    it('preserves >240pt paragraph spacing clearance and avoids double-insetting geometric shapes', async () => {
-      const docXml = `<?xml version="1.0" encoding="UTF-8"?>
+        it('preserves >240pt paragraph spacing clearance and avoids double-insetting geometric shapes', async () => {
+            const docXml = `<?xml version="1.0" encoding="UTF-8"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
   xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
   xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -961,23 +961,23 @@ describe('adapters/docx', () => {
   </w:body>
 </w:document>`;
 
-      const result = await parseDocx(buildStoredZip({'word/document.xml': docXml}));
-      const children = result.snapshot.children as BlockSnapshot[];
-      // Leading spacer paragraph + heading paragraph + placement-layout
-      expect(children.length).toBe(3);
-      expect(children[0]!.flavour).toBe('paragraph');
-      expect(children[0]!.props['psb']).toBe(32); // (290 - 240) - 18 = 32pt
-      expect(children[1]!.flavour).toBe('paragraph');
-      expect(children[1]!.props['psb']).toBe(240);
-      expect(deltaPlainText(children[1]!)).toBe('避让上方浮动头部的标题');
+            const result = await parseDocx(buildStoredZip({ 'word/document.xml': docXml }));
+            const children = result.snapshot.children as BlockSnapshot[];
+            // Leading spacer paragraph + heading paragraph + placement-layout
+            expect(children.length).toBe(3);
+            expect(children[0]!.flavour).toBe('paragraph');
+            expect(children[0]!.props['psb']).toBe(32); // (290 - 240) - 18 = 32pt
+            expect(children[1]!.flavour).toBe('paragraph');
+            expect(children[1]!.props['psb']).toBe(240);
+            expect(deltaPlainText(children[1]!)).toBe('避让上方浮动头部的标题');
 
-      const placement = children[2]!;
-      expect(placement.flavour).toBe('placement-layout');
-      const diamond = (placement.children as BlockSnapshot[])[0]!;
-      expect(diamond.flavour).toBe('shape');
-      expect(diamond.props['shape']).toBe('diamond');
-      expect(diamond.props['textPadding']).toBe('0');
-      expect(diamond.props['textFill']).toBe('#FFFFFF');
+            const placement = children[2]!;
+            expect(placement.flavour).toBe('placement-layout');
+            const diamond = (placement.children as BlockSnapshot[])[0]!;
+            expect(diamond.flavour).toBe('shape');
+            expect(diamond.props['shape']).toBe('diamond');
+            expect(diamond.props['textPadding']).toBe('0');
+            expect(diamond.props['textFill']).toBe('#FFFFFF');
+        });
     });
-  });
 });

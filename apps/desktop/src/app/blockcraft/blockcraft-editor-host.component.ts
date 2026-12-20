@@ -1,5 +1,6 @@
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   ElementRef,
@@ -37,7 +38,7 @@ import {
 
 @Component({
   selector: 'bc-blockcraft-editor-host',
-  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FixedTextToolbarComponent, OverlayModule],
   template: `
     <div #surface class="editor-surface">

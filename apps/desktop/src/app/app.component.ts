@@ -1,9 +1,11 @@
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
-  HostListener,
   OnDestroy,
   ViewChild,
+  inject,
 } from '@angular/core';
 import {AssetStore} from './file-format/asset-store';
 import {BlockCraftEditorHostComponent} from './blockcraft/blockcraft-editor-host.component';
@@ -12,9 +14,13 @@ import {DocumentSession} from './session/document-session';
 
 @Component({
   selector: 'bc-desktop-app',
-  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [BlockCraftEditorHostComponent],
   providers: [AssetStore],
+  host: {
+    '(window:beforeunload)': 'beforeUnload($event)',
+    '(window:keydown)': 'onKeydown($event)',
+  },
   template: `
     <main class="desktop-shell">
       <header class="top-bar">
@@ -96,6 +102,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private unlistenOpenPath: (() => void) | null = null;
   private destroyed = false;
 
+  private readonly cdr = inject(ChangeDetectorRef);
+
   constructor(private readonly assets: AssetStore) {
     this.session.startNew();
   }
@@ -115,6 +123,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     this.session.startNew();
     await this.host.loadSnapshot(this.host.createEmptySnapshot());
     this.status = '已创建新文档';
+    this.cdr.markForCheck();
   }
 
   async openDocument(): Promise<void> {
@@ -126,6 +135,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       const snapshot = await this.host.hydrateSnapshot(opened.document.snapshot);
       await this.host.loadSnapshot(snapshot);
       this.status = '已打开 ' + this.session.title;
+      this.cdr.markForCheck();
     } catch (error) {
       this.showError(error);
     }
@@ -140,6 +150,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       const result = await this.session.saveAs(this.host.exportSnapshot(), this.host.fileService);
       await this.session.removeRecoveryDraft();
       this.status = '已保存 ' + result.bytes + ' 字节';
+      this.cdr.markForCheck();
     } catch (error) {
       if (error instanceof Error && error.message === '已取消保存') return;
       this.showError(error);
@@ -150,31 +161,33 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     if (!this.editorReady) return;
     this.session.markDirty();
     this.status = '有未保存修改';
+    this.cdr.markForCheck();
     this.scheduleRecovery();
   }
 
   dismissRecovery(): void {
     this.recoveryNotice = '';
+    this.cdr.markForCheck();
   }
 
-  @HostListener('window:beforeunload', ['$event'])
-  beforeUnload(event: BeforeUnloadEvent): void {
+  beforeUnload(event: Event): void {
+    const unloadEvent = event as BeforeUnloadEvent;
     if (!this.session.dirty) return;
-    event.preventDefault();
-    event.returnValue = '';
+    unloadEvent.preventDefault();
+    unloadEvent.returnValue = '';
   }
 
-  @HostListener('window:keydown', ['$event'])
-  onKeydown(event: KeyboardEvent): void {
-    if (!(event.metaKey || event.ctrlKey)) return;
-    if (event.key.toLowerCase() === 's') {
-      event.preventDefault();
+  onKeydown(event: Event): void {
+    const keyEvent = event as KeyboardEvent;
+    if (!(keyEvent.metaKey || keyEvent.ctrlKey)) return;
+    if (keyEvent.key.toLowerCase() === 's') {
+      keyEvent.preventDefault();
       void this.saveDocument();
-    } else if (event.key.toLowerCase() === 'o') {
-      event.preventDefault();
+    } else if (keyEvent.key.toLowerCase() === 'o') {
+      keyEvent.preventDefault();
       void this.openDocument();
-    } else if (event.key.toLowerCase() === 'n') {
-      event.preventDefault();
+    } else if (keyEvent.key.toLowerCase() === 'n') {
+      keyEvent.preventDefault();
       void this.newDocument();
     }
   }
@@ -226,6 +239,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     await this.host.loadSnapshot(snapshot);
     this.recoveryNotice = '已恢复上次未保存内容，保存后会写入新的 .bcdoc 文件。';
     this.status = '已恢复草稿';
+    this.cdr.markForCheck();
   }
 
   private async listenForAssociatedFiles(): Promise<void> {
@@ -257,6 +271,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       const snapshot = await this.host.hydrateSnapshot(opened.document.snapshot);
       await this.host.loadSnapshot(snapshot);
       this.status = '已打开 ' + this.session.title;
+      this.cdr.markForCheck();
     } catch (error) {
       this.showError(error);
     }
@@ -269,6 +284,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   private showError(error: unknown): void {
     this.status = error instanceof Error ? error.message : String(error);
+    this.cdr.markForCheck();
     console.error(error);
   }
 }
