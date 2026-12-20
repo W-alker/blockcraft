@@ -2,7 +2,21 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-18 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-20 | Tracks `@ccc/blockcraft` npm releases.
+
+## `0.13.0-beta.0` — 升级 Angular 22.3.4 / TypeScript 6.0.3、兼容 `@cses/ui@5.x` 并迁移单测至 Vitest（2026-12-20）
+
+- Severity: minor（构建与类型工具链升级至 Angular 22.3.4 + TypeScript 6.0.3，保持 100% Ivy Partial Compilation；`@cses/ui` peerDependency 放宽至 `>=4.40.0-beta.0 <6.0.0`；无破坏性 API 变更）。
+- What changed / Why:
+  - 编辑器与工作区依赖升级至 Angular 22（`^22.3.4`）、`@angular/cli` / `@angular/build`（`^22.3.2`）、`ng-packagr`（`^22.3.0`）与 TypeScript 6.0（`~6.0.3`），并在根 `package.json` 声明 Node 引擎范围 `^22.22.3 || ^24.15.0 || >=26.0.0`（新增 `.nvmrc` 固定 `22.24.0`）。
+  - `@ccc/blockcraft` 对 `@cses/ui` 的 `peerDependencies` 由 `>=4.40.0-beta.0 <5.0.0` 放宽为 `>=4.40.0-beta.0 <6.0.0`，无缝兼容 `@cses/ui` 4.40.0-beta.0+ 与 Angular 22 时代的 `@cses/ui@5.x`；`blockcraft-agent` 子包对 `@angular/common` / `@angular/core` 的 `peerDependencies` 同步放宽至 `>=20.0.0 <23.0.0`。
+  - 完成 Angular 22 / TypeScript 6.0 / Rolldown 打包适配：显式收敛模板可选链空值语义（`?? null` / `?? ''`）、修正 `MaterialToolbarComponent` 宿主按键事件类型，并补齐 `mentionEmbedAdapters`、`TextBoxBlockComponent.shapeAdjustmentProjection` 及 `DocUploadManager` 端口导入的显式类型，消除 25 个发布入口中的内部 DTS 泄露（如 `types/ccc-blockcraft-*` 与 `DocAttachmentInfo$1`）。
+  - 单元测试由已废弃的 Karma + Jasmine 全面迁移至 Angular 22 官方内置的 `@angular/build:unit-test`（Vitest + Playwright Chromium Browser Mode，纯 Zoneless，`vitest-base.config.mts` + `packages/editor/test-providers.ts`）。
+- Behavior Changes:
+  - 发布产物继续采用 Ivy Partial Compilation（`ɵɵngDeclare*`）、零 `@angular/animations` 与零 `zone.js`，兼容 Angular `20.2.x`～`22.x` 及 `@cses/ui` `4.40.0-beta.0`～`5.x` 宿主。
+- Migration Recipe:
+  - 宿主直接升级 `@ccc/blockcraft` 至 `0.13.0-beta.0` 即可，无需改动业务代码或文档快照数据；已在 Angular 22 + `@cses/ui@5.x` 上的宿主安装时不再产生 `@cses/ui` peer 版本冲突警告。
+- Affected ai-skills files: `blockcraft-app.md`、`blockcraft-test.md`。
 
 ## `0.12.39-beta.22` — 新增零依赖独立子包 `@ccc/blockcraft/adapters/docx`（2026-12-18）
 
