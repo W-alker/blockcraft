@@ -5,6 +5,7 @@ import { fitTableColumnWidths, measureTableCellWidthMetrics, measureTableCellWid
 import type { TableColumnSizingContext } from './table-column-sizing-context';
 import { TableColumnWidthObserver } from './table-column-width-observer';
 import { PG_CLONE_ID_PREFIX } from './table-pagination-dom';
+import { computeAutoColumnPercentages } from './table-auto-width';
 import { smartTableColumnWidths, type TableCellWidthProfile } from './table-smart-width';
 
 const TABLE_COL_RESIZE_PREVIEW_ATTR = 'data-bc-table-col-resize-preview'
@@ -50,11 +51,25 @@ export class TableColumnSizingController {
   get resizeHandleAnchor() { return this._columnResizeHandleAnchor; }
   get isResizing(): boolean { return this._colResizeGesture !== null; }
   cancelPendingFit(): void { this._columnFitSequence++; }
-  disconnectObservation(): void { this._columnWidthObserver?.destroy(); }
+  disconnectObservation(): void {
+    this._columnWidthObserver?.destroy();
+    this._columnWidthObserver = undefined;
+    this._clearAutoWidthTracking();
+    this._autoColumnPercents = [];
+    this._lastAutoParentWidth = 0;
+  }
 
   private _columnFitSequence = 0
 
   private _autoColumnWidths: number[] = []
+
+  private _autoColumnPercents: number[] = []
+
+  private _autoWidthSubs = new Subscription()
+
+  private _autoWidthTimer: ReturnType<typeof setTimeout> | null = null
+
+  private _lastAutoParentWidth = 0
 
   private _columnWidthObserver?: TableColumnWidthObserver
 
@@ -82,6 +97,15 @@ export class TableColumnSizingController {
       ? this._autoColumnWidths : this.context.props.colWidths
   }
 
+  /** 仅视图使用。自动列宽模式下按内容均衡计算的百分比轨道。 */
+  get autoColumnPercents(): readonly number[] {
+    if (!this.context.isAutoColumnWidth || this.context.colLength <= 0) return []
+    if (this._autoColumnPercents.length !== this.context.colLength) {
+      this._autoColumnPercents = this._computeAutoColumnPercents()
+    }
+    return this._autoColumnPercents
+  }
+
   setAutoColumnWidths(enabled: boolean): void {
     if (this.context.isReadonly || enabled === this.context.isAutoColumnWidth) return
     const props: Partial<TableBlockModel['props']> = enabled
@@ -103,8 +127,11 @@ export class TableColumnSizingController {
   syncObservation(): void {
     this._columnWidthObserver?.destroy()
     this._columnWidthObserver = undefined
+    this._clearAutoWidthTracking()
     this._autoColumnWidths = []
     if (!this.context.isAutoColumnWidth) {
+      this._autoColumnPercents = []
+      this._lastAutoParentWidth = 0
       this.context.hostElement.style.removeProperty('--bc-table-auto-content-width')
       return
     }
@@ -114,7 +141,13 @@ export class TableColumnSizingController {
       this.context.hostElement.ownerDocument.defaultView!,
       (widths, parentWidth) => {
         if (!this.context.isAutoColumnWidth || !this.context.hostElement.isConnected) return
-        if (parentWidth > 0) this.context.hostElement.style.setProperty('--bc-table-auto-content-width', `${parentWidth}px`)
+        if (parentWidth > 0) {
+          this.context.hostElement.style.setProperty('--bc-table-auto-content-width', `${parentWidth}px`)
+          if (Math.abs(parentWidth - this._lastAutoParentWidth) >= 4) {
+            this._lastAutoParentWidth = parentWidth
+            this._scheduleAutoColumnRecompute(0, false)
+          }
+        }
         if (widths.length === this._autoColumnWidths.length
           && widths.every((width, index) => Math.abs(width - this._autoColumnWidths[index]) < 0.1)) return
         this._autoColumnWidths = widths
@@ -125,6 +158,83 @@ export class TableColumnSizingController {
     this._columnWidthObserver.observe(
       this.context.getMetricCells(true), container,
     )
+    const model = this.context.doc?.model
+    if (model?.structureChange$) {
+      this._autoWidthSubs.add(model.structureChange$.subscribe(change => {
+        if (change.affectedParentIds.some(id => this._belongsToTable(id))) {
+          this._scheduleAutoColumnRecompute(50, true)
+        }
+      }))
+    }
+    if (model?.contentChange$) {
+      this._autoWidthSubs.add(model.contentChange$.subscribe(change => {
+        if (change.blockIds.includes(this.context.id)) {
+          this._scheduleAutoColumnRecompute(0, true)
+          return
+        }
+        if (change.blockIds.some(id => this._belongsToTable(id))) {
+          this._scheduleAutoColumnRecompute(120, false)
+        }
+      }))
+    }
+    this._scheduleAutoColumnRecompute(0, true)
+  }
+
+  private _clearAutoWidthTracking(): void {
+    if (this._autoWidthTimer !== null) {
+      clearTimeout(this._autoWidthTimer)
+      this._autoWidthTimer = null
+    }
+    this._autoWidthSubs.unsubscribe()
+    this._autoWidthSubs = new Subscription()
+  }
+
+  private _belongsToTable(blockId: string): boolean {
+    const model = this.context.doc?.model
+    if (!model?.getParentId) return false
+    for (let current: string | null = blockId, depth = 0; current && depth <= 6; depth++, current = model.getParentId(current)) {
+      if (current === this.context.id) return true
+    }
+    return false
+  }
+
+  private _computeAutoColumnPercents(): number[] {
+    const model = this.context.doc?.model
+    if (!model || typeof model.getChildrenIds !== 'function') return []
+    const cssBudget = Number.parseFloat(
+      this.context.hostElement?.style?.getPropertyValue('--bc-table-auto-content-width') ?? '',
+    )
+    const budget = (this._lastAutoParentWidth > 0 ? this._lastAutoParentWidth : 0)
+      || (Number.isFinite(cssBudget) && cssBudget > 0 ? cssBudget : 0)
+      || this.getParentContentWidth()
+      || this.context.hostElement?.clientWidth
+      || undefined
+    try {
+      return computeAutoColumnPercentages(model, this.context.id, this.context.colLength, budget)
+    } catch {
+      return []
+    }
+  }
+
+  private _scheduleAutoColumnRecompute(delayMs: number, force: boolean): void {
+    if (this._autoWidthTimer !== null) clearTimeout(this._autoWidthTimer)
+    this._autoWidthTimer = setTimeout(() => {
+      this._autoWidthTimer = null
+      if (!this.context.isAutoColumnWidth || !this.context.hostElement?.isConnected) return
+      if (this.context.doc?.inputManger?.compositionSession?.isActive) {
+        this._scheduleAutoColumnRecompute(160, force)
+        return
+      }
+      const next = this._computeAutoColumnPercents()
+      if (next.length !== this.context.colLength) return
+      const prev = this._autoColumnPercents
+      const threshold = force ? 0.01 : 0.25
+      if (prev.length === next.length && next.every((value, index) => Math.abs(value - prev[index]) < threshold)) {
+        return
+      }
+      this._autoColumnPercents = next
+      this.context.markForCheck()
+    }, delayMs)
   }
 
   async measureAndFitColumnWidths(start: number, count: number, optimize = false): Promise<boolean> {
