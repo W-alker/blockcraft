@@ -3,8 +3,7 @@
     <table>
       <colgroup>
         @for (w of props.colWidths; track $index) {
-          <col [attr.width]="isAutoColumnWidth ? null : w"
-               [style.width]="isAutoColumnWidth && autoColumnPercents[$index] ? autoColumnPercents[$index] + '%' : null" />
+          <col [attr.width]="isAutoColumnWidth ? null : w" />
         }
       </colgroup>
 

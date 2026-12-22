@@ -324,10 +324,6 @@ export class TableBlockComponent extends BaseBlockComponent<TableBlockModel> {
     return this.columnSizing.layoutColumnWidths;
   }
 
-  protected get autoColumnPercents(): readonly number[] {
-    return this.columnSizing.autoColumnPercents;
-  }
-
   setAutoColumnWidths(enabled: boolean): void {
     return this.columnSizing.setAutoColumnWidths(enabled);
   }

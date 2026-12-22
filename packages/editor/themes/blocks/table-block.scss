@@ -358,19 +358,6 @@
         // 隐藏测量行仍参与 collapse 边框布局；底线交给最后一行单元格，
         // 避免测量行与 table 外框之间额外撑出 1px。
         border-bottom: 0;
-
-        > tbody > tr > td.table-cell-block .edit-container {
-          c-text {
-            word-break: normal;
-            overflow-wrap: anywhere;
-          }
-
-          c-element[code="true"] c-text,
-          a,
-          a c-text {
-            word-break: break-all;
-          }
-        }
       }
 
       // A media surface's requested pixels must contribute to the column's
@@ -454,6 +441,16 @@
         border: 1px solid var(--bc-table-border-color);
         border-left: 1px solid var(--bc-table-border-color);
         border-top: 1px solid var(--bc-table-border-color);
+
+        // 单元格正文（自动/固定列宽一致）优先在词边界换行，长链接与超长连续文本
+        // 由 anywhere 在超出列宽时兜底折断；排除代码块与 Mermaid 源码编辑器。
+        .edit-container:not(pre):not(.mermaid-textarea) {
+          c-text,
+          a {
+            word-break: normal;
+            overflow-wrap: anywhere;
+          }
+        }
 
         .table-cell__children-wrapper {
           padding: 12px 8px;
