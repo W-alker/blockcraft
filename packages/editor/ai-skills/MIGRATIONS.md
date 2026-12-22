@@ -4,7 +4,7 @@
 >
 > Last updated: 2026-12-22 | Tracks `@ccc/blockcraft` npm releases.
 
-## `0.13.0-beta.2` — WebKit RenderLayer 治理与浮动层级阶梯升级（`under: -1` / `over: 15`）（2026-12-22）
+## `0.13.0-beta.3` — WebKit RenderLayer 治理与浮动层级阶梯升级（`under: -1` / `over: 15`）（2026-12-22）
 
 - Severity: minor（`BaseBlockComponent.placementZIndex` 返回值由 `0 / 2` 调整为 `-1 / 15`，并取消 `[data-bc-placement-container]` 对普通流式直属子块的 `position: relative; z-index: 1` 强制抬升；无公开 TypeScript 签名破坏性变更）。
 - What changed / Why:
