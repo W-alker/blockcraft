@@ -29,6 +29,7 @@ export const PageDividerBlockSchema: IBlockSchemaOptions<PageDividerBlockModel> 
     label: "分页符",
     rootOnly: true,
     description: "从当前位置开始新的一页",
+    svgIcon: "bc_fenyefu",
     icon: "bc_icon bc_fenyefu",
     virtualization: {
       // Continuous layout paints a compact marker; paginated layout treats the

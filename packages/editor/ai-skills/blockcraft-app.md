@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 
 ## 全 Zoneless 架构、Angular 20 最佳实践与功能性 Provider 接入（未发布）
 
@@ -25,7 +25,7 @@
     ],
   });
   ```
-- **多色 SVG 图标**：内置工具栏、块菜单、抓手与斜杠菜单直接使用 `@cses/ui` 的 `<cs-icon [csType]="..." useSvg>` 渲染，并通过 `provideBlockCraftIcons()` / `registerBlockCraftIcons()` 自动注册 16 个 BlockCraft 多色块图标到 `CsIconRegistry`（未注册时由 `CsIconComponent` 自动回退到全局 DOM `<symbol id="...">`）；`SnapshotViewerComponent` 也同步移除 `MatIconRegistry` 依赖。宿主无需再为 BlockCraft 注册 `MatIconRegistry`。
+- **多色 SVG 图标**：内置工具栏、块菜单、抓手与斜杠菜单直接使用 `@cses/ui` 的 `<cs-icon [csType]="..." useSvg>` 渲染，并通过 `provideBlockCraftIcons()` / `registerBlockCraftIcons()` 自动注册 17 个 BlockCraft 多色块图标到 `CsIconRegistry`（未注册时由 `CsIconComponent` 自动回退到全局 DOM `<symbol id="...">`）；`SnapshotViewerComponent` 也同步移除 `MatIconRegistry` 依赖。宿主无需再为 BlockCraft 注册 `MatIconRegistry`。
 - **DTS 类型**：核心基类已正式命名为 `CoreBlockCraftDoc` 与 `CoreClipboardManager` 并公开导出，发布包 `index.d.ts` 不再出现未导出的 `BlockCraftDoc$1` / `ClipboardManager$1`，宿主可移除 postinstall 声明修补脚本。
 
 ## 文档级上传管理器 `DocUploadManager` 与协同 `Awareness` 存活判定（未发布）
@@ -463,7 +463,7 @@ Yjs、RxJS、编辑器主入口或 `BlockCraft` 全局类型命名空间（统�
 | `adapters/yne` | 有道云 `parseYneJson` / `parseYoudaoHtml` / `isYoudaoHtml` / `collectAndStripRehostMarkers` 纯解析器 | 零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；`parseYneJson` 可纯 Node 运行，`parseYoudaoHtml` 依赖 `DOMParser`；编辑器剪贴板胶水留在主包 |
 | `snapshot-viewer` | 纯 DOM 快照渲染引擎 `createSnapshotRenderer`、`createBlockShell`、`SnapshotRenderEngine` | 零 Angular / Yjs / unified；不包含 Angular 动态物料卡（`date-card`/`person-card`/`weather`），需要时可从主包显式引入 `createMaterialRenderers()` 传入 `blockRenderers` |
 | `components/snapshot-viewer` | 轻量 Angular `<bc-snapshot-viewer>` 组件、宿主同步/懒加载扩展 DI Token（`provideSnapshotViewerExtensions` / `provideSnapshotViewerAsyncBlockRenderers`）与公共 SVG 图标解析 helper | 仅依赖 `@angular/core` / `@cses/ui` / `components/svg-icon` / `snapshot-viewer`，零 Yjs 与编辑器运行时；支持逐实例 `[options]` 与宿主级 DI 扩展自定义块/行内元素，并可按需懒加载动态物料渲染器 |
-| `components/svg-icon` | 16 个 BlockCraft 多色块图标注册（`BLOCKCRAFT_COLOR_ICONS`、`provideBlockCraftIcons`、`registerBlockCraftIcons`） | 仅依赖 `@cses/ui`，零编辑器运行时 |
+| `components/svg-icon` | 17 个 BlockCraft 多色块图标注册（`BLOCKCRAFT_COLOR_ICONS`、`provideBlockCraftIcons`、`registerBlockCraftIcons`） | 仅依赖 `@cses/ui`，零编辑器运行时 |
 | `markdown-stream` | 纯 DOM 流式 Markdown 渲染器 `createMarkdownStreamViewer`、`MarkdownStreamSession`（同时转导出 `BUNDLED_ADAPTER_REGISTRY`） | 零 Angular / Yjs / 编辑器运行时；默认支持完整 Markdown 及全部 BlockCraft 指令/块；不含 Angular 动态物料卡，主入口同名导出默认自动附带 `createMaterialRenderers()` |
 | `framework/block-std/typography` | 字体目录、字号/字距规范化、段落单位换算、行内排版补丁 | 导入及计算无需 DOM；`applyInlineTypographyAttribute` 需要传入真实 HTMLElement |
 | `framework/block-std/block/object-format` | 对象填充、轮廓、效果、文本框/文字样式的规范化、紧凑存储和 CSS 值计算 | 不包含 Angular 组件、格式管理服务或文档写入 |

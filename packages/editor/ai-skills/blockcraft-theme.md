@@ -6,7 +6,7 @@
 
 ## 内置双色 SVG 图标主题适配（未发布）
 
-`BLOCKCRAFT_COLOR_ICONS`（`components/svg-icon/blockcraft-color-icons.ts`）与 `assets/iconfont/bc-iconfont.js` 中 12 个内置 UI 块图标（有序/无序列表、待办、代码块、附件、音频、高亮块、分栏、分割线、图片、视频及表格图标）已通过路径内联样式响应浅/深色主题，不再硬编码暗灰 `#333333` / `#22282F` 与固定主色 `#4857E2`：
+`BLOCKCRAFT_COLOR_ICONS`（`components/svg-icon/blockcraft-color-icons.ts`）与 `assets/iconfont/bc-iconfont.js` 中 13 个内置 UI 块图标（有序/无序列表、待办、代码块、附件、音频、高亮块、分栏、分页符、分割线、图片、视频及表格图标）已通过路径内联样式响应浅/深色主题，不再硬编码暗灰 `#333333` / `#22282F` 与固定主色 `#4857E2`：
 
 - 基础线条/外框：`style="fill: var(--bc-svg-icon-color, var(--bc-color, #333333))"`（音频图标兜底 `#22282F`）
 - 强调色路径：`style="fill: var(--bc-svg-icon-accent-color, var(--bc-active-color, #4857E2))"`

@@ -20,6 +20,7 @@ describe('blockcraft-color-icons', () => {
         }).compileComponents();
 
         const registry = TestBed.inject(CsIconRegistry);
+        expect(BLOCKCRAFT_COLOR_ICONS.some(def => def.name === 'bc_fenyefu')).toBe(true);
         for (const def of BLOCKCRAFT_COLOR_ICONS) {
             expect(registry.resolveNamespaced(def.name)).toBeTruthy();
         }
