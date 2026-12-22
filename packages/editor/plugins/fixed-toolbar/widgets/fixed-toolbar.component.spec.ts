@@ -1,5 +1,5 @@
 import type { Mock } from "vitest";
-import { ChangeDetectorRef, Injector, provideZonelessChangeDetection, runInInjectionContext } from "@angular/core";
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Injector, provideZonelessChangeDetection, runInInjectionContext, signal } from "@angular/core";
 
 function createFixedToolbar(cdr: ChangeDetectorRef): FixedTextToolbarComponent {
     const injector = Injector.create({
@@ -1833,5 +1833,181 @@ describe("FixedTextToolbarComponent extension actions", () => {
 
         fixture.destroy();
         expect(listeners.get("stack-item-added")?.size).toBe(0);
+    });
+});
+
+describe("FixedTextToolbarComponent compact/narrow projected tail layout", () => {
+    const createDocStub = () => ({
+        schemas: { has: () => false },
+        selection: {
+            value: null,
+            changeObserve: () => new Subject<any>(),
+        },
+        event: { add: () => () => { } },
+        readonlySwitch$: new Subject<boolean>(),
+        crud: {
+            undoManager: {
+                isCanUndo: () => false,
+                isCanRedo: () => false,
+                undo: vi.fn(),
+                redo: vi.fn(),
+                on: () => { },
+                off: () => { },
+            },
+        },
+    });
+
+    async function waitForLayoutFrames(count = 6): Promise<void> {
+        for (let i = 0; i < count; i++) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+    }
+
+    it("keeps projected tail actions on row 2 without distorting row 1 in full compact/narrow modes", async () => {
+        @Component({
+            selector: "test-projected-fixed-toolbar-host",
+            changeDetection: ChangeDetectionStrategy.OnPush,
+            imports: [FixedTextToolbarComponent],
+            template: `
+                <div class="host-box" [style.width.px]="width()">
+                    <bc-fixed-toolbar [doc]="doc" [toolbarMode]="mode()">
+                        @if (showProjected()) {
+                            <div class="projected-collab"
+                                 [style.width.px]="projectedWidth()"
+                                 style="display:inline-flex;align-items:center;height:28px;padding-inline-start:6px;margin-inline-start:6px;border-inline-start:1px solid #ddd;box-sizing:border-box;white-space:nowrap;">
+                                协作
+                            </div>
+                        }
+                    </bc-fixed-toolbar>
+                </div>
+            `,
+        })
+        class ProjectedToolbarHostComponent {
+            doc: any = createDocStub();
+            readonly mode = signal<"simple" | "full">("full");
+            readonly width = signal(420);
+            readonly showProjected = signal(true);
+            readonly projectedWidth = signal(60);
+        }
+
+        await TestBed.configureTestingModule({
+            imports: [ProjectedToolbarHostComponent],
+            providers: [provideZonelessChangeDetection()],
+        }).compileComponents();
+
+        const fixture = TestBed.createComponent(ProjectedToolbarHostComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await waitForLayoutFrames();
+
+        const toolbar = fixture.nativeElement.querySelector("bc-fixed-toolbar") as HTMLElement;
+        const body = toolbar.querySelector(".toolbar-body") as HTMLElement;
+        const surface = toolbar.querySelector(".toolbar-surface") as HTMLElement;
+        const insertMenu = toolbar.querySelector(".toolbar-insert-menu") as HTMLElement;
+        const textSettings = toolbar.querySelector(".toolbar-settings-entry--text") as HTMLElement;
+        const paragraphSettings = toolbar.querySelector(".toolbar-settings-entry--paragraph") as HTMLElement;
+        const fontCombo = toolbar.querySelector(".toolbar-font-combo") as HTMLElement;
+
+        for (const width of [420, 320]) {
+            fixture.componentInstance.width.set(width);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            await waitForLayoutFrames(8);
+
+            const projected = toolbar.querySelector(".projected-collab") as HTMLElement;
+            expect(Math.round(toolbar.getBoundingClientRect().width)).toBe(width);
+            expect(
+                toolbar.classList.contains("toolbar-layout--compact") ||
+                toolbar.classList.contains("toolbar-layout--narrow"),
+            ).toBe(true);
+
+            // 严格保持双行高度，投影不掉到第 3 行且不横向溢出
+            expect(body.getBoundingClientRect().height).toBeLessThanOrEqual(62);
+            expect(body.scrollWidth - body.clientWidth).toBeLessThanOrEqual(1);
+
+            // .toolbar-surface 保持水平居中
+            const hostRect = toolbar.getBoundingClientRect();
+            const surfaceRect = surface.getBoundingClientRect();
+            const centerOffset = Math.abs((surfaceRect.left + surfaceRect.right - hostRect.left - hostRect.right) / 2);
+            expect(centerOffset).toBeLessThanOrEqual(1);
+
+            // 第 1 行 6 个格式控件同一水平行、互不重叠且 B/I/U/A/Bg 间距均匀
+            const row1 = [
+                fontCombo,
+                toolbar.querySelector('[data-inline-action="bold"]') as HTMLElement,
+                toolbar.querySelector('[data-inline-action="italic"]') as HTMLElement,
+                toolbar.querySelector('[data-inline-action="underline"]') as HTMLElement,
+                toolbar.querySelector(".toolbar-color-control--text") as HTMLElement,
+                toolbar.querySelector(".toolbar-color-control--background") as HTMLElement,
+            ].map((el) => el.getBoundingClientRect());
+            expect(new Set(row1.map((r) => Math.round(r.top))).size).toBe(1);
+            for (let i = 1; i < row1.length; i++) {
+                expect(row1[i].left).toBeGreaterThanOrEqual(row1[i - 1].right - 0.5);
+            }
+            const iconGaps = [2, 3, 4, 5].map((i) => Math.round(row1[i].left - row1[i - 1].right));
+            expect(new Set(iconGaps).size).toBe(1);
+
+            // 第 2 行：文本设置、段落设置、插入菜单、投影协作同行且依次不重叠
+            const row2 = [textSettings, paragraphSettings, insertMenu, projected].map((el) => el.getBoundingClientRect());
+            expect(new Set(row2.map((r) => Math.round(r.top))).size).toBe(1);
+            expect(row2[0].top).toBeGreaterThan(row1[0].top);
+            for (let i = 1; i < row2.length; i++) {
+                expect(row2[i].left).toBeGreaterThanOrEqual(row2[i - 1].right - 0.5);
+            }
+            // 文本设置按钮保持 28px 方块且与字号左缘齐平
+            expect(row2[0].width).toBeLessThanOrEqual(30);
+            expect(Math.abs(row2[0].left - row1[0].left)).toBeLessThanOrEqual(1);
+        }
+
+        // 超宽投影（170px > 156px）也应留在第 2 行，且第 1 行 B/I/U/A/Bg 间距不被撑歪
+        fixture.componentInstance.width.set(420);
+        fixture.componentInstance.projectedWidth.set(170);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await waitForLayoutFrames(8);
+
+        const wideProjected = toolbar.querySelector(".projected-collab") as HTMLElement;
+        expect(Math.round(wideProjected.getBoundingClientRect().width)).toBe(170);
+        expect(body.getBoundingClientRect().height).toBeLessThanOrEqual(62);
+        const wideProjectedRect = wideProjected.getBoundingClientRect();
+        const wideInsertRect = insertMenu.getBoundingClientRect();
+        expect(Math.round(wideProjectedRect.top)).toBe(Math.round(wideInsertRect.top));
+        expect(wideProjectedRect.left).toBeGreaterThanOrEqual(wideInsertRect.right - 0.5);
+
+        const row1AfterWide = [
+            toolbar.querySelector('[data-inline-action="bold"]') as HTMLElement,
+            toolbar.querySelector('[data-inline-action="italic"]') as HTMLElement,
+            toolbar.querySelector('[data-inline-action="underline"]') as HTMLElement,
+            toolbar.querySelector(".toolbar-color-control--text") as HTMLElement,
+            toolbar.querySelector(".toolbar-color-control--background") as HTMLElement,
+        ].map((el) => el.getBoundingClientRect());
+        const wideIconGaps = [1, 2, 3, 4].map((i) => Math.round(row1AfterWide[i].left - row1AfterWide[i - 1].right));
+        expect(new Set(wideIconGaps).size).toBe(1);
+
+        // 无投影场景（如模板编辑页）保持紧凑居中双行，不留多余空列
+        fixture.componentInstance.showProjected.set(false);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await waitForLayoutFrames(8);
+
+        expect(toolbar.querySelector(".projected-collab")).toBeNull();
+        expect(body.getBoundingClientRect().height).toBeLessThanOrEqual(62);
+        expect(surface.getBoundingClientRect().width).toBeLessThan(300);
+
+        // 切换到简略模式时保持紧凑居中单行，不强行拉宽 .toolbar-surface
+        fixture.componentInstance.showProjected.set(true);
+        fixture.componentInstance.projectedWidth.set(60);
+        fixture.componentInstance.mode.set("simple");
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await waitForLayoutFrames(8);
+
+        expect(toolbar.classList.contains("toolbar-mode--full")).toBe(false);
+        expect(body.getBoundingClientRect().height).toBeLessThanOrEqual(30);
+        const simpleHeadRect = toolbar.querySelector(".toolbar-head")!.getBoundingClientRect();
+        const simpleBodyRect = body.getBoundingClientRect();
+        expect(simpleHeadRect.left - simpleBodyRect.right).toBeLessThanOrEqual(12);
+
+        fixture.destroy();
     });
 });
