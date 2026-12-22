@@ -462,6 +462,7 @@ describe("SnapshotRenderEngine", () => {
         expect(block.style.left).toBe("40px");
         expect(block.style.top).toBe("60px");
         expect(block.dataset["bcPlacementLayer"]).toBe("under");
+        expect(block.style.zIndex).toBe("-1");
         expect(block.style.getPropertyValue("--bc-text-box-padding-left"))
             .toBe("20px");
         expect(image.src).toBe("https://docs.example.com/manual/images/paper.png");
@@ -491,6 +492,8 @@ describe("SnapshotRenderEngine", () => {
         expect(surface.style.transform).toBe("");
         expect(block.style.getPropertyValue("--bc-text-box-padding-left"))
             .toBe("0px");
+        expect(block.dataset["bcPlacementLayer"]).toBe("over");
+        expect(block.style.zIndex).toBe("15");
     });
 
     it("does not fetch text-box background images when resources are off", () => {
@@ -965,6 +968,69 @@ describe("SnapshotRenderEngine", () => {
             expect(host.querySelector('[data-block-id="card-paragraph"]')).toBe(child);
             expect(host.textContent).toContain("after");
         });
+    });
+
+    it("syncs data-bc-placement-container on root during initial render and patchNode updates", () => {
+        const host = document.createElement("div");
+        const renderer = createSnapshotRenderer({ resourcePolicy: "off" });
+        const paragraph = createParagraphFixture("p-flow", "body text");
+        const underBox = createTextBoxFixture("tb-under", {
+            width: 200,
+            height: 80,
+            position: "10 20",
+            placementLayer: "under",
+        });
+        const overBox = createTextBoxFixture("tb-over", {
+            width: 200,
+            height: 80,
+            position: "30 40",
+        });
+        const placementA: IBlockSnapshot = {
+            ...wrapPlacement([underBox, overBox]),
+            id: "placement-layout-a",
+        };
+        const placementB: IBlockSnapshot = {
+            ...wrapPlacement([]),
+            id: "placement-layout-b",
+        };
+
+        // 1. Initial render without placement-layout: attribute must be absent.
+        renderer.render(host, wrapRoot([paragraph]));
+        const root = host.querySelector<HTMLElement>('[data-blockcraft-root="true"]')!;
+        expect(root.hasAttribute("data-bc-placement-container")).toBe(false);
+
+        // 2. Patching in a placement-layout adds data-bc-placement-container="" and projects -1 / 15 z-index tiers.
+        renderer.update(wrapRoot([paragraph, placementA]));
+        expect(root.getAttribute("data-bc-placement-container")).toBe("");
+        expect(host.querySelector<HTMLElement>('[data-block-id="tb-under"]')!.style.zIndex).toBe("-1");
+        expect(host.querySelector<HTMLElement>('[data-block-id="tb-over"]')!.style.zIndex).toBe("15");
+
+        // 3. Updating root's own props (shallow shell path) preserves the attribute.
+        renderer.update({
+            ...wrapRoot([paragraph, placementA, placementB]),
+            props: { fs: 18 },
+        });
+        expect(root.getAttribute("data-bc-placement-container")).toBe("");
+
+        // 4. Removing one placement-layout while another remains keeps the attribute.
+        renderer.update({
+            ...wrapRoot([paragraph, placementA]),
+            props: { fs: 18 },
+        });
+        expect(root.getAttribute("data-bc-placement-container")).toBe("");
+
+        // 5. Removing the last placement-layout removes data-bc-placement-container.
+        renderer.update({
+            ...wrapRoot([paragraph]),
+            props: { fs: 18 },
+        });
+        expect(root.hasAttribute("data-bc-placement-container")).toBe(false);
+
+        // 6. Fresh initial render directly with placement-layout sets the attribute immediately.
+        renderer.render(host, wrapRoot([paragraph, placementA]));
+        const freshRoot = host.querySelector<HTMLElement>('[data-blockcraft-root="true"]')!;
+        expect(freshRoot.getAttribute("data-bc-placement-container")).toBe("");
+        renderer.destroy();
     });
 });
 

@@ -557,6 +557,25 @@ BlockCraft restores the surface's previous inline `transform`, `transform-origin
 and `data-bc-view-scale` attribute on detach/destroy. Print and PDF rendering do
 not inherit this live-view scale.
 
+### Root Stacking Context & Floating Object Z-Index Ladder
+
+`[data-blockcraft-root="true"]` establishes `position: relative; isolation: isolate;`
+so editor-internal `z-index` tiers stay confined to the document surface and
+`under` floating objects (`z-index: -1`) paint above the root/page background
+and strictly below ordinary flow blocks:
+
+| Layer (inside `[data-blockcraft-root="true"]`) | `z-index` | Notes |
+|---|---|---|
+| `under` floating objects (`placementLayer: 'under'`) | `-1` | Above root/page background, below flow content |
+| Ordinary flow blocks & isolated containers (`.table-block`, `.columns-block`) | `auto` | No per-block `position`/`z-index` promotion; internal table/column tiers stay isolated |
+| Non-isolated flow block controls (`shape-resizer`, `resource-placeholder`, `block-resizer`, etc.) | `1`–`10` | Always stay below `over` floating objects |
+| Inline/block `FakeRange` overlays (`.blockcraft-cursor`) | `14` | Hosted via ref-counted `data-bc-fake-range-host` (`:where(...)` specificity `(0,0,0)`) |
+| `over` floating objects (`placementLayer: 'over'` / omitted) | `15` | Above all flow content, block controls, and flow `.blockcraft-cursor` |
+| Root-level editor chrome (`trigger-btn`, drag insertion lines) | `20` | Confined inside root `isolation: isolate`; does not leak into host navbars |
+| Fullscreen blocks (`.table-block.is-fullscreen`, `.mermaid-block.is-fullscreen`) | `var(--bc-table-fullscreen-z)` (`800`) | Ancestor isolation neutralized by `.bc-table-fullscreen-isolation-container` |
+
+> **Host theme constraint**: Do **not** override `[data-blockcraft-root="true"] { isolation: isolate; }` to `isolation: auto` in host stylesheets — doing so would let `under` (`z-index: -1`) objects fall behind an opaque host container background.
+
 ### Table Block Fullscreen View
 
 Defined in `themes/variables.scss`; theme-neutral defaults (override per theme if needed):

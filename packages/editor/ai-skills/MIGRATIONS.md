@@ -4,6 +4,26 @@
 >
 > Last updated: 2026-12-22 | Tracks `@ccc/blockcraft` npm releases.
 
+## `0.13.0-beta.2` — WebKit RenderLayer 治理与浮动层级阶梯升级（`under: -1` / `over: 15`）（2026-12-22）
+
+- Severity: minor（`BaseBlockComponent.placementZIndex` 返回值由 `0 / 2` 调整为 `-1 / 15`，并取消 `[data-bc-placement-container]` 对普通流式直属子块的 `position: relative; z-index: 1` 强制抬升；无公开 TypeScript 签名破坏性变更）。
+- What changed / Why:
+  - 此前只要文档包含浮动对象（`placement-layout`），`base.scss` 会通过 `[data-bc-placement-container] > [data-block-id] { position: relative; z-index: 1; }` 强制将全部根级流式段落提升为定位元素与独立层叠上下文，在 Safari / macOS WKWebView 中导致数百个额外 `RenderLayer` 与 `Stacking Context`；同时普通段落、表格单元格（`tr`/`td` 及 `td` 的 `overflow-x: hidden`）、已加载资源占位符的常驻 shimmer 动画和非聚焦代码块逐行 `c-line` 均会放大合成层数量。
+  - 在 `[data-blockcraft-root="true"]` 常驻 `isolation: isolate;` 的前提下，采用单调层叠阶梯彻底解耦浮动层与流式块升层：
+    - `BaseBlockComponent.placementZIndex`（`packages/editor/framework/block-std/block/component/base-block.ts`）与 `snapshot-viewer` 绝对平面投影（`packages/editor/snapshot-viewer/renderers/structural-renderers.ts`）统一由 `under: 0 / over: 2` 升级为 **`under: -1 / over: 15`**；
+    - 删除 `packages/editor/themes/base.scss` 中 `[data-bc-placement-container] > [data-block-id] { position: relative; z-index: 1; }` 规则，含浮动对象文档的普通流式段落保持 `position: static; z-index: auto`（0 层）；
+    - `root` 级交互控件（`trigger-btn` 与块/文件拖拽插入线）统一抬升至 `z-index: 20`（约束在 `root` 的 `isolation: isolate` 内不外溢），`.table-block` 与 `.columns-block` 启用 `isolation: isolate`（全屏期间由 `BlockFullscreenController` 通过 `.bc-table-fullscreen-isolation-container` 自动解除）；
+    - `FakeRange` 包含块保障改用无条件引用计数的 `data-bc-fake-range-host="true"` 与 `(0,0,0)` 特异度规则 `:where([data-bc-fake-range-host]) { position: relative; }`，消除同步 `getComputedStyle` 强排且永不覆盖 `sticky`/`fixed`/`absolute`。
+- Behavior Changes:
+  - `BaseBlockComponent.placementZIndex` 对 `mode === 'absolute'` 块改为返回 `-1`（`layer === 'under'`）或 `15`（`layer === 'over'`），非绝对块仍返回 `null`；`snapshot-viewer` 中 `placement-layout` / `object-group` 绝对子块同步投影 `z-index: -1` / `15`，且 `root` 同步维护 `data-bc-placement-container=""`。
+  - 根级普通流式块（即使在含 `placement-layout` 的文档中）默认计算 `z-index` 为 `auto`（而非此前 `1`），编辑态段落/单元格常态维持 `position: static`。
+  - `[data-blockcraft-root="true"]` 内完整单调层级阶梯为：`under (-1)` < 流式正文 (`auto`) <= 非隔离流块控件 (`<= 10`) < `.blockcraft-cursor` (`14`) < `over (15)` < `root` 级交互 chrome (`20`) < 全屏块 (`--bc-table-fullscreen-z: 800`)。
+- Migration Recipe:
+  - **宿主主题禁止覆写 `root` 隔离属性**：请确保宿主样式**不要**将 `[data-blockcraft-root="true"]` 的 `isolation` 覆写为 `auto`（否则 `under` 对象 `z-index: -1` 可能跌落至不透明宿主容器背景之后不可见；全屏场景由 `BlockFullscreenController` 自动管理并隐藏同级浮动面）。
+  - **自定义流块内部控件层级**：若宿主自定义流式块内含绝对定位装饰/手柄且期望被 `over` 浮动对象覆盖，请保持内部 `z-index <= 14`（或为该复合容器块自身声明 `isolation: isolate`）。
+  - **单测 / E2E 断言同步**：若宿主侧测试直接断言旧的 `block.placementZIndex === 0 / 2`、`style.zIndex === '0' / '2'` 或根级普通流式块 `z-index === '1'`，升级后请同步更新为 `-1 / 15` 与 `auto`。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-perf.md`、`blockcraft-app.md`、`blockcraft-theme.md`、`blockcraft-plugins-util.md`。
+
 ## `0.13.0-beta.1` — 内置双色 SVG 图标深色自适应、`bc-iconfont` 资产裁剪与输入弹层防遮挡（2026-12-22）
 
 ### 1. 内置双色 SVG 图标深色自适应、`bc_fenyefu` 收归与 `bc-iconfont` 资产裁剪

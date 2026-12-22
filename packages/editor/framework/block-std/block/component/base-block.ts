@@ -159,7 +159,7 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
   get placementZIndex(): number | null {
     const placement = this.resolvedPlacement
     if (placement.mode !== 'absolute') return null
-    return placement.layer === 'under' ? 0 : 2
+    return placement.layer === 'under' ? -1 : 15
   }
 
   // Keep this value readable for consumers, but leave the absolute-only reset
@@ -213,9 +213,18 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
       const groupHost = this.hostElement.closest<HTMLElement>('[data-bc-object-group]')
       return this.doc.objectSizing.rootContentElement ?? groupHost?.parentElement ?? undefined
     }
-    return this.hostElement.closest<HTMLElement>('[data-bc-placement-container]') ??
-      this.hostElement.parentElement ??
-      undefined
+    const parent = this.hostElement.parentElement
+    if (!parent) return undefined
+    if (
+      parent.matches?.(
+        '.children-render-container, [data-bc-placement-container], [data-blockcraft-root="true"], [data-block-id]',
+      )
+    ) {
+      return parent
+    }
+    return parent.closest<HTMLElement>(
+      '[data-bc-placement-container], .children-render-container, [data-blockcraft-root="true"]',
+    ) ?? parent
   }
 
   private _objectMaxWidthResolver?: () => number | null

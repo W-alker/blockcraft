@@ -432,7 +432,7 @@ export class DocDndService {
     const el = document.createElement('div')
     el.setAttribute('data-bc-file-drop-line', 'true')
     el.style.cssText = [
-      'z-index: 10',
+      'z-index: 20',
       'position: absolute',
       'display: none',
       'top: 0',

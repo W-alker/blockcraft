@@ -32,6 +32,10 @@
 [data-blockcraft-root="true"] {
   .columns-block {
     padding: 0;
+    // Confine column-internal controls (z-index 10/11) and FakeRange overlays (14)
+    // when root has no placement-layout stacking context; fullscreen ancestors
+    // neutralize isolation via .bc-table-fullscreen-isolation-container.
+    isolation: isolate;
 
     // 分栏两侧保留光标入口，但不让占位点扩张填写区的滚动范围。
     // 入口覆盖像素取整误差，避免无内边距时 Firefox 命中相邻正文。

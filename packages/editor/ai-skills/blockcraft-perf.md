@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-17
+> Last updated: 2026-12-22
 
 ## Core Performance Principles
 
@@ -506,6 +506,36 @@ const observer = new IntersectionObserver((entries) => {
 
 observer.observe(this.hostElement);
 ```
+
+### 6. WebKit RenderLayer & Stacking Context Hygiene
+
+Large documents and multi-table pages in Safari / macOS WKWebView are sensitive
+to total `RenderLayer` and stacking-context count:
+
+- **Static high-frequency nodes**: `[data-node-type="editable"]`, `.edit-container`,
+  `tr.table-row-block`, and `td.table-cell-block` stay `position: static` in
+  steady state; only `void` blocks, non-table structural `block` containers, and
+  transient state hosts (`[data-bc-readonly="self"]`, `[data-bc-revision-boundary-before]`,
+  `.bc-placeholder-target`) establish positioning contexts.
+- **Zero-layer table cells**: ordinary `td.table-cell-block` keeps
+  `overflow: visible` (no per-cell `overflow-x: hidden` scroll container).
+  Narrow-column overflow is guarded selectively on child elements (indented blocks,
+  lists, inline formulas, audio, bookmark, code blocks, render-units).
+- **Root-isolated floating z-index ladder**: `[data-blockcraft-root="true"]`
+  establishes `isolation: isolate`. Floating objects use `under` (`z-index: -1`)
+  and `over` (`z-index: 15`) while flow siblings stay `z-index: auto` (no per-block
+  `position: relative; z-index: 1` elevation when `placement-layout` is mounted).
+  Root-level chrome (`trigger-btn`, drag insertion lines) sits at `20`.
+- **On-demand FakeRange containing blocks**: `FakeRange` ref-counts
+  `data-bc-fake-range-host="true"` without calling `getComputedStyle` or writing
+  inline `style.position`; `base.scss` applies `:where([data-bc-fake-range-host]) { position: relative; }`
+  at `(0,0,0)` specificity so `sticky`/`fixed`/`absolute` rules always win.
+- **Isolated complex containers & idle media/code cleanup**: `.table-block` and
+  `.columns-block` use `isolation: isolate` (neutralized along the active
+  fullscreen path via `.bc-table-fullscreen-isolation-container`). Loaded
+  `.bc-resource-placeholder` overlays collapse to `display: none` with shimmer
+  animation limited to `data-bc-resource-state="loading"`, and unfocused code
+  block lines (`c-line`) avoid per-line `position: relative`.
 
 ## Performance Checklist for New Blocks
 

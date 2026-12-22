@@ -5,16 +5,19 @@
     position: absolute;
     inset: 0;
     z-index: 5;
+    display: none;
     overflow: hidden;
     border-radius: inherit;
     pointer-events: none;
     opacity: 0;
     transition: opacity 120ms ease;
+    transition: opacity 120ms ease, display 120ms allow-discrete;
   }
 
   &[data-bc-resource-state='loading'],
   &[data-bc-resource-state='error'] {
     > .bc-resource-placeholder {
+      display: block;
       opacity: 1;
     }
   }
@@ -22,9 +25,12 @@
   .bc-resource-placeholder__skeleton {
     position: absolute;
     inset: 0;
+    display: none;
     background: var(--bc-bg-secondary);
     opacity: 0;
     overflow: hidden;
+    transition: opacity 120ms ease;
+    transition: opacity 120ms ease, display 120ms allow-discrete;
 
     &::after {
       content: '';
@@ -43,13 +49,17 @@
         color-mix(in srgb, var(--bc-bg) 72%, transparent),
         transparent
       );
-      animation: bc-resource-placeholder-shimmer 1.5s infinite;
     }
   }
 
   &[data-bc-resource-state='loading'] {
     .bc-resource-placeholder__skeleton {
+      display: block;
       opacity: 1;
+
+      &::after {
+        animation: bc-resource-placeholder-shimmer 1.5s infinite;
+      }
     }
   }
 
@@ -108,6 +118,7 @@
 @media (prefers-reduced-motion: reduce) {
   .bc-resource-placeholder-frame {
     > .bc-resource-placeholder,
+    .bc-resource-placeholder__skeleton,
     .bc-resource-placeholder__skeleton::after {
       transition: none;
       animation: none;

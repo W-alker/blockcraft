@@ -554,8 +554,8 @@ export async function buildPaginatedPrintSurface(
     // 内容区：用 data-blockcraft-root 包裹，保留主题后代选择器样式
     const content = document.createElement('div');
     content.setAttribute('data-blockcraft-root', 'true');
-    // 复用主题中的 under(0) / flow(1) / over(2) 层级契约。没有这个标记时，
-    // 克隆进来的 placement plane 会退回普通 DOM 绘制顺序，under 对象也可能盖住正文。
+    // 保留 data-bc-placement-container 容器标记，与实时编辑器和 snapshot-viewer 保持一致；
+    // 在 root（z-index: 1 + isolation: isolate）内复用 under(-1) / flow(auto) / over(15) 层级契约。
     content.setAttribute('data-bc-placement-container', '');
     content.className = 'readonly bc-print-content';
     // stable geometry 的 firstPageContentHeight 已经扣除了宿主 documentHeader。

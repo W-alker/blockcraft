@@ -545,14 +545,17 @@ describe("FakeRange whole-block table selection", () => {
         const first = new FakeRange(doc as any, selection);
         const second = new FakeRange(doc as any, selection);
 
-        expect(hostElement.style.position).toBe("relative");
+        expect(hostElement.getAttribute("data-bc-fake-range-host")).toBe("true");
+        expect(hostElement.style.position).toBe("");
         expect(hostElement.querySelectorAll(".blockcraft-cursor").length).toBe(2);
 
         first.destroy();
-        expect(hostElement.style.position).toBe("relative");
+        expect(hostElement.getAttribute("data-bc-fake-range-host")).toBe("true");
+        expect(hostElement.style.position).toBe("");
         expect(hostElement.querySelectorAll(".blockcraft-cursor").length).toBe(1);
 
         second.destroy();
+        expect(hostElement.hasAttribute("data-bc-fake-range-host")).toBe(false);
         expect(hostElement.style.position).toBe("");
         expect(hostElement.querySelector(".blockcraft-cursor")).toBeNull();
         hostElement.remove();
@@ -669,5 +672,185 @@ describe("FakeRange virtualized sparse projection", () => {
         expect(() => new FakeRange(doc as any, selection("a", "a")))
             .toThrowError("Block not found: a");
         cleanup();
+    });
+});
+
+describe("FakeRange static text overlay containing block", () => {
+    const installFakeRangeHostStyles = (extraCss = "") => {
+        const style = document.createElement("style");
+        style.textContent = `:where([data-bc-fake-range-host]) { position: relative; }\n${extraCss}`;
+        document.head.appendChild(style);
+        return () => style.remove();
+    };
+
+    const createTextBlockHarness = (id: string, textContent: string) => {
+        const host = document.createElement("p");
+        host.setAttribute("data-block-id", id);
+        host.setAttribute("data-node-type", "editable");
+        const container = document.createElement("span");
+        container.className = "edit-container";
+        container.style.display = "block";
+        container.textContent = textContent;
+        host.appendChild(container);
+        document.body.appendChild(host);
+
+        vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+            left: 20,
+            top: 40,
+            right: 220,
+            bottom: 64,
+            width: 200,
+            height: 24,
+        } as DOMRect);
+        const textRect = {
+            left: 20,
+            top: 40,
+            right: 70,
+            bottom: 60,
+            width: 50,
+            height: 20,
+        } as DOMRect;
+        const block = {
+            id,
+            flavour: "paragraph",
+            hostElement: host,
+            containerElement: container,
+            textLength: textContent.length,
+            runtime: {
+                mapper: {
+                    modelRangeToDomRange: vi.fn().mockReturnValue({ getClientRects: () => [textRect] }),
+                },
+            },
+        };
+        const doc = {
+            getBlockById: () => block,
+            isEditable: () => true,
+            queryBlocksBetween: vi.fn().mockReturnValue([]),
+        };
+        return { host, container, block, doc };
+    };
+
+    it("ref-counts data-bc-fake-range-host on a static edit-container without writing inline style.position", () => {
+        const removeStyle = installFakeRangeHostStyles();
+        const { host, container, doc } = createTextBlockHarness("p-static", "hello world");
+
+        try {
+            expect(container.hasAttribute("data-bc-fake-range-host")).toBe(false);
+            expect(getComputedStyle(container).position).toBe("static");
+
+            const first = new FakeRange(doc as any, {
+                from: { blockId: "p-static", index: 0, length: 5, type: "text" },
+                to: null,
+            });
+            expect(container.getAttribute("data-bc-fake-range-host")).toBe("true");
+            expect(container.style.position).toBe("");
+            expect(getComputedStyle(container).position).toBe("relative");
+            expect(first.fakeSpans.length).toBe(1);
+
+            const second = new FakeRange(doc as any, {
+                from: { blockId: "p-static", index: 6, length: 5, type: "text" },
+                to: null,
+            });
+            expect(container.getAttribute("data-bc-fake-range-host")).toBe("true");
+            expect(container.style.position).toBe("");
+            expect(getComputedStyle(container).position).toBe("relative");
+
+            first.destroy();
+            expect(container.getAttribute("data-bc-fake-range-host")).toBe("true");
+            expect(getComputedStyle(container).position).toBe("relative");
+
+            second.destroy();
+            expect(container.hasAttribute("data-bc-fake-range-host")).toBe(false);
+            expect(getComputedStyle(container).position).toBe("static");
+            expect(container.style.position).toBe("");
+        }
+        finally {
+            host.remove();
+            removeStyle();
+        }
+    });
+
+    it("keeps the containing block anchored when transient .bc-placeholder-target is removed mid-lifetime", () => {
+        const removeStyle = installFakeRangeHostStyles(".bc-placeholder-target { position: relative; }");
+        const { host, container, doc } = createTextBlockHarness("p-empty-plh", "");
+        container.classList.add("bc-placeholder-target");
+
+        try {
+            expect(getComputedStyle(container).position).toBe("relative");
+
+            const fakeRange = new FakeRange(doc as any, {
+                from: { blockId: "p-empty-plh", index: 0, length: 0, type: "text" },
+                to: null,
+            });
+            expect(container.getAttribute("data-bc-fake-range-host")).toBe("true");
+            expect(container.style.position).toBe("");
+
+            // Local focus/blur removes the transient placeholder class; FakeRange must stay anchored.
+            container.classList.remove("bc-placeholder-target");
+            expect(container.getAttribute("data-bc-fake-range-host")).toBe("true");
+            expect(getComputedStyle(container).position).toBe("relative");
+
+            fakeRange.destroy();
+            expect(container.hasAttribute("data-bc-fake-range-host")).toBe(false);
+            expect(getComputedStyle(container).position).toBe("static");
+            expect(container.style.position).toBe("");
+        }
+        finally {
+            host.remove();
+            removeStyle();
+        }
+    });
+
+    it("does not write inline style.position on a table cell so toggling a sticky header class still wins", () => {
+        const removeStyle = installFakeRangeHostStyles("td.sticky-header-cell { position: sticky; top: 0; }");
+        const table = document.createElement("table");
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.setAttribute("data-block-id", "td-1");
+        td.setAttribute("data-node-type", "block");
+        tr.appendChild(td);
+        table.appendChild(tr);
+        document.body.appendChild(table);
+
+        const cellBlock = {
+            id: "td-1",
+            flavour: "table-cell",
+            hostElement: td,
+        };
+        const doc = {
+            getBlockById: () => cellBlock,
+            isEditable: () => false,
+            queryBlocksBetween: vi.fn().mockReturnValue([]),
+        };
+        const selection = new BlockSelection(
+            { blockId: "td-1", type: "selected", block: cellBlock } as any,
+            { blockId: "td-1", type: "selected", block: cellBlock } as any,
+            "root",
+            () => cellBlock as any,
+            () => 0,
+        );
+
+        try {
+            expect(getComputedStyle(td).position).toBe("static");
+
+            const fakeRange = new FakeRange(doc as any, selection);
+            expect(td.getAttribute("data-bc-fake-range-host")).toBe("true");
+            expect(td.style.position).toBe("");
+            expect(getComputedStyle(td).position).toBe("relative");
+
+            // Enabling sticky header while FakeRange is active must beat :where([data-bc-fake-range-host]).
+            td.classList.add("sticky-header-cell");
+            expect(td.style.position).toBe("");
+            expect(getComputedStyle(td).position).toBe("sticky");
+
+            fakeRange.destroy();
+            expect(td.hasAttribute("data-bc-fake-range-host")).toBe(false);
+            expect(td.style.position).toBe("");
+            expect(getComputedStyle(td).position).toBe("sticky");
+        }
+        finally {
+            table.remove();
+            removeStyle();
+        }
     });
 });

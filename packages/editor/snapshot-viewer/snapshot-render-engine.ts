@@ -26,7 +26,10 @@ import {
 import {
   destroyResourcePlaceholder,
 } from '@ccc/blockcraft/global/resource-placeholder';
-import {projectAbsolutePlaneChildren} from "./renderers/structural-renderers";
+import {
+  projectAbsolutePlaneChildren,
+  syncRootPlacementContainer,
+} from "./renderers/structural-renderers";
 import {ObjectAnimationPlayer, normalizeObjectAnimation} from '@ccc/blockcraft/framework/block-std/primitives';
 
 export interface SnapshotRenderEngineInternalOptions {
@@ -411,6 +414,9 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
           ? ({...next, children: [] as BlockSnapshot[]} as BlockSnapshot)
           : next
       const fresh = this.renderBlock(shellSnapshot, renderContext, renderer)
+      if (next.flavour === "root" || next.nodeType === "root") {
+        syncRootPlacementContainer(fresh, next)
+      }
       const freshChildContainer = resolveChildContainer(fresh, next)
       if (
         currentChildContainer === current.element ||
@@ -469,6 +475,9 @@ export class SnapshotRenderEngine implements SnapshotRenderer {
       nextBlockChildren,
       children.map(child => child.element),
     )
+    if (next.flavour === "root" || next.nodeType === "root") {
+      syncRootPlacementContainer(current.element, next)
+    }
     if (next.flavour === "placement-layout" || next.flavour === "object-group") {
       projectAbsolutePlaneChildren(current.element, next)
     }

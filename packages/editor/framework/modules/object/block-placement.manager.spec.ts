@@ -6,6 +6,8 @@ import { ORIGIN_NO_RECORD } from '../../doc/origins';
 import { BLOCK_OBJECT_LAYOUT_OPTIONS, BlockPlacementManager, measureBlockPlacement, measureObjectPlacement, resolveBlockPosition, resolvePlacementLayer, } from './block-placement.manager';
 import { resolvePlacementContainerBox, resolvePlacementPlaneBounds, } from './block-placement/geometry';
 import { BaseBlockComponent } from '../../block-std/block/component/base-block';
+import { BlockChildrenRenderRef } from '../../doc/vm';
+import { PlacementLayoutBlockComponent } from '../../../blocks/placement-layout/placement-layout.block';
 
 /**
  * 对象宽度契约（base.scss）：`data-bc-object` 宿主流内收敛到内容列，浮动
@@ -1375,14 +1377,14 @@ describe('BlockPlacementManager', () => {
             },
         });
 
-        expect(block.placementZIndex).toBe(0);
+        expect(block.placementZIndex).toBe(-1);
         (block as any).doc.placement.getState = () => ({
             mode: 'absolute',
             x: 0,
             y: 0,
             layer: 'over',
         });
-        expect(block.placementZIndex).toBe(2);
+        expect(block.placementZIndex).toBe(15);
     });
 
     it('removes block gap DOM while a block is absolutely positioned', () => {
@@ -1783,5 +1785,68 @@ describe('BlockPlacementManager', () => {
 
         manager.destroy();
         container.remove();
+    });
+
+    it('limits data-bc-placement-container to placement planes and resolves nested container width', () => {
+        const makeContainerRef = (flavour: string, hasWrapper = true) => {
+            const host = document.createElement('div');
+            host.setAttribute('data-block-id', `${flavour}-1`);
+            if (hasWrapper) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'children-render-container';
+                host.appendChild(wrapper);
+            }
+            const ref = new BlockChildrenRenderRef({ flavour, hostElement: host } as any, {} as any);
+            return { host, container: ref.containerElement };
+        };
+
+        expect(makeContainerRef('table-cell').container.hasAttribute('data-bc-placement-container')).toBe(false);
+        expect(makeContainerRef('table-row', false).container.hasAttribute('data-bc-placement-container')).toBe(false);
+        expect(makeContainerRef('callout').container.hasAttribute('data-bc-placement-container')).toBe(false);
+        expect(makeContainerRef('root', false).container.hasAttribute('data-bc-placement-container')).toBe(false);
+        expect(makeContainerRef('placement-layout').container.hasAttribute('data-bc-placement-container')).toBe(true);
+        expect(makeContainerRef('object-group').container.hasAttribute('data-bc-placement-container')).toBe(true);
+
+        // Nested flow object inside table-cell resolves the cell wrapper rather than skipping to root.
+        const root = document.createElement('div');
+        root.setAttribute('data-blockcraft-root', 'true');
+        root.setAttribute('data-bc-placement-container', '');
+        const cellWrapper = document.createElement('div');
+        cellWrapper.className = 'table-cell__children-wrapper children-render-container';
+        const shapeHost = document.createElement('div');
+        shapeHost.setAttribute('data-block-id', 'shape-1');
+        cellWrapper.appendChild(shapeHost);
+        root.appendChild(cellWrapper);
+        document.body.appendChild(root);
+
+        const block = Object.create(BaseBlockComponent.prototype) as BaseBlockComponent;
+        Object.assign(block as any, {
+            hostElement: shapeHost,
+            doc: {
+                placement: { isInObjectGroup: () => false },
+                objectSizing: { rootContentElement: root },
+            },
+            _native: { id: 'shape-1', flavour: 'shape', nodeType: 'block', props: {} },
+        });
+        expect(block.placementContainer).toBe(cellWrapper);
+
+        // PlacementLayoutBlockComponent toggles data-bc-placement-container on root while mounted.
+        root.removeAttribute('data-bc-placement-container');
+        const layoutHost = document.createElement('div');
+        layoutHost.setAttribute('data-bc-placement-layout', '');
+        root.appendChild(layoutHost);
+        const layoutComp = Object.create(PlacementLayoutBlockComponent.prototype) as PlacementLayoutBlockComponent;
+        Object.assign(layoutComp as any, {
+            hostElement: layoutHost,
+            doc: { root: { hostElement: root } },
+        });
+        (layoutComp as any)._syncRootPlacementContainer(true);
+        expect(root.hasAttribute('data-bc-placement-container')).toBe(true);
+
+        layoutHost.remove();
+        (layoutComp as any)._syncRootPlacementContainer(false);
+        expect(root.hasAttribute('data-bc-placement-container')).toBe(false);
+
+        root.remove();
     });
 });

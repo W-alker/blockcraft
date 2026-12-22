@@ -16,11 +16,11 @@ export interface IFakeRangeConfig {
 }
 
 const overlayContainingBlockState = new WeakMap<HTMLElement, {
-  count: number,
-  previousPosition: string
+  count: number
 }>()
 
 const FAKE_RANGE_OVERLAY_HOST_ATTR = 'data-bc-fake-range-overlay-host'
+const FAKE_RANGE_HOST_ATTR = 'data-bc-fake-range-host'
 
 export class FakeRange {
 
@@ -337,32 +337,26 @@ export class FakeRange {
   }
 
   private _ensureOverlayContainingBlock(target: HTMLElement) {
-    const existing = overlayContainingBlockState.get(target)
-    if (existing) {
-      existing.count++
-      this._styleCleanups.push(() => this._releaseOverlayContainingBlock(target, existing))
-      return
+    let state = overlayContainingBlockState.get(target)
+    if (state) {
+      state.count++
+    } else {
+      state = { count: 1 }
+      overlayContainingBlockState.set(target, state)
+      target.setAttribute(FAKE_RANGE_HOST_ATTR, 'true')
     }
-    const computedStyle = target.ownerDocument.defaultView?.getComputedStyle(target) ?? getComputedStyle(target)
-    if (computedStyle.position !== 'static') return
-    const previousPosition = target.style.position
-    target.style.position = 'relative'
-    const state = {
-      count: 1,
-      previousPosition,
-    }
-    overlayContainingBlockState.set(target, state)
-    this._styleCleanups.push(() => this._releaseOverlayContainingBlock(target, state))
+    this._styleCleanups.push(() => this._releaseOverlayContainingBlock(target, state!))
   }
 
   private _releaseOverlayContainingBlock(
     target: HTMLElement,
-    state: { count: number, previousPosition: string }
+    state: { count: number }
   ) {
+    if (overlayContainingBlockState.get(target) !== state) return
     state.count--
     if (state.count > 0) return
-    target.style.position = state.previousPosition
     overlayContainingBlockState.delete(target)
+    target.removeAttribute(FAKE_RANGE_HOST_ATTR)
   }
 
   private _createDetachedFakeSpan(ownerDocument: Document) {
@@ -457,6 +451,7 @@ export class FakeRange {
       }
     }
 
+    this._ensureOverlayContainingBlock(overlayHost)
     overlayHost.appendChild(span)
     return span
   }

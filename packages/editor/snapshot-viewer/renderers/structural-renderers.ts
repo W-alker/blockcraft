@@ -195,7 +195,7 @@ export function projectAbsolutePlaneChildren(
     child.style.position = "absolute"
     child.style.left = `${Number.isFinite(x) ? x : 0}px`
     child.style.top = `${Number.isFinite(y) ? y : 0}px`
-    child.style.zIndex = layer === "under" ? "0" : "2"
+    child.style.zIndex = layer === "under" ? "-1" : "15"
     child.style.margin = "0"
     child.style.pointerEvents = "auto"
     // An absolute image's host owns the plane-relative width. Leaving that
@@ -215,6 +215,30 @@ export function projectAbsolutePlaneChildren(
         figure.style.width = '100%'
       }
     }
+  }
+}
+
+/**
+ * Mirrors the live editor's PlacementLayoutBlockComponent contract:
+ * toggle `data-bc-placement-container=""` on the root host whenever a
+ * direct `placement-layout` child exists so container lookup and
+ * `under(-1) < flow(auto) < over(15)` stacking match the live editor.
+ */
+export function syncRootPlacementContainer(
+  element: HTMLElement,
+  snapshot: BlockSnapshot,
+): void {
+  if (snapshot.flavour !== "root" && snapshot.nodeType !== "root") {
+    return
+  }
+  const hasPlacementLayout = Array.isArray(snapshot.children) &&
+    (snapshot.children as BlockSnapshot[]).some(
+      (child) => child?.flavour === "placement-layout",
+    )
+  if (hasPlacementLayout) {
+    element.setAttribute("data-bc-placement-container", "")
+  } else {
+    element.removeAttribute("data-bc-placement-container")
   }
 }
 
@@ -243,6 +267,7 @@ function renderRoot(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
     element.style.color = `${props["color"]}`
     element.style.setProperty("--bc-color", `${props["color"]}`)
   }
+  syncRootPlacementContainer(element, snapshot)
   appendChildren(element, ctx, snapshot.children)
   return {element}
 }

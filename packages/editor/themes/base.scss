@@ -66,6 +66,7 @@
 
 [data-blockcraft-root="true"] {
   position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   width: 100%;
   outline: none;
@@ -171,7 +172,17 @@
     --bc-next-block-sb: initial;
     --bc-block-leading-sb: initial;
     --bc-block-fs-scale: 1;
-    position: relative;
+    // Keep specificity at (0,2,0) via :where() so higher-specificity layout states
+    // (fullscreen `position: fixed`, sticky table headers, etc.) continue to win,
+    // while avoiding unnecessary RenderLayers on high-frequency text/table nodes.
+    &:where(
+      [data-node-type="void"],
+      [data-node-type="block"]:not(.table-row-block):not(.table-cell-block),
+      [data-bc-revision-boundary-before],
+      [data-bc-readonly="self"]
+    ) {
+      position: relative;
+    }
     margin-bottom: max(
       var(--bc-block-sa, var(--bc-segments-gap)),
       var(--bc-next-block-sb, 0pt)
@@ -315,17 +326,12 @@
 
   // The root block is itself the direct-root children placement container;
   // nested container blocks expose a descendant container. Cover both shapes.
+  // Stacking inside the isolated container uses under(-1) < flow(auto) < over(15),
+  // so ordinary flow blocks do not need per-block stacking contexts or RenderLayers.
   &[data-bc-placement-container],
   [data-bc-placement-container] {
     position: relative;
     isolation: isolate;
-
-    // Explicit document-content tier. Absolute placement uses under=0 and
-    // over=2, so flow blocks stay between them regardless of DOM order or
-    // media elements establishing their own compositing layers.
-    > [data-block-id]:not([data-bc-placement='absolute']):not([data-bc-placement-layer-bridge]):not(.is-fullscreen) {
-      z-index: 1;
-    }
   }
 
   [data-block-id][data-bc-placement='absolute'] {
@@ -548,7 +554,6 @@
     // The root disables native selection. WebKit needs its prefixed property
     // explicitly overridden on text containers.
     @include user-select(text);
-    position: relative;
 
     span[contenteditable='false'] {
       margin: 0 2px;
@@ -775,6 +780,13 @@
   .bc-scrollable-container {
     @include bc_scrollbar;
   }
+}
+
+// Specificity (0,0,0): guarantees a containing block for FakeRange overlays
+// without overriding any author position (sticky/fixed/absolute) or mutating
+// inline styles. Effective both inside and outside [data-blockcraft-root].
+:where([data-bc-fake-range-host]) {
+  position: relative;
 }
 
 .blockcraft-cursor-label-layer {

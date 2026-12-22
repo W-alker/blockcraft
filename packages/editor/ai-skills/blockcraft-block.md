@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-17
+> Last updated: 2026-12-22
 
 ## 表格结构完整性、单写口与数据瘦身（未发布）
 
@@ -1105,10 +1105,17 @@ Host 的 `left/top` 始终使用原始 `position`；切换视图不改变坐标�
 ResizeObserver 校正完整块的宽高（含 Caption），按内部 surface revision 更新可见范围。
 调用方不应读取 `surface` 的内部状态作为持久数据或自行修改 root 的高度。
 
-The renderer uses explicit non-negative tiers: background, `under` (`0`),
-ordinary flow children (`1`), then `over` (`2`). This keeps an under block above
-the page background and an over block above text and media regardless of DOM
-order. The layout creates no stacking context and does not intercept pointers.
+The renderer relies on the root's `isolation: isolate` stacking context and uses
+`under` (`-1`), ordinary flow children (`auto`, with no per-block `position` /
+`z-index: 1` promotion), then `over` (`15`) — with root-level chrome (`trigger-btn`,
+drag drop lines) at `20` and fullscreen blocks at `--bc-table-fullscreen-z` (`800`).
+This keeps an under block above the root/page background and below flow content,
+while keeping an over block above text, media, non-isolated block controls (`<= 10`),
+and inline `.blockcraft-cursor` overlays (`14`) without creating extra RenderLayers
+on flow blocks. Hosts must not override `[data-blockcraft-root="true"] { isolation: isolate; }`
+(only `BlockFullscreenController` temporarily neutralizes it via
+`.bc-table-fullscreen-isolation-container` while hiding sibling placement planes).
+The layout creates no stacking context and does not intercept pointers.
 Stale position props on a flow-only Schema are cleared. `object-group` is the
 only standard nested absolute plane; other nested containers do not imply
 absolute layout. The infrastructure Schema accepts

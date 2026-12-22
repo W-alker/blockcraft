@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-17 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-22 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 ## 文档级媒体上传架构 `DocUploadManager`（未发布）
 
@@ -987,10 +987,10 @@ old logical position. `resolveFlowAnchor()` and `reanchorToFlow()` expose the
 same stable-id operation for atomic conversions such as block image → inline
 image. Absolute → inline/wrap always performs that root-flow reanchor before
 representation replacement; an overlapping absolute object's editable child
-is never used as the conversion target. Within the root placement layout,
-`under` and `over` each use
-`placement-layout.children` order from back to front, with ordinary flow
-content acting as a virtual boundary between the two tiers.
+is never used as the conversion target. Within the root placement layout, `under` (`z-index: -1`) and `over` (`z-index: 15`)
+each use `placement-layout.children` order from back to front inside the root's
+`isolation: isolate` stacking context, with ordinary flow content (`z-index: auto`,
+no per-block elevation) acting as the natural boundary between the two tiers.
 `canMoveForward()` / `canMoveBackward()` query the total stack, while
 `moveForward()` / `moveBackward()` persist one adjacent step. Moving the
 highest `under` object forward crosses it to the lowest `over` position;
@@ -1297,8 +1297,7 @@ root 尾部的 `placement-layout` 是全局 absolute 平面，导出会按 `shee
 不作为普通零高 slot 搬到末页。宿主文档头通过 `PrintRenderResult.leadingContent` 传入；BlockCraft 会
 先把同一 DOM 挂进最终纸张、最终正文宽度的 staging context，等待资源与尺寸稳定，再与
 `firstPageContentHeight` 校验，并以独立 z=2 层放回首页。不要复制成 synthetic block，也不要在宽度
-不同的宿主容器里提前测高。打印正文根保留
-`data-bc-placement-container`，确保 under / flow / over 层级与编辑界面一致；plane 在 flow、live
+不同的宿主容器里提前测高。打印正文根保留 `data-bc-placement-container` 与 `isolation: isolate`，在正文层（`z-index: 1`）内复用 `under(-1) / flow(auto) / over(15)` 层级契约，确保与实时编辑界面和 `snapshot-viewer` 一致；plane 在 flow、live
 分页和打印中都固定以 root content box 的 `0/0` 为原点并占满 content width。固定
 `position.x/y` 不包含 root padding，也不存在百分比坐标兼容分支。
 非空 placement 快照缺少只读 DOM 时，strict 导出以 `layout-diverged` 失败，不能静默丢对象。

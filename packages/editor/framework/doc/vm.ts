@@ -829,13 +829,20 @@ export class DocVM {
 
 }
 
+const PLACEMENT_CONTAINER_FLAVOURS = new Set(['placement-layout', 'object-group'])
+
 export class BlockChildrenRenderRef {
   private _containerElement?: HTMLElement
   get containerElement() {
     if (!this._containerElement) {
       this._containerElement =
         (this.block.hostElement.querySelector('.children-render-container') || this.block.hostElement) as HTMLElement
-      this._containerElement.setAttribute('data-bc-placement-container', '')
+      // Only actual absolute placement planes need `data-bc-placement-container`
+      // (`position: relative; isolation: isolate` + `z-index: 1` flow tier).
+      // Root enables it dynamically while a `placement-layout` is mounted.
+      if (PLACEMENT_CONTAINER_FLAVOURS.has(this.block.flavour)) {
+        this._containerElement.setAttribute('data-bc-placement-container', '')
+      }
     }
     return this._containerElement
   }

@@ -1292,9 +1292,11 @@ height against the captured `firstPageContentHeight`, then mounts it as a z=2
 leading layer above the z=1 body. This keeps wrapping, internal absolute elements,
 and placement origin aligned with the live page; do not create a synthetic flow
 block or pre-measure the header in the host window.
-The generated `.bc-print-content` remains a `data-bc-placement-container`, so
-hosts must not strip that attribute when mounting or cloning print pages; it
-owns the normal under/flow/over stacking tiers. In flow, live pagination, and
+The generated `.bc-print-content` remains a `data-bc-placement-container` with
+`isolation: isolate` and `z-index: 1`, so hosts must not strip that attribute or
+override `[data-blockcraft-root="true"] { isolation: isolate; }` when mounting
+or cloning live/snapshot/print roots; the isolated root stacking context owns the
+`under (-1) / flow (auto) / over (15)` tiers without elevating flow blocks. In flow, live pagination, and
 print, the placement plane starts at `0/0` inside the root content box and fills
 that content width. Fixed `position.x/y` never include root padding.
 A non-empty placement snapshot without its readonly

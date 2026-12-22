@@ -39,4 +39,42 @@ import type {PlacementLayoutBlockModel} from './index'
   `,
 })
 export class PlacementLayoutBlockComponent
-  extends BaseBlockComponent<PlacementLayoutBlockModel> {}
+  extends BaseBlockComponent<PlacementLayoutBlockModel> {
+  private _rootPlacementHost: HTMLElement | null = null
+
+  override ngAfterViewInit() {
+    super.ngAfterViewInit()
+    this._syncRootPlacementContainer(true)
+  }
+
+  protected override afterReattach() {
+    super.afterReattach()
+    this._syncRootPlacementContainer(true)
+  }
+
+  protected override beforeDetach() {
+    this._syncRootPlacementContainer(false)
+    super.beforeDetach()
+  }
+
+  private _syncRootPlacementContainer(mounted: boolean) {
+    const rootEl = mounted
+      ? (this.hostElement.closest<HTMLElement>('[data-blockcraft-root="true"]') ??
+        this.doc?.root?.hostElement ??
+        null)
+      : (this._rootPlacementHost ?? this.doc?.root?.hostElement ?? null)
+    if (!rootEl) return
+    if (mounted) {
+      this._rootPlacementHost = rootEl
+      rootEl.setAttribute('data-bc-placement-container', '')
+      return
+    }
+    this._rootPlacementHost = null
+    const hasOtherLayout = Array.from(
+      rootEl.querySelectorAll(':scope > [data-bc-placement-layout]'),
+    ).some(el => el !== this.hostElement)
+    if (!hasOtherLayout) {
+      rootEl.removeAttribute('data-bc-placement-container')
+    }
+  }
+}

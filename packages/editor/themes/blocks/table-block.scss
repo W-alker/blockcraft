@@ -14,11 +14,14 @@
     overflow: hidden;
 
     position: relative;
+    // Isolate table-internal z-index tiers (sticky headers 20/21, resize bar 102,
+    // reorder feedback 140/150) inside the table without creating per-cell layers.
+    isolation: isolate;
 
     // Read-only documents keep their existing fullscreen reading action;
     // editable tables use the complete block-controller menu.
     .bc-table-fullscreen-btn {
-      position:absolute; top:0; right:4px; z-index:12; width:28px; height:28px; padding:0; border:0; border-radius:4px;
+      position:absolute; top:0; right:4px; z-index:25; width:28px; height:28px; padding:0; border:0; border-radius:4px;
       display:flex; align-items:center; justify-content:center; background:transparent; color:var(--bc-color-light);
       opacity:0; cursor:pointer; transition:opacity 120ms, background-color 120ms;
       .bc_icon {font-size:16px}
@@ -244,7 +247,7 @@
       tr.table-row-block > td.table-cell-block:first-child {
         position: sticky;
         left: -1px;
-        z-index: 2;
+        z-index: 20;
         background: var(--bc-table-head-bg) !important;
         font-weight: bold;
       }
@@ -268,7 +271,7 @@
         > td.table-cell-block {
           position: sticky;
           top: -1px;
-          z-index: 2;
+          z-index: 20;
           background: var(--bc-table-head-bg) !important;
         }
       }
@@ -304,17 +307,7 @@
 
     // 横向滚动时，交叉格盖住其他表头；整表选中的 ::after 仍绘制在它上方。
     &.col-head.row-head tr.table-row-block:first-child > td.table-cell-block:first-child {
-      z-index: 3;
-    }
-
-    &.col-head,
-    &.row-head {
-      // 标题格需要跨行共享表格层叠上下文，结构行不作为对象层叠平面。
-      // 单元格内部仍由 children wrapper 维持衬底/正文/浮于文字的对象层级。
-      table > tbody.children-render-container > tr.table-row-block[data-block-id][data-bc-placement-container] {
-        isolation: auto;
-        z-index: auto;
-      }
+      z-index: 21;
     }
 
     // 分页占位行（页缝）始终透明，不继承表头底色，保证页缝透出页间背景。
@@ -436,8 +429,11 @@
       td.table-cell-block {
         margin: 0;
         min-width: 50px;
-        overflow-x: hidden;
-        position: relative;
+        // Intentionally omit `overflow-x: hidden` on `td`: WebKit promotes each
+        // clipped cell to a RenderLayer + RenderLayerScrollableArea (`hidden/auto`)
+        // and `scroll-viewport.ts` can mistake subpixel-overflowing cells for
+        // scroll containers. Narrow-column overflow is contained below only on
+        // overflow-prone descendants, keeping ordinary cells at 0 RenderLayers.
         border: 1px solid var(--bc-table-border-color);
         border-left: 1px solid var(--bc-table-border-color);
         border-top: 1px solid var(--bc-table-border-color);
@@ -452,9 +448,70 @@
           }
         }
 
+        // 窄列列表收缩兜底：仅启用 min-width: 0 与可收缩性，保留对齐/空占位/环绕图
+        // 既有 flex-grow 与 flex-basis 规则不被高特异度覆盖。
+        :is(.ordered-block, .bullet-block, .todo-block) {
+          max-width: 100%;
+          box-sizing: border-box;
+
+          > .edit-container {
+            min-width: 0;
+            flex-shrink: 1;
+          }
+        }
+
+        // 仅对实际带缩进（depth >= 1）的非浮动/非全屏块裁剪横向溢出，普通块保持 0 层。
+        [data-block-id][style*="margin-left"]:not([style*="margin-left: 0"]):not([style*="margin-left:0"]):not([data-bc-placement="absolute"]):not(.is-fullscreen) {
+          overflow-x: clip;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+
+        .inline-formula {
+          display: inline-block;
+          max-width: 100%;
+          overflow-x: auto;
+          overflow-y: hidden;
+          vertical-align: middle;
+          scrollbar-width: thin;
+        }
+
+        div.audio-block {
+          max-width: 100%;
+
+          .audio-block__wrapper {
+            box-sizing: border-box;
+            overflow-x: auto;
+            scrollbar-width: thin;
+          }
+        }
+
+        div.bookmark-block {
+          max-width: 100%;
+          box-sizing: border-box;
+          overflow-x: hidden;
+
+          .bookmark-content {
+            min-width: min(140px, 100%);
+          }
+
+          .bookmark-banner {
+            min-width: min(120px, 100%);
+          }
+        }
+
+        .render-unit-block:not([data-bc-placement='absolute']) {
+          max-width: 100%;
+        }
+
+        div.code-block:not(.is-collapse) .edit-container-wrapper {
+          overflow-x: auto;
+        }
+
         .table-cell__children-wrapper {
           padding: 12px 8px;
           height: 100%;
+          min-width: 0;
           user-select: none;
           -webkit-user-select: none;
 
@@ -498,6 +555,15 @@
             > [data-block-id] {
               width: 100%;
               justify-content: end;
+            }
+          }
+
+          // 带缩进（depth >= 1）子块不可叠加 width: 100% + margin-left，否则块盒整体右移
+          // 超出单元格右界；恢复 width: auto 让其自动占满剩余列宽并保持居中/右对齐。
+          &[data-align="center"],
+          &[data-align="right"] {
+            > [data-block-id][style*="margin-left"]:not([style*="margin-left: 0"]):not([style*="margin-left:0"]):not([data-bc-placement="absolute"]):not(.is-fullscreen) {
+              width: auto;
             }
           }
 

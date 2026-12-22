@@ -74,7 +74,7 @@ async function readHeaderHit(table: Locator, row: number, column = 0, bottom = f
 test('标题列盖住滚动内容，保留单元格选择、编辑和标题开关', async ({page}) => {
   const table = await createTable(page, false)
   const ordinary = await readHeaderHit(table, 0)
-  expect(ordinary.position).toBe('relative')
+  expect(ordinary.position).toBe('static')
 
   await table.evaluate(host => (window as any).ng.getComponent(host).toggleHeaderColumn())
   await expect(table).toHaveClass(/col-head/)
@@ -91,6 +91,31 @@ test('标题列盖住滚动内容，保留单元格选择、编辑和标题开�
   await expect(table.locator('td.bc-table-cell-selected').first()).toBeAttached()
   const selected = await readHeaderHit(table, 0)
   expect(selected.actual).toBe(selected.expected)
+
+  // 单元格内的查找高亮/协同光标（z-index: 14）滚动到标题列下方时不能浮到 sticky 表头之上。
+  const headerAboveFakeCursor = await table.evaluate(host => {
+    const doc = (window as any).ng.getComponent(host).doc
+    const row = host.querySelector('tr.table-row-block') as HTMLTableRowElement
+    const headerCell = row.cells[0]
+    const otherCellP = row.cells[1].querySelector('p.paragraph-block')!
+    const fake = doc.selection.createFakeRange({
+      from: {blockId: otherCellP.getAttribute('data-block-id'), index: 0, length: 6, type: 'text'},
+      to: null,
+    })
+    const cursorEl = fake.fakeSpans[0]
+    const rect = headerCell.getBoundingClientRect()
+    const stack = document.elementsFromPoint(rect.left + rect.width - 10, rect.top + 24)
+    const headerIdx = stack.findIndex(el => el === headerCell || headerCell.contains(el))
+    const cursorIdx = stack.findIndex(el => el === cursorEl || cursorEl.contains(el))
+    fake.destroy()
+    return {
+      headerZ: getComputedStyle(headerCell).zIndex,
+      cursorZ: getComputedStyle(cursorEl).zIndex,
+      headerAbove: headerIdx !== -1 && (cursorIdx === -1 || headerIdx < cursorIdx),
+    }
+  })
+  expect(Number(headerAboveFakeCursor.headerZ)).toBeGreaterThan(Number(headerAboveFakeCursor.cursorZ))
+  expect(headerAboveFakeCursor.headerAbove).toBe(true)
 
   const before = await table.evaluate(host => {
     const cell = host.querySelector('td.table-cell-block')!
@@ -110,7 +135,7 @@ test('标题列盖住滚动内容，保留单元格选择、编辑和标题开�
   await table.evaluate(host => (window as any).ng.getComponent(host).toggleHeaderColumn())
   await expect(table).not.toHaveClass(/col-head/)
   const cleared = await readHeaderHit(table, 0)
-  expect(cleared.position).toBe('relative')
+  expect(cleared.position).toBe('static')
 })
 
 test('双向表头和合并标题格跨行覆盖，切换全屏保持层叠和内容', async ({page}) => {

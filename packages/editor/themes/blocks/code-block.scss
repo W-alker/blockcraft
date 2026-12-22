@@ -20,9 +20,25 @@
       }
     }
 
+    // 仅聚焦态按需启用 c-line 定位与行号渲染盒，避免非聚焦代码块按行数创建 WebKit RenderLayer；
+    // 非聚焦态保留 counter 与 display:none 的 ::before 声明，确保快照/行号契约不变且 0 渲染层。
     &.focused .edit-container {
-      > c-line::before {
-        visibility: visible;
+      > c-line {
+        position: relative;
+
+        &::before {
+          display: block;
+          visibility: visible;
+          position: absolute;
+          left: calc(.5em - var(--code-padding-left));
+          top: 0;
+          line-height: 1.8em;
+          font-size: 1em;
+          opacity: .6;
+          color: var(--bc-color-light);
+          pointer-events: none;
+          user-select: none;
+        }
       }
     }
 
@@ -61,23 +77,14 @@
 
       > c-line {
         display: block;
-        position: relative;
         min-height: 1.8em;
         counter-increment: line;
       }
 
       > c-line::before {
+        display: none;
         visibility: hidden;
-        position: absolute;
-        left: calc(.5em - var(--code-padding-left));
-        top: 0;
         content: counter(line);
-        line-height: 1.8em;
-        font-size: 1em;
-        opacity: .6;
-        color: var(--bc-color-light);
-        pointer-events: none;
-        user-select: none;
       }
 
       @include code-highlight-theme();

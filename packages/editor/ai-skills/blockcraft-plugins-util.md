@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-25
+> Last updated: 2026-12-22
 
 ## ContextMenuPlugin
 
@@ -649,8 +649,10 @@ header through `PrintRenderResult.leadingContent`. BlockCraft stages that exact
 DOM inside the final paper/content width, waits for it to stabilize, validates it
 against the captured first-page geometry, and mounts it at z=2 above body z=1;
 do not synthesize a replacement block or measure the header in a wider host.
-Keep `data-bc-placement-container` on `.bc-print-content` so under/flow/over
-stacking remains identical to the editor. In flow, live pagination, and print,
+Keep `data-bc-placement-container` and `isolation: isolate` on `.bc-print-content`
+(and do not override `[data-blockcraft-root="true"] { isolation: isolate; }`) so
+`under (-1) / flow (auto) / over (15)` stacking remains identical across editor,
+snapshot-viewer, and print. In flow, live pagination, and print,
 the plane starts at `0/0` inside the root content box and fills its width.
 Fixed-page assembly uses a fresh canonical wrapper around the captured placement
 content, requires that wrapper's `offsetParent` to be `.bc-print-content`, and

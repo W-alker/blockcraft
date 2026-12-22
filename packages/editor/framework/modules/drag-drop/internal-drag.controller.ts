@@ -616,7 +616,7 @@ export class DocInternalDragController {
     if (this._dropLine) return
     const el = document.createElement('div')
     el.style.cssText = [
-      'z-index: 10',
+      'z-index: 20',
       'position: absolute',
       'display: none',
       'top: 0',
