@@ -38,6 +38,11 @@ body[blockcraft-theme="dark"] {
   --bc-active-color-light: #5B6AE8;
   --bc-active-color-lighter: rgba(107, 122, 255, 0.15);
 
+  // 内置双色 SVG 图标默认动态继承当前作用域的 --bc-color / --bc-active-color；
+  // 若宿主需单独微调深色模式下的双色图标颜色，可按需覆写：
+  // --bc-svg-icon-color: #dbe7f2;
+  // --bc-svg-icon-accent-color: #6B7AFF;
+
   // 特殊背景
   --bc-error-background-color: rgba(255, 107, 107, 0.15);
   --bc-select-background-color: rgba(107, 122, 255, 0.25);

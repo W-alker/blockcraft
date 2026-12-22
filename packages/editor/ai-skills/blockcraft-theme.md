@@ -2,7 +2,17 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-14
+> Last updated: 2026-12-22
+
+## 内置双色 SVG 图标主题适配（未发布）
+
+`BLOCKCRAFT_COLOR_ICONS`（`components/svg-icon/blockcraft-color-icons.ts`）与 `assets/iconfont/bc-iconfont.js` 中 12 个内置 UI 块图标（有序/无序列表、待办、代码块、附件、音频、高亮块、分栏、分割线、图片、视频及表格图标）已通过路径内联样式响应浅/深色主题，不再硬编码暗灰 `#333333` / `#22282F` 与固定主色 `#4857E2`：
+
+- 基础线条/外框：`style="fill: var(--bc-svg-icon-color, var(--bc-color, #333333))"`（音频图标兜底 `#22282F`）
+- 强调色路径：`style="fill: var(--bc-svg-icon-accent-color, var(--bc-active-color, #4857E2))"`
+- 品牌与独立彩色图标（`bc_shuqian`、`bc_Figma`、`bc_juejin`、`bc_mermaid`）保持原始固定配色不变。
+
+两个变量 `--bc-svg-icon-color`、`--bc-svg-icon-accent-color` 默认不在 `:root` 或 `body[blockcraft-theme="dark"]` 固化声明，以便任意深色宿主（包括未引入 `dark.scss`、仅在自定义作用域覆盖 `--bc-color` / `--bc-active-color` 的宿主）都能在元素级动态继承；需要单独微调双色图标颜色时，在对应作用域声明 `--bc-svg-icon-color` / `--bc-svg-icon-accent-color` 即可覆盖。使用 CSS `style` 而非 SVG `fill="var(...)"` 表现属性以兼容 Safari / macOS WKWebView，同时支持 `<use href="#...">` symbol 回退继承。
 
 ## 流式演示封面背景（未发布）
 

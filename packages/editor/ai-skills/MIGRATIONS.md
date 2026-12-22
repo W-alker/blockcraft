@@ -2,7 +2,20 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-20 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-22 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布（minor）— 内置双色 SVG 图标深色自适应与 `bc-iconfont` 资产裁剪（2026-12-22）
+
+- Severity: minor（新增可选 CSS 自定义属性覆写点 `--bc-svg-icon-color`、`--bc-svg-icon-accent-color`；裁剪 `assets/iconfont/bc-iconfont.*` 中 184 个在 `blockcraft` 与 `cses-client` 均未使用的冗余图标，不改动公开 TS API）。
+- What changed / Why:
+  - 修复深色模式下内置双色 SVG 块图标（`bc_wuxuliebiao-color`、`bc_youxuliebiao-color`、`bc_gongzuoshixiang-color`、`bc_daimakuai1`、`bc_wenjian-color`、`bc_yinpin`、`bc_gaoliangkuai-color`、`bc_fenlan`、`bc_fengexian-color`、`bc_tupian-color`、`bc_shipin` 及单色主色图标 `bc_column-vertical`）因硬编码 `fill="#333333"` / `#22282F` / `#4857E2` 导致线条几乎看不清且主色与 `--bc-active-color` 不一致的问题。
+  - 在 `BLOCKCRAFT_COLOR_ICONS`（`packages/editor/components/svg-icon/blockcraft-color-icons.ts`）与 `packages/editor/assets/iconfont/bc-iconfont.js` 对应 `<symbol>` 中，保留静态 `fill` 兜底并通过内联 `style="fill: var(--bc-svg-icon-color, var(--bc-color, ...))"` 与 `style="fill: var(--bc-svg-icon-accent-color, var(--bc-active-color, #4857E2))"` 动态响应主题（兼容 Safari / WKWebView 及 `<use>` Shadow DOM 继承）；品牌/独立彩色图标（`bc_shuqian`、`bc_Figma`、`bc_juejin`、`bc_mermaid`）保持原色不变。
+  - 联合排查 `blockcraft` 与 `cses-client` 后，对 `packages/editor/assets/iconfont/` 全套 7 个文件执行无损子集化裁剪：移除 184 个未引用字形（436 → 252，完整保留 `bc_size-auto`/`bc_size-fixed` 别名与全部隐式 Unicode 码位），并将 `bc-iconfont.js` 精简至仅保留实际走 `svgIcon` / `<use>` / `-color` 的 30 个 `<symbol>`，图标资产总体积从 1273.9 KB 缩减至 452.9 KB（-64.5%）。
+- Behavior Changes:
+  - 默认未设置 `--bc-svg-icon-*` 时，双色 UI 图标会自动跟随当前作用域的 `--bc-color` 与 `--bc-active-color`（脱离 BlockCraft 主题独立使用时回退为 `#333333` / `#22282F` 与 `#4857E2`）；宿主无需改动深色主题 CSS 即可生效。
+  - 如需为双色 SVG 图标单独指定颜色，可在 `:root`、`body[blockcraft-theme="dark"]` 或局部容器声明 `--bc-svg-icon-color` / `--bc-svg-icon-accent-color`。
+  - 若外部宿主依赖了本次移除的 184 个历史遗留 `bc_*` 字体类，或通过 `bc-iconfont.js` 的 `<use href="#bc_...">` 引用了非多色普通字体图标，需改用 `@cses/ui` `cs-icon` 或 `<i class="bc_icon bc_...">` 字体类渲染。
+- Affected ai-skills files: `blockcraft-theme.md`。
 
 ## `0.13.0-beta.0` — 升级 Angular 22.3.4 / TypeScript 6.0.3、兼容 `@cses/ui@5.x` 并迁移单测至 Vitest（2026-12-20）
 

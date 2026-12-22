@@ -57,6 +57,11 @@
   --bc-active-color-light: #1890ff;
   --bc-active-color-lighter: rgba(72, 87, 226, 0.1);
 
+  // 内置双色 SVG 图标颜色（可选覆写变量；默认留空，由 SVG 内联样式动态回退到
+  // --bc-color / --bc-active-color，避免在 :root 提前求值锁死子作用域的深色主题覆盖）：
+  // --bc-svg-icon-color: #333333;
+  // --bc-svg-icon-accent-color: #4857E2;
+
   // 特殊背景
   --bc-error-background-color: rgba(224, 49, 49, 0.1);
   --bc-select-background-color: rgba(24, 144, 255, 0.3);
