@@ -895,6 +895,81 @@ describe("BlockTransformerPlugin colon Emoji execution", () => {
         expect(h.plugin.activePickerSession).toBeUndefined();
     });
 
+    it("anchors colon emoji picker to live caret geometry with fitToAvailableSpace", () => {
+        const plugin = new BlockTransformerPlugin() as any;
+        const yDoc = new Y.Doc();
+        const yText = yDoc.getText("colon-fit");
+        yText.insert(0, ":");
+        const editor = document.createElement("div");
+        const pickerHost = document.createElement("div");
+        document.body.append(editor, pickerHost);
+        const block = {
+            id: "colon-fit",
+            yText,
+            containerElement: editor,
+            onDestroy$: new Subject<void>(),
+            get textLength() { return yText.length; },
+            textDeltas: () => yText.toDelta(),
+        };
+        const selection = {
+            collapsed: true,
+            start: { type: "text", blockId: block.id, offset: 1 },
+            end: { type: "text", blockId: block.id, offset: 1 },
+            firstBlock: block,
+            lastBlock: block,
+        };
+        const caretRect = new DOMRect(120, 340, 2, 22);
+        const getSelectionRect = vi.fn().mockName("getSelectionRect").mockReturnValue(caretRect);
+        const updatePosition = vi.fn().mockName("updatePosition");
+        let capturedOptions: any;
+        const componentRef = {
+            injector: TestBed.inject(Injector),
+            location: { nativeElement: pickerHost },
+            setInput: vi.fn(),
+            changeDetectorRef: { detectChanges: vi.fn() },
+            instance: {
+                csQuery: signal(""),
+                isLoading: signal(false),
+                isUnavailable: signal(false),
+                visibleItems: signal([{}]),
+                csEmojiSelect: new Subject<any>(),
+                moveActive: vi.fn().mockReturnValue(true),
+                moveCategory: vi.fn().mockReturnValue(true),
+                selectActive: vi.fn().mockReturnValue(true),
+            },
+        };
+        plugin.doc = {
+            yDoc,
+            isReadonly: false,
+            getBlockById: () => block,
+            isEditable: (candidate: unknown) => candidate === block,
+            event: { status: { isComposing: false } },
+            selection: { value: selection, selectionChange$: new BehaviorSubject(selection), getSelectionRect },
+            readonlySwitch$: new Subject<boolean>(),
+            onDestroy$: new Subject<void>(),
+            overlayService: {
+                createConnectedOverlay: (options: any) => {
+                    capturedOptions = options;
+                    return { componentRef, updatePosition };
+                },
+            },
+        };
+        try {
+            plugin.openColonEmojiPicker(block, 0);
+            expect(capturedOptions.target).toBe(block);
+            expect(capturedOptions.fitToAvailableSpace).toBe(true);
+            expect(capturedOptions.flexibleDimensions).toBe(false);
+            expect(capturedOptions.getOriginRect()).toBe(caretRect);
+            expect(capturedOptions.positions[0]).toMatchObject({ originY: "bottom", overlayY: "top", offsetY: 8 });
+            expect(capturedOptions.positions[1]).toMatchObject({ originY: "top", overlayY: "bottom", offsetY: -8 });
+        } finally {
+            plugin.closePickerSession();
+            editor.remove();
+            pickerHost.remove();
+            yDoc.destroy();
+        }
+    });
+
     it("captures arrows for a virtual Emoji selection without moving editor focus", () => {
         const plugin = new BlockTransformerPlugin() as any;
         const yDoc = new Y.Doc();

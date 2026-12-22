@@ -42,6 +42,7 @@ export const splitDeltaByLineBreak = (delta: DeltaInsert[], str_break = '\n'): D
 }
 
 export const characterAtDelta = (deltas: DeltaInsert[], position: number): string | object | null => {
+  if (position < 1) return null;
   let currentPosition = 1;
 
   for (let i = 0; i < deltas.length; i++) {
@@ -52,7 +53,7 @@ export const characterAtDelta = (deltas: DeltaInsert[], position: number): strin
       const insertText = delta.insert;
       const textLength = insertText.length;
 
-      if (currentPosition + textLength >= position) {
+      if (currentPosition + textLength > position) {
         // 如果目标位置在当前 insert 字符串中
         const charIndex = position - currentPosition;
         return insertText.charAt(charIndex);

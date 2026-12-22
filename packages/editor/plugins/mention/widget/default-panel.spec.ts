@@ -91,4 +91,60 @@ describe('默认 mention 面板的关键词与请求一致性', () => {
         await flushMicrotasks();
         expect(request).not.toHaveBeenCalled();
     });
+
+    it('启用 fitToAvailableSpace 与 8px 间距，优先绑定 block 并通过 overlay.updatePosition 刷新定位', async () => {
+        const tabChange = new Subject<MentionType>();
+        const confirm = new Subject<any>();
+        const setInput = vi.fn().mockName('setInput');
+        const updatePosition = vi.fn().mockName('overlayUpdatePosition');
+        const overlayRefUpdatePosition = vi.fn().mockName('overlayRefUpdatePosition');
+        let capturedConfig: any;
+        let currentRect = new DOMRect(100, 300, 10, 20);
+        const block = { id: 'b1' } as any;
+        const factory = createDefaultMentionPanel({
+            request: async () => ({ list: [{ id: 'u1', name: '张三' }] }),
+        });
+        const panel = factory({
+            rect: currentRect,
+            block,
+            getOriginRect: () => currentRect,
+            getKeyword: () => '',
+            doc: {
+                overlayService: {
+                    createConnectedOverlay: (config: any, close$: Subject<void>, onClose: () => void) => {
+                        capturedConfig = config;
+                        close$.subscribe(() => onClose());
+                        return {
+                            componentRef: {
+                                setInput,
+                                instance: {
+                                    confirm,
+                                    tabChange,
+                                    moveTab: vi.fn(),
+                                    moveSelect: vi.fn(),
+                                    onSure: vi.fn(),
+                                },
+                            },
+                            overlayRef: { hasAttached: () => true, updatePosition: overlayRefUpdatePosition },
+                            updatePosition,
+                        };
+                    },
+                },
+            },
+        } as unknown as Parameters<MentionPanelFactory>[0]);
+
+        expect(capturedConfig.target).toBe(block);
+        expect(capturedConfig.fitToAvailableSpace).toBe(true);
+        expect(capturedConfig.getOriginRect()).toBe(currentRect);
+        expect(capturedConfig.positions[0]).toMatchObject({ originY: 'bottom', overlayY: 'top', offsetY: 8 });
+        expect(capturedConfig.positions[1]).toMatchObject({ originY: 'top', overlayY: 'bottom', offsetY: -8 });
+
+        const movedRect = new DOMRect(100, 340, 10, 20);
+        currentRect = movedRect;
+        panel.updatePosition(movedRect);
+        expect(updatePosition).toHaveBeenCalledTimes(1);
+        expect(overlayRefUpdatePosition).not.toHaveBeenCalled();
+
+        panel.dispose();
+    });
 });

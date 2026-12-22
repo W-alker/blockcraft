@@ -31,33 +31,50 @@ export interface DefaultMentionPanelConfig {
 export function createDefaultMentionPanel(config: DefaultMentionPanelConfig): MentionPanelFactory {
   return (ctx) => {
     const destroy$ = new Subject<void>()
-    const anchor = document.createElement('span')
-    anchor.style.position = 'fixed'
-    anchor.style.display = 'block'
-    anchor.style.pointerEvents = 'none'
-    anchor.style.opacity = '0'
-    anchor.setAttribute('aria-hidden', 'true')
-    document.body.append(anchor)
+    let currentRect = ctx.rect
+    let anchor: HTMLSpanElement | null = null
 
     const moveAnchor = (rect: DOMRect) => {
+      currentRect = rect
+      if (!anchor) return
       anchor.style.left = `${rect.left}px`
       anchor.style.top = `${rect.top}px`
       anchor.style.width = `${Math.max(rect.width, 1)}px`
       anchor.style.height = `${Math.max(rect.height, 1)}px`
     }
 
-    moveAnchor(ctx.rect)
+    if (!ctx.block) {
+      anchor = document.createElement('span')
+      anchor.style.position = 'fixed'
+      anchor.style.display = 'block'
+      anchor.style.pointerEvents = 'none'
+      anchor.style.opacity = '0'
+      anchor.setAttribute('aria-hidden', 'true')
+      document.body.append(anchor)
+      moveAnchor(ctx.rect)
+    }
 
-    const {componentRef: dialogRef, overlayRef} = ctx.doc.overlayService.createConnectedOverlay<MentionDialog>({
-      target: anchor,
-      component: MentionDialog,
-      positions: [
-        getPositionWithOffset('bottom-left', 0, 0),
-        getPositionWithOffset('top-left', 0, 0),
-      ],
-    }, destroy$, () => {
-      anchor.remove()
-    })
+    const {componentRef: dialogRef, overlayRef, updatePosition: repositionOverlay} =
+      ctx.doc.overlayService.createConnectedOverlay<MentionDialog>({
+        target: ctx.block ?? anchor!,
+        getOriginRect: () => ctx.getOriginRect?.() ?? currentRect,
+        fitToAvailableSpace: true,
+        component: MentionDialog,
+        positions: [
+          getPositionWithOffset('bottom-left', 0, 8),
+          getPositionWithOffset('top-left', 0, 8),
+        ],
+      }, destroy$, () => {
+        anchor?.remove()
+      })
+
+    const reposition = () => {
+      if (repositionOverlay) {
+        repositionOverlay()
+      } else {
+        overlayRef.updatePosition()
+      }
+    }
 
     const onConfirm = new Subject<IMentionData>()
 
@@ -79,7 +96,7 @@ export function createDefaultMentionPanel(config: DefaultMentionPanelConfig): Me
           dialogRef.setInput('list', res.list)
           requestAnimationFrame(() => {
             if (!disposed && requestId === requestSerial && overlayRef.hasAttached()) {
-              overlayRef.updatePosition()
+              reposition()
             }
           })
         })
@@ -136,7 +153,7 @@ export function createDefaultMentionPanel(config: DefaultMentionPanelConfig): Me
 
       updatePosition(rect: DOMRect) {
         moveAnchor(rect)
-        overlayRef.updatePosition()
+        reposition()
       },
 
       dispose() {

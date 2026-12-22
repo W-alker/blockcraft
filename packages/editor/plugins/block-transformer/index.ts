@@ -902,13 +902,15 @@ export class BlockTransformerPlugin extends DocPlugin {
     const anchor = new OneShotCursorAnchor(this.doc);
     anchor.capture(block, triggerIndex);
     const close$ = new Subject<void>();
-    const { componentRef } =
+    const { componentRef, updatePosition } =
       this.doc.overlayService.createConnectedOverlay<CsEmojiPickerComponent>(
         {
           target: block,
+          getOriginRect: () => this.doc.selection.getSelectionRect?.() ?? null,
+          fitToAvailableSpace: true,
           component: CsEmojiPickerComponent,
           backdrop: true,
-          flexibleDimensions: true,
+          flexibleDimensions: false,
           positions: [
             getPositionWithOffset("bottom-left", 0, 8),
             getPositionWithOffset("top-left", 0, 8),
@@ -1103,6 +1105,11 @@ export class BlockTransformerPlugin extends DocPlugin {
     this.doc.selection.selectionChange$
       .pipe(skip(1), takeUntil(close$))
       .subscribe(() => scheduleRefresh());
+    if (updatePosition) {
+      this.doc.selection.selectionChange$
+        .pipe(skip(1), auditTime(0, animationFrameScheduler), takeUntil(close$))
+        .subscribe(() => updatePosition());
+    }
     merge(
       this.doc.readonlySwitch$.pipe(filter(value => value)),
       this.doc.onDestroy$,

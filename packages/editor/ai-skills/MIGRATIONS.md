@@ -4,6 +4,38 @@
 >
 > Last updated: 2026-12-22 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布（minor）— 修复输入触发弹层（`@` 提及与 `:` 表情）遮盖输入文字并加固 `fitToAvailableSpace`（2026-12-22）
+
+- Severity: minor（`MentionPanelFactory` 上下文新增可选字段 `block` 与 `getOriginRect`，`DocOverlayService` 的 `fitToAvailableSpace` 新增 `[data-bc-overlay-scroll-host]` 内层滚动宿主识别与防反推护栏；100% 向后兼容，未启用 `fitToAvailableSpace` 的浮层保持原行为）。
+- What changed / Why:
+  - `@` 提及默认面板（`createDefaultMentionPanel`）与 `:` 触发的实时表情面板（`BlockTransformerPlugin.openColonEmojiPicker`）此前未启用 `fitToAvailableSpace: true`（且 `@` 默认面板间距为 0px、直接调用 `overlayRef.updatePosition()` 绕过边界适配）。当输入行位于编辑区中部、上下可用空间均小于完整面板高度时，CDK `withPush(true)` 与 `DocOverlayService._clampConnectedOverlay` 的平移兜底会把弹层向上推压回正在输入的文字上。
+  - `MentionPlugin` 在 `_getCharRect` 中改为优先选取 `width > 0 && height > 0` 的真实字形矩形，避免 `@` 紧跟行内 Embed 或跨 `c-element` 边界时误取前驱零宽矩形；并在文本输入、IME 组词更新/提交及块祖先滚动容器滚动时按帧合并刷新位置。
+  - `DocOverlayService` 对 `fitToAvailableSpace: true` 浮层禁用 CDK `withPush`，在定位前同步 `pane` 的 `overflow`，并在平移钳制中禁止沿已选分离方向反推跨过锚点间距；同时支持通过 `[data-bc-overlay-scroll-host]` 识别带固定页眉/页脚的内层滚动容器（含懒挂载切换）。
+- New APIs:
+  - `MentionPanelFactory` 上下文新增可选字段 `block?: EditableBlockComponent` 与 `getOriginRect?: () => DOMRect | null`。
+  - `DocOverlayService` 的 `fitToAvailableSpace: true` 面板支持在内层滚动元素上声明 `data-bc-overlay-scroll-host` 属性。
+- Behavior Changes:
+  - `createDefaultMentionPanel` 保持下方优先（`bottom-left` → `top-left`），间距调整为 `8px` 并启用 `fitToAvailableSpace: true`，通过 `createConnectedOverlay` 返回的 `updatePosition()` 刷新定位；默认 `MentionDialog` 改用列向 Flex 布局固定页眉/页脚并由列表区滚动。
+  - `BlockTransformerPlugin` 的 `:` 表情面板改为锚定实时光标 `getSelectionRect()` 并启用 `fitToAvailableSpace: true`（保持下方优先与 `8px` 间距）。
+- Migration Recipe:
+  - 使用内置 `createDefaultMentionPanel` 的宿主升级即可自动生效，无需修改业务代码。
+  - 使用自定义 `MentionPanelFactory` 的宿主建议同步改造 `createConnectedOverlay` 调用：
+    ```typescript
+    const { componentRef, overlayRef, updatePosition } =
+      ctx.doc.overlayService.createConnectedOverlay({
+        target: ctx.block ?? fallbackAnchor,
+        getOriginRect: () => ctx.getOriginRect?.() ?? currentRect,
+        fitToAvailableSpace: true,
+        component: MyMentionDialog,
+        positions: [
+          getPositionWithOffset('bottom-left', 0, 8),
+          getPositionWithOffset('top-left', 0, 8),
+        ],
+      }, destroy$, onClose);
+    ```
+    并在带固定头/尾的内部滚动列表容器上标注 `data-bc-overlay-scroll-host`，将面板 `updatePosition(rect)` 转发至返回的 `updatePosition()`。
+- Affected ai-skills files: `blockcraft-toolbar.md`、`blockcraft-plugins-inline.md`。
+
 ## 未发布（minor）— 内置双色 SVG 图标深色自适应与 `bc-iconfont` 资产裁剪（2026-12-22）
 
 - Severity: minor（新增可选 CSS 自定义属性覆写点 `--bc-svg-icon-color`、`--bc-svg-icon-accent-color`；裁剪 `assets/iconfont/bc-iconfont.*` 中 184 个在 `blockcraft` 与 `cses-client` 均未使用的冗余图标，不改动公开 TS API）。

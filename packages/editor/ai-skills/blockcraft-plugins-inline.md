@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-23
+> Last updated: 2026-12-22
 
 ## Inline Extensions
 
@@ -85,7 +85,7 @@ new MentionPlugin(config: MentionPluginConfig)
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `panel` | `MentionPanelFactory` | **required** | `(ctx: { doc, rect, getKeyword? }) => IMentionPanel` — provides all UI and search logic |
+| `panel` | `MentionPanelFactory` | **required** | `(ctx: { doc, rect, block?, getOriginRect?, getKeyword? }) => IMentionPanel` — provides all UI and search logic |
 | `trigger` | `string` | `'@'` | Character that opens the mention panel |
 | `onMentionClick` | `(id, type, event) => void` | — | Callback when a rendered mention embed is clicked |
 | `onConfirm` | `(data, { block }) => boolean \| void` | — | Host opt-out, called after the `@keyword` range is resolved but **before** the embed is inserted. Return `true` to claim the confirm: the plugin removes the `@keyword` and inserts **no** embed (no node, no trailing space) — the host applies its own side-effect instead. Falsy → default embed insertion |
@@ -109,9 +109,13 @@ The `panel` factory must return an object implementing `IMentionPanel`:
 IME 组词期间不转交，提交后使用最终模型文本。面板无需解析 DOM 或复制提取逻辑。
 
 默认 `createDefaultMentionPanel({request})` 的键盘和鼠标切换均使用上述最新关键词，
-同一轮关键词同步与 Tab 切换合并为一次请求，旧请求响应和销毁后响应不会覆盖新结果。
+同一轮关键词同步与 Tab 切换合并为一次请求，旧请求响应和销毁后响应不会覆盖新结果；
+同时优先以 `ctx.block` + `ctx.getOriginRect` 接入 `fitToAvailableSpace: true` 与 8px 间距（优先下方 `bottom-left` → `top-left`），
+避免在编辑区空间不足或异步列表撑高时向上平移遮盖正在输入的 `@keyword`。
+自定义完整面板应同样开启 `fitToAvailableSpace: true`、传入 `target: ctx.block` 与 `getOriginRect: ctx.getOriginRect`（兼容旧运行时时回退临时锚点），并在内部滚动容器上标注 `data-bc-overlay-scroll-host`、通过 `createConnectedOverlay` 返回的 `updatePosition()` 刷新定位。
 自定义完整面板的鼠标 Tab 处理应先读 `ctx.getKeyword?.()` 再切换数据源；
 只替换默认面板的 `request` 数据源无需额外适配，普通输入请求频率保持原有防抖节奏。
+插件在输入文本、IME 组词更新/提交及块祖先容器滚动时按动画帧合并更新位置，`_getCharRect` 优先选取非零宽高字形矩形以跳过行内 Embed / 跨 `c-element` 边界的前驱零宽矩形。
 
 #### Public API
 

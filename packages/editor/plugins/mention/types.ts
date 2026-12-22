@@ -76,6 +76,18 @@ export type MentionPanelFactory = (ctx: {
   /** The DOMRect of the '@' character — use as initial position anchor */
   rect: DOMRect
   /**
+   * The editable block owning the '@' trigger. Optional for compatibility with
+   * older runtimes; panels can pass this as `createConnectedOverlay({ target })`
+   * so ancestor scrolling and virtualization view leases work directly.
+   */
+  block?: EditableBlockComponent
+  /**
+   * Read the live viewport rect of the '@' trigger character (e.g. for
+   * `createConnectedOverlay({ getOriginRect })`). Returns null when the trigger
+   * is no longer resolvable. Optional for compatibility with older runtimes.
+   */
+  getOriginRect?: () => DOMRect | null
+  /**
    * Read the current model keyword at an explicit interaction boundary (e.g.
    * mouse tab switching), without waiting for input debounce or starting a query.
    * Returns null when the mention range/cursor/session is no longer valid.

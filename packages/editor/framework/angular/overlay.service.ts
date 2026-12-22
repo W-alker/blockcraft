@@ -189,6 +189,11 @@ type ConnectedOverlayState = {
   content?: HTMLElement;
   initialMaxWidth?: string;
   initialMaxHeight?: string;
+  cssLimitScrollHost?: HTMLElement;
+  cssContentMaxWidth?: number;
+  cssContentMaxHeight?: number;
+  cssScrollHostMaxWidth?: number;
+  cssScrollHostMaxHeight?: number;
   cssMaxLayoutWidth?: number;
   cssMaxLayoutHeight?: number;
   cssLimitViewportWidth?: number;
@@ -244,7 +249,7 @@ export class DocOverlayService {
         .flexibleConnectedTo(origin)
         .withFlexibleDimensions(params.flexibleDimensions ?? false)
         .withGrowAfterOpen(true)
-        .withPush(true)
+        .withPush(!params.fitToAvailableSpace)
         .withViewportMargin(CONNECTED_OVERLAY_MARGIN)
         .withPositions(
           params.positions || [
@@ -334,18 +339,20 @@ export class DocOverlayService {
 
     const scrollHost = connection!.internalScroll
       ? (content.querySelector<HTMLElement>('.bc-float-toolbar') ?? content)
-      : content;
+      : (content.querySelector<HTMLElement>('[data-bc-overlay-scroll-host]') ?? content);
 
     const wrapperExtraWidth = Math.max(0, content.offsetWidth - scrollHost.offsetWidth);
     const wrapperExtraHeight = Math.max(0, content.offsetHeight - scrollHost.offsetHeight);
 
     const viewport = content.ownerDocument.documentElement;
     if (
-      connection!.cssMaxLayoutWidth === undefined ||
-      connection!.cssMaxLayoutHeight === undefined ||
+      connection!.cssLimitScrollHost !== scrollHost ||
+      connection!.cssScrollHostMaxWidth === undefined ||
+      connection!.cssScrollHostMaxHeight === undefined ||
       connection!.cssLimitViewportWidth !== viewport.clientWidth ||
       connection!.cssLimitViewportHeight !== viewport.clientHeight
     ) {
+      connection!.cssLimitScrollHost = scrollHost;
       connection!.cssLimitViewportWidth = viewport.clientWidth;
       connection!.cssLimitViewportHeight = viewport.clientHeight;
       const prevMaxWidth = content.style.maxWidth;
@@ -365,8 +372,16 @@ export class DocOverlayService {
       // max-width/max-height resolved values are style-only computed values;
       // restoring inline caps before any layout read avoids synchronous reflow.
       const hostStyles = view.getComputedStyle(scrollHost);
-      connection!.cssMaxLayoutWidth = this._readCssAxisLimit(hostStyles, 'width') + wrapperExtraWidth;
-      connection!.cssMaxLayoutHeight = this._readCssAxisLimit(hostStyles, 'height') + wrapperExtraHeight;
+      connection!.cssScrollHostMaxWidth = this._readCssAxisLimit(hostStyles, 'width');
+      connection!.cssScrollHostMaxHeight = this._readCssAxisLimit(hostStyles, 'height');
+      if (scrollHost !== content) {
+        const contentStyles = view.getComputedStyle(content);
+        connection!.cssContentMaxWidth = this._readCssAxisLimit(contentStyles, 'width');
+        connection!.cssContentMaxHeight = this._readCssAxisLimit(contentStyles, 'height');
+      } else {
+        connection!.cssContentMaxWidth = connection!.cssScrollHostMaxWidth;
+        connection!.cssContentMaxHeight = connection!.cssScrollHostMaxHeight;
+      }
       if (connection!.appliedWidthCap) {
         content.style.maxWidth = prevMaxWidth;
       }
@@ -377,6 +392,15 @@ export class DocOverlayService {
         }
       }
     }
+
+    connection!.cssMaxLayoutWidth = Math.min(
+      connection!.cssContentMaxWidth ?? Infinity,
+      connection!.cssScrollHostMaxWidth + wrapperExtraWidth,
+    );
+    connection!.cssMaxLayoutHeight = Math.min(
+      connection!.cssContentMaxHeight ?? Infinity,
+      connection!.cssScrollHostMaxHeight + wrapperExtraHeight,
+    );
 
     const contentRect = getElementVisualRect(content);
     const scaleX = content.offsetWidth ? contentRect.width / content.offsetWidth : 1;
@@ -451,15 +475,17 @@ export class DocOverlayService {
     const origin = connection?.origin;
     let overlayRect: DOMRect;
     let fitted = false;
-    if (connection?.fitToAvailableSpace && origin?.isConnected) {
+    let fittedTargetRect: DOMRect | null = null;
+    const fitBounds = origin?.isConnected ? {
+      left: Math.max(minLeft, CONNECTED_OVERLAY_MARGIN),
+      top: Math.max(minTop, CONNECTED_OVERLAY_MARGIN),
+      right: Math.min(maxRight, origin.ownerDocument.documentElement.clientWidth - CONNECTED_OVERLAY_MARGIN),
+      bottom: Math.min(maxBottom, origin.ownerDocument.documentElement.clientHeight - CONNECTED_OVERLAY_MARGIN),
+    } : null;
+    if (connection?.fitToAvailableSpace && origin?.isConnected && fitBounds) {
       const naturalRect = this._measureNaturalOverlayRect(overlayElement, connection);
-      const targetRect = connection.getOriginRect?.() ?? getElementVisualRect(origin);
-      fitted = this._fitConnectedOverlay(overlayRef, connection, targetRect, naturalRect, {
-        left: Math.max(minLeft, CONNECTED_OVERLAY_MARGIN),
-        top: Math.max(minTop, CONNECTED_OVERLAY_MARGIN),
-        right: Math.min(maxRight, origin.ownerDocument.documentElement.clientWidth - CONNECTED_OVERLAY_MARGIN),
-        bottom: Math.min(maxBottom, origin.ownerDocument.documentElement.clientHeight - CONNECTED_OVERLAY_MARGIN),
-      });
+      fittedTargetRect = connection.getOriginRect?.() ?? getElementVisualRect(origin);
+      fitted = this._fitConnectedOverlay(overlayRef, connection, fittedTargetRect, naturalRect, fitBounds);
     }
 
     if (!fitted) {
@@ -508,19 +534,54 @@ export class DocOverlayService {
       }
     }
 
+    const clampMinLeft = fitted && fitBounds ? fitBounds.left : minLeft;
+    const clampMaxRight = fitted && fitBounds ? fitBounds.right : maxRight;
+    const clampMinTop = fitted && fitBounds ? fitBounds.top : minTop;
+    const clampMaxBottom = fitted && fitBounds ? fitBounds.bottom : maxBottom;
+
     let translateX = 0;
     let translateY = 0;
 
-    if (overlayRect.left < minLeft) {
-      translateX = minLeft - overlayRect.left;
-    } else if (overlayRect.right > maxRight) {
-      translateX = maxRight - overlayRect.right;
+    if (overlayRect.left < clampMinLeft) {
+      translateX = clampMinLeft - overlayRect.left;
+    } else if (overlayRect.right > clampMaxRight) {
+      translateX = clampMaxRight - overlayRect.right;
     }
 
-    if (overlayRect.top < minTop) {
-      translateY = minTop - overlayRect.top;
-    } else if (overlayRect.bottom > maxBottom) {
-      translateY = maxBottom - overlayRect.bottom;
+    if (overlayRect.top < clampMinTop) {
+      translateY = clampMinTop - overlayRect.top;
+    } else if (overlayRect.bottom > clampMaxBottom) {
+      translateY = clampMaxBottom - overlayRect.bottom;
+    }
+
+    // fitToAvailableSpace overlays reserve their selected side's origin
+    // clearance; never translate them back across the anchor (e.g. when a
+    // child's min-height or subpixel rounding slightly exceeds best.height).
+    if (fitted && connection?.position && fittedTargetRect) {
+      const pos = connection.position;
+      const dx = pos.offsetX ?? 0;
+      const dy = pos.offsetY ?? 0;
+      const rtl = overlayRef.getDirection() === 'rtl';
+      const physicalX = (value: 'start' | 'center' | 'end') =>
+        value === 'center' ? 'center' : (value === 'start') === rtl ? 'right' : 'left';
+      const physOriginX = physicalX(pos.originX);
+      const physOverlayX = physicalX(pos.overlayX);
+
+      if (pos.originY === 'bottom' && pos.overlayY === 'top' && translateY < 0) {
+        const minAllowedTop = fittedTargetRect.bottom + dy;
+        translateY = Math.max(translateY, Math.min(0, minAllowedTop - overlayRect.top));
+      } else if (pos.originY === 'top' && pos.overlayY === 'bottom' && translateY > 0) {
+        const maxAllowedBottom = fittedTargetRect.top + dy;
+        translateY = Math.min(translateY, Math.max(0, maxAllowedBottom - overlayRect.bottom));
+      }
+
+      if (physOriginX === 'right' && physOverlayX === 'left' && translateX < 0) {
+        const minAllowedLeft = fittedTargetRect.right + dx;
+        translateX = Math.max(translateX, Math.min(0, minAllowedLeft - overlayRect.left));
+      } else if (physOriginX === 'left' && physOverlayX === 'right' && translateX > 0) {
+        const maxAllowedRight = fittedTargetRect.left + dx;
+        translateX = Math.min(translateX, Math.max(0, maxAllowedRight - overlayRect.right));
+      }
     }
 
     hostElement.style.transform =
@@ -617,6 +678,15 @@ export class DocOverlayService {
       }
     }
     overlayRef.updateSize({maxWidth: `${best.width}px`, maxHeight: `${best.height}px`});
+    // Panels with their own scrolling retain it. Apply pane overflow before
+    // CDK's position pass so any scrollbar and clamped height are reflected in
+    // the measured pane box.
+    const pane = overlayRef.overlayElement;
+    const syncPaneOverflow = () => {
+      pane.style.overflowX = connection.internalScroll ? 'visible' : pane.scrollWidth > pane.clientWidth ? 'auto' : '';
+      pane.style.overflowY = connection.internalScroll ? 'visible' : pane.scrollHeight > pane.clientHeight ? 'auto' : '';
+    };
+    syncPaneOverflow();
     connection.position = best.position;
     try {
       connection.strategy.withPositions([best.position]);
@@ -624,11 +694,7 @@ export class DocOverlayService {
     } finally {
       connection.strategy.withPositions([...positions]);
     }
-    // Panels with their own scrolling retain it. Other opt-in components can
-    // still reach overflowing content through the pane.
-    const pane = overlayRef.overlayElement;
-    pane.style.overflowX = connection.internalScroll ? 'visible' : pane.scrollWidth > pane.clientWidth ? 'auto' : '';
-    pane.style.overflowY = connection.internalScroll ? 'visible' : pane.scrollHeight > pane.clientHeight ? 'auto' : '';
+    syncPaneOverflow();
     return true;
   }
 

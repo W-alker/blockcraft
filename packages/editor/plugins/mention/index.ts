@@ -200,6 +200,8 @@ export class MentionPlugin extends DocPlugin {
     const panel: IMentionPanel = this._config.panel({
       doc: this.doc,
       rect: atRect,
+      block,
+      getOriginRect: getAtRect,
       getKeyword,
     })
     let previousKeyword = ''
@@ -249,24 +251,51 @@ export class MentionPlugin extends DocPlugin {
     ]
 
     const updatePosition = () => {
+      if (!active) return
       const r = getAtRect()
       if (!r) {
-        this._close$.next()
+        if (!this.doc.event.status.isComposing) {
+          this._close$.next()
+        }
         return
       }
       panel.updatePosition(r)
     }
 
-    // ─ Lifecycle: scroll / viewScale → reposition ─
-    if (this.doc.scrollContainer) {
+    // ─ Lifecycle: scroll / viewScale / IME → reposition ─
+    const scrollHostDoc = block.containerElement?.ownerDocument
+    if (scrollHostDoc) {
+      fromEvent(scrollHostDoc, 'scroll', {capture: true})
+        .pipe(
+          filter(event => {
+            if (event.target === this.doc.scrollContainer) return true
+            const targetNode = event.target
+            return targetNode instanceof Node &&
+              !!block.containerElement &&
+              targetNode.contains(block.containerElement)
+          }),
+          auditTime(0, animationFrameScheduler),
+          takeUntil(this._close$),
+        )
+        .subscribe(() => updatePosition())
+    } else if (this.doc.scrollContainer) {
       fromEvent(this.doc.scrollContainer, 'scroll')
-        .pipe(takeUntil(this._close$))
+        .pipe(auditTime(0, animationFrameScheduler), takeUntil(this._close$))
         .subscribe(() => updatePosition())
     }
     if (this.doc.viewScale?.change$) {
       this.doc.viewScale.change$
         .pipe(skip(1), auditTime(0, animationFrameScheduler), takeUntil(this._close$))
         .subscribe(() => updatePosition())
+    }
+    if (block.containerElement) {
+      merge(
+        fromEvent(block.containerElement, 'compositionupdate'),
+        fromEvent(block.containerElement, 'compositionend'),
+      ).pipe(
+        auditTime(0, animationFrameScheduler),
+        takeUntil(this._close$),
+      ).subscribe(() => updatePosition())
     }
 
     // ─ Lifecycle: readonly or destroy → close ─
@@ -290,7 +319,11 @@ export class MentionPlugin extends DocPlugin {
     // Initial push
     panel.onKeywordChange('')
 
-    // Text change → reposition + push keyword
+    // Text change → coalesce geometry updates per frame, keep 300ms keyword debounce
+    block.onTextChange
+      .pipe(auditTime(0, animationFrameScheduler), takeUntil(this._close$))
+      .subscribe(() => updatePosition())
+
     block.onTextChange
       .pipe(debounceTime(300), takeUntil(this._close$))
       .subscribe(() => {
@@ -435,7 +468,11 @@ export class MentionPlugin extends DocPlugin {
         modelIndex,
         modelIndex + 1,
       )
-      const rect = rects.find(item => item.width || item.height) ?? rects[0]
+      // A range starting at an EmbedBlot/TextBlot boundary may emit a
+      // zero-width rect from the preceding leaf before the '@' glyph rect.
+      const rect = rects.find(item => item.width > 0 && item.height > 0)
+        ?? rects.find(item => item.width || item.height)
+        ?? rects[0]
       if (rect) return scaleRectForNode(rect, block.containerElement, 'range-client-rects')
 
       // Keep a defensive fallback for zero-layout/test surfaces that expose a

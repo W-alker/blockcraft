@@ -8,7 +8,7 @@
     }
   </ul>
 </div>
-<div class="mention-dialog__content" (mousedown)="onItemClick($event)">
+<div class="mention-dialog__content" data-bc-overlay-scroll-host (mousedown)="onItemClick($event)">
   @if (!list().length) {
     <cs-empty csMode="simple" csDescription="暂无结果"></cs-empty>
   } @else {

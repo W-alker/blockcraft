@@ -886,4 +886,115 @@ describe('DocOverlayService', () => {
             h.cleanup();
         }
     });
+
+    it('disables CDK push only for fitToAvailableSpace overlays and never translates them back across the anchor', () => {
+        const h = createOverlayHarness();
+        try {
+            vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1000);
+            vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(700);
+            vi.spyOn(h.scrollContainer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 800, 560));
+
+            const preferred = [
+                getPositionWithOffset('bottom-left', 0, 8),
+                getPositionWithOffset('top-left', 0, 8),
+            ];
+            const targetRect = new DOMRect(120, 350, 10, 22);
+            const opened = h.service.createConnectedOverlay({
+                target: h.targetElement,
+                getOriginRect: () => targetRect,
+                fitToAvailableSpace: true,
+                positions: preferred,
+                component: TestOverlayComponent,
+            }, h.close$);
+
+            expect(h.flexiblePosition.withPush).toHaveBeenCalledWith(false);
+
+            // Simulate a panel whose rendered bottom slightly exceeds maxBottom
+            // (e.g. min-height or subpixel rounding) while placed at bottom-left.
+            vi.spyOn(h.overlayElement, 'getBoundingClientRect').mockReturnValue(new DOMRect(120, 380, 400, 310));
+            opened.updatePosition();
+            // Must NOT translate upward into the anchor line [350, 372] + 8px gap.
+            expect(h.overlayHost.style.transform).toBe('');
+
+            // Horizontal clamping to stay inside the right bound is still allowed.
+            vi.spyOn(h.overlayElement, 'getBoundingClientRect').mockReturnValue(new DOMRect(600, 380, 400, 310));
+            opened.updatePosition();
+            expect(h.overlayHost.style.transform).toBe('translate(-208px, 0px)');
+        }
+        finally {
+            h.cleanup();
+        }
+    });
+
+    it('measures [data-bc-overlay-scroll-host] inner scroll containers even when mounted after initial open', () => {
+        const h = createOverlayHarness();
+        const styleSheet = document.createElement('style');
+        styleSheet.textContent = `
+            .test-mention-card { display: flex; flex-direction: column; width: 400px; box-sizing: border-box; }
+            .test-mention-header { flex: 0 0 auto; height: 44px; }
+            .test-mention-list { flex: 0 1 auto; min-height: 0; max-height: 300px; overflow-y: auto; }
+            .test-mention-footer { flex: 0 0 auto; height: 40px; }
+        `;
+        document.head.appendChild(styleSheet);
+        try {
+            vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1000);
+            vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+            vi.spyOn(h.scrollContainer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 800, 560));
+
+            const content = document.createElement('div');
+            content.className = 'test-mention-card';
+            const header = document.createElement('div');
+            header.className = 'test-mention-header';
+            const loading = document.createElement('div');
+            loading.style.height = '120px';
+            const footer = document.createElement('div');
+            footer.className = 'test-mention-footer';
+            content.append(header, loading, footer);
+            h.overlayElement.appendChild(content);
+            h.overlayRef.attach.mockReturnValue({ instance: {}, location: { nativeElement: content } });
+
+            const preferred = [
+                getPositionWithOffset('bottom-left', 0, 8),
+                getPositionWithOffset('top-left', 0, 8),
+            ];
+            let originRect = new DOMRect(120, 360, 10, 22);
+            const opened = h.service.createConnectedOverlay({
+                target: h.targetElement,
+                getOriginRect: () => originRect,
+                fitToAvailableSpace: true,
+                positions: preferred,
+                component: TestOverlayComponent,
+            }, h.close$);
+
+            // Initial pass while loading (no inner scroll host yet): capped to available 262px without clipping 204px loading content.
+            opened.updatePosition();
+            expect(content.clientHeight).toBe(204);
+            expect(content.style.maxHeight).toBe('262px');
+
+            // Replace loading placeholder with inner scrollable list exceeding available space below (262px).
+            const list = document.createElement('div');
+            list.className = 'test-mention-list';
+            list.setAttribute('data-bc-overlay-scroll-host', '');
+            const rows = document.createElement('div');
+            rows.style.height = '800px';
+            list.appendChild(rows);
+            loading.replaceWith(list);
+
+            opened.updatePosition();
+            // Lower available height: 652 - 382 - 8 = 262px; upper: 360 - 8 - 108 = 244px -> fits below with 262px cap.
+            expect(h.overlayRef.updateSize).toHaveBeenLastCalledWith({ maxWidth: '784px', maxHeight: '262px' });
+            expect(content.style.maxHeight).toBe('262px');
+            expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+
+            // Moving anchor near the top gives >384px below -> releases maxHeight cleanly once scroll host CSS cap (300px + 84px) fits.
+            originRect = new DOMRect(120, 140, 10, 22);
+            opened.updatePosition();
+            expect(content.style.maxHeight).toBe('');
+            expect(content.clientHeight).toBe(384);
+        }
+        finally {
+            styleSheet.remove();
+            h.cleanup();
+        }
+    });
 });

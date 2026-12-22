@@ -80,6 +80,23 @@ describe("MentionPlugin selection liveness", () => {
         expect(findBlotByOffset).not.toHaveBeenCalled();
     });
 
+    it("skips leading zero-width boundary rects emitted before the '@' glyph after an inline embed", () => {
+        const leadingZeroWidth = new DOMRect(10, 12, 0, 18);
+        const atGlyphRect = new DOMRect(24, 34, 10, 18);
+        const modelRangeToClientRects = vi.fn().mockName("modelRangeToClientRects").mockReturnValue([
+            leadingZeroWidth,
+            atGlyphRect,
+        ]);
+        const findBlotByOffset = vi.fn().mockName("findBlotByOffset");
+        const plugin = new MentionPlugin({ panel: vi.fn().mockName("panel") });
+        const block = {
+            runtime: { modelRangeToClientRects, findBlotByOffset },
+        };
+
+        expect((plugin as any)._getCharRect(block, 1)).toBe(atGlyphRect);
+        expect(findBlotByOffset).not.toHaveBeenCalled();
+    });
+
     it("opens after an atomic inline embed such as a date", () => {
         const block = {
             id: "p1",
@@ -119,6 +136,48 @@ describe("MentionPlugin selection liveness", () => {
         expect(preventDefault).toHaveBeenCalled();
         expect(plugin.openAt).toHaveBeenCalledTimes(1);
         expect(plugin.openAt).toHaveBeenCalledWith(block as any, 1);
+    });
+
+    it("opens after an inline embed preceded by ordinary text", () => {
+        const block = {
+            id: "p1",
+            plainTextOnly: false,
+            textDeltas: vi.fn().mockName("textDeltas").mockReturnValue([
+                { insert: "新版前端UI框架 " },
+                { insert: { mention: "程旭" } },
+            ]),
+        };
+        const selection = {
+            anchor: { blockId: "p1", type: "text", offset: 10 },
+            head: { blockId: "p1", type: "text", offset: 10 },
+            start: { blockId: "p1", type: "text", offset: 10 },
+            end: { blockId: "p1", type: "text", offset: 10 },
+            commonParent: "root",
+            collapsed: true,
+            firstBlock: block,
+            lastBlock: block,
+        };
+        const plugin = new MentionPlugin({ panel: vi.fn().mockName("panel") });
+        const doc = {
+            model: { exists: vi.fn().mockName("exists").mockReturnValue(true) },
+            isReadonly: false,
+            selection: { value: selection },
+        };
+        (plugin as any).doc = doc;
+        vi.spyOn(plugin, "openAt").mockReturnValue(true);
+        const preventDefault = vi.fn().mockName("preventDefault");
+
+        expect(plugin.onBindingInput({
+            getDefaultEvent: () => ({
+                data: "@",
+                isComposing: false,
+                preventDefault,
+            }),
+        } as any)).toBe(true);
+
+        expect(preventDefault).toHaveBeenCalled();
+        expect(plugin.openAt).toHaveBeenCalledTimes(1);
+        expect(plugin.openAt).toHaveBeenCalledWith(block as any, 10);
     });
 
     it("does not open a mention session from a stale text cursor", () => {
