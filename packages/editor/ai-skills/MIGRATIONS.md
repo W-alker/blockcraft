@@ -2,7 +2,35 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-22 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-23 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布 — 新增段落悬挂缩进（`props.hi`）与 HTML / Word 剪贴板 / DOCX 往返支持（2026-12-23）
+
+- Severity: minor（新增可选段落属性 `IEditableBlockProps.hi`、排版辅助函数与段落设置“悬挂缩进”选项，兼容既有 `fli` 契约，无需迁移旧文档数据）。
+- What changed / Why:
+  - 为非列表富文本可编辑块（`paragraph`、`blockquote`、`caption`、`shape-text`）补齐与首行缩进 `fli` 互斥的**悬挂缩进**能力（`props.hi?: number | null`，0–20 字符，`1 字符 = 1em`）。
+  - 采用跨浏览器兼容的 `padding-inline-start: var(--bc-hanging-indent)` + `text-indent: -<hi>em` 投影（避开 Chromium / WebView2 尚未完整支持的 `text-indent: hanging` 关键字），兼容 `vertical-rl` 竖排文本框、跨页分页续片重置、空块 placeholder 对齐、引用块 `blockquote` 固有 `10px` 左内边距叠加，以及行内左右环绕图片/对象（左环绕贴齐段落起始外沿、首行自动补偿防压图、底部折行保留悬挂缩进并修正宽度钳制口径）；编辑态 `EditableBlockComponent` 与只读 `SnapshotViewer` 共用 `projectParagraphSpecialIndent()` 同构渲染。
+  - 段落设置弹窗（`ParagraphSettingsDialogComponent`）“特殊格式”补齐“悬挂缩进”选项及实时预览；`TextToolbarHelper` 支持 `fli`/`hi` 混合态回显与互斥写入；`createEditableBlockSnapshot` 与 `resolveNextParagraphStyle` 同步维护 `fli`/`hi` 互斥与列表块剥离。
+  - HTML 适配器导出 `data-bc-hi` + `padding-inline-start: <hi>em; text-indent: -<hi>em`，导入支持 `data-bc-hi`、Word 剪贴板负 `mso-char-indent-count`、`text-indent: <N>em hanging` 及配对起始边距的负 `text-indent`（`em` / `pt` / `px`）；DOCX 适配器（`@ccc/blockcraft/adapters/docx`）补齐 `<w:ind w:hangingChars / w:hanging>` 解析并在折算 `depth` 时扣除悬挂缩进量。
+- New APIs:
+  - `IEditableBlockProps.hi?: number | null`
+  - `normalizeParagraphHangingIndent(value: unknown): number | null`
+  - `resolveParagraphSpecialIndent(props, flavour?): ParagraphSpecialIndent`（以及类型 `ParagraphSpecialIndent`、`ParagraphSpecialIndentMode`）
+  - `projectParagraphSpecialIndent(element, props, flavour?): void`
+  - `ITextCommonAttrs['paragraph']`、`ParagraphSettingsDialogData['paragraph']`、`ParagraphSettingsDialogResult['patch']` 新增可选 `hi?: number | null`
+- Behavior Changes:
+  - HTML 导入在遇到**带正起始边距配对**的负 `text-indent` 或负数 `mso-char-indent-count` 时会解析为 `props.hi`（孤立无起始边距的负 `text-indent` 仍忽略）；DOCX 导入含 `<w:ind w:hanging>` 的普通段落将生成 `props.hi` 且不再把用于抵消悬挂的 `w:left` 误折算为整段 `depth`。
+- Migration Recipe:
+  - 旧文档无需迁移。若宿主维护了自定义块 `props` 白名单过滤或自定义段落属性面板，请放行 `hi` 字段（以及自定义 HTML 清洗白名单中的 `data-bc-hi` 与 `padding-inline-start`）。
+  - 代码创建悬挂缩进段落示例：
+    ```typescript
+    // Before: 仅支持首行缩进
+    doc.schemas.createSnapshot('paragraph', ['正文', { fli: 2 }]);
+
+    // After: 创建两字符悬挂缩进段落（与 fli 互斥）
+    doc.schemas.createSnapshot('paragraph', ['参考文献条目', { hi: 2 }]);
+    ```
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-block.md`、`blockcraft-adapter.md`、`blockcraft-plugins-formatting.md`、`MIGRATIONS.md`。
 
 ## `0.13.0-beta.3` — WebKit RenderLayer 治理与浮动层级阶梯升级（`under: -1` / `over: 15`）（2026-12-22）
 

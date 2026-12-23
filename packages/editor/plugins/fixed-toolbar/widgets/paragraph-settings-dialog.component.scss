@@ -74,6 +74,7 @@
 .bc-mini-paper p { margin: 0; }
 .bc-mini-paper > p:not(.bc-focus-paragraph) { color: var(--cs-color-text-secondary, var(--bc-color-light)); font-size: 11px; line-height: 1.4; }
 .bc-focus-paragraph { font-size: 13px; }
+.bc-focus-paragraph > .bc-paragraph-text { display: block; }
 @media (max-width: 540px) {
   .bc-settings-grid--two { grid-template-columns: minmax(0, 1fr); }
   .bc-settings-section { margin-bottom: 10px; }

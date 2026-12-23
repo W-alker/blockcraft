@@ -162,6 +162,35 @@ describe('inline pagination flow geometry', () => {
         }
     });
 
+    it('preserves hanging indent geometry across paginated first and continuation slices', () => {
+        const container = document.createElement('div');
+        container.style.cssText = 'width:180px;font:16px/24px monospace;white-space:break-spaces;word-break:break-all;padding-inline-start:32px;text-indent:-32px';
+        document.body.appendChild(container);
+        const scroll = new ScrollBlot(container, new Map());
+        const text = 'alpha beta gamma delta epsilon zeta eta theta'.repeat(3);
+        scroll.build([{ insert: text }]);
+        const mapper = new InlinePositionMapper();
+        mapper.setScrollBlot(scroll);
+        const rectAt = (offset: number) => mapper.modelRangeToClientRects(container, offset, offset + 1)
+            .filter(rect => rect.width > 0.01).pop()!;
+        const firstTop = rectAt(0).top;
+        const cut = Array.from({ length: text.length - 1 }, (_, index) => index + 1)
+            .find(index => rectAt(index).top > firstTop + 1)!;
+        const naturalFirstLeft = rectAt(0).left;
+        const naturalHangingLeft = rectAt(cut).left;
+        expect(naturalHangingLeft - naturalFirstLeft).toBeCloseTo(32, 1);
+        const projection = new InlinePaginationProjection(scroll);
+        try {
+            expect(projection.apply([{ offset: cut, height: 120, backdropOffset: 80, backdropHeight: 20 }])).toBe(true);
+            expect(rectAt(0).left).toBeCloseTo(naturalFirstLeft, 1);
+            expect(rectAt(cut).left).toBeCloseTo(naturalHangingLeft, 1);
+        }
+        finally {
+            projection.revoke();
+            container.remove();
+        }
+    });
+
     it('justifies soft-wrapped cut lines without justifying earlier hard-break lines', () => {
         const container = document.createElement('div');
         container.style.cssText = 'width:220px;font:16px/24px monospace;white-space:break-spaces;word-break:break-all;text-align:justify';

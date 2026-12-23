@@ -23,7 +23,10 @@ import {
 import {
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
+  normalizeParagraphHangingIndent,
   normalizeTypographyLineHeight,
+  resolveParagraphSpecialIndent,
+  type ParagraphSpecialIndentMode,
 } from "../../../framework";
 import type {
   ParagraphSettingsDialogData,
@@ -35,6 +38,8 @@ type LineHeightMode = 'default' | 'single' | 'one-half' | 'double' | 'multiple' 
 const lineHeightModeFor = (value: number | null | undefined): LineHeightMode =>
   value === undefined ? null : value === null ? 'default' : value === 1 ? 'single' :
     value === 1.5 ? 'one-half' : value === 2 ? 'double' : 'multiple';
+const isMixedProp = (obj: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(obj, key) && (obj as Record<string, unknown>)[key] === undefined;
 
 @Component({
   selector: "bc-paragraph-settings-dialog",
@@ -99,33 +104,50 @@ export class ParagraphSettingsDialogComponent {
 
   protected readonly alignOptions = PARAGRAPH_ALIGNMENT_OPTIONS;
   protected readonly align = signal<ParagraphAlign>(this.data.align ?? "left");
-  protected readonly firstLineIndent = signal<number | null>(
-    normalizeParagraphFirstLineIndent(this.data.paragraph.fli),
+  private readonly initialIndent = resolveParagraphSpecialIndent(this.data.paragraph);
+  private readonly fliInitiallyMixed = isMixedProp(this.data.paragraph, 'fli');
+  private readonly hiInitiallyMixed = isMixedProp(this.data.paragraph, 'hi');
+  private readonly fliInitiallyPresentOrMixed =
+    this.fliInitiallyMixed || (normalizeParagraphFirstLineIndent(this.data.paragraph.fli) ?? 0) > 0;
+  private readonly hiInitiallyPresentOrMixed =
+    this.hiInitiallyMixed || (normalizeParagraphHangingIndent(this.data.paragraph.hi) ?? 0) > 0;
+  protected readonly specialIndent = signal<number | null>(
+    this.initialIndent.mode === 'none'
+      ? normalizeParagraphFirstLineIndent(this.data.paragraph.fli)
+      : this.initialIndent.amount,
   );
-  private readonly indentInitiallyMixed = Object.prototype.hasOwnProperty.call(this.data.paragraph, 'fli') &&
-    this.data.paragraph.fli === undefined;
-  protected readonly indentMode = signal<'none' | 'first-line' | null>(
-    this.indentInitiallyMixed ? null : this.firstLineIndent() ? 'first-line' : 'none',
+  protected readonly indentMode = signal<ParagraphSpecialIndentMode | null>(
+    this.fliInitiallyMixed || this.hiInitiallyMixed ? null : this.initialIndent.mode,
   );
   protected get indentValue(): number | null {
-    return this.indentMode() === null ? null : this.firstLineIndent() || 2;
+    return this.indentMode() === null ? null : this.specialIndent() || 2;
   }
   protected get previewIndent(): string {
     if (!this.allowFirstLineIndent) return '0em';
-    return `${this.indentMode() === 'first-line' ? this.firstLineIndent() ?? 2 : 0}em`;
+    const mode = this.indentMode();
+    const amount = this.specialIndent() ?? 2;
+    return mode === 'first-line' ? `${amount}em` : mode === 'hanging' ? `-${amount}em` : '0em';
+  }
+  protected get previewHangingIndent(): string | null {
+    if (!this.allowFirstLineIndent || this.indentMode() !== 'hanging') return null;
+    return `${this.specialIndent() ?? 2}em`;
   }
   protected setIndentMode(value: unknown): void {
-    if (value !== 'none' && value !== 'first-line') return;
+    if (value !== 'none' && value !== 'first-line' && value !== 'hanging') return;
     this.indentMode.set(value);
-    if (value === 'first-line' && !this.firstLineIndent()) this.firstLineIndent.set(2);
-    this.dirty.add('fli');
+    if ((value === 'first-line' || value === 'hanging') && !this.specialIndent()) this.specialIndent.set(2);
+    this.dirty.add('indent');
   }
   protected setIndent(value: unknown): void {
-    const indent = normalizeParagraphFirstLineIndent(value);
+    const indent = this.indentMode() === 'hanging'
+      ? normalizeParagraphHangingIndent(value)
+      : normalizeParagraphFirstLineIndent(value);
     if (indent === null) return;
-    this.firstLineIndent.set(indent);
-    this.indentMode.set(indent === 0 ? 'none' : 'first-line');
-    this.dirty.add('fli');
+    this.specialIndent.set(indent);
+    this.indentMode.set(
+      indent === 0 ? 'none' : this.indentMode() === 'hanging' ? 'hanging' : 'first-line',
+    );
+    this.dirty.add('indent');
   }
   protected readonly spaceBefore = signal<number | null>(
     this.data.paragraph.psb ?? null,
@@ -240,8 +262,18 @@ export class ParagraphSettingsDialogComponent {
       patch.textAlign = align === "left" ? null : align;
     }
     if (this.allowTextSettings && this.dirty.has("lh")) patch.lh = this.lineHeight();
-    if (this.allowFirstLineIndent && this.dirty.has('fli')) {
-      patch.fli = this.indentMode() === 'first-line' ? this.firstLineIndent() : null;
+    if (this.allowFirstLineIndent && this.dirty.has('indent')) {
+      const mode = this.indentMode();
+      if (mode === 'hanging') {
+        patch.hi = this.specialIndent();
+        if (this.fliInitiallyPresentOrMixed) patch.fli = null;
+      } else if (mode === 'first-line') {
+        patch.fli = this.specialIndent();
+        if (this.hiInitiallyPresentOrMixed) patch.hi = null;
+      } else if (mode === 'none') {
+        if (this.fliInitiallyPresentOrMixed || !this.hiInitiallyPresentOrMixed) patch.fli = null;
+        if (this.hiInitiallyPresentOrMixed) patch.hi = null;
+      }
     }
     if (this.dirty.has("psb")) {
       patch.psb = this.spaceBefore() === 0 ? null : this.spaceBefore();

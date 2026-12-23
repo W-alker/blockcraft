@@ -18,6 +18,7 @@ import {
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
+  normalizeParagraphHangingIndent,
   supportsParagraphFirstLineIndent,
   normalizeTypographyLineHeight,
   type TypographyFontFamilyId,
@@ -43,6 +44,7 @@ export interface ITextCommonAttrs {
   /** Paragraph-level typography across every editable block in the selection. */
   paragraph?: {
     fli?: number | null
+    hi?: number | null
     pfs: number | null | undefined
     lh: number | null | undefined
     psb: number | null | undefined
@@ -74,7 +76,7 @@ export class TextToolbarHelper {
       colors: {},
       props: {},
       typography: {ff: null, fs: null, ls: null},
-      paragraph: {pfs: null, lh: null, psb: null, psa: null, fli: null},
+      paragraph: {pfs: null, lh: null, psb: null, psa: null, fli: null, hi: null},
       allEditable: false,
     }
   }
@@ -268,8 +270,13 @@ export class TextToolbarHelper {
 
   private paragraphTypographyFromProps(props: Partial<IEditableBlockProps>) {
     const lineHeight = props.lh
+    const hi = this.normalizedParagraphValue(props.hi, normalizeParagraphHangingIndent, true)
+    const fli = hi !== null && hi !== undefined
+      ? null
+      : this.normalizedParagraphValue(props.fli, normalizeParagraphFirstLineIndent, true)
     return {
-      fli: this.normalizedParagraphValue(props.fli, normalizeParagraphFirstLineIndent, true),
+      fli,
+      hi,
       pfs: this.normalizedParagraphValue(props.pfs, normalizeParagraphFontScale),
       lh: lineHeight === null || lineHeight === undefined
         ? null
@@ -292,6 +299,7 @@ export class TextToolbarHelper {
 
   private commonParagraphTypography(states: Array<{
     fli: number | null | undefined
+    hi: number | null | undefined
     pfs: number | null | undefined
     lh: number | null | undefined
     psb: number | null | undefined
@@ -299,6 +307,7 @@ export class TextToolbarHelper {
   }>) {
     return {
       fli: this.commonValue(states.map(state => state.fli)),
+      hi: this.commonValue(states.map(state => state.hi)),
       pfs: this.commonValue(states.map(state => state.pfs)),
       lh: this.commonValue(states.map(state => state.lh)),
       psb: this.commonValue(states.map(state => state.psb)),
@@ -524,22 +533,23 @@ export class TextToolbarHelper {
     const allEditable = editableIds.length === between.length
     const paragraphStates = [this.paragraphTypographyFromProps(props)]
 
-    const indentEligibleIds = editableIds.filter(id =>
-      supportsParagraphFirstLineIndent(this.blockFlavour(id)))
-    const commonFli = indentEligibleIds.length
-      ? this.commonValue(indentEligibleIds.map(id =>
-          this.normalizedParagraphValue(this.blockProps(id).fli, normalizeParagraphFirstLineIndent, true)))
+    const indentEligibleProps = editableIds
+      .filter(id => supportsParagraphFirstLineIndent(this.blockFlavour(id)))
+      .map(id => this.blockProps(id))
+    const indentStates = indentEligibleProps.map(bp => this.paragraphTypographyFromProps(bp))
+    const commonHi = indentStates.length
+      ? this.commonValue(indentStates.map(s => s.hi))
       : undefined
-    const commonRawFli = indentEligibleIds.length
-      ? (() => {
-          const firstFli = this.blockProps(indentEligibleIds[0]).fli
-          return indentEligibleIds.every(id => this.blockProps(id).fli === firstFli) ? firstFli : undefined
-        })()
+    const commonFli = indentStates.length
+      ? this.commonValue(indentStates.map(s => s.fli))
       : undefined
-    if (commonRawFli === undefined) {
-      delete props.fli
-    } else {
-      props.fli = commonRawFli
+    for (const key of ['fli', 'hi'] as const) {
+      const firstVal = indentEligibleProps[0]?.[key]
+      if (firstVal !== undefined && indentEligibleProps.every(bp => bp[key] === firstVal)) {
+        props[key] = firstVal
+      } else {
+        delete props[key]
+      }
     }
 
     const allDeltas: DeltaInsert[] = []
@@ -568,7 +578,7 @@ export class TextToolbarHelper {
         fontSize: fontSize.pixels,
         hasFixedFontSize: fontSize.fixed,
         typography: this.inlineTypographyFromAttrs(collapsedAttrs),
-        paragraph: {...this.commonParagraphTypography(paragraphStates), fli: commonFli},
+        paragraph: {...this.commonParagraphTypography(paragraphStates), fli: commonFli, hi: commonHi},
         flavour,
         allEditable
       }
@@ -625,7 +635,7 @@ export class TextToolbarHelper {
         ...this.commonInlineTypography(allDeltas),
         fs: this.commonFontScaleForTargets(this.getFontScaleTargets(selection)),
       },
-      paragraph: {...this.commonParagraphTypography(paragraphStates), fli: commonFli},
+      paragraph: {...this.commonParagraphTypography(paragraphStates), fli: commonFli, hi: commonHi},
       flavour,
       allEditable
     }
@@ -794,11 +804,19 @@ export class TextToolbarHelper {
     if (!this.isSelectionAlive(selection)) return
 
     const hasFli = Object.prototype.hasOwnProperty.call(props, 'fli')
-    const propsWithoutFli = hasFli ? (() => {
-      const {fli: _fli, ...rest} = props
-      return rest
-    })() : props
-    const hasOtherProps = Object.keys(propsWithoutFli).length > 0
+    const hasHi = Object.prototype.hasOwnProperty.call(props, 'hi')
+    const hasSpecialIndent = hasFli || hasHi
+    const normalizedHi = hasHi ? normalizeParagraphHangingIndent(props.hi) : null
+    const normalizedFli = hasFli ? normalizeParagraphFirstLineIndent(props.fli) : null
+    const indentProps: Partial<IEditableBlockProps> = !hasSpecialIndent
+      ? props
+      : normalizedHi !== null && normalizedHi > 0
+        ? {...props, hi: normalizedHi, fli: null}
+        : normalizedFli !== null && normalizedFli > 0
+          ? {...props, fli: normalizedFli, hi: null}
+          : props
+    const {fli: _fli, hi: _hi, ...propsWithoutIndent} = props
+    const hasOtherProps = Object.keys(propsWithoutIndent).length > 0
 
     this.doc.crud.transact(() => {
       let between: string[] = []
@@ -810,10 +828,20 @@ export class TextToolbarHelper {
       for (const id of between) {
         if (this.blockNodeType(id) !== BlockNodeType.editable) continue
         if (this.isPlainTextBlock(id)) continue
-        const nextProps = hasFli && !supportsParagraphFirstLineIndent(this.blockFlavour(id))
-          ? propsWithoutFli
-          : props
-        if (nextProps === propsWithoutFli && !hasOtherProps) continue
+        const supportsIndent = supportsParagraphFirstLineIndent(this.blockFlavour(id))
+        if (!supportsIndent && !hasOtherProps) continue
+        let nextProps: Partial<IEditableBlockProps> = supportsIndent ? indentProps : propsWithoutIndent
+        if (supportsIndent && nextProps !== props) {
+          const currentProps = this.blockProps(id)
+          if (!hasFli && nextProps['fli'] === null && currentProps['fli'] == null) {
+            const {fli: _omitFli, ...clean} = nextProps
+            nextProps = clean
+          }
+          if (!hasHi && nextProps['hi'] === null && currentProps['hi'] == null) {
+            const {hi: _omitHi, ...clean} = nextProps
+            nextProps = clean
+          }
+        }
         this.updateBlockPropsById(id, nextProps)
       }
     })

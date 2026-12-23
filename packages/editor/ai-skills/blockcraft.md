@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-22 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-23 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 ## 文档级媒体上传架构 `DocUploadManager`（未发布）
 
@@ -2114,9 +2114,9 @@ HTML/Markdown 使用输出编号表达结果，不承诺保留动态接续意图
 
 `applyDocumentStructurePlan(doc, plan)` 属于 Document 域，接收目标树、保留子树映射和 root 补丁。通过 `DocConfig.authorizeStructureTransform` 显式授权；详见 `blockcraft-app.md` 与 `blockcraft-data.md`。模板字段名称和匹配规则由宿主管理，内核不解释模板名称。
 
-## 首行缩进
+## 首行缩进与悬挂缩进
 
-非列表富文本段落使用 `props.fli?: number | null` 保存首行缩进字符数（0–20，1 字符 = 1em）；缺省、null、0 均不缩进。它与 `depth` 的整段／列表层级缩进独立，不插入空格或 Tab；`bullet`、`ordered`、`todo` 列表块与纯文本块不参与首行缩进（通过 `supportsParagraphFirstLineIndent(flavour)` 判定），仅使用 `depth` 控制层级缩进。固定工具栏的“段落设置”提供特殊格式及缩进量。详见 `blockcraft-block.md`。
+非列表富文本段落使用互斥的 `props.fli?: number | null`（首行缩进）与 `props.hi?: number | null`（悬挂缩进）保存特殊缩进字符数（0–20，1 字符 = 1em）；缺省、null、0 均不缩进（若快照同时携带正值则由 `resolveParagraphSpecialIndent()` 以 `hi` 优先收敛）。两者与 `depth` 的整段／列表层级缩进独立，不插入空格或 Tab；`bullet`、`ordered`、`todo` 列表块与纯文本块不参与特殊缩进（统一通过 `supportsParagraphFirstLineIndent(flavour)` 判定），仅使用 `depth` 控制层级缩进。固定工具栏与右键菜单的“段落设置”在“特殊格式”中提供“无 / 首行缩进 / 悬挂缩进”及缩进量。详见 `blockcraft-block.md` 与 `blockcraft-adapter.md`。
 
 
-段落设置提供对齐、首行缩进、行距、段前／段后间距和装饰线，不提供文字方向。段落 `dir` 属性及其规范化函数已移除，旧数据不再投影方向；对象的横排／竖排 `textDirection` 保持独立。
+段落设置提供对齐、首行缩进／悬挂缩进、行距、段前／段后间距和装饰线，不提供文字方向。段落 `dir` 属性及其规范化函数已移除，旧数据不再投影方向；对象的横排／竖排 `textDirection` 保持独立。

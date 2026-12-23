@@ -58,6 +58,8 @@ export interface ParagraphSettingsDialogData {
   paragraph: {
     /** null means none; undefined means mixed. */
     fli?: number | null;
+    /** null means none; undefined means mixed. Mutually exclusive with `fli`. */
+    hi?: number | null;
     lh: number | null | undefined;
     psb: number | null | undefined;
     psa: number | null | undefined;
@@ -67,6 +69,7 @@ export interface ParagraphSettingsDialogData {
 export interface ParagraphSettingsDialogResult {
   patch: {
     fli?: number | null;
+    hi?: number | null;
     decoration?: ParagraphDecoration | null;
     textAlign?: IBlockProps["textAlign"] | null;
     lh?: number | null;

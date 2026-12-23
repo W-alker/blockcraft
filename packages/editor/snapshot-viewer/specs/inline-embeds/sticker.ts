@@ -1,4 +1,7 @@
-import type {EmbedConverter} from '@ccc/blockcraft/framework/block-std/primitives'
+import {
+  registerEmbedViewUpdater,
+  type EmbedConverter,
+} from '@ccc/blockcraft/framework/block-std/primitives'
 import type {DeltaInsertEmbed} from '@ccc/blockcraft/framework/model'
 import {createStickerProps, type StickerBlockProps} from '../sticker/sticker-props'
 import {getStickerPreset, renderStickerDataUrl} from '../sticker/presets'
@@ -10,6 +13,7 @@ import {
   readInlineObjectLayout,
   readInlineObjectWrapFromShell,
   serializeInlineObjectPayload,
+  syncInlineObjectShellLayout,
   type InlineObjectWrapOptions,
 } from '../inline-object/inline-object'
 
@@ -81,34 +85,49 @@ const findShell = (element: HTMLElement): HTMLElement =>
       ?? element.querySelector<HTMLElement>('.bc-inline-object-shell[data-bc-inline-object="sticker"]')
       ?? element
 
-export const createInlineStickerEmbedConverter = (): EmbedConverter => ({
-  toView: delta => {
-    const data = readInlineStickerDelta(delta)
-    const {shell, frame} = createInlineObjectShell('sticker', data)
-    shell.classList.add('bc-inline-sticker-shell')
-    frame.classList.add('bc-inline-sticker-frame')
-    frame.dataset['bcInlineObjectPayload'] = String(delta.insert[INLINE_STICKER_EMBED_KEY] ?? '')
+export const createInlineStickerEmbedConverter = (): EmbedConverter =>
+  registerEmbedViewUpdater({
+    toView: delta => {
+      const data = readInlineStickerDelta(delta)
+      const {shell, frame} = createInlineObjectShell('sticker', data)
+      shell.classList.add('bc-inline-sticker-shell')
+      frame.classList.add('bc-inline-sticker-frame')
+      frame.dataset['bcInlineObjectPayload'] = String(delta.insert[INLINE_STICKER_EMBED_KEY] ?? '')
+      frame.style.position = 'relative'
+      if (data.props.rotation) frame.style.transform = `rotate(${data.props.rotation}deg)`
+      const image = document.createElement('img')
+      image.src = renderStickerDataUrl(data.props.presetId, data.props.presetVersion, data.props.colors) ?? ''
+      image.alt = '贴纸'
+      image.draggable = false
+      image.setAttribute('contenteditable', 'false')
+      image.style.width = '100%'
+      image.style.height = '100%'
+      image.style.display = 'block'
+      frame.append(image)
+      return shell
+    },
+    toDelta: element => {
+      const shell = findShell(element)
+      const frame = shell.querySelector<HTMLElement>('.bc-inline-sticker-frame')
+      const props = readProps(frame?.dataset['bcInlineObjectPayload'])
+      const width = Number.parseFloat(frame?.style.width ?? '')
+      const height = Number.parseFloat(frame?.style.height ?? '')
+      return createInlineStickerDelta(props, {width, height}, readInlineObjectWrapFromShell(shell))
+    },
+  }, (element, nextDelta, prevDelta) => {
+    if (!element.matches('.bc-inline-object-shell[data-bc-inline-object="sticker"]')) return false
+    const nextPayload = nextDelta.insert[INLINE_STICKER_EMBED_KEY]
+    if (typeof nextPayload !== 'string' || nextPayload !== prevDelta.insert[INLINE_STICKER_EMBED_KEY]) {
+      return false
+    }
+    const frame = element.querySelector<HTMLElement>('.bc-inline-sticker-frame')
+    if (!frame || !frame.querySelector('img')) return false
+    const data = readInlineStickerDelta(nextDelta)
+    syncInlineObjectShellLayout(element, frame, data)
     frame.style.position = 'relative'
     if (data.props.rotation) frame.style.transform = `rotate(${data.props.rotation}deg)`
-    const image = document.createElement('img')
-    image.src = renderStickerDataUrl(data.props.presetId, data.props.presetVersion, data.props.colors) ?? ''
-    image.alt = '贴纸'
-    image.draggable = false
-    image.setAttribute('contenteditable', 'false')
-    image.style.width = '100%'
-    image.style.height = '100%'
-    image.style.display = 'block'
-    frame.append(image)
-    return shell
-  },
-  toDelta: element => {
-    const shell = findShell(element)
-    const frame = shell.querySelector<HTMLElement>('.bc-inline-sticker-frame')
-    const props = readProps(frame?.dataset['bcInlineObjectPayload'])
-    const width = Number.parseFloat(frame?.style.width ?? '')
-    const height = Number.parseFloat(frame?.style.height ?? '')
-    return createInlineStickerDelta(props, {width, height}, readInlineObjectWrapFromShell(shell))
-  },
-})
+    else frame.style.removeProperty('transform')
+    return true
+  })
 
 export const inlineStickerEmbedConverter = createInlineStickerEmbedConverter()

@@ -1,4 +1,4 @@
-import { createInlineTypographyPatch, compactObjectTextFontFamily, resolveObjectTextFontFamily, INLINE_FONT_SCALE_PRESETS, INLINE_LETTER_SPACING_PRESETS, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, normalizeTypographyLineHeight, paragraphPointsToPixels, resolveTypographyFontFamily, resolveEditableBlockFontScale, } from "./index";
+import { createInlineTypographyPatch, compactObjectTextFontFamily, resolveObjectTextFontFamily, INLINE_FONT_SCALE_PRESETS, INLINE_LETTER_SPACING_PRESETS, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, normalizeParagraphHangingIndent, resolveParagraphSpecialIndent, projectParagraphSpecialIndent, supportsParagraphFirstLineIndent, normalizeTypographyLineHeight, paragraphPointsToPixels, resolveTypographyFontFamily, resolveEditableBlockFontScale, } from "./index";
 
 describe("compact typography contract", () => {
     it("resolves short font ids to trusted portable stacks", () => {
@@ -70,9 +70,27 @@ describe("compact typography contract", () => {
         expect(normalizeParagraphSpacing(241)).toBeNull();
         expect(normalizeParagraphFirstLineIndent('2.5')).toBe(2.5);
         expect(normalizeParagraphFirstLineIndent(0)).toBe(0);
+        expect(normalizeParagraphHangingIndent('2.5')).toBe(2.5);
+        expect(normalizeParagraphHangingIndent(0)).toBe(0);
         for (const invalid of [-1, 21, Infinity, NaN, '2em', null, '']) {
             expect(normalizeParagraphFirstLineIndent(invalid)).toBeNull();
+            expect(normalizeParagraphHangingIndent(invalid)).toBeNull();
         }
+        expect(resolveParagraphSpecialIndent({ fli: 2 }, 'paragraph')).toEqual({ mode: 'first-line', amount: 2 });
+        expect(resolveParagraphSpecialIndent({ hi: 2.5 }, 'paragraph')).toEqual({ mode: 'hanging', amount: 2.5 });
+        expect(resolveParagraphSpecialIndent({ fli: 2, hi: 3 }, 'paragraph')).toEqual({ mode: 'hanging', amount: 3 });
+        expect(resolveParagraphSpecialIndent({ hi: 2 }, 'bullet')).toEqual({ mode: 'none', amount: 0 });
+        const target = document.createElement('span');
+        projectParagraphSpecialIndent(target, { hi: 2 }, 'paragraph');
+        expect(target.style.textIndent).toBe('-2em');
+        expect(target.style.getPropertyValue('--bc-hanging-indent')).toBe('2em');
+        expect(target.hasAttribute('data-bc-hanging-indent')).toBe(true);
+        projectParagraphSpecialIndent(target, { fli: 1.5 }, 'paragraph');
+        expect(target.style.textIndent).toBe('1.5em');
+        expect(target.style.getPropertyValue('--bc-hanging-indent')).toBe('');
+        expect(target.hasAttribute('data-bc-hanging-indent')).toBe(false);
+        projectParagraphSpecialIndent(target, {}, 'paragraph');
+        expect(target.style.textIndent).toBe('');
         for (const supported of ['paragraph', 'blockquote', 'caption', 'shape-text']) {
             expect(supportsParagraphFirstLineIndent(supported)).toBe(true);
         }

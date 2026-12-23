@@ -156,7 +156,7 @@ export const listBlockAdapterMatcher: BlockHtmlAdapterMatcher = {
           type: 'element',
           tagName: 'li',
           properties: {
-            ...editableTypographyToHtmlProperties({...o.node.props, fli: null}),
+            ...editableTypographyToHtmlProperties({...o.node.props, fli: null, hi: null}),
           },
           children: liChildren,
         },

@@ -81,6 +81,18 @@
   }
 }
 
+// 悬挂缩进段落内的左环绕对象贴齐段落起始外沿（抵消容器的 padding-inline-start），
+// 保持右侧避让间距与图片下方折行的悬挂缩进。
+[data-blockcraft-root="true"]
+  [data-bc-hanging-indent]
+  :is(
+    .bc-inline-image-shell[data-bc-inline-image-layout="wrap"],
+    .bc-inline-object-shell[data-bc-inline-float-layout="wrap"],
+    [data-bc-inline-float]
+  )[data-bc-inline-image-resolved-text-side="right"] {
+  margin-inline-start: calc(-1 * var(--bc-hanging-indent, 0px)) !important;
+}
+
 [data-blockcraft-root="true"]
   .bc-inline-object-shell--selected > .bc-inline-object-frame {
   outline: 2px solid var(--bc-active-color);

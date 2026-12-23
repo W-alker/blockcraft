@@ -1,4 +1,4 @@
-import {normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, paragraphAlignmentStyles} from '@ccc/blockcraft/framework/block-std/typography';
+import {projectParagraphSpecialIndent, paragraphAlignmentStyles} from '@ccc/blockcraft/framework/block-std/typography';
 import type {BlockSnapshot, InlineModel} from "@ccc/blockcraft/framework/model";
 import {SnapshotRenderContext} from "../types";
 import {projectAlwaysPlaceholder} from "./always-placeholder";
@@ -20,10 +20,7 @@ export function createEditableContainer(
   content.classList.add("edit-container")
   if (!['code', 'mermaid-textarea', 'word-art'].includes(snapshot.flavour)) {
     Object.assign(content.style, paragraphAlignmentStyles(snapshot.props.textAlign))
-    const indent = supportsParagraphFirstLineIndent(snapshot.flavour)
-      ? normalizeParagraphFirstLineIndent(snapshot.props['fli'])
-      : null
-    if (indent !== null && indent > 0) content.style.textIndent = `${indent}em`
+    projectParagraphSpecialIndent(content, snapshot.props, snapshot.flavour)
     if (options.host && (snapshot.props.textAlign === 'justify' || snapshot.props.textAlign === 'distributed')) {
       options.host.dataset['bcTextAlign'] = snapshot.props.textAlign
     }

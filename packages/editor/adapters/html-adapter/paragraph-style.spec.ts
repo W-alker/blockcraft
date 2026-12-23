@@ -23,15 +23,25 @@ describe('段落标记格式序列化', () => {
             properties: { dataBcTextDefaults: '{broken', dataBcNextStyle: 'invalid' } })).toEqual({});
     });
 
-    it('识别外部字符缩进，忽略悬挂、无效单位与代码块/列表项缩进', () => {
+    it('识别外部字符首行缩进与悬挂缩进，忽略无配对负缩进、无效单位与代码块/列表项缩进', () => {
         const element = (style: string, tagName = 'p') => ({ type: 'element' as const, tagName, children: [], properties: { style } });
         expect(editableTypographyFromHtml(element('text-indent:2.5em')).fli).toBe(2.5);
         expect(editableTypographyFromHtml(element('mso-char-indent-count:2; text-indent:21pt')).fli).toBe(2);
+        expect(editableTypographyFromHtml(element('mso-char-indent-count:-2; margin-left:21pt; text-indent:-21pt'))).toEqual({ hi: 2 });
+        expect(editableTypographyFromHtml(element('padding-inline-start:2.5em; text-indent:-2.5em'))).toEqual({ hi: 2.5 });
+        expect(editableTypographyFromHtml(element('margin-left:2em; text-indent:-2em'))).toEqual({ hi: 2 });
+        expect(editableTypographyFromHtml(element('text-indent:2em hanging'))).toEqual({ hi: 2 });
+        expect(editableTypographyFromHtml(element('margin-left:21pt; text-indent:-21pt'))).toEqual({ hi: 2 });
+        expect(editableTypographyFromHtml(element('margin-left:36pt; text-indent:-36pt'))).toEqual({ hi: 3 });
+        expect(editableTypographyFromHtml(element('padding-left:32px; text-indent:-32px'))).toEqual({ hi: 2 });
         for (const style of ['text-indent:-2em', 'text-indent:2ch', 'text-indent:var(--x)', 'text-indent:999em']) {
             expect(editableTypographyFromHtml(element(style)).fli).toBeUndefined();
+            expect(editableTypographyFromHtml(element(style)).hi).toBeUndefined();
         }
         expect(editableTypographyFromHtml(element('text-indent:2em', 'pre')).fli).toBeUndefined();
         expect(editableTypographyFromHtml(element('text-indent:2em', 'li')).fli).toBeUndefined();
+        expect(editableTypographyFromHtml(element('padding-inline-start:2em; text-indent:-2em', 'pre')).hi).toBeUndefined();
+        expect(editableTypographyFromHtml(element('padding-inline-start:2em; text-indent:-2em', 'li')).hi).toBeUndefined();
     });
 
     const indentExcludedFlavours = new Set(['bullet', 'ordered', 'todo', 'code']);
@@ -69,6 +79,38 @@ describe('段落标记格式序列化', () => {
             expect(block.props['depth']).toBe(2);
             expect(block.props['fli']).toBe(indentExcludedFlavours.has(flavour) ? undefined : 2.5);
             expect(JSON.stringify(snapshot)).toBe(before);
+        });
+
+        it(`保留 ${flavour}/${tag} 的层级与内容，仅支持特殊缩进的块往返悬挂缩进 hi`, async () => {
+            const adapter = new HtmlAdapter({} as any, new Map(), BUNDLED_ADAPTER_REGISTRY);
+            const snapshot: IBlockSnapshot = { ...source, children: [{
+                        id: 'hanging', flavour, nodeType: BlockNodeType.editable,
+                        props: { depth: 1, hi: 2, ...extra }, meta: {}, children: [{ insert: '悬挂缩进内容' }],
+                    }] };
+            const html = await adapter.toHtml(snapshot);
+            const host = document.createElement('div');
+            host.innerHTML = html;
+            document.body.appendChild(host);
+            try {
+                const element = host.querySelector(tag)!;
+                if (indentExcludedFlavours.has(flavour)) {
+                    expect(element.getAttribute('data-bc-hi')).toBeNull();
+                    expect(element.getAttribute('style') ?? '').not.toContain('text-indent');
+                }
+                else {
+                    expect(element.getAttribute('data-bc-hi')).toBe('2');
+                    expect(element.getAttribute('style') ?? '').toContain('padding-inline-start: 2em');
+                    expect(element.getAttribute('style') ?? '').toContain('text-indent: -2em');
+                }
+            }
+            finally {
+                host.remove();
+            }
+            const restored = await adapter.toBlockSnapshot(html);
+            const block = restored.children[0] as IBlockSnapshot;
+            expect(block.props['depth']).toBe(1);
+            expect(block.props['hi']).toBe(indentExcludedFlavours.has(flavour) ? undefined : 2);
+            expect(block.props['fli']).toBeUndefined();
         });
     }
 

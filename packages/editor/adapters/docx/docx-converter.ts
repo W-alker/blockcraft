@@ -958,8 +958,12 @@ export class DocxDocumentConverter {
     } else if (inTextBox) {
       props['psa'] = 2;
     }
-    if (paraStyle.firstLineIndentChars !== undefined && !paraStyle.numId) {
-      props['fli'] = paraStyle.firstLineIndentChars;
+    if (!paraStyle.numId) {
+      if (paraStyle.hangingIndentChars !== undefined && paraStyle.hangingIndentChars > 0) {
+        props['hi'] = paraStyle.hangingIndentChars;
+      } else if (paraStyle.firstLineIndentChars !== undefined && paraStyle.firstLineIndentChars > 0) {
+        props['fli'] = paraStyle.firstLineIndentChars;
+      }
     }
     if (paraStyle.backColor) props['backColor'] = paraStyle.backColor;
     if (paraStyle.borderColor && !paraStyle.hasBottomDividerBorder && !paraStyle.hasLeftBorder) {
@@ -1037,11 +1041,15 @@ export class DocxDocumentConverter {
       return createParagraphBlockSnapshot(cleanDeltas, props);
     }
 
-    // 6. Standard paragraph (map explicit non-list left indent into depth 0..6)
+    // 6. Standard paragraph (map explicit non-list left indent into depth 0..6, deducting hanging indent)
     this.stats.paragraphs++;
     const extra: Record<string, unknown> = {};
-    if (!inCell && paraStyle.leftIndentTwips && paraStyle.leftIndentTwips >= 360) {
-      extra['depth'] = Math.min(6, Math.round(paraStyle.leftIndentTwips / 480));
+    const netLeftIndentTwips = Math.max(
+      0,
+      (paraStyle.leftIndentTwips ?? 0) - (paraStyle.hangingIndentTwips ?? 0),
+    );
+    if (!inCell && netLeftIndentTwips >= 360) {
+      extra['depth'] = Math.min(6, Math.round(netLeftIndentTwips / 480));
     }
     return createParagraphBlockSnapshot(cleanDeltas, this.buildEditableProps(paraStyle, extra, inTextBox));
   }

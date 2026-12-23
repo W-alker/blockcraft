@@ -848,6 +848,83 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
         h.destroy();
     });
 
+    for (const tc of [
+        {
+            name: 'clamps wrap-right resize to content width in a hanging-indent paragraph',
+            side: 'left' as const,
+            x: 1,
+            frameLeft: 480,
+            handle: 'left',
+            downX: 480,
+            upX: 80,
+            pointerId: 91,
+            expectedWidth: 468,
+            expectedHeight: 234,
+        },
+        {
+            name: 'lets wrap-left resize span hanging indent in a hanging-indent paragraph',
+            side: 'right' as const,
+            x: 0,
+            frameLeft: 100,
+            handle: 'right',
+            downX: 220,
+            upX: 650,
+            pointerId: 92,
+            expectedWidth: 500,
+            expectedHeight: 250,
+        },
+    ]) {
+        it(tc.name, () => {
+            const h = makeHarness(false, true);
+            h.paragraphHost.style.boxSizing = 'border-box';
+            h.paragraphHost.style.width = '500px';
+            h.paragraphHost.style.fontSize = '16px';
+            h.paragraphHost.style.paddingLeft = '32px';
+            h.paragraphHost.setAttribute('data-bc-hanging-indent', '2');
+            h.paragraphHost.style.setProperty('--bc-hanging-indent', '2em');
+            if (tc.side === 'left') {
+                h.paragraphBlock.textDeltas.mockReturnValue([
+                    { insert: '前' },
+                    {
+                        insert: { image: 'https://cdn.example.com/a.png' },
+                        attributes: { width: 120, height: 60, wrap: true, side: 'left', x: 1, gap: 12 },
+                    },
+                    { insert: '后' },
+                ]);
+            }
+            setRect(h.frame, {
+                left: tc.frameLeft,
+                top: 90,
+                right: tc.frameLeft + 120,
+                bottom: 150,
+                width: 120,
+                height: 60,
+            });
+            h.plugin.init();
+            try {
+                h.image.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+                const bar = h.shell.querySelector<HTMLElement>(`.inline-image-resizer__bar--${tc.handle}`)!;
+                bar.dispatchEvent(new PointerEvent('pointerdown', {
+                    bubbles: true, button: 0, clientX: tc.downX, isPrimary: true, pointerId: tc.pointerId,
+                }));
+                window.dispatchEvent(new PointerEvent('pointerup', {
+                    clientX: tc.upX, isPrimary: true, pointerId: tc.pointerId,
+                }));
+                expect(h.paragraphBlock.formatText).toHaveBeenCalledWith(1, 1, {
+                    width: tc.expectedWidth,
+                    height: tc.expectedHeight,
+                    wrap: true,
+                    side: tc.side,
+                    x: tc.x,
+                    gap: 12,
+                });
+            }
+            finally {
+                h.destroy();
+            }
+        });
+    }
+
     it('preserves the wrapped side when resizing from the left handle', () => {
         const h = makeHarness(false, true);
         h.plugin.init();

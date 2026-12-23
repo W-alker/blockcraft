@@ -306,4 +306,38 @@ describe('inline float layout', () => {
         expect(rightShell.style.marginLeft).toBe('12px');
         expect(rightFrame.style.left).toBe('0px');
     });
+
+    it('clamps oversized left floats to full outer width and right floats to hanging content width', () => {
+        const owner = document.createElement('div');
+        owner.style.cssText = 'width:400px;box-sizing:border-box;font-size:16px;padding-inline-start:32px;--bc-hanging-indent:2em';
+        owner.setAttribute('data-bc-hanging-indent', '');
+        document.body.appendChild(owner);
+
+        const makeShell = (side: 'left' | 'right') => {
+            const shell = document.createElement('span');
+            const frame = document.createElement('span');
+            frame.className = 'bc-inline-image-frame';
+            shell.dataset['bcInlineFloat'] = 'true';
+            shell.dataset['bcInlineImageLayout'] = 'wrap';
+            shell.dataset['bcInlineImageWrapSide'] = side;
+            shell.dataset['bcInlineImageWidth'] = '600';
+            shell.dataset['bcInlineImageHeight'] = '300';
+            shell.appendChild(frame);
+            owner.appendChild(shell);
+            return shell;
+        };
+
+        const leftShell = makeShell('right');
+        const rightShell = makeShell('left');
+        const controller = new InlineFloatLayoutController(owner);
+        try {
+            controller.sync();
+            expect(leftShell.style.width).toBe('400px');
+            expect(rightShell.style.width).toBe('368px');
+        }
+        finally {
+            controller.destroy();
+            owner.remove();
+        }
+    });
 });

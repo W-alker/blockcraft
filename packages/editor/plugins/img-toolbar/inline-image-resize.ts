@@ -33,6 +33,10 @@ export interface InlineImageResizeSessionOptions {
   side: InlineImageResizeSide;
   frame: HTMLElement;
   bounds: HTMLElement;
+  boundsRect?: {
+    left: number;
+    right: number;
+  };
   minWidth?: number;
   aspectRatio?: number;
   acquireLayoutFreeze: () => () => void;
@@ -110,12 +114,22 @@ export class InlineImageResizeSession {
     }
 
     const frameRect = _options.frame.getBoundingClientRect();
-    const boundsRect = _options.bounds.getBoundingClientRect();
+    const rawBoundsRect = _options.bounds.getBoundingClientRect();
+    const boundsRect = _options.boundsRect
+      ? new DOMRect(
+          _options.boundsRect.left,
+          rawBoundsRect.top,
+          _options.boundsRect.right - _options.boundsRect.left,
+          rawBoundsRect.height,
+        )
+      : rawBoundsRect;
     if (
       !Number.isFinite(frameRect.width) ||
       !Number.isFinite(frameRect.height) ||
       frameRect.width <= 0 ||
       frameRect.height <= 0 ||
+      !Number.isFinite(boundsRect.left) ||
+      !Number.isFinite(boundsRect.right) ||
       boundsRect.right <= boundsRect.left
     ) {
       throw new Error('Inline image resize geometry is invalid');

@@ -12,5 +12,31 @@ export type EmbedConverter = {
   onDestroy?: (element: HTMLElement, delta: DeltaInsertEmbed) => void
 }
 
+export type UpdateEmbedView = (
+  element: HTMLElement,
+  delta: DeltaInsertEmbed,
+  prevDelta: DeltaInsertEmbed,
+) => boolean
+
+const embedViewUpdaters = new WeakMap<EmbedConverter, UpdateEmbedView>()
+
+export function registerEmbedViewUpdater<T extends EmbedConverter>(
+  converter: T,
+  updater: UpdateEmbedView,
+): T {
+  embedViewUpdaters.set(converter, updater)
+  return converter
+}
+
+export function tryUpdateEmbedView(
+  converter: EmbedConverter | null | undefined,
+  element: HTMLElement,
+  delta: DeltaInsertEmbed,
+  prevDelta: DeltaInsertEmbed,
+): boolean {
+  const updater = converter ? embedViewUpdaters.get(converter) : undefined
+  return updater ? updater(element, delta, prevDelta) : false
+}
+
 export const IFRAME_SANDBOX_FLAGS =
   'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-storage-access-by-user-activation'

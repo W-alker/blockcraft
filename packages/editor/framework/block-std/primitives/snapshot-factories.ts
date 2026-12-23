@@ -12,6 +12,7 @@ import {
   normalizeFontSizePixels,
   normalizeParagraphFirstLineIndent,
   normalizeParagraphFontScale,
+  normalizeParagraphHangingIndent,
   normalizeParagraphNextStyle,
   normalizeParagraphSpacing,
   normalizeParagraphTextDefaults,
@@ -91,11 +92,31 @@ export function createEditableBlockSnapshot(
     ['lh', normalizeTypographyLineHeight],
     ['psb', normalizeParagraphSpacing],
     ['psa', normalizeParagraphSpacing],
-    ['fli', normalizeParagraphFirstLineIndent],
   ] as const) {
-    if (key === 'fli' && !supportsParagraphFirstLineIndent(flavour)) continue
     const value = normalize(inputProps?.[key])
     if (value !== null) _props[key] = value
+  }
+  if (!supportsParagraphFirstLineIndent(flavour)) {
+    delete _props['fli']
+    delete _props['hi']
+  } else {
+    for (const [key, normalize] of [
+      ['fli', normalizeParagraphFirstLineIndent],
+      ['hi', normalizeParagraphHangingIndent],
+    ] as const) {
+      if (!inputProps || !Object.prototype.hasOwnProperty.call(inputProps, key)) continue
+      const normalized = normalize(inputProps[key])
+      if (normalized !== null) _props[key] = normalized
+      else if (inputProps[key] === null) delete _props[key]
+    }
+    const hi = normalizeParagraphHangingIndent(_props['hi'])
+    const fli = normalizeParagraphFirstLineIndent(_props['fli'])
+    if (hi !== null && hi > 0 && fli !== null && fli > 0) {
+      const inputSetsOnlyFli =
+        (normalizeParagraphFirstLineIndent(inputProps?.['fli']) ?? 0) > 0
+        && !((normalizeParagraphHangingIndent(inputProps?.['hi']) ?? 0) > 0)
+      delete _props[inputSetsOnlyFli ? 'hi' : 'fli']
+    }
   }
   if (inputProps?.['textDefaults'] !== undefined) {
     const defaults = normalizeParagraphTextDefaults(inputProps['textDefaults'])

@@ -1,6 +1,6 @@
 import {BlotType, IBlot, IScrollBlot} from "./blot";
 import {TextBlot} from "./text-blot";
-import {EmbedBlot} from "./embed-blot";
+import {EmbedBlot, embedDeltaReuseKey} from "./embed-blot";
 import {BreakBlot} from "./break-blot";
 import {CursorBlot} from "./cursor-blot";
 import {DeltaInsert, DeltaInsertEmbed, DeltaOperation, IInlineNodeAttrs, InlineModel} from "../../types";
@@ -190,25 +190,30 @@ export class ScrollBlot implements IScrollBlot {
 
   private _build(deltas: InlineModel) {
     this._invalidateIndex()
-    this.detachAll()
-    const leadingGap = createZeroSpace()
-    this._leadingGap = leadingGap
-    this._leadingGapText = leadingGap.textContent
-    const endBreak = new BreakBlot()
-    endBreak.parent = this
+    const reusableEmbeds = new Map<string, EmbedBlot[]>()
+    this._detachAll(reusableEmbeds)
+    try {
+      const leadingGap = createZeroSpace()
+      this._leadingGap = leadingGap
+      this._leadingGapText = leadingGap.textContent
+      const endBreak = new BreakBlot()
+      endBreak.parent = this
 
-    const nodes: Node[] = [leadingGap]
-    for (const delta of deltas) {
-      const blot = this._createLeafBlot(delta)
-      blot.parent = this
-      this._children.push(blot)
-      nodes.push(blot.domNode)
+      const nodes: Node[] = [leadingGap]
+      for (const delta of deltas) {
+        const blot = this._takeReusableEmbedBlot(reusableEmbeds, delta) ?? this._createLeafBlot(delta)
+        blot.parent = this
+        this._children.push(blot)
+        nodes.push(blot.domNode)
+      }
+      this._children.push(endBreak)
+      nodes.push(endBreak.domNode)
+
+      if (this._lineDom) this._syncLogicalLines()
+      else this.domNode.replaceChildren(...nodes)
+    } finally {
+      this._disposeEmbedPool(reusableEmbeds)
     }
-    this._children.push(endBreak)
-    nodes.push(endBreak.domNode)
-
-    if (this._lineDom) this._syncLogicalLines()
-    else this.domNode.replaceChildren(...nodes)
   }
 
   /**
@@ -228,6 +233,12 @@ export class ScrollBlot implements IScrollBlot {
 
   private _applyDeltaToChildren(ops: DeltaOperation[], children: IBlot[]) {
     let cursor = 0  // model offset cursor
+    const canReuseDeletedEmbeds =
+      ops.some(op => op.delete != null && op.delete > 0) &&
+      ops.some(op => op.insert != null && typeof op.insert === 'object')
+    const reusableEmbeds = canReuseDeletedEmbeds
+      ? this._extractDoomedEmbedsForDelta(ops, children)
+      : null
 
     const getLeafAtCursor = (): { leaf: TextBlot | EmbedBlot; localOffset: number; leafIndex: number } | null => {
       const leaves = this._filterLeaves(children)
@@ -246,48 +257,63 @@ export class ScrollBlot implements IScrollBlot {
       return null
     }
 
-    for (const op of ops) {
-      if (op.retain != null) {
-        if (op.attributes) {
-          this._formatRange(cursor, op.retain, op.attributes, children)
-        }
-        cursor += op.retain
-        continue
-      }
-
-      if (op.delete != null) {
-        this._deleteRange(cursor, op.delete, children)
-        continue
-      }
-
-      if (op.insert != null) {
-        // Optimization: for text inserts, reuse existing TextBlot with matching attrs
-        if (typeof op.insert === 'string') {
-          const info = getLeafAtCursor()
-          if (info && info.leaf instanceof TextBlot && this._attrsMatch(info.leaf.attrs, op.attributes)) {
-            info.leaf.insertAt(info.localOffset, op.insert)
-            cursor += op.insert.length
-            continue
+    try {
+      for (const op of ops) {
+        if (op.retain != null) {
+          if (op.attributes) {
+            this._formatRange(cursor, op.retain, op.attributes, children)
           }
-          // At boundary, check previous leaf
-          if (info && info.localOffset === 0 && info.leafIndex > 0) {
-            const prevLeaf = this._filterLeaves(children)[info.leafIndex - 1]
-            if (prevLeaf instanceof TextBlot && this._attrsMatch(prevLeaf.attrs, op.attributes)) {
-              prevLeaf.insertAt(prevLeaf.length, op.insert)
+          cursor += op.retain
+          continue
+        }
+
+        if (op.delete != null) {
+          this._deleteRange(cursor, op.delete, children)
+          continue
+        }
+
+        if (op.insert != null) {
+          // Optimization: for text inserts, reuse existing TextBlot with matching attrs
+          if (typeof op.insert === 'string') {
+            const info = getLeafAtCursor()
+            if (
+              info &&
+              info.leaf instanceof TextBlot &&
+              !(info.leaf as TextBlot & {_doomedPlaceholder?: boolean})._doomedPlaceholder &&
+              this._attrsMatch(info.leaf.attrs, op.attributes)
+            ) {
+              info.leaf.insertAt(info.localOffset, op.insert)
               cursor += op.insert.length
               continue
             }
+            // At boundary, check previous leaf
+            if (info && info.localOffset === 0 && info.leafIndex > 0) {
+              const prevLeaf = this._filterLeaves(children)[info.leafIndex - 1]
+              if (
+                prevLeaf instanceof TextBlot &&
+                !(prevLeaf as TextBlot & {_doomedPlaceholder?: boolean})._doomedPlaceholder &&
+                this._attrsMatch(prevLeaf.attrs, op.attributes)
+              ) {
+                prevLeaf.insertAt(prevLeaf.length, op.insert)
+                cursor += op.insert.length
+                continue
+              }
+            }
           }
+          // Fallback: reuse moved embed blot when possible, otherwise create a new leaf blot
+          const delta: DeltaInsert = {insert: op.insert, attributes: op.attributes} as DeltaInsert
+          const blot =
+            (reusableEmbeds ? this._takeReusableEmbedBlot(reusableEmbeds, delta) : null) ??
+            this._createLeafBlot(delta)
+          this._insertBlotAt(cursor, blot, children)
+          cursor += blot.length
         }
-        // Fallback: create new blot (embeds, mismatched attrs, or empty container)
-        const delta: DeltaInsert = {insert: op.insert, attributes: op.attributes} as DeltaInsert
-        const blot = this._createLeafBlot(delta)
-        this._insertBlotAt(cursor, blot, children)
-        cursor += blot.length
       }
-    }
 
-    this._cleanupEmptyLeaves(children)
+      this._cleanupEmptyLeaves(children)
+    } finally {
+      if (reusableEmbeds) this._disposeEmbedPool(reusableEmbeds)
+    }
   }
 
   /**
@@ -339,7 +365,7 @@ export class ScrollBlot implements IScrollBlot {
     this._withControlledMutation(() => this._detachAll(), false)
   }
 
-  private _detachAll() {
+  private _detachAll(reusablePool?: Map<string, EmbedBlot[]>) {
     this._lineObserver?.disconnect()
     this._lineIndex = undefined
     this._textRecovery = undefined
@@ -352,9 +378,93 @@ export class ScrollBlot implements IScrollBlot {
     this._lineDom?.clear()
     this._invalidateIndex()
     for (const child of children) {
-      child.detach()
+      const key = reusablePool && child instanceof EmbedBlot ? child.reuseKey : null
+      if (reusablePool && key !== null) {
+        child.parent = null
+        this._pushReusableEmbed(reusablePool, key, child as EmbedBlot)
+      } else {
+        child.detach()
+      }
     }
     this.domNode.replaceChildren()
+  }
+
+  private _pushReusableEmbed(pool: Map<string, EmbedBlot[]>, key: string, blot: EmbedBlot): void {
+    let bucket = pool.get(key)
+    if (!bucket) {
+      bucket = []
+      pool.set(key, bucket)
+    }
+    bucket.push(blot)
+  }
+
+  private _takeReusableEmbedBlot(
+    pool: Map<string, EmbedBlot[]>,
+    delta: DeltaInsert,
+  ): EmbedBlot | null {
+    if (typeof delta.insert === 'string') return null
+    const embedDelta = delta as DeltaInsertEmbed
+    const bucketKey = embedDeltaReuseKey(embedDelta)
+    const bucket = bucketKey ? pool.get(bucketKey) : undefined
+    if (!bucket?.length) return null
+    while (bucket.length > 0) {
+      const candidate = bucket.shift()!
+      if (candidate.tryReuse(embedDelta)) return candidate
+      candidate.detach()
+    }
+    return null
+  }
+
+  private _extractDoomedEmbedsForDelta(
+    ops: readonly DeltaOperation[],
+    children: IBlot[],
+  ): Map<string, EmbedBlot[]> | null {
+    const deletedIntervals: Array<[number, number]> = []
+    let oldPos = 0
+    for (const op of ops) {
+      if (op.retain != null) {
+        oldPos += op.retain
+      } else if (op.delete != null && op.delete > 0) {
+        deletedIntervals.push([oldPos, oldPos + op.delete])
+        oldPos += op.delete
+      }
+    }
+    if (!deletedIntervals.length) return null
+
+    const pool = new Map<string, EmbedBlot[]>()
+    const leaves = this._filterLeaves(children)
+    let leafOffset = 0
+    for (const leaf of leaves) {
+      const len = leaf.length
+      const reuseKey = leaf instanceof EmbedBlot ? leaf.reuseKey : null
+      if (
+        reuseKey !== null &&
+        deletedIntervals.some(([start, end]) => start <= leafOffset && leafOffset + len <= end)
+      ) {
+        const childIdx = this._indexWithin(children, leaf)
+        if (childIdx >= 0) {
+          const placeholder = new TextBlot('\uFFFC') as TextBlot & {_doomedPlaceholder?: boolean}
+          placeholder._doomedPlaceholder = true
+          placeholder.parent = this
+          leaf.domNode.parentNode?.insertBefore(placeholder.domNode, leaf.domNode)
+          leaf.domNode.parentNode?.removeChild(leaf.domNode)
+          leaf.parent = null
+          children[childIdx] = placeholder
+          this._pushReusableEmbed(pool, reuseKey, leaf as EmbedBlot)
+        }
+      }
+      leafOffset += len
+    }
+    return pool.size ? pool : null
+  }
+
+  private _disposeEmbedPool(pool: Map<string, EmbedBlot[]>): void {
+    for (const bucket of pool.values()) {
+      for (const blot of bucket) {
+        blot.detach()
+      }
+    }
+    pool.clear()
   }
 
   // ─── Public blot management APIs ───

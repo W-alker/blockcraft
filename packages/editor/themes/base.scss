@@ -529,6 +529,27 @@
       letter-spacing: var(--_bc-placeholder-letter-spacing, inherit);
       text-decoration: var(--_bc-placeholder-text-decoration, inherit);
     }
+
+    &.bc-placeholder-target[data-bc-hanging-indent]::before,
+    .bc-placeholder-target[data-bc-hanging-indent]::before {
+      text-indent: 0;
+    }
+  }
+
+  :is(.edit-container, .bc-paragraph-text)[data-bc-hanging-indent]:not(.blockquote-block) {
+    padding-inline-start: var(--bc-hanging-indent);
+  }
+
+  // 静态快照（无 InlineFloatLayoutController）中段首含左环绕对象时取消首行负缩进防压图；
+  // 编辑态由 InlineFloatLayoutController 按实际首行高度与避让宽度动态写入精确补偿值。
+  :is(.edit-container, .bc-paragraph-text)[data-bc-hanging-indent]:not([data-bc-inline-float-owner]):has(
+    > c-element:first-child [data-bc-inline-image-resolved-text-side="right"]
+  ) {
+    text-indent: 0 !important;
+  }
+
+  :is(.edit-container, .bc-paragraph-text)[data-bc-hanging-indent][data-bc-hanging-first-line-float] {
+    text-indent: var(--_bc-hanging-first-line-indent, 0px) !important;
   }
 
   .bc-placeholder-target {

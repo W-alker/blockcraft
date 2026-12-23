@@ -74,6 +74,7 @@ import {
 } from './widgets/inline-image-resizer';
 import {
   INLINE_FLOAT_PREVIEW_ATTRIBUTE,
+  resolveInlineFloatResizeBoundsRect,
 } from '../../framework/block-std/inline/runtime/inline-float-layout';
 import {
   ApplicationRef,
@@ -1159,6 +1160,11 @@ export class ImgToolbarPlugin extends DocPlugin {
         side,
         frame: context.frame,
         bounds: context.block.containerElement,
+        boundsRect: resolveInlineFloatResizeBoundsRect(
+          context.block.containerElement,
+          current,
+          this.doc.viewScale,
+        ),
         aspectRatio,
         acquireLayoutFreeze: () =>
           context.block.runtime.acquireFloatLayoutFreeze?.() ??

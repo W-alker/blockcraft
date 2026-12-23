@@ -361,6 +361,10 @@ export const normalizeParagraphSpacing = (value: unknown): number | null =>
 export const normalizeParagraphFirstLineIndent = (value: unknown): number | null =>
   boundedNumber(value, 0, 20);
 
+/** Hanging indent in character units; mutually exclusive with first-line indent and independent of structural depth. */
+export const normalizeParagraphHangingIndent = (value: unknown): number | null =>
+  boundedNumber(value, 0, 20);
+
 const FIRST_LINE_INDENT_EXCLUDED_FLAVOURS = new Set([
   'bullet',
   'ordered',
@@ -370,9 +374,35 @@ const FIRST_LINE_INDENT_EXCLUDED_FLAVOURS = new Set([
   'word-art',
 ]);
 
-/** List blocks own prefix/depth indentation and plain-text blocks do not participate in first-line indent. */
+/** List blocks own prefix/depth indentation and plain-text blocks do not participate in paragraph special indents. */
 export const supportsParagraphFirstLineIndent = (flavour: string | null | undefined): boolean =>
   typeof flavour === 'string' && flavour.length > 0 && !FIRST_LINE_INDENT_EXCLUDED_FLAVOURS.has(flavour);
+
+export type ParagraphSpecialIndentMode = 'none' | 'first-line' | 'hanging';
+
+export interface ParagraphSpecialIndent {
+  readonly mode: ParagraphSpecialIndentMode;
+  readonly amount: number;
+}
+
+/** Canonical mutual-exclusion resolver for paragraph special indent (`hi` vs `fli`). */
+export const resolveParagraphSpecialIndent = (
+  props: Readonly<Record<string, unknown>> | null | undefined,
+  flavour?: string | null,
+): ParagraphSpecialIndent => {
+  if (flavour !== undefined && !supportsParagraphFirstLineIndent(flavour)) {
+    return { mode: 'none', amount: 0 };
+  }
+  const hi = normalizeParagraphHangingIndent(props?.['hi']);
+  if (hi !== null && hi > 0) {
+    return { mode: 'hanging', amount: hi };
+  }
+  const fli = normalizeParagraphFirstLineIndent(props?.['fli']);
+  if (fli !== null && fli > 0) {
+    return { mode: 'first-line', amount: fli };
+  }
+  return { mode: 'none', amount: 0 };
+};
 
 export const paragraphPointsToCss = (value: number): string => `${value}pt`;
 

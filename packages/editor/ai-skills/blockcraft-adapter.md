@@ -4,7 +4,7 @@
 >
 > Adapters handle HTML ↔ BlockSnapshot and Markdown ↔ BlockSnapshot conversion.
 >
-> Last updated: 2026-12-18
+> Last updated: 2026-12-23
 
 ## 独立二级子包入口：`@ccc/blockcraft/adapters` / `adapters/bundled` / `adapters/yne` / `adapters/docx`（`0.12.39-beta.22+`）
 
@@ -935,9 +935,13 @@ Markdown 不保留展示尺寸，统一嵌入导入恢复 `wr: 100, ar: 16 / 9`�
 HTML 元数据同时支持 `wr/ar` 与旧 `width/height`，不为比例快照补入旧像素默认值。
 旧 Figma/掘金贡献保持原有 flavour 的导入导出，无需文档数据迁移。
 
-## 首行缩进的 HTML 往返
+## 首行缩进与悬挂缩进的 HTML / DOCX 往返
 
-支持首行缩进的富文本块（排除列表项与代码块）将 `fli` 导出为 `data-bc-fli` 和标准 `text-indent: <fli>em`；导入优先读取元数据，也接受外部 `text-indent` 的 em 值及 Word 的 `mso-char-indent-count`。无可靠字符单位的像素／磅值不推测转换，负值（悬挂缩进）不导入本字段。列表项（`li`）与代码块（`pre`）不导入／导出首行缩进。标准 Markdown 没有首行缩进语义，仍按原有 Markdown 能力降级；内部快照仅对支持首行缩进的块保留该字段。
+支持段落特殊缩进的富文本块（排除列表项 `li` 与代码块 `pre`）：
+- **首行缩进（`fli`）**：导出为 `data-bc-fli` 和 `text-indent: <fli>em`；导入优先读取 `data-bc-fli`，也接受外部正 `text-indent: <N>em` 及正数 `mso-char-indent-count`。
+- **悬挂缩进（`hi`）**：导出为 `data-bc-hi` 与 `padding-inline-start: <hi>em; text-indent: -<hi>em`；导入优先读取 `data-bc-hi`，并支持 Word 剪贴板负数 `mso-char-indent-count`、`text-indent: <N>em hanging`、配对正起始边距（`padding-inline-start` / `padding-left` / `margin-inline-start` / `margin-left`）的负 `text-indent: -<N>em`，以及 Word / WPS / Google Docs 配对物理单位负缩进（如 `margin-left: 21pt; text-indent: -21pt`，按段落有效字号或 12pt 基准按 0.5 字符步长折算）。无起始边距配对的孤立负 `text-indent`（外凸）不导入为悬挂缩进。
+- **DOCX 导入（`@ccc/blockcraft/adapters/docx`）**：解析 `<w:pPr><w:ind w:hangingChars / w:hanging>` 为 `props.hi`（覆盖继承样式中的 `firstLine` / `firstLineChars`），并在折算整段 `depth` 前从 `leftIndentTwips` 中扣除 `hangingIndentTwips`，避免纯悬挂缩进段落被重复右移。
+- 列表项（`li` / `numPr`）与代码块（`pre`）不导入／导出 `fli` 或 `hi`。标准 Markdown 没有段落特殊缩进语义，仍按原有 Markdown 能力降级。
 
 
 段落方向能力已移除：HTML 导入不再将标准 `dir` 或 CSS `direction` 转成段落属性，导出忽略旧快照中的段落 `dir`，不生成对应的方向和双向隔离样式。首行缩进和对齐仍按上述规则往返；对象的横排／竖排方向不受影响。

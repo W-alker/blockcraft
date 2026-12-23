@@ -3,6 +3,7 @@ import type {TypographyFontFamilyId} from '@ccc/blockcraft/framework/model';
 import {
   matchTypographyFontFamily,
   normalizeParagraphFirstLineIndent,
+  normalizeParagraphHangingIndent,
   normalizeParagraphSpacing,
   normalizeTypographyLineHeight,
 } from '@ccc/blockcraft/framework/block-std/typography';
@@ -43,6 +44,8 @@ export interface ParagraphStyleProps {
   overflowSpaceBeforePt?: number;
   spaceAfterPt?: number;
   firstLineIndentChars?: number;
+  hangingIndentChars?: number;
+  hangingIndentTwips?: number;
   leftIndentTwips?: number;
   backColor?: string;
   borderColor?: string;
@@ -320,19 +323,47 @@ export function parseParagraphProperties(
 
   const ind = xmlChild(pPr, 'ind');
   if (ind) {
+    // 1 char ≈ fontSizePt * 20 twips
+    const charTwips = Math.max(160, defaultFontSizePt * 20);
+    const toChars = (chars: number | undefined, twips: number | undefined): number | null =>
+      chars !== undefined && chars > 0
+        ? chars / 100
+        : twips !== undefined && twips > 0
+          ? Math.round((twips / charTwips) * 2) / 2
+          : null;
+    const hangingChars = parseNumberAttr(ind, 'hangingChars');
+    const hangingTwips = parseNumberAttr(ind, 'hanging');
     const firstLineChars = parseNumberAttr(ind, 'firstLineChars');
     const firstLineTwips = parseNumberAttr(ind, 'firstLine');
-    if (firstLineChars !== undefined && firstLineChars > 0) {
-      const fli = normalizeParagraphFirstLineIndent(firstLineChars / 100);
-      if (fli !== null && fli > 0) out.firstLineIndentChars = fli;
-    } else if (firstLineTwips !== undefined && firstLineTwips > 0) {
-      // 1 char ≈ fontSizePt * 20 twips
-      const charTwips = Math.max(160, defaultFontSizePt * 20);
-      const fli = normalizeParagraphFirstLineIndent(Math.round((firstLineTwips / charTwips) * 2) / 2);
-      if (fli !== null && fli > 0) out.firstLineIndentChars = fli;
+    const rawHi = toChars(hangingChars, hangingTwips);
+    const rawFli = toChars(firstLineChars, firstLineTwips);
+
+    if (rawHi !== null) {
+      const hi = normalizeParagraphHangingIndent(rawHi);
+      if (hi !== null && hi > 0) {
+        out.hangingIndentChars = hi;
+        out.hangingIndentTwips = hangingTwips !== undefined && hangingTwips > 0
+          ? hangingTwips
+          : Math.round((hangingChars! / 100) * charTwips);
+        out.firstLineIndentChars = 0;
+      }
+    } else if (rawFli !== null) {
+      const fli = normalizeParagraphFirstLineIndent(rawFli);
+      if (fli !== null && fli > 0) {
+        out.firstLineIndentChars = fli;
+        out.hangingIndentChars = 0;
+        out.hangingIndentTwips = 0;
+      }
+    } else if (firstLineChars === 0 || firstLineTwips === 0) {
+      out.firstLineIndentChars = 0;
     }
+    if (rawHi === null && (hangingChars === 0 || hangingTwips === 0)) {
+      out.hangingIndentChars = 0;
+      out.hangingIndentTwips = 0;
+    }
+
     const leftTwips = parseNumberAttr(ind, 'left') ?? parseNumberAttr(ind, 'start');
-    if (leftTwips !== undefined && leftTwips > 0) {
+    if (leftTwips !== undefined && leftTwips >= 0) {
       out.leftIndentTwips = leftTwips;
     }
   }

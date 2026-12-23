@@ -2,7 +2,11 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-11-30
+> Last updated: 2026-12-23
+
+## 段落悬挂缩进（未发布）
+
+“段落设置 → 缩进 → 特殊格式”新增“悬挂缩进”（`hanging`），与“无”（`none`）、“首行缩进”（`first-line`）三选一互斥，共用 0–20 字符（步长 0.5）缩进量输入与右侧多行实时预览。`ITextCommonAttrs.paragraph`、`ParagraphSettingsDialogData.paragraph` 与 `ParagraphSettingsDialogResult.patch` 均新增可选 `hi?: number | null`（`undefined` 表示多选混合），`TextToolbarHelper.updateBlockProps()` 在写入正值 `hi` 时自动清理目标块已有的 `fli`（反之亦然），并对不支持特殊缩进的列表块自动跳过。
 
 ## 段落方向能力移除（未发布）
 

@@ -90,6 +90,33 @@ export function applyStaticInlineFloatShellStyles(
   }
 }
 
+/** @internal Reset static float shell styles back to inline flow box sizing. */
+export function clearStaticInlineFloatShellStyles(
+  shell: HTMLElement,
+  frame: HTMLElement | null,
+  width: number,
+  height: number,
+): void {
+  delete shell.dataset['bcInlineFloat']
+  delete shell.dataset['bcInlineImageResolvedTextSide']
+  for (const prop of [
+    '--bc-inline-image-x',
+    '--bc-inline-image-width',
+    '--bc-inline-image-height',
+    '--bc-inline-image-exclusion-width',
+    '--bc-inline-image-exclusion-height',
+    'float',
+    'margin',
+  ]) {
+    shell.style.removeProperty(prop)
+  }
+  frame?.style.removeProperty('left')
+  frame?.style.removeProperty('visibility')
+  shell.style.width = `${width}px`
+  shell.style.height = `${height}px`
+  shell.style.aspectRatio = `${width} / ${height}`
+}
+
 export function createInlineImageDelta(
   src: unknown,
   width?: unknown,

@@ -12,14 +12,21 @@ describe('段落格式领域规则', () => {
         expect(normalizeParagraphTextDefaults(null)).toEqual({});
     });
 
-    it('正文续用首行缩进，列表续用样式时清除编号起点、完成状态与首行缩进', () => {
+    it('正文续用首行或悬挂缩进，列表续用样式时清除编号起点、完成状态与特殊缩进', () => {
         const props = { depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5, checked: true, order: 4, start: 4 };
         expect(resolveNextParagraphStyle('paragraph', props, true)).toEqual({
             flavour: 'paragraph', props: { depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12, fli: 2.5 }, continueTextFormat: true,
         });
+        const hangingProps = { depth: 1, lh: 1.75, hi: 2, fli: 3 };
+        expect(resolveNextParagraphStyle('paragraph', hangingProps, true)).toEqual({
+            flavour: 'paragraph', props: { depth: 1, lh: 1.75, hi: 2 }, continueTextFormat: true,
+        });
         for (const flavour of ['bullet', 'ordered', 'todo']) {
             expect(resolveNextParagraphStyle(flavour, props, true)).toEqual({
                 flavour, props: { depth: 2, pfs: 1.5, lh: 2, psb: 6, psa: 12 }, continueTextFormat: true,
+            });
+            expect(resolveNextParagraphStyle(flavour, hangingProps, true)).toEqual({
+                flavour, props: { depth: 1, lh: 1.75 }, continueTextFormat: true,
             });
         }
     });
@@ -48,11 +55,13 @@ describe('段落格式领域规则', () => {
         reopened.destroy();
     });
 
-    it('快照工厂不再生成段落方向属性，列表块不写入首行缩进', () => {
+    it('快照工厂不再生成段落方向属性，保持 fli/hi 互斥，列表块不写入特殊缩进', () => {
         const snapshot = editableBlockCreateSnapShotFn('paragraph')('正文', { dir: 'rtl', fli: 2, textAlign: 'right' });
         expect(snapshot.props).toEqual({ depth: 0, fli: 2, textAlign: 'right' });
+        const hanging = editableBlockCreateSnapShotFn('paragraph')('正文', { fli: 2, hi: 2.5 });
+        expect(hanging.props).toEqual({ depth: 0, hi: 2.5 });
         for (const flavour of ['bullet', 'ordered', 'todo'] as const) {
-            const list = editableBlockCreateSnapShotFn(flavour)('列表项', { depth: 1, fli: 2, lh: 1.5 });
+            const list = editableBlockCreateSnapShotFn(flavour)('列表项', { depth: 1, fli: 2, hi: 2, lh: 1.5 });
             expect(list.props).toEqual({ depth: 1, lh: 1.5 });
         }
     });

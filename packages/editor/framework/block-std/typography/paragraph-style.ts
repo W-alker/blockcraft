@@ -2,7 +2,8 @@ import {normalizeInlineFontWeight} from './font-weight';
 import type {IEditableBlockProps, IInlineNodeAttrs, ParagraphNextStyle} from '@ccc/blockcraft/framework/model';
 import {
   isTypographyFontFamilyId, normalizeFontSizePixels, normalizeInlineFontScale,
-  normalizeInlineLetterSpacing, supportsParagraphFirstLineIndent,
+  normalizeInlineLetterSpacing, normalizeParagraphFirstLineIndent,
+  normalizeParagraphHangingIndent, supportsParagraphFirstLineIndent,
 } from './core';
 
 /** 段落标记只保存字符外观，链接和业务/修订属性仍归文本本身。 */
@@ -51,8 +52,19 @@ export function resolveNextParagraphStyle<F extends string>(
     : 'same';
   if (next === 'body') return {flavour: 'paragraph', props: {depth: 0}, continueTextFormat: false};
   const inherited = {...props};
-  // 新列表项继续标记样式，起始编号与完成状态属于旧项；列表块不继承首行缩进。
+  // 新列表项继续标记样式，起始编号与完成状态属于旧项；列表块不继承特殊缩进，非列表块保持 fli/hi 互斥。
   for (const key of ['order', 'start', 'continuePrevious', 'checked']) delete inherited[key];
-  if (!supportsParagraphFirstLineIndent(flavour)) delete inherited.fli;
+  if (!supportsParagraphFirstLineIndent(flavour)) {
+    delete inherited.fli;
+    delete inherited.hi;
+  } else {
+    const hi = normalizeParagraphHangingIndent(inherited.hi);
+    const fli = normalizeParagraphFirstLineIndent(inherited.fli);
+    if (hi !== null && hi > 0) {
+      delete inherited.fli;
+    } else if (fli !== null && fli > 0) {
+      delete inherited.hi;
+    }
+  }
   return {flavour, props: inherited, continueTextFormat: true};
 }

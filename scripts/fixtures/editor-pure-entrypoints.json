@@ -26,7 +26,9 @@
       "readInlineFontWeight",
       "normalizeInlineFontWeightPatch",
       "normalizeParagraphFirstLineIndent",
+      "normalizeParagraphHangingIndent",
       "supportsParagraphFirstLineIndent",
+      "resolveParagraphSpecialIndent",
       "normalizeParagraphFontScale",
       "resolveEditableBlockFontScale",
       "normalizeFontSizePixels",
@@ -45,6 +47,7 @@
       "inlineTypographyCssProperty",
       "inlineTypographyDatasetKey",
       "applyInlineTypographyAttribute",
+      "projectParagraphSpecialIndent",
       "normalizeParagraphTextDefaults",
       "normalizeParagraphNextStyle",
       "resolveNextParagraphStyle"
@@ -54,6 +57,8 @@
       "InlineTypographyKey",
       "TypographyFontFamilyId",
       "TypographyFontFamilyOption",
+      "ParagraphSpecialIndentMode",
+      "ParagraphSpecialIndent",
       "NextParagraphStyle"
     ]
   },

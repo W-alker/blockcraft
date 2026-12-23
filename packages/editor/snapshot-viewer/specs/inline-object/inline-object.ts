@@ -5,6 +5,7 @@ import type {
 } from '@ccc/blockcraft/framework/model'
 import {
   applyStaticInlineFloatShellStyles,
+  clearStaticInlineFloatShellStyles,
   DEFAULT_INLINE_IMAGE_WRAP_GAP,
   normalizeInlineImageWrapOptions,
   type InlineImageWrapOptions,
@@ -102,16 +103,11 @@ export function createInlineObjectAttributes(
   }
 }
 
-export function createInlineObjectShell(
-  kind: InlineObjectKind,
+export function syncInlineObjectShellLayout(
+  shell: HTMLElement,
+  frame: HTMLElement,
   layout: InlineObjectLayoutData,
-): {shell: HTMLSpanElement; frame: HTMLSpanElement} {
-  const shell = document.createElement('span')
-  const frame = document.createElement('span')
-  shell.classList.add('bc-inline-object-shell')
-  shell.dataset['bcInlineObject'] = kind
-  frame.classList.add('bc-inline-object-frame')
-  frame.setAttribute(INLINE_OBJECT_FRAME_ATTRIBUTE, '')
+): void {
   frame.style.width = `${layout.width}px`
   frame.style.height = `${layout.height}px`
   frame.style.aspectRatio = `${layout.width} / ${layout.height}`
@@ -125,7 +121,10 @@ export function createInlineObjectShell(
     shell.dataset['bcInlineFloatHeight'] = String(layout.height)
     if (layout.gap !== undefined) {
       shell.dataset['bcInlineFloatGap'] = String(layout.gap)
+    } else {
+      delete shell.dataset['bcInlineFloatGap']
     }
+    shell.style.removeProperty('aspect-ratio')
     applyStaticInlineFloatShellStyles(
       shell,
       frame,
@@ -134,10 +133,31 @@ export function createInlineObjectShell(
       layout,
     )
   } else {
-    shell.style.width = `${layout.width}px`
-    shell.style.height = `${layout.height}px`
-    shell.style.aspectRatio = `${layout.width} / ${layout.height}`
+    for (const key of [
+      'bcInlineFloatLayout',
+      'bcInlineFloatSide',
+      'bcInlineFloatX',
+      'bcInlineFloatWidth',
+      'bcInlineFloatHeight',
+      'bcInlineFloatGap',
+    ]) {
+      delete shell.dataset[key]
+    }
+    clearStaticInlineFloatShellStyles(shell, frame, layout.width, layout.height)
   }
+}
+
+export function createInlineObjectShell(
+  kind: InlineObjectKind,
+  layout: InlineObjectLayoutData,
+): {shell: HTMLSpanElement; frame: HTMLSpanElement} {
+  const shell = document.createElement('span')
+  const frame = document.createElement('span')
+  shell.classList.add('bc-inline-object-shell')
+  shell.dataset['bcInlineObject'] = kind
+  frame.classList.add('bc-inline-object-frame')
+  frame.setAttribute(INLINE_OBJECT_FRAME_ATTRIBUTE, '')
+  syncInlineObjectShellLayout(shell, frame, layout)
   shell.appendChild(frame)
   return {shell, frame}
 }

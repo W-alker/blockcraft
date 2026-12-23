@@ -213,4 +213,50 @@ describe('inline image resize preview', () => {
         expect(document.querySelector(`[${INLINE_IMAGE_RESIZE_PROXY_ATTRIBUTE}]`)).toBeNull();
         bounds.remove();
     });
+
+    it('honors explicit horizontal boundsRect for padded or hanging-indent containers', () => {
+        const raf = createAnimationFrameStub();
+        const bounds = document.createElement('div');
+        const frame = document.createElement('div');
+        const handle = document.createElement('div');
+        bounds.append(frame, handle);
+        document.body.appendChild(bounds);
+        setRect(bounds, { left: 100, top: 40, right: 600, bottom: 300, width: 500, height: 260 });
+        setRect(frame, { left: 480, top: 80, right: 600, bottom: 140, width: 120, height: 60 });
+        const onCommit = vi.fn().mockName('onCommit');
+        new InlineImageResizeSession({
+            event: {
+                currentTarget: handle,
+                pointerId: 9,
+                clientX: 480,
+            } as unknown as PointerEvent,
+            side: 'left',
+            frame,
+            bounds,
+            boundsRect: { left: 132, right: 600 },
+            acquireLayoutFreeze: () => () => undefined,
+            acquireViewLease: () => () => undefined,
+            onCommit,
+        });
+
+        window.dispatchEvent(new PointerEvent('pointermove', {
+            pointerId: 9,
+            clientX: 80,
+            isPrimary: true,
+        }));
+        raf.flush();
+        window.dispatchEvent(new PointerEvent('pointerup', {
+            pointerId: 9,
+            clientX: 80,
+            isPrimary: true,
+        }));
+
+        expect(onCommit).toHaveBeenCalledWith({
+            left: 132,
+            top: 80,
+            width: 468,
+            height: 234,
+        });
+        bounds.remove();
+    });
 });

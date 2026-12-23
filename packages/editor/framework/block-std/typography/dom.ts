@@ -1,7 +1,8 @@
 import {
   INLINE_TYPOGRAPHY_ATTRS, inlineTypographyCssProperty, inlineTypographyDatasetKey,
   isTypographyFontFamilyId, normalizeInlineFontScale, normalizeInlineLetterSpacing,
-  resolveTypographyFontFamily, normalizeFontSizePixels, inlineFontSizeCss, type TypographyFontFamilyId,
+  resolveParagraphSpecialIndent, resolveTypographyFontFamily, normalizeFontSizePixels, inlineFontSizeCss,
+  type TypographyFontFamilyId,
 } from './core';
 
 /** Apply one compact typography attribute to a live or readonly inline shell. */
@@ -43,4 +44,28 @@ export const applyInlineTypographyAttribute = (
     else element.style.setProperty('font-size', size);
   }
   return true;
+};
+
+/** Project mutually exclusive first-line / hanging indent onto a live or readonly editable text container. */
+export const projectParagraphSpecialIndent = (
+  element: HTMLElement,
+  props: Readonly<Record<string, unknown>> | null | undefined,
+  flavour?: string | null,
+): void => {
+  const indent = resolveParagraphSpecialIndent(props, flavour);
+  if (indent.mode === 'hanging') {
+    element.style.textIndent = `-${indent.amount}em`;
+    element.style.setProperty('--bc-hanging-indent', `${indent.amount}em`);
+    element.dataset['bcHangingIndent'] = '';
+    return;
+  }
+  if (indent.mode === 'first-line') {
+    element.style.textIndent = `${indent.amount}em`;
+  } else {
+    element.style.removeProperty('text-indent');
+  }
+  element.style.removeProperty('--bc-hanging-indent');
+  element.style.removeProperty('--_bc-hanging-first-line-indent');
+  delete element.dataset['bcHangingIndent'];
+  delete element.dataset['bcHangingFirstLineFloat'];
 };

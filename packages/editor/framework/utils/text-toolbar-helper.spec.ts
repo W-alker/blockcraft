@@ -99,6 +99,29 @@ describe("TextToolbarHelper boundary selections", () => {
         h.rootHost.remove();
     });
 
+    it('reads mixed fli/hi paragraph indents and enforces mutual exclusion on updateBlockProps', () => {
+        const h = makeHarness();
+        h.p1.props = { depth: 0, fli: 2 } as any;
+        h.p2.props = { depth: 0, hi: 2.5 } as any;
+        const range = h.selection({ blockId: 'p1', type: 'text', offset: 0, block: h.p1 }, { blockId: 'p2', type: 'text', offset: 3, block: h.p2 });
+        const mixed = h.helper.getCurrentCommonAttrs(range as any);
+        expect(mixed.paragraph?.fli).toBeUndefined();
+        expect(mixed.paragraph?.hi).toBeUndefined();
+
+        h.helper.updateBlockProps({ hi: 3 }, range as any);
+        expect(h.p1.updateProps).toHaveBeenCalledWith({ hi: 3, fli: null });
+        expect(h.p2.updateProps).toHaveBeenCalledWith({ hi: 3 });
+
+        h.p1.updateProps.mockClear();
+        h.p2.updateProps.mockClear();
+        h.p1.props = { depth: 0, hi: 3 } as any;
+        h.p2.props = { depth: 0 } as any;
+        h.helper.updateBlockProps({ fli: 2 }, range as any);
+        expect(h.p1.updateProps).toHaveBeenCalledWith({ fli: 2, hi: null });
+        expect(h.p2.updateProps).toHaveBeenCalledWith({ fli: 2 });
+        h.rootHost.remove();
+    });
+
     it('applies headings to complete paragraphs in a partial selection and leaves the outside block alone', () => {
         const h = makeHarness();
         const range = h.selection({ blockId: 'p1', type: 'text', offset: 1, block: h.p1 }, { blockId: 'p2', type: 'text', offset: 2, block: h.p2 });
@@ -404,6 +427,7 @@ describe("TextToolbarHelper boundary selections", () => {
         expect(common.typography).toEqual({ ff: "kai", fs: 1.2, ls: 0.1 });
         expect(common.paragraph).toEqual({
             fli: null,
+            hi: null,
             pfs: null,
             lh: 1.5,
             psb: 6,
@@ -455,7 +479,16 @@ describe("TextToolbarHelper boundary selections", () => {
         const listOnlySelection = selection({ blockId: "p2", type: "text", offset: 1, block: p2 }, { blockId: "p2", type: "text", offset: 1, block: p2 });
         const listCommon = helper.getCurrentCommonAttrs(listOnlySelection as any);
         expect(listCommon.paragraph?.fli).toBeUndefined();
+        expect(listCommon.paragraph?.hi).toBeUndefined();
         expect(listCommon.props.fli).toBeUndefined();
+        expect(listCommon.props.hi).toBeUndefined();
+
+        p1.updateProps.mockClear();
+        p2.updateProps.mockClear();
+        helper.updateBlockProps({ hi: 2.5 }, mixedSelection as any);
+        expect(p1.updateProps).toHaveBeenCalledTimes(1);
+        expect(p1.updateProps).toHaveBeenCalledWith({ hi: 2.5, fli: null });
+        expect(p2.updateProps).not.toHaveBeenCalled();
         rootHost.remove();
     });
 

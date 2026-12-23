@@ -3,7 +3,13 @@ import {normalizeObjectPaint, objectPaintCssBackground, objectPaintTextColor} fr
 import type {Element, Properties} from 'hast'
 import {INLINE_TYPOGRAPHY_ATTRS, IBlockProps, IEditableBlockProps, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
 import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight, paragraphPointsToCss, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';
-import {normalizeParagraphFirstLineIndent, normalizeParagraphNextStyle, normalizeParagraphTextDefaults} from '@ccc/blockcraft/framework/block-std/typography';
+import {
+  normalizeParagraphFirstLineIndent,
+  normalizeParagraphHangingIndent,
+  normalizeParagraphNextStyle,
+  normalizeParagraphTextDefaults,
+  resolveParagraphSpecialIndent,
+} from '@ccc/blockcraft/framework/block-std/typography';
 
 type StyleMap = ReadonlyMap<string, string>
 
@@ -82,6 +88,127 @@ const relativeFontScale = (value: unknown): number | null => {
   return percent
     ? normalizeParagraphFontScale(Number(percent[1]) / 100)
     : null
+}
+
+const inlineStartShorthandToken = (shorthand: string | undefined): string | undefined => {
+  if (!shorthand) return undefined
+  const parts = shorthand.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 1) return parts[0]
+  if (parts.length === 2 || parts.length === 3) return parts[1]
+  if (parts.length === 4) return parts[3]
+  return undefined
+}
+
+const cssLengthToPoints = (raw: string | undefined, baseFontPt: number): number | null => {
+  if (!raw) return null
+  const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(pt|px|in|cm|mm|pc|em|rem|ch)$/i.exec(raw.trim())
+  if (!match) return null
+  const amount = Number(match[1])
+  if (!Number.isFinite(amount)) return null
+  switch (match[2].toLowerCase()) {
+    case 'pt':
+      return amount
+    case 'px':
+      return amount * 0.75
+    case 'in':
+      return amount * 72
+    case 'cm':
+      return (amount * 72) / 2.54
+    case 'mm':
+      return (amount * 72) / 25.4
+    case 'pc':
+      return amount * 12
+    case 'em':
+    case 'rem':
+      return amount * baseFontPt
+    case 'ch':
+      return amount * baseFontPt * 0.5
+    default:
+      return null
+  }
+}
+
+const maxPositiveInlineStartPoints = (style: StyleMap, baseFontPt: number): number => {
+  let maxPt = 0
+  for (const candidate of [
+    style.get('padding-inline-start'),
+    style.get('padding-left'),
+    style.get('margin-inline-start'),
+    style.get('margin-left'),
+    inlineStartShorthandToken(style.get('padding')),
+    inlineStartShorthandToken(style.get('margin')),
+  ]) {
+    const pt = cssLengthToPoints(candidate, baseFontPt)
+    if (pt !== null && pt > maxPt) maxPt = pt
+  }
+  return maxPt
+}
+
+const parseSpecialIndentFromHtml = (
+  element: Element,
+  style: StyleMap,
+  resolvedFontPx: number | null,
+): { fli?: number; hi?: number } => {
+  if (element.tagName === 'pre' || element.tagName === 'li') return {}
+
+  const metaHi = normalizeParagraphHangingIndent(propertyValue(element.properties, 'dataBcHi'))
+  if (metaHi !== null && metaHi > 0) return {hi: metaHi}
+
+  const metaFli = normalizeParagraphFirstLineIndent(propertyValue(element.properties, 'dataBcFli'))
+  if (metaFli !== null && metaFli > 0) return {fli: metaFli}
+
+  const msoRaw = style.get('mso-char-indent-count')?.trim()
+  if (msoRaw && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(msoRaw)) {
+    const msoCount = Number(msoRaw)
+    if (msoCount < 0) {
+      const hi = normalizeParagraphHangingIndent(-msoCount)
+      if (hi !== null && hi > 0) return {hi}
+    } else if (msoCount > 0) {
+      const fli = normalizeParagraphFirstLineIndent(msoCount)
+      if (fli !== null && fli > 0) return {fli}
+    }
+  }
+
+  const rawTextIndent = style.get('text-indent')?.trim()
+  if (!rawTextIndent) return {}
+
+  const hangingKeywordMatch =
+    /^(?:([+]?(?:\d+(?:\.\d+)?|\.\d+))em\s+hanging|hanging\s+([+]?(?:\d+(?:\.\d+)?|\.\d+))em)$/i.exec(rawTextIndent)
+  if (hangingKeywordMatch) {
+    const hi = normalizeParagraphHangingIndent(Number(hangingKeywordMatch[1] ?? hangingKeywordMatch[2]))
+    return hi !== null && hi > 0 ? {hi} : {}
+  }
+
+  const fontPtMatch = /^([+]?(?:\d+(?:\.\d+)?|\.\d+))pt$/i.exec(style.get('font-size')?.trim() ?? '')
+  const baseFontPt = resolvedFontPx !== null
+    ? Math.max(6, resolvedFontPx * 0.75)
+    : fontPtMatch
+      ? Math.max(6, Number(fontPtMatch[1]))
+      : 12
+
+  const negativeEmMatch = /^-(\d+(?:\.\d+)?|\.\d+)em$/i.exec(rawTextIndent)
+  if (negativeEmMatch) {
+    if (maxPositiveInlineStartPoints(style, baseFontPt) <= 0) return {}
+    const hi = normalizeParagraphHangingIndent(Number(negativeEmMatch[1]))
+    return hi !== null && hi > 0 ? {hi} : {}
+  }
+
+  const positiveEm = relativeEm(rawTextIndent, normalizeParagraphFirstLineIndent)
+  if (positiveEm !== null && positiveEm > 0) return {fli: positiveEm}
+
+  // Word / WPS / Google Docs / LibreOffice paired hanging indent in physical units (e.g. margin-left:21pt; text-indent:-21pt)
+  const textIndentPt = cssLengthToPoints(rawTextIndent, baseFontPt)
+  if (textIndentPt !== null && textIndentPt < 0) {
+    const absIndentPt = -textIndentPt
+    const startOffsetPt = maxPositiveInlineStartPoints(style, baseFontPt)
+    if (startOffsetPt >= absIndentPt * 0.5) {
+      const approxChars = Math.round((absIndentPt / baseFontPt) * 2) / 2
+      const hi = normalizeParagraphHangingIndent(approxChars)
+      if (hi !== null && hi > 0) return {hi}
+    }
+  }
+
+  return {}
 }
 
 const safeFontId = (value: unknown) => {
@@ -197,7 +324,7 @@ export const editableTypographyToHtmlProperties = (
   const lh = normalizeTypographyLineHeight(props['lh'])
   const psb = normalizeParagraphSpacing(props['psb'])
   const psa = normalizeParagraphSpacing(props['psa'])
-  const fli = normalizeParagraphFirstLineIndent(props['fli'])
+  const specialIndent = resolveParagraphSpecialIndent(props)
   const declarations: string[] = []
   const properties: Properties = {}
   const textDefaults = normalizeParagraphTextDefaults(props['textDefaults'])
@@ -239,9 +366,15 @@ export const editableTypographyToHtmlProperties = (
     properties['dataBcSa'] = psa
     declarations.push(`margin-bottom: ${paragraphPointsToCss(psa)}`)
   }
-  if (fli !== null && fli > 0) {
-    properties['dataBcFli'] = fli
-    declarations.push(`text-indent: ${fli}em`)
+  if (specialIndent.mode === 'hanging') {
+    properties['dataBcHi'] = specialIndent.amount
+    declarations.push(
+      `padding-inline-start: ${specialIndent.amount}em`,
+      `text-indent: -${specialIndent.amount}em`,
+    )
+  } else if (specialIndent.mode === 'first-line') {
+    properties['dataBcFli'] = specialIndent.amount
+    declarations.push(`text-indent: ${specialIndent.amount}em`)
   }
   return {...properties, ...styleProperties(declarations)}
 }
@@ -276,11 +409,7 @@ export const editableTypographyFromHtml = (
     normalizeParagraphSpacing,
   )
   const align = (style.get('text-align') ?? `${element.properties?.['align'] ?? ''}`).toLowerCase()
-  // Character units round-trip without guessing an external document's base font size.
-  const fli = element.tagName === 'pre' || element.tagName === 'li' ? null :
-    normalizeParagraphFirstLineIndent(propertyValue(element.properties, 'dataBcFli'))
-      ?? relativeEm(style.get('text-indent'), normalizeParagraphFirstLineIndent)
-      ?? unitless(style.get('mso-char-indent-count'), normalizeParagraphFirstLineIndent)
+  const specialIndent = parseSpecialIndentFromHtml(element, style, px)
   const textAlign = align === 'justify'
     ? (style.get('text-align-last')?.toLowerCase() === 'justify' ? 'distributed' : 'justify')
     : align === 'center' || align === 'right' ? align : undefined
@@ -294,7 +423,8 @@ export const editableTypographyFromHtml = (
     ...(lh === null ? {} : {lh}),
     ...(psb === null ? {} : {psb}),
     ...(psa === null ? {} : {psa}),
-    ...(fli === null || fli === 0 ? {} : {fli}),
+    ...(specialIndent.fli ? {fli: specialIndent.fli} : {}),
+    ...(specialIndent.hi ? {hi: specialIndent.hi} : {}),
   }
 }
 

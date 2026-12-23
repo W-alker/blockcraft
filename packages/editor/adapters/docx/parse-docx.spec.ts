@@ -979,5 +979,47 @@ describe('adapters/docx', () => {
             expect(diamond.props['textPadding']).toBe('0');
             expect(diamond.props['textFill']).toBe('#FFFFFF');
         });
+
+        it('parses OOXML hanging indent (hangingChars / hanging), overrides inherited firstLine, and deducts hanging from depth', async () => {
+            const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:pPr><w:ind w:firstLineChars="200" w:firstLine="420"/></w:pPr>
+  </w:style>
+</w:styles>`;
+            const docXml = wrapDocXml(`
+    <w:p>
+      <w:pPr><w:pStyle w:val="Normal"/></w:pPr>
+      <w:r><w:t>继承默认首行缩进</w:t></w:r>
+    </w:p>
+    <w:p>
+      <w:pPr><w:pStyle w:val="Normal"/><w:ind w:left="420" w:hanging="420" w:hangingChars="200"/></w:pPr>
+      <w:r><w:t>纯悬挂缩进不误转为整段depth</w:t></w:r>
+    </w:p>
+    <w:p>
+      <w:pPr><w:pStyle w:val="Normal"/><w:ind w:left="900" w:hanging="420"/></w:pPr>
+      <w:r><w:t>整段左缩进叠加悬挂缩进</w:t></w:r>
+    </w:p>`);
+
+            const result = await parseDocx(buildStoredZip({
+                'word/styles.xml': stylesXml,
+                'word/document.xml': docXml,
+            }));
+            const blocks = result.snapshot.children as BlockSnapshot[];
+            expect(blocks.length).toBe(3);
+
+            expect(blocks[0]!.props['fli']).toBe(2);
+            expect(blocks[0]!.props['hi']).toBeUndefined();
+            expect(blocks[0]!.props['depth']).toBe(0);
+
+            expect(blocks[1]!.props['hi']).toBe(2);
+            expect(blocks[1]!.props['fli']).toBeUndefined();
+            expect(blocks[1]!.props['depth']).toBe(0);
+
+            expect(blocks[2]!.props['hi']).toBe(2);
+            expect(blocks[2]!.props['fli']).toBeUndefined();
+            expect(blocks[2]!.props['depth']).toBe(1);
+        });
     });
 });

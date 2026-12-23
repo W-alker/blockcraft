@@ -32,7 +32,9 @@
               <label class="bc-settings-field"><span>特殊格式</span>
                 <cs-select csSize="md" csVariant="outlined" aria-label="特殊格式" [csValue]="indentMode()"
                   csPlaceholder="多种缩进" (csValueChange)="setIndentMode($event)">
-                  <cs-option csValue="none" csLabel="无" /><cs-option csValue="first-line" csLabel="首行缩进" />
+                  <cs-option csValue="none" csLabel="无" />
+                  <cs-option csValue="first-line" csLabel="首行缩进" />
+                  <cs-option csValue="hanging" csLabel="悬挂缩进" />
                 </cs-select>
               </label>
               <label class="bc-settings-field"><span>缩进量</span>
@@ -43,6 +45,9 @@
                 </div>
               </label>
             </div>
+            @if (indentMode() === 'hanging') {
+              <p class="bc-spacing-note">首行保持顶格，同一段落自动折行或 Shift+Enter 换行后的第 2 行起向右缩进。</p>
+            }
           </fieldset>
         }
       }
@@ -144,7 +149,11 @@
         [style.text-align]="previewAlignment.textAlign"
         [style.text-align-last]="previewAlignment.textAlignLast"
         [style.text-justify]="previewAlignment.textJustify">
-        <span class="bc-paragraph-text" [style.text-indent]="previewIndent">首行缩进让段落层次更清晰，后续各行保持自然对齐。</span>
+        <span class="bc-paragraph-text"
+          [attr.data-bc-hanging-indent]="previewHangingIndent ? '' : null"
+          [style.--bc-hanging-indent]="previewHangingIndent"
+          [style.padding-inline-start]="previewHangingIndent"
+          [style.text-indent]="previewIndent">段落缩进用于区分正文与条目的层级关系：首行缩进将第一行向内缩进，而悬挂缩进保持第一行顶格突出，从第二行及后续自动折行开始统一向内缩进对齐。</span>
       </p>
       <p>下一段文字</p>
     </div>

@@ -268,6 +268,34 @@ describe("snapshot-viewer renderers", () => {
         expect(element.style.getPropertyValue("--bc-block-text-indent")).toBe("");
     });
 
+    it("projects hanging indent on supported rich-text editable containers and skips list blocks", () => {
+        const hangingParagraph: BlockSnapshot = {
+            id: "hanging-paragraph",
+            flavour: "paragraph",
+            nodeType: BlockNodeType.editable,
+            props: { hi: 2.5 },
+            meta: {},
+            children: [{ insert: "Hanging indent paragraph" }],
+        };
+        const hangingBullet: BlockSnapshot = {
+            id: "hanging-bullet",
+            flavour: "bullet",
+            nodeType: BlockNodeType.editable,
+            props: { hi: 2.5 },
+            meta: {},
+            children: [{ insert: "List item" }],
+        };
+        const host = renderFixture([hangingParagraph, hangingBullet]);
+        const paragraphContent = host.querySelector<HTMLElement>('[data-block-id="hanging-paragraph"] .edit-container')!;
+        const bulletContent = host.querySelector<HTMLElement>('[data-block-id="hanging-bullet"] .edit-container')!;
+
+        expect(paragraphContent.style.textIndent).toBe("-2.5em");
+        expect(paragraphContent.style.getPropertyValue("--bc-hanging-indent")).toBe("2.5em");
+        expect(paragraphContent.hasAttribute("data-bc-hanging-indent")).toBe(true);
+        expect(bulletContent.style.textIndent).toBe("");
+        expect(bulletContent.hasAttribute("data-bc-hanging-indent")).toBe(false);
+    });
+
     it("projects non-editable block spacing and the following block's before gap", () => {
         const image = createAllBlocksFixture().image;
         image.props = { ...image.props, psb: 6, psa: 8 };

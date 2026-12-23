@@ -61,4 +61,46 @@ describe('ResourcePlaceholderController', () => {
         expect(frame.querySelector('.bc-resource-placeholder')).toBeNull();
         expect(states).toContain('error');
     });
+
+    it('enters ready immediately without flashing loading state when the bound element is already ready', async () => {
+        const frame = document.createElement('div');
+        const image = document.createElement('img');
+        frame.append(image);
+        const states: string[] = [];
+        const subscribe = vi.fn().mockName('subscribe').mockReturnValue(() => undefined);
+        const intrinsicSize = vi.fn().mockName('intrinsicSize');
+        const adapter: ResourcePlaceholderAdapter<HTMLImageElement> = {
+            kind: 'cached-image',
+            subscribe,
+            isReady: () => true,
+            readIntrinsicSize: () => ({ width: 320, height: 180, ar: 16 / 9 }),
+            retry: vi.fn(),
+        };
+        const controller = new ResourcePlaceholderController(frame, {
+            onStateChange: state => states.push(state),
+            onIntrinsicSize: intrinsicSize,
+        });
+
+        controller.bind({
+            element: image,
+            adapter,
+            resourceKey: 'https://cdn.example.com/cached.png',
+        });
+
+        expect(controller.state).toBe('ready');
+        expect(frame.dataset['bcResourceState']).toBe('ready');
+        expect(states).toEqual(['idle', 'ready']);
+        expect(states).not.toContain('loading');
+        expect(subscribe).not.toHaveBeenCalled();
+        expect(intrinsicSize).not.toHaveBeenCalled();
+
+        await Promise.resolve();
+        expect(intrinsicSize).toHaveBeenCalledTimes(1);
+        expect(intrinsicSize).toHaveBeenCalledWith({
+            width: 320,
+            height: 180,
+            ar: 16 / 9,
+        });
+        controller.destroy();
+    });
 });

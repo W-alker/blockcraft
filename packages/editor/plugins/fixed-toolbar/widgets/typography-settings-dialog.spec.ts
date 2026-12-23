@@ -329,6 +329,67 @@ describe("typography settings dialogs", () => {
         component.setIndentMode('none');
         expect(component.buildResult().patch.fli).toBeNull();
     });
+
+    it('支持悬挂缩进模式切换、实时预览与首行缩进互斥清除', async () => {
+        await TestBed.configureTestingModule({
+            imports: [ParagraphSettingsDialogComponent],
+            providers: [{ provide: CS_MODAL_DATA, useValue: {
+                        target: 'first-line-indent', align: 'left',
+                        defaults: { lineHeight: 1.5, spaceAfter: 7.5 },
+                        paragraph: { fli: 2, hi: null, lh: null, psb: null, psa: null },
+                    } }],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+        fixture.detectChanges();
+        const component = fixture.componentInstance as any;
+        expect(component.indentMode()).toBe('first-line');
+        expect(component.indentValue).toBe(2);
+
+        component.setIndentMode('hanging');
+        fixture.detectChanges();
+        const previewText = fixture.nativeElement.querySelector('.bc-paragraph-text') as HTMLElement;
+        expect(previewText.style.textIndent).toBe('-2em');
+        expect(previewText.style.paddingInlineStart).toBe('2em');
+        expect(previewText.hasAttribute('data-bc-hanging-indent')).toBe(true);
+        expect(component.buildResult()).toEqual({ patch: { hi: 2, fli: null } });
+
+        component.setIndent(3.5);
+        fixture.detectChanges();
+        expect(component.indentMode()).toBe('hanging');
+        expect(previewText.style.textIndent).toBe('-3.5em');
+        expect(previewText.style.paddingInlineStart).toBe('3.5em');
+        expect(component.buildResult()).toEqual({ patch: { hi: 3.5, fli: null } });
+
+        component.setIndent(0);
+        fixture.detectChanges();
+        expect(component.indentMode()).toBe('none');
+        expect(previewText.style.textIndent).toBe('0em');
+        expect(previewText.style.paddingInlineStart).toBe('');
+        expect(component.buildResult()).toEqual({ patch: { fli: null } });
+    });
+
+    it('回显已有悬挂缩进并在切回首行缩进或无缩进时清理 hi', async () => {
+        await TestBed.configureTestingModule({
+            imports: [ParagraphSettingsDialogComponent],
+            providers: [{ provide: CS_MODAL_DATA, useValue: {
+                        target: 'first-line-indent', align: 'left',
+                        defaults: { lineHeight: 1.5, spaceAfter: 7.5 },
+                        paragraph: { fli: null, hi: 2.5, lh: null, psb: null, psa: null },
+                    } }],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+        fixture.detectChanges();
+        const component = fixture.componentInstance as any;
+        expect(component.indentMode()).toBe('hanging');
+        expect(component.indentValue).toBe(2.5);
+        expect(component.buildResult()).toEqual({ patch: {} });
+
+        component.setIndentMode('first-line');
+        expect(component.buildResult()).toEqual({ patch: { fli: 2.5, hi: null } });
+
+        component.setIndentMode('none');
+        expect(component.buildResult()).toEqual({ patch: { hi: null } });
+    });
     it('段落设置移除方向入口，页签切换仍保留缩进草稿和对齐', async () => {
         await TestBed.configureTestingModule({
             imports: [ParagraphSettingsDialogComponent],

@@ -22,6 +22,12 @@
     }
   }
 
+  &[data-bc-resource-state='loading'] > .bc-resource-placeholder {
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
   .bc-resource-placeholder__skeleton {
     position: absolute;
     inset: 0;
@@ -56,6 +62,10 @@
     .bc-resource-placeholder__skeleton {
       display: block;
       opacity: 1;
+
+      @starting-style {
+        opacity: 0;
+      }
 
       &::after {
         animation: bc-resource-placeholder-shimmer 1.5s infinite;

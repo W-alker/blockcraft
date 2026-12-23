@@ -265,6 +265,13 @@ export class InlineRuntime {
     return this._inlineFloatLayout.acquireFreeze()
   }
 
+  /** @internal Re-sync active float clamping and first-line hanging compensation after container indent changes. */
+  refreshFloatLayout(): void {
+    if (this._inlineFloatLayout.hasFloatOwner) {
+      this._inlineFloatLayout.refresh()
+    }
+  }
+
   /** @internal Optional native preedit anchor, owned and released by CompositionSession. */
   acquireCompositionCaret(_modelOffset: number): (() => void) | null {
     return null

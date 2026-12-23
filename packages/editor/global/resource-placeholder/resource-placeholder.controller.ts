@@ -121,10 +121,22 @@ export class ResourcePlaceholderController {
       return
     }
 
-    this.setState('loading')
     const adapter = binding.adapter as ResourcePlaceholderAdapter<
       ResourcePlaceholderElement
     >
+    if (!retry && adapter.isReady(binding.element)) {
+      this.setState('ready')
+      queueMicrotask(() => {
+        if (!this.isCurrent(revision) || !this.binding) return
+        const size = this.binding.adapter.readIntrinsicSize(
+          this.binding.element as never,
+        )
+        if (size) this.options.onIntrinsicSize?.(size)
+      })
+      return
+    }
+
+    this.setState('loading')
     this.cleanupResource = adapter.subscribe(binding.element, {
       ready: () => this.handleReady(revision),
       error: () => this.handleError(revision),

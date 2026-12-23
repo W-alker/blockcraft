@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 ## 表格结构完整性、单写口与数据瘦身（未发布）
 
@@ -2884,11 +2884,11 @@ HTML 文件需通过 HTTP(S) 返回页面内容（`text/html`），下载附件�
 无需自动改写持久化文档。手动装配宿主应保留旧 schemas，再添加新 schema。
 旧块也可从浮动菜单修改对应平台的链接，保留原块 ID 与尺寸；URL 修改、撤销与重做会更新 iframe 预览。
 
-## 首行缩进
+## 首行缩进与悬挂缩进
 
-`IEditableBlockProps.fli?: number | null` 为首行缩进字符数，范围 0–20，支持小数；`normalizeParagraphFirstLineIndent()` 规范化数值，非法值返回 null，`supportsParagraphFirstLineIndent(flavour)` 判断块类型是否支持首行缩进。缺省、null、0 表示无缩进。`doc.schemas.createSnapshot('paragraph', ['正文', {fli: 2}])` 可创建首行缩进两字符的段落。
+`IEditableBlockProps.fli?: number | null`（首行缩进）与 `IEditableBlockProps.hi?: number | null`（悬挂缩进）均为字符单位（0–20，支持小数，1 字符 = 1em），两者语义互斥：`normalizeParagraphFirstLineIndent()` 与 `normalizeParagraphHangingIndent()` 分别规范化数值（非法值返回 `null`），`resolveParagraphSpecialIndent(props, flavour?)` 给出唯一解析结果（同存正值时以 `hi` 优先），`supportsParagraphFirstLineIndent(flavour)` 统一判断块类型是否支持段落特殊缩进。缺省、`null`、`0` 表示无缩进。`doc.schemas.createSnapshot('paragraph', ['正文', {hi: 2}])` 可创建悬挂缩进两字符的段落（同时自动剔除冲突的 `fli`）。
 
-渲染仅投影到支持首行缩进的富文本 `containerElement`（CSS `text-indent: <fli>em`），不改变 `depth`，不修改 Y.Text。`bullet`、`ordered`、`todo` 列表块（层级缩进由 `depth` 管理）以及代码、Mermaid 源码、艺术字等 `plainTextOnly` 块均不参与首行缩进：编辑态、只读快照预览、快照工厂和换段继承统一排除列表块 `fli`（已有旧数据不再投影，不自动改写持久化 Yjs 文档）。正文 Enter 和段中拆分沿用下一段样式策略继承；标题／引用在段尾回正文时仍清除原样式。快照工厂、Yjs 重开和只读快照预览对支持块保留该字段。
+渲染由 `projectParagraphSpecialIndent(element, props, flavour)` 统一投影到支持特殊缩进的富文本 `containerElement`：首行缩进投影 `text-indent: <fli>em`；悬挂缩进投影 `text-indent: -<hi>em`、`--bc-hanging-indent: <hi>em` 与 `data-bc-hanging-indent=""`（样式层通过逻辑属性 `padding-inline-start` 生效，引用块叠加其固有 `10px` 内边距，空块 placeholder `::before` 自动重置 `text-indent: 0` 对齐首行光标，跨页分页续片重置 `text-indent: 0px` 保持折行缩进；含行内左环绕对象时通过负起始外边距贴齐段落左外沿，并对占据首行的左环绕对象自动补偿首行负 `text-indent` 防止文字压图，底部绕过浮动后的折行继续保持悬挂缩进），不改变 `depth`，不修改 `Y.Text`。`bullet`、`ordered`、`todo` 列表块（层级缩进由 `depth` 管理）以及代码、Mermaid 源码、艺术字等 `plainTextOnly` 块均不参与特殊缩进：编辑态、只读快照预览、快照工厂和换段继承统一排除列表块的 `fli` / `hi`。正文 Enter 和段中拆分沿用下一段样式策略继承；标题／引用在段尾回正文时仍清除原样式。
 
 
 ## 段落方向能力移除（未发布）

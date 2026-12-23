@@ -7,7 +7,7 @@ import { INLINE_CONTAINER_CLASS, InlineManager, TextBlot, BlotType } from "../..
 import { InlineRuntime } from "../../inline/runtime/inline-runtime";
 import {getLogicalLineAccess} from '../../inline/blot/logical-line-access';
 import { Subject, takeUntil } from "rxjs";
-import {normalizeParagraphTextDefaults, normalizeParagraphFirstLineIndent, supportsParagraphFirstLineIndent, paragraphAlignmentStyles} from '../../typography';
+import {normalizeParagraphTextDefaults, projectParagraphSpecialIndent, paragraphAlignmentStyles} from '../../typography';
 import {BlockReadonlyOperation} from "../../../doc/block-readonly.types";
 
 @Component({
@@ -50,11 +50,11 @@ export class EditableBlockComponent<Model extends EditableBlockNative = Editable
     this.applyReadonlyViewState()
 
     this._initRuntime()
-    this.rerender()
     this._projectFirstLineIndent()
+    this.rerender()
     this.onPropsChange.pipe(takeUntil(this.onDestroy$)).subscribe(changes => {
       if (changes.has('textDefaults')) this._projectEmptyTextDefaults()
-      if (changes.has('fli')) this._projectFirstLineIndent()
+      if (changes.has('fli') || changes.has('hi')) this._projectFirstLineIndent()
     })
 
     // WebKit/WKWebView (Tauri) 偶发会在聚焦空 contenteditable 时「深克隆」宿主元素，
@@ -112,6 +112,7 @@ export class EditableBlockComponent<Model extends EditableBlockNative = Editable
   protected override afterReattach(): void {
     this._yText = undefined
     this._initRuntime()
+    this._projectFirstLineIndent()
     this.rerender()
     this.dirtyWhileDetached = false
   }
@@ -123,12 +124,13 @@ export class EditableBlockComponent<Model extends EditableBlockNative = Editable
   }
 
   private _projectFirstLineIndent(): void {
-    // Only non-list rich-text containers receive first-line indent; list blocks own prefix/depth indentation.
-    const indent = this.plainTextOnly || !supportsParagraphFirstLineIndent(this.flavour)
-      ? null
-      : normalizeParagraphFirstLineIndent(this.props.fli)
-    if (indent === null || indent === 0) this._containerElement.style.removeProperty('text-indent')
-    else this._containerElement.style.textIndent = `${indent}em`
+    // Only non-list rich-text containers receive special paragraph indents; list blocks own prefix/depth indentation.
+    projectParagraphSpecialIndent(
+      this._containerElement,
+      this.plainTextOnly ? null : this.props,
+      this.flavour,
+    )
+    this._runtime?.refreshFloatLayout()
   }
 
   override applyReadonlyViewState() {
