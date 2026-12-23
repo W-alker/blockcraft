@@ -35,7 +35,6 @@
             ],
             "styles": [
               "apps/playground/src/styles.scss",
-              "node_modules/viewerjs/dist/viewer.min.css",
               "node_modules/@cses/ui/styles/cses-ui.scss",
               "packages/editor/themes/base.scss",
               "packages/editor/themes/light.scss",

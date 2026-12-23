@@ -4,7 +4,23 @@
 >
 > Last updated: 2026-12-23 | Tracks `@ccc/blockcraft` npm releases.
 
-## 未发布 — 新增段落悬挂缩进（`props.hi`）与 HTML / Word 剪贴板 / DOCX 往返支持（2026-12-23）
+## `0.13.0-beta.4` — 移除内置 `viewerjs` 依赖并新增段落悬挂缩进（2026-12-23）
+
+### 1. 移除内置 `viewerjs` 依赖，图片预览交由宿主实现
+
+- Severity: minor（`packages/editor/package.json` 移除 `peerDependencies.viewerjs`；公开 `DocFileService.previewImg(options)` 签名不变，缺省演示实现 `MyDocFileService.previewImg` 不再内置 `viewerjs`）。
+- What changed / Why:
+  - 此前 `MyDocFileService` 在 `packages/editor/editor/services/doc-file-service.ts` 中直接 `import Viewer from "viewerjs"`，迫使所有宿主应用即使已通过自定义 `DOC_FILE_SERVICE_TOKEN` 接管图片预览，仍需在 `node_modules` 安装 `viewerjs` 并产生 CommonJS 打包告警。
+  - 移除 `MyDocFileService` 中的 `viewerjs` 引入与实例创建，改为仅在传入 `options['hidden']` 时立即执行资源回收回调（防止未覆写服务时 Mermaid SVG blob URL 泄漏）；同步从 `packages/editor/package.json` `peerDependencies` 移除 `viewerjs`。
+- Behavior Changes:
+  - 使用自定义 `DOC_FILE_SERVICE_TOKEN`（如 `cses-client`）的宿主行为无任何变化，且升级后可安全卸载宿主侧 `viewerjs` 依赖与样式。
+  - 直接使用默认演示服务 `MyDocFileService` 且未覆写 `previewImg` 的应用将不再弹出内置 ViewerJS 浮层，需由宿主提供自己的图片预览实现。
+- Migration Recipe:
+  - 已实现自定义 `DocFileService.previewImg` 的宿主无需改动代码，可在升级 `@ccc/blockcraft` 后移除不再使用的 `viewerjs` 依赖。
+  - 未覆写 `DOC_FILE_SERVICE_TOKEN` 且需要图片预览的宿主，请通过 `provideBlockCraft({ fileService: HostFileService })` 实现 `previewImg(options)`。
+- Affected ai-skills files: `blockcraft-app.md`、`MIGRATIONS.md`。
+
+### 2. 新增段落悬挂缩进（`props.hi`）与 HTML / Word 剪贴板 / DOCX 往返支持
 
 - Severity: minor（新增可选段落属性 `IEditableBlockProps.hi`、排版辅助函数与段落设置“悬挂缩进”选项，兼容既有 `fli` 契约，无需迁移旧文档数据）。
 - What changed / Why:

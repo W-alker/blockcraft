@@ -706,7 +706,7 @@ export class PresentationController {
       });
     }
 
-    // 拦截 mermaid 图表的 mousedown，阻止 block 自身的 viewerjs 预览
+    // 拦截 mermaid 图表的 mousedown，阻止 block 自身触发图片预览
     if (this.presentationContainer) {
       const mermaidMousedownInterceptor = (e: MouseEvent) => {
         if (this.isDrawingMode) return;

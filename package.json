@@ -80,7 +80,6 @@
     "shiki": "^3.22.0",
     "tslib": "^2.3.0",
     "unified": "^11.0.5",
-    "viewerjs": "^1.11.6",
     "xlsx": "^0.18.5",
     "y-protocols": "^1.0.6",
     "y-websocket": "^2.1.0",

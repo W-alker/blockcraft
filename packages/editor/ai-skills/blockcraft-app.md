@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 ## 全 Zoneless 架构、Angular 20 最佳实践与功能性 Provider 接入（未发布）
 
@@ -889,7 +889,7 @@ abstract class DocFileService {
   abstract uploadImg(file: File, onProgress?: (n: number) => void): Promise<string>
   abstract uploadVideo(file: File, onProgress?: (n: number) => void): Promise<DocAttachmentInfo>
   abstract uploadAttachment(file: File, onProgress?: (n: number) => void): Promise<DocAttachmentInfo>
-  abstract previewImg(options: Record<string, unknown>): void
+  abstract previewImg(options: Record<string, unknown>): void // 图片预览由宿主实现；默认 MyDocFileService 不再内置 viewerjs（仅回收 options.hidden 临时资源）
   abstract previewAttachment(options: any): void
   // Local ObjectURL helpers (used for optimistic preview while uploading)
   abstract createObjectURL(file: File): string
