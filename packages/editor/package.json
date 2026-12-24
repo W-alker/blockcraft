@@ -1,6 +1,6 @@
 {
   "name": "@ccc/blockcraft",
-  "version": "0.13.0-beta.4",
+  "version": "0.13.0-beta.5",
   "publishConfig": {
     "registry": "http://npm.runtongqiuben.com"
   },
