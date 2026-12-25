@@ -2,6 +2,8 @@ import {MarkdownAST} from "@ccc/blockcraft/adapters";
 import {BlockMarkdownAdapterMatcher} from "@ccc/blockcraft/adapters";
 import {
   decodeAdapterProps,
+  IMPORT_ALT_META_KEY,
+  PRESERVE_IMPORT_IMAGE_SOURCES_CONFIG,
 } from "@ccc/blockcraft/adapters";
 import {createImageBlockSnapshot} from '@ccc/blockcraft/framework/block-std/primitives'
 import {imageSourceFromAdapter} from './source';
@@ -28,11 +30,12 @@ export const imageBlockMarkdownAdapterMatcher: BlockMarkdownAdapterMatcher = {
   fromMatch: o => o.node.flavour === 'image',
   toBlockSnapshot: {
     enter: (o, context) => {
-      const {walkerContext} = context;
+      const {walkerContext, configs} = context;
+      const preserveLocalSchemes = configs?.get(PRESERVE_IMPORT_IMAGE_SOURCES_CONFIG) === '1';
 
       if (isImageDirective(o.node)) {
         const props = decodeAdapterProps(o.node.attributes?.['props']);
-        const src = imageSourceFromAdapter(props['src']);
+        const src = imageSourceFromAdapter(props['src'], {preserveLocalSchemes});
         if (!src) {
           walkerContext.skipAllChildren();
           return;
@@ -51,14 +54,19 @@ export const imageBlockMarkdownAdapterMatcher: BlockMarkdownAdapterMatcher = {
 
       const imageURL = imageSourceFromAdapter(
         'url' in o.node ? o.node.url : '',
+        {preserveLocalSchemes},
       );
       if (!imageURL) return;
 
       // Resource acquisition belongs to the mounted Image Block. Import must
       // produce the snapshot immediately so both editor and streaming renderers
       // can expose their loading frame before the browser starts loading src.
+      const snapshot = createImageBlockSnapshot(imageURL);
+      if (preserveLocalSchemes && 'alt' in o.node && typeof o.node.alt === 'string' && o.node.alt.trim()) {
+        snapshot.meta = {...snapshot.meta, [IMPORT_ALT_META_KEY]: o.node.alt.trim()};
+      }
       walkerContext
-        .openNode(createImageBlockSnapshot(imageURL), 'children')
+        .openNode(snapshot, 'children')
         .closeNode();
       walkerContext.skipAllChildren();
     },

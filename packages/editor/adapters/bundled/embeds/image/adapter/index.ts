@@ -1,6 +1,7 @@
 import type {InlineEmbedAdapterContribution} from '@ccc/blockcraft/adapters'
 import {
   decodeAdapterProps,
+  PRESERVE_IMPORT_IMAGE_SOURCES_CONFIG,
 } from '@ccc/blockcraft/adapters'
 import type {
   HtmlASTToDeltaMatcher,
@@ -84,7 +85,7 @@ export const imageDeltaToHtmlAdapterMatcher: InlineDeltaToHtmlAdapterMatcher = {
 export const htmlImageToDeltaMatcher: HtmlASTToDeltaMatcher = {
   name: 'inline-image',
   match: ast => ast.type === 'element' && ast.tagName === 'img',
-  toDelta: ast => {
+  toDelta: (ast, context) => {
     if (ast.type !== 'element') return []
     const wrapSide = ast.properties?.['dataBcWrapSide']
     const delta = createInlineImageDelta(
@@ -100,7 +101,15 @@ export const htmlImageToDeltaMatcher: HtmlASTToDeltaMatcher = {
         gap: Number(ast.properties?.['dataBcWrapGap']),
       } : undefined,
     )
-    return delta ? [delta] : []
+    if (!delta) return []
+    if (
+      context.configs?.get(PRESERVE_IMPORT_IMAGE_SOURCES_CONFIG) === '1'
+      && typeof ast.properties?.['alt'] === 'string'
+      && ast.properties['alt'].trim()
+    ) {
+      delta.attributes = {...delta.attributes, alt: ast.properties['alt'].trim()}
+    }
+    return [delta]
   },
 }
 
@@ -123,13 +132,22 @@ export const imageDeltaToMarkdownAdapterMatcher:
 export const markdownImageToDeltaMatcher: MarkdownASTToDeltaMatcher = {
   name: 'inline-image',
   match: ast => ast.type === 'image' || isInlineImageDirective(ast),
-  toDelta: ast => {
+  toDelta: (ast, context) => {
     if (isInlineImageDirective(ast)) {
       return decodeInlineImageDirective(ast)
     }
     if (!('url' in ast)) return []
     const delta = createInlineImageDelta(ast.url)
-    return delta ? [delta] : []
+    if (!delta) return []
+    if (
+      context.configs?.get(PRESERVE_IMPORT_IMAGE_SOURCES_CONFIG) === '1'
+      && 'alt' in ast
+      && typeof ast.alt === 'string'
+      && ast.alt.trim()
+    ) {
+      delta.attributes = {...delta.attributes, alt: ast.alt.trim()}
+    }
+    return [delta]
   },
 }
 

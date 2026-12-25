@@ -1,5 +1,5 @@
 import type { BlockSnapshot, DeltaInsert } from '@ccc/blockcraft/framework/model';
-import { convertOmmlToLatex, detectWordDocumentFormat, DocxParseError, extractHtmlFromPseudoDoc, openZipArchive, parseDocx, parseXml, } from './index';
+import { convertOmmlToLatex, detectWordDocumentFormat, DocxParseError, extractHtmlFromPseudoDoc, extractPseudoDocHtmlWithAssets, openZipArchive, parseDocx, parseXml, } from './index';
 
 /**
  * Minimal standard ZIP builder (Stored method 0) used in unit tests to produce
@@ -116,6 +116,47 @@ describe('adapters/docx', () => {
 
             const rtfBytes = new TextEncoder().encode('{\\rtf1\\ansi Hello}');
             expect(detectWordDocumentFormat(rtfBytes)).toBe('rtf');
+        });
+
+        it('extracts MHTML embedded images by Content-Location and cid: via extractPseudoDocHtmlWithAssets', () => {
+            const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+            let bin = '';
+            for (let i = 0; i < pngBytes.byteLength; i++) bin += String.fromCharCode(pngBytes[i]!);
+            const pngB64 = btoa(bin);
+            const mhtml = [
+                'MIME-Version: 1.0',
+                'Content-Type: multipart/related; boundary="----=_NextPart_01"',
+                '',
+                '------=_NextPart_01',
+                'Content-Location: file:///C:/tmp/report.htm',
+                'Content-Transfer-Encoding: quoted-printable',
+                'Content-Type: text/html; charset="utf-8"',
+                '',
+                '<html><body><img src=3D"report.files/image001.png"><img src=3D"cid:logo01@doc.local"></body></html>',
+                '',
+                '------=_NextPart_01',
+                'Content-Location: file:///C:/tmp/report.files/image001.png',
+                'Content-Transfer-Encoding: base64',
+                'Content-Type: image/png',
+                '',
+                pngB64,
+                '',
+                '------=_NextPart_01',
+                'Content-ID: <logo01@doc.local>',
+                'Content-Transfer-Encoding: base64',
+                'Content-Type: image/png',
+                '',
+                pngB64,
+                '',
+                '------=_NextPart_01--',
+            ].join('\r\n');
+
+            const extracted = extractPseudoDocHtmlWithAssets(new TextEncoder().encode(mhtml));
+            expect(extracted.isMhtml).toBe(true);
+            expect(extracted.assetCount).toBe(2);
+            expect(extracted.lookupAsset('report.files/image001.png')?.fileName).toBe('image001.png');
+            expect(extracted.lookupAsset('cid:logo01@doc.local')?.fileName).toBe('logo01.png');
+            expect(extracted.lookupAsset('report.files/missing.png')).toBeNull();
         });
 
         it('rejects legacy OLE2 .doc and HTML pseudo-.doc with typed DocxParseError codes', async () => {

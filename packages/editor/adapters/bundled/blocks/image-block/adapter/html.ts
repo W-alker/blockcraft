@@ -6,7 +6,11 @@ import {createImageBlockSnapshot} from '@ccc/blockcraft/framework/block-std/prim
 import {createCaptionBlockSnapshot} from '@ccc/blockcraft/framework/block-std/primitives'
 import type {Element} from 'hast';
 import type {HtmlAST} from '@ccc/blockcraft/adapters';
-import {decodeAdapterProps} from '@ccc/blockcraft/adapters';
+import {
+  decodeAdapterProps,
+  IMPORT_ALT_META_KEY,
+  PRESERVE_IMPORT_IMAGE_SOURCES_CONFIG,
+} from '@ccc/blockcraft/adapters';
 import {imageSourceFromAdapter} from './source';
 
 const toPositiveNumber = (value: unknown): number | undefined => {
@@ -73,7 +77,8 @@ export const imageBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
       const figure = isImageFigure(o.node) ? o.node as Element : null;
       const image = figure ? imageFromFigure(figure) : o.node;
       if (!image || image.tagName !== 'img') return;
-      const imageURL = imageSourceFromAdapter(image?.properties["src"]);
+      const preserveLocalSchemes = context.configs?.get(PRESERVE_IMPORT_IMAGE_SOURCES_CONFIG) === '1';
+      const imageURL = imageSourceFromAdapter(image?.properties["src"], {preserveLocalSchemes});
 
       if (!imageURL) {
         if (figure) walkerContext.skipAllChildren();
@@ -133,6 +138,9 @@ export const imageBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
             ? {placementLayer: 'under' as const}
             : {}),
         };
+      }
+      if (preserveLocalSchemes && typeof image.properties['alt'] === 'string' && image.properties['alt'].trim()) {
+        snapshot.meta = {...snapshot.meta, [IMPORT_ALT_META_KEY]: image.properties['alt'].trim()};
       }
       walkerContext.openNode(snapshot, 'children');
       if (figure) {
