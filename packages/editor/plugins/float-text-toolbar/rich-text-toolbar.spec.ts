@@ -522,4 +522,69 @@ describe('floating toolbar readonly actions', () => {
         expect(t.componentRef.setInput).not.toHaveBeenCalled();
         t.plugin.destroy();
     });
+
+    it('closes open toolbar and cancels pending open on right-click even when a child host stops propagation', withFakeClock(() => {
+        const t = setup();
+        t.doc.isReadonly = false;
+        const rootHost = document.createElement('div');
+        document.body.appendChild(rootHost);
+        const stopRightClick = (event: MouseEvent) => {
+            if (event.button === 2) event.stopPropagation();
+        };
+        rootHost.addEventListener('mousedown', stopRightClick, true);
+        try {
+            t.plugin.openToolbar();
+            expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+            rootHost.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true, cancelable: true }));
+            expect(t.overlayRef.dispose).toHaveBeenCalledTimes(1);
+
+            t.changes.next(t.selection);
+            vi.advanceTimersByTime(100);
+            rootHost.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }));
+            vi.advanceTimersByTime(100);
+            expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+
+            rootHost.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+            expect(t.overlayRef.dispose).toHaveBeenCalledTimes(2);
+
+            t.changes.next(t.selection);
+            vi.advanceTimersByTime(100);
+            rootHost.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true, cancelable: true }));
+            vi.advanceTimersByTime(500);
+            expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
+        }
+        finally {
+            rootHost.removeEventListener('mousedown', stopRightClick, true);
+            rootHost.remove();
+            t.plugin.destroy();
+        }
+    }));
+
+    it('suppresses opening and closes open toolbar while bc-editor-context-menu is mounted, then recovers after dismissal', withFakeClock(() => {
+        const t = setup();
+        t.doc.isReadonly = false;
+        const contextMenu = document.createElement('bc-editor-context-menu');
+        document.body.appendChild(contextMenu);
+        try {
+            t.plugin.openToolbar();
+            expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+
+            t.changes.next(t.selection);
+            vi.advanceTimersByTime(500);
+            expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+
+            contextMenu.remove();
+            t.changes.next(t.selection);
+            vi.advanceTimersByTime(t.policy.openDelay);
+            expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+
+            document.body.appendChild(contextMenu);
+            t.changes.next({ ...t.selection });
+            expect(t.overlayRef.dispose).toHaveBeenCalledTimes(1);
+        }
+        finally {
+            contextMenu.remove();
+            t.plugin.destroy();
+        }
+    }));
 });

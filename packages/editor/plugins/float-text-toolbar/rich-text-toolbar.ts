@@ -13,7 +13,7 @@ import {isFloatTextToolbarSelection} from "./selection";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
 import type {IBlockModelContentChange} from "../../framework/doc/model-graph";
 import {getSelectionFormatBlockIds} from "../../framework/utils/selection-format-blocks";
-import {isExternalModalOpen} from "./external-modal";
+import {isEditorContextMenuOpen, isExternalModalOpen} from "./external-modal";
 
 export interface FloatTextToolbarPluginOptions {
   /** 只控制浮层，保留格式快捷键。默认开启。 */
@@ -105,8 +105,22 @@ export class FloatTextToolbarPlugin extends DocPlugin {
       interaction = next;
     }));
 
-    this._sub.add(fromEvent(this.doc.scrollContainer?.ownerDocument ?? document, 'focusin').subscribe(() => {
+    const ownerDocument = this.doc.scrollContainer?.ownerDocument ?? document;
+    this._sub.add(fromEvent(ownerDocument, 'focusin').subscribe(() => {
       if (this.toolbarOvr && isExternalModalOpen(this.doc)) this.closeToolbar();
+    }));
+
+    const dismissForContextMenu = () => {
+      this._cancelPendingOpen$.next();
+      if (this.toolbarOvr) this.closeToolbar();
+    };
+    // Capture on ownerDocument so ContextMenuPlugin's capture-phase mousedown
+    // stopPropagation() on root.hostElement cannot suppress toolbar dismissal.
+    this._sub.add(fromEvent<MouseEvent>(ownerDocument, 'mousedown', { capture: true }).subscribe(event => {
+      if (event.button === 2) dismissForContextMenu();
+    }));
+    this._sub.add(fromEvent<MouseEvent>(ownerDocument, 'contextmenu', { capture: true }).subscribe(() => {
+      dismissForContextMenu();
     }));
 
     this._sub.add(
@@ -164,7 +178,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   }
 
   private _openToolbarFor(selection: BlockCraft.Selection | null) {
-    if (!this.isDisplayEnabled() || isExternalModalOpen(this.doc)) return;
+    if (!this.isDisplayEnabled() || isExternalModalOpen(this.doc) || isEditorContextMenuOpen(this.doc)) return;
     if (!isFloatTextToolbarSelection(selection) || !isSelectionAlive(selection as any, this.doc)) return;
     const readonly = this._isSelectionReadonly(selection);
     const visibleExtras = this.visibleExtraItems(selection, readonly);
@@ -296,6 +310,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     if (
       !this.isDisplayEnabled() ||
       isExternalModalOpen(this.doc) ||
+      isEditorContextMenuOpen(this.doc) ||
       !isFloatTextToolbarSelection(sel) ||
       !isSelectionAlive(sel as any, this.doc)
     ) {
