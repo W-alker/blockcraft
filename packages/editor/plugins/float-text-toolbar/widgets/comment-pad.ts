@@ -106,11 +106,11 @@ export class CommentPad {
 
   readonly commentId = input<string>();
 
-  readonly selection = input.required<ISelectionJSON>();
+  readonly selection = input<ISelectionJSON>();
 
   readonly doc = input.required<BlockCraft.Doc>();
 
-  readonly close = input.required<() => void>();
+  readonly close = input<() => void>();
 
   readonly addComment = output<string>();
 
@@ -128,7 +128,7 @@ export class CommentPad {
   }
 
   focus() {
-    this.inputEle()!.nativeElement.focus()
+    this.inputEle()?.nativeElement.focus()
   }
 
   onSubmit() {

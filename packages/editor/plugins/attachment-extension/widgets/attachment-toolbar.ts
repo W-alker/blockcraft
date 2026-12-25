@@ -48,16 +48,12 @@ export interface IAttachmentToolbarItem {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AttachmentBlockToolbar {
-  readonly doc = input.required<BlockCraft.Doc
-/** 附件是否就绪（已上传完成且可访问），控制 rename/preview/download 的可见性 */
->();
+  readonly doc = input<BlockCraft.Doc>();
 
   /** 附件是否就绪（已上传完成且可访问），控制 rename/preview/download 的可见性 */
   readonly canUse = input(true);
 
-  readonly isReadonly = input(false
-/** 是否显示预览按钮 */
-);
+  readonly isReadonly = input(false);
 
   /** 是否显示预览按钮 */
   readonly showPreview = input(false);

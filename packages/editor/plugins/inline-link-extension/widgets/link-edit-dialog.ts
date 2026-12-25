@@ -84,7 +84,7 @@ export class LinkEditFloatDialog {
   protected readonly updatedHref = linkedSignal(() => this.href())
 
   focus() {
-    this.titleInput()!.nativeElement.focus()
+    this.titleInput()?.nativeElement.focus()
   }
 
   verifyText() {

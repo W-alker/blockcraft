@@ -2,7 +2,18 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-23 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-25 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布（Unreleased） — 修复公式工具栏、评论面板等 Signal Input 误标必填与异步聚焦防护（2026-12-25）
+
+- Severity: patch（公开导出的 `CommentPad.selection` 与 `CommentPad.close` 从 `input.required()` 恢复为可选 `input()`，与 `0.12.39-beta.18` 迁移前契约一致；其余改动均为内部浮层修复，无数据格式变更）。
+- What changed / Why:
+  - `FormulaBlockToolbar` 在 Zoneless / Signal API 迁移中被改为 `block = input.required()`，导致行内公式 3 处无块级实例入口（`/hngs` 斜杠菜单、顶部工具栏「行内公式」、点击空 `data-latex` 行内公式）在 Angular 22 下抛出 `NG0950` 并中断自动聚焦；现将 `FormulaBlockToolbar.block` / `doc` 及未读取 `doc` 的 `AttachmentBlockToolbar.doc` 改为可选 `input()`。
+  - 公开导出的 `CommentPad` 基类同样在迁移中被误将原本非必填的 `selection` 与 `close` 升级为 `input.required()`（基类自身并未读取），现恢复为可选 `input<ISelectionJSON>()` 与 `input<() => void>()`（保留原本即必填的 `doc`），并同步更新内部子类 `EditorCommentPad` 的空值收敛。
+  - 为 `BlockTransformerPlugin.openLinkPicker`、`AttachmentExtensionPlugin.onRename` 补齐面板关闭时取消 `requestAnimationFrame` 聚焦回调的防护，并将 `LinkEditFloatDialog.focus()`、`RenameInputPad.focus()`、`CommentPad.focus()` 的 `viewChild` 读取改为可选链，避免首帧前关闭触发空指针。
+- Migration Recipe:
+  - 直接挂载 `CommentPad` 的宿主不再强制传入 `selection` / `close`；若宿主有自定义子类继承 `CommentPad` 并读取 `this.selection()` 或 `this.close()`，在严格空检查下请补充空值判断（如 `if (!selection) return`、`this.close()?.()`）。
+- Affected ai-skills files: `MIGRATIONS.md`。
 
 ## `0.13.0-beta.4` — 移除内置 `viewerjs` 依赖并新增段落悬挂缩进（2026-12-23）
 

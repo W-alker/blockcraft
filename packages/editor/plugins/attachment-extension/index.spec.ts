@@ -1,7 +1,10 @@
+import { TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import { ClipboardDataType } from "../../framework";
 import { nextTick } from "../../global";
 import { AttachmentExtensionOptions, AttachmentExtensionPlugin } from "./index";
+import { AttachmentBlockToolbar } from "./widgets/attachment-toolbar";
+import { RenameInputPad } from "./widgets/rename-input-pad";
 
 async function drainMicrotasks(turns = 4) {
     for (let i = 0; i < turns; i++) {
@@ -118,6 +121,36 @@ describe("AttachmentExtensionPlugin rename highlight", () => {
 
         expect(block.updateProps).not.toHaveBeenCalled();
         expect(doc.selection.selectBlock).not.toHaveBeenCalled();
+    });
+
+    it("cancels pending focus frame when rename closes before animation frame", () => {
+        const { plugin, block, hostElement, componentRef } = createHarness();
+        const frames: FrameRequestCallback[] = [];
+        vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback: FrameRequestCallback) => {
+            frames.push(callback);
+            return 42;
+        });
+        const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+        plugin.onRename(block as any);
+        componentRef.instance.cancel.next();
+        frames.forEach(callback => callback(0));
+
+        expect(cancelSpy).toHaveBeenCalledWith(42);
+        expect(componentRef.instance.focus).not.toHaveBeenCalled();
+        expect(hostElement.classList.contains("bc-attachment-renaming")).toBe(false);
+    });
+
+    it("mounts AttachmentBlockToolbar without doc and guards RenameInputPad.focus after destroy", () => {
+        const toolbarFixture = TestBed.createComponent(AttachmentBlockToolbar);
+        expect(() => toolbarFixture.detectChanges()).not.toThrow();
+        toolbarFixture.destroy();
+
+        const padFixture = TestBed.createComponent(RenameInputPad);
+        padFixture.componentRef.setInput("value", "report.pdf");
+        padFixture.detectChanges();
+        padFixture.destroy();
+        expect(() => padFixture.componentInstance.focus()).not.toThrow();
     });
 });
 

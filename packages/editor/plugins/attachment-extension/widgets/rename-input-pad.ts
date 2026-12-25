@@ -104,7 +104,7 @@ export class RenameInputPad {
   readonly inputEle = viewChild<unknown, ElementRef<HTMLInputElement>>('inputEle', { read: ElementRef });
 
   focus() {
-    this.inputEle()!.nativeElement.focus()
+    this.inputEle()?.nativeElement.focus()
   }
 
   onSubmit() {

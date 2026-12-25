@@ -1376,6 +1376,8 @@ export class BlockTransformerPlugin extends DocPlugin {
 
   private openLinkPicker(context: SlashCommandContext) {
     const close$ = this.createCommandPanelClose(context);
+    let closed = false;
+    let focusFrame: number | null = null;
     const { componentRef } =
       this.doc.overlayService.createConnectedOverlay<LinkEditFloatDialog>(
         {
@@ -1391,7 +1393,18 @@ export class BlockTransformerPlugin extends DocPlugin {
       );
     componentRef.setInput("text", "链接文字");
     componentRef.setInput("href", "");
-    requestAnimationFrame(() => componentRef.instance.focus());
+    close$.pipe(take(1)).subscribe(() => {
+      closed = true;
+      if (focusFrame !== null) {
+        cancelAnimationFrame(focusFrame);
+        focusFrame = null;
+      }
+    });
+    focusFrame = requestAnimationFrame(() => {
+      focusFrame = null;
+      if (closed) return;
+      componentRef.instance.focus();
+    });
     outputToObservable(componentRef.instance.close).pipe(takeUntil(close$)).subscribe(() => close$.next());
     outputToObservable(componentRef.instance.update).pipe(takeUntil(close$)).subscribe(value => {
       context.replace([{

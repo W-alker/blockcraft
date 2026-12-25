@@ -119,7 +119,7 @@ export class EditorCommentPad extends CommentPad {
 
   override onSubmit() {
     const selection = this.selection();
-    if (this.isDisabled || selection.start.type !== 'text') {
+    if (this.isDisabled || !selection || selection.start.type !== 'text') {
       return;
     }
 
@@ -127,11 +127,11 @@ export class EditorCommentPad extends CommentPad {
     if (!this.doc().isEditable(block)) return;
     this.commentService.addComment(this.value, this.commentId()).then(c => {
       const sel = this.selection()
-      if(sel.start.type !== 'text') return
+      if (!sel || sel.start.type !== 'text') return
       const s = sel.start, e = sel.end
       const len = sel.isInSameBlock && e.type === 'text' ? e.offset - s.offset : (block as any).textLength - s.offset
       block.yText.format(s.offset, len, {'d:comment': c.id})
-      this.close()()
+      this.close()?.()
     })
   }
 }

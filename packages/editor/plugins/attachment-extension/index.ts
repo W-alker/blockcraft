@@ -444,8 +444,16 @@ export class AttachmentExtensionPlugin extends DocPlugin {
   onRename(block: AttachmentBlock) {
     if (!this._isBlockAlive(block) || this._isReadonly(block)) return
     const close$ = new Subject<void>()
+    let closed = false
+    let focusFrame: number | null = null
 
     const close = () => {
+      if (closed) return
+      closed = true
+      if (focusFrame !== null) {
+        cancelAnimationFrame(focusFrame)
+        focusFrame = null
+      }
       close$.next()
       nextTick().then(() => {
         this._setRenamingHighlight(block, false)
@@ -468,8 +476,9 @@ export class AttachmentExtensionPlugin extends DocPlugin {
 
     // Keep attachment visually active while the native rename input owns focus.
     // The real selection remains model-owned and is restored on close.
-    requestAnimationFrame(() => {
-      if (!this._isBlockAlive(block)) return
+    focusFrame = requestAnimationFrame(() => {
+      focusFrame = null
+      if (closed || !this._isBlockAlive(block)) return
       componentRef.instance.focus()
       this._setRenamingHighlight(block, true)
     })

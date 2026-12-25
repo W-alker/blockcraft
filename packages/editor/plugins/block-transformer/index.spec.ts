@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { BehaviorSubject, Subject } from "rxjs";
 import * as Y from "yjs";
 import { BlockNodeType, OneShotCursorAnchor } from "../../framework";
+import { LinkEditFloatDialog } from "../inline-link-extension/widgets/link-edit-dialog";
 import { BlockTransformerPlugin } from "./index";
 import { blockTransforms } from "./const";
 
@@ -1721,5 +1722,52 @@ describe('BlockTransformerPlugin colon preference', () => {
         plugin.activePickerSession = { close$, trigger: 'colon' };
         plugin.setColonEmojiEnabled(false);
         expect(close).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("BlockTransformerPlugin link picker focus lifecycle", () => {
+    it("cancels pending focus frame when link picker closes before animation frame", () => {
+        const plugin = new BlockTransformerPlugin() as any;
+        const close$ = new Subject<void>();
+        const focus = vi.fn().mockName("focus");
+        plugin.createCommandPanelClose = vi.fn().mockReturnValue(close$);
+        plugin.doc = {
+            overlayService: {
+                createConnectedOverlay: vi.fn().mockReturnValue({
+                    componentRef: {
+                        setInput: vi.fn(),
+                        instance: {
+                            focus,
+                            close: new Subject<void>(),
+                            update: new Subject<{ text: string; href: string }>(),
+                        },
+                    },
+                }),
+            },
+        };
+
+        const frames: FrameRequestCallback[] = [];
+        vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback: FrameRequestCallback) => {
+            frames.push(callback);
+            return 99;
+        });
+        const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+        plugin.openLinkPicker({ block: {}, replace: vi.fn() });
+        close$.next();
+        frames.forEach(callback => callback(0));
+
+        expect(cancelSpy).toHaveBeenCalledWith(99);
+        expect(focus).not.toHaveBeenCalled();
+    });
+
+    it("does not throw when LinkEditFloatDialog.focus is called after destroy", () => {
+        const fixture = TestBed.createComponent(LinkEditFloatDialog);
+        fixture.componentRef.setInput("text", "示例");
+        fixture.componentRef.setInput("href", "https://example.com");
+        fixture.detectChanges();
+        fixture.destroy();
+
+        expect(() => fixture.componentInstance.focus()).not.toThrow();
     });
 });

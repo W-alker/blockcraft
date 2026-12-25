@@ -92,8 +92,8 @@ import katex from 'katex';
 export class FormulaBlockToolbar implements AfterViewInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
 
-  readonly block = input.required<BlockCraft.IBlockComponents['formula']>();
-  readonly doc = input.required<BlockCraft.Doc>();
+  readonly block = input<BlockCraft.IBlockComponents['formula']>();
+  readonly doc = input<BlockCraft.Doc>();
   readonly initialLatex = input('');
   readonly confirm = output<string>();
 
