@@ -1,4 +1,5 @@
-import type {DocxImportWarning, DocxMediaAsset, DocxParseOptions} from './types';
+import {sanitizeHyperlinkUrl} from './rels-parser';
+import type {DocxExternalImageRef, DocxImportWarning, DocxMediaAsset, DocxParseOptions} from './types';
 import type {ZipArchive} from './zip-reader';
 
 const SUPPORTED_IMAGE_MIMES: Readonly<Record<string, string>> = {
@@ -122,6 +123,35 @@ export class DocxMediaResolver {
       widthPx: params.widthPx,
       heightPx: params.heightPx,
       alt: params.alt,
+    };
+  }
+
+  async resolveExternalMedia(ref: DocxExternalImageRef): Promise<ResolvedImageInfo | null> {
+    if (!this.options.resolveExternalImage) {
+      const safeUrl = sanitizeHyperlinkUrl(ref.target);
+      if (!safeUrl || !/^https?:/i.test(safeUrl)) return null;
+      return {
+        src: safeUrl,
+        widthPx: ref.widthPx,
+        heightPx: ref.heightPx,
+        alt: ref.alt,
+      };
+    }
+
+    const cacheKey = `external:${ref.usage}:${ref.target}`;
+    let promise = this.cache.get(cacheKey);
+    if (!promise) {
+      promise = this.enqueueResolve(() => this.options.resolveExternalImage!(ref), ref.target);
+      this.cache.set(cacheKey, promise);
+    }
+
+    const src = await promise;
+    if (!src) return null;
+    return {
+      src,
+      widthPx: ref.widthPx,
+      heightPx: ref.heightPx,
+      alt: ref.alt,
     };
   }
 

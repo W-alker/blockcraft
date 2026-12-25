@@ -1021,5 +1021,76 @@ describe('adapters/docx', () => {
             expect(blocks[2]!.props['fli']).toBeUndefined();
             expect(blocks[2]!.props['depth']).toBe(1);
         });
+
+        it('passes TargetMode="External" images from both DrawingML and VML to resolveExternalImage', async () => {
+            const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdExt1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../images/arch.png" TargetMode="External"/>
+  <Relationship Id="rIdExt2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="file:///Users/alice/docs/legacy.png" TargetMode="External"/>
+</Relationships>`;
+
+            const docXml = `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+  xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+  xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+  xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"
+  xmlns:v="urn:schemas-microsoft-com:vml">
+  <w:body>
+    <w:p>
+      <w:r>
+        <w:drawing>
+          <wp:inline>
+            <wp:extent cx="1905000" cy="952500"/>
+            <wp:docPr id="1" name="ExtPic" descr="外部架构图"/>
+            <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+              <pic:pic>
+                <pic:nvPicPr><pic:cNvPr id="1" name="arch.png"/><pic:cNvPicPr/></pic:nvPicPr>
+                <pic:blipFill><a:blip r:link="rIdExt1"/></pic:blipFill>
+                <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>
+              </pic:pic>
+            </a:graphicData></a:graphic>
+          </wp:inline>
+        </w:drawing>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:r>
+        <w:pict>
+          <v:shape id="_x0000_i1025"><v:imagedata r:id="rIdExt2"/></v:shape>
+        </w:pict>
+      </w:r>
+    </w:p>
+  </w:body>
+</w:document>`;
+
+            const bytes = buildStoredZip({
+                'word/document.xml': docXml,
+                'word/_rels/document.xml.rels': relsXml,
+            });
+
+            // 默认不传 resolveExternalImage：非 http(s) 的本地外链会被安全忽略
+            const defaultResult = await parseDocx(bytes);
+            expect((defaultResult.snapshot.children as BlockSnapshot[]).filter(b => b.flavour === 'image')).toHaveLength(0);
+
+            // 传入 resolveExternalImage：两条外部图片均交给宿主解析
+            const seen: Array<{target: string; alt?: string; usage: string}> = [];
+            const resolvedResult = await parseDocx(bytes, {
+                resolveExternalImage: async ref => {
+                    seen.push({target: ref.target, alt: ref.alt, usage: ref.usage});
+                    return `https://oss.example.com/${ref.relId}.png`;
+                },
+            });
+
+            expect(seen).toEqual([
+                {target: '../images/arch.png', alt: '外部架构图', usage: 'block'},
+                {target: 'file:///Users/alice/docs/legacy.png', alt: undefined, usage: 'block'},
+            ]);
+            const images = (resolvedResult.snapshot.children as BlockSnapshot[]).filter(b => b.flavour === 'image');
+            expect(images.map(img => img.props['src'])).toEqual([
+                'https://oss.example.com/rIdExt1.png',
+                'https://oss.example.com/rIdExt2.png',
+            ]);
+        });
     });
 });

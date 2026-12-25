@@ -31,6 +31,10 @@ ResourcePlaceholderAdapter<HTMLImageElement> = {
     }
   },
   isReady: element => element.complete && readImageSize(element) !== null,
+  isError: element =>
+    element.complete &&
+    Boolean(element.getAttribute('src')?.trim()) &&
+    readImageSize(element) === null,
   readIntrinsicSize: readImageSize,
   retry(element) {
     const src = element.getAttribute('src')

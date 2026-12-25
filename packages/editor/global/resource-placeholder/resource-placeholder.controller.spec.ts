@@ -1,4 +1,8 @@
-import { ResourcePlaceholderAdapter, ResourcePlaceholderController, } from './index';
+import {
+    imageResourcePlaceholderAdapter,
+    ResourcePlaceholderAdapter,
+    ResourcePlaceholderController,
+} from './index';
 
 describe('ResourcePlaceholderController', () => {
     it('coordinates loading, error, retry, ready, and cleanup on one stable frame', () => {
@@ -101,6 +105,34 @@ describe('ResourcePlaceholderController', () => {
             height: 180,
             ar: 16 / 9,
         });
+        controller.destroy();
+    });
+
+    it('enters error immediately instead of hanging in loading when a bound image has already failed', () => {
+        const frame = document.createElement('div');
+        const image = document.createElement('img');
+        image.setAttribute('src', './missing-relative.png');
+        Object.defineProperty(image, 'complete', { value: true, configurable: true });
+        Object.defineProperty(image, 'naturalWidth', { value: 0, configurable: true });
+        Object.defineProperty(image, 'naturalHeight', { value: 0, configurable: true });
+        frame.append(image);
+
+        const states: string[] = [];
+        const controller = new ResourcePlaceholderController(frame, {
+            onStateChange: state => states.push(state),
+        });
+
+        controller.bind({
+            element: image,
+            adapter: imageResourcePlaceholderAdapter,
+            resourceKey: './missing-relative.png',
+        });
+
+        expect(imageResourcePlaceholderAdapter.isError?.(image)).toBe(true);
+        expect(controller.state).toBe('error');
+        expect(frame.dataset['bcResourceState']).toBe('error');
+        expect(states).toEqual(['idle', 'error']);
+        expect(states).not.toContain('loading');
         controller.destroy();
     });
 });

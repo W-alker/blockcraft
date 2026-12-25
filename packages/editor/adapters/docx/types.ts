@@ -69,6 +69,17 @@ export interface DocxMediaAsset {
   readonly alt?: string;
 }
 
+export interface DocxExternalImageRef {
+  /** Relationship id inside word/_rels/document.xml.rels (e.g. `rId8`). */
+  readonly relId: string;
+  /** Raw `Target` attribute from an `External` image relationship (URL, `file://`, or relative path). */
+  readonly target: string;
+  readonly widthPx?: number;
+  readonly heightPx?: number;
+  readonly alt?: string;
+  readonly usage: 'block' | 'inline';
+}
+
 export interface DocxParseLimits {
   /** Max total uncompressed bytes across parsed archive entries (default 64 MiB). */
   readonly maxTotalUncompressedBytes?: number;
@@ -84,6 +95,11 @@ export interface DocxParseOptions {
    * or `null` to skip/degrade the image. When provided, takes precedence over `fileService`.
    */
   readonly resolveImage?: (asset: DocxMediaAsset) => Promise<string | null> | string | null;
+  /**
+   * Optional resolver for Word linked/external images (`TargetMode="External"`, such as relative paths,
+   * `file://` links, or remote URLs). When omitted, only safe `http(s)://` URLs are preserved.
+   */
+  readonly resolveExternalImage?: (ref: DocxExternalImageRef) => Promise<string | null> | string | null;
   /**
    * Optional BlockCraft file port used as fallback when `resolveImage` is omitted:
    * block images register a local object URL via `createObjectURL` (picked up by

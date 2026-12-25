@@ -597,28 +597,32 @@ export class DocxDocumentConverter {
     const descr = xmlAttr(docPr, 'descr')?.trim();
     const alt = descr && descr.length <= 200 ? descr : undefined;
 
-    let resolved: ResolvedImageInfo | null = null;
-    if (rel.targetMode === 'External') {
-      const safeUrl = sanitizeHyperlinkUrl(rel.target);
-      if (safeUrl) resolved = {src: safeUrl, widthPx, heightPx, alt};
-    } else {
-      const willBeInlineImage =
-        Boolean(wrap) ||
-        (!isFreeFloatingAnchor &&
-          widthPx !== undefined &&
-          heightPx !== undefined &&
-          widthPx <= INLINE_IMAGE_MAX_WIDTH_PX &&
-          heightPx <= INLINE_IMAGE_MAX_HEIGHT_PX);
+    const willBeInlineImage =
+      Boolean(wrap) ||
+      (!isFreeFloatingAnchor &&
+        widthPx !== undefined &&
+        heightPx !== undefined &&
+        widthPx <= INLINE_IMAGE_MAX_WIDTH_PX &&
+        heightPx <= INLINE_IMAGE_MAX_HEIGHT_PX);
+    const usage: 'block' | 'inline' = willBeInlineImage ? 'inline' : 'block';
 
-      resolved = await this.mediaResolver.resolveMedia({
-        relId,
-        entryPath: rel.target,
-        widthPx,
-        heightPx,
-        alt,
-        usage: willBeInlineImage ? 'inline' : 'block',
-      });
-    }
+    const resolved = rel.targetMode === 'External'
+      ? await this.mediaResolver.resolveExternalMedia({
+          relId,
+          target: rel.target,
+          widthPx,
+          heightPx,
+          alt,
+          usage,
+        })
+      : await this.mediaResolver.resolveMedia({
+          relId,
+          entryPath: rel.target,
+          widthPx,
+          heightPx,
+          alt,
+          usage,
+        });
 
     if (!resolved) return items;
 
@@ -711,12 +715,18 @@ export class DocxDocumentConverter {
     const relId = xmlAttr(imgData, 'id') ?? xmlAttr(imgData, 'relid');
     if (!relId) return items;
     const rel = this.rels.get(relId);
-    if (!rel || rel.targetMode === 'External') return items;
+    if (!rel) return items;
 
-    const resolved = await this.mediaResolver.resolveMedia({
-      relId,
-      entryPath: rel.target,
-    });
+    const resolved = rel.targetMode === 'External'
+      ? await this.mediaResolver.resolveExternalMedia({
+          relId,
+          target: rel.target,
+          usage: 'block',
+        })
+      : await this.mediaResolver.resolveMedia({
+          relId,
+          entryPath: rel.target,
+        });
     if (resolved) {
       items.push({kind: 'block-image', image: resolved});
     }

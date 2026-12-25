@@ -28,6 +28,8 @@ export interface ResourcePlaceholderAdapter<
     },
   ): () => void
   isReady(element: TElement): boolean
+  /** Optional check for resources that already failed before listeners attached (e.g. broken `<img>`). */
+  isError?(element: TElement): boolean
   readIntrinsicSize(element: TElement): ResourceIntrinsicSize | null
   retry(element: TElement): void
 }
