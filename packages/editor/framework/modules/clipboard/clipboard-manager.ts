@@ -16,6 +16,7 @@ import {
   nextTick, SimpleBasicType,
   sliceDelta
 } from "../../../global";
+import {resolveNextParagraphStyle} from "../../block-std/typography/paragraph-style";
 import {Subject} from "rxjs";
 import {
   ClipboardCopyFilter,
@@ -46,7 +47,13 @@ import {
   serializeClipboardSnapshot,
   supportsClipboardWriteType,
 } from "./internal-clipboard";
-import {cloneSnapshot, getMarkdownClipboardText, looksLikeMarkdown, rebasePasteSnapshotsDepth} from "./paste-utils";
+import {
+  alignOrderedPrependBoundary,
+  cloneSnapshot,
+  getMarkdownClipboardText,
+  looksLikeMarkdown,
+  rebasePasteSnapshotsDepth,
+} from "./paste-utils";
 import {logPasteFormats} from "./paste-debug";
 import type {ClipboardSourceAdapter, ClipboardSourceData} from './source-adapter';
 import * as Y from "yjs";
@@ -77,6 +84,11 @@ interface TextPastePayload {
   firstLineDeltas: DeltaInsert[]
   appendedSnapshots: IBlockSnapshot[]
 }
+
+type SnapshotPasteOutcome =
+  | { kind: 'inline'; insertLength: number }
+  | { kind: 'prepended'; firstBlockId: string; lastBlockId: string }
+  | { kind: 'appended'; lastBlockId: string }
 
 @DocEventRegister
 export class CoreClipboardManager {
@@ -953,88 +965,46 @@ export class CoreClipboardManager {
     // single undo step (matching onPaste). Previously delete/split/insert landed in
     // separate Yjs transactions that only merged by a 500ms timer, so Ctrl+Z could
     // revert just a fragment of the switch — losing content or restoring a mid-state.
-    let inlineLength = 0           // chars merged inline into editableBlock at fromIndex
-    let hasTrailingBlocks = false  // standalone blocks inserted after editableBlock
-
-    this.doc.crud.transact(() => {
-      if (isInSameBlock) {
-        const ops: DeltaOperation[] = [{retain: fromIndex}]
-        const textLength = editableBlock.textLength
-
-        if (snapshots[0].nodeType === BlockNodeType.editable
-          && (snapshots[0].flavour === 'paragraph' || snapshots[0].flavour === editableBlock.flavour)
-          && compareSimpleValue(snapshots[0].props['heading'] as SimpleBasicType, editableBlock.props['heading']) <= 0
-        ) {
-          inlineLength = deltaStrLength(snapshots[0].children)
-          ops.push(...snapshots[0].children)
-          snapshots.shift()
-        }
-
-        if (!snapshots.length) {
-          editableBlock.deleteText(fromIndex, fromLength)
-          editableBlock.applyDeltaOperations(ops)
-          return
-        }
-
-        if (this.doc.revisions?.isTracking && fromIndex + fromLength < textLength) {
-          this._pasteMultipleSnapshotsWithRevisionTracking(
-            editableBlock,
-            fromIndex,
-            fromLength,
-            ops.slice(1) as DeltaInsert[],
-            snapshots,
-          )
-        } else if (this.doc.revisions?.isTracking) {
-          this.doc.revisions.runInGroup(() => {
-            editableBlock.deleteText(fromIndex, fromLength)
-            editableBlock.applyDeltaOperations(ops)
-            this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
-          })
-        } else {
-          if (fromIndex + fromLength < textLength) {
-            ops.push({delete: textLength - fromIndex})
-            const sliceDeltas = sliceDelta(editableBlock.textDeltas(), fromIndex + fromLength, textLength)
-            const splitSnapshot = this.doc.schemas.createSnapshot('paragraph', [sliceDeltas, editableBlock.props])
-            this.doc.crud.insertBlocksAfter(editableBlock, [splitSnapshot])
-          } else {
-            editableBlock.deleteText(fromIndex, fromLength)
-          }
-          editableBlock.applyDeltaOperations(ops)
-          this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
-        }
-        hasTrailingBlocks = true
-      } else {
-        this.deleteContentFromSelection(selection)
-
-        if (snapshots[0].nodeType === BlockNodeType.editable && (snapshots[0].flavour === 'paragraph' || snapshots[0].flavour === editableBlock.flavour)) {
-          inlineLength = deltaStrLength(snapshots[0].children)
-          editableBlock.applyDeltaOperations([{retain: fromIndex}, ...snapshots[0].children])
-          snapshots.shift()
-        }
-
-        if (snapshots.length) {
-          this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
-          hasTrailingBlocks = true
-        }
-      }
-    })
+    let outcome: SnapshotPasteOutcome
+    if (isInSameBlock) {
+      outcome = this._executeSameBlockSnapshotPaste(editableBlock, fromIndex, fromLength, snapshots)
+    } else {
+      outcome = this._executeCrossBlockSnapshotPaste(selection, editableBlock, fromIndex, snapshots)
+    }
 
     await nextTick()
+
+    if (outcome.kind === 'prepended') {
+      const firstBlock = this._getBlockByIdSafe(outcome.firstBlockId)
+      const endBlock = this._getBlockByIdSafe(outcome.lastBlockId)
+      if (!firstBlock || !endBlock) {
+        return {anchorBlockId: editableBlock.id, region: null}
+      }
+      const region = this._captureRegion(
+        firstBlock.id,
+        0,
+        endBlock.id,
+        this.doc.isEditable(endBlock) ? endBlock.textLength : null,
+      )
+      this._setCursorAndSync(endBlock, true)
+      return {anchorBlockId: firstBlock.id, region}
+    }
+
     if (!this._isBlockAlive(editableBlock)) {
       return {anchorBlockId: editableBlock.id, region: null}
     }
 
-    if (!hasTrailingBlocks) {
-      const region = this._captureRegion(editableBlock.id, fromIndex, editableBlock.id, fromIndex + inlineLength)
+    if (outcome.kind === 'inline') {
+      const region = this._captureRegion(editableBlock.id, fromIndex, editableBlock.id, fromIndex + outcome.insertLength)
       if (collapsed) {
         this._restoreCollapsedSelectionAndSync(originalCollapsedSelection)
       } else {
-        this._setTextRangeAndSync(editableBlock, fromIndex, inlineLength)
+        this._setTextRangeAndSync(editableBlock, fromIndex, outcome.insertLength)
       }
       return {anchorBlockId: editableBlock.id, region}
     }
 
-    const endBlock = this._getBlockByIdSafe(snapshots[snapshots.length - 1].id)
+    const endBlock = this._getBlockByIdSafe(outcome.lastBlockId)
     if (!endBlock) {
       return {anchorBlockId: editableBlock.id, region: null}
     }
@@ -1470,9 +1440,13 @@ export class CoreClipboardManager {
     const savedHtmlSnapshot = rootSnapshot ? cloneSnapshot(rootSnapshot) : null
     const markdownText = this._sanitizePasteText(getMarkdownClipboardText(state) || '') || (altPlainText && looksLikeMarkdown(altPlainText) ? altPlainText : null)
 
-    const emitFormatData = (appliedType: ClipboardPasteFormatType, region: PasteRegion | null) => {
+    const emitFormatData = (
+      appliedType: ClipboardPasteFormatType,
+      region: PasteRegion | null,
+      anchorBlockId = editableBlock.id,
+    ) => {
       this.pasteFormatData$.next({
-        anchorBlockId: editableBlock.id,
+        anchorBlockId,
         appliedType,
         htmlSnapshot: savedHtmlSnapshot,
         plainText: altPlainText,
@@ -1484,76 +1458,13 @@ export class CoreClipboardManager {
 
     if (rootSnapshot && rootSnapshot.children.length && rootSnapshot.nodeType === BlockNodeType.root) {
       const snapshots: IBlockSnapshot[] = rootSnapshot.children as IBlockSnapshot[]
-      const textLength = editableBlock.textLength
 
       replaceSnapshotsIdDeeply(snapshots)
       rebasePasteSnapshotsDepth(snapshots, editableBlock.props?.depth)
 
-      // 同一文本块
+      let outcome: SnapshotPasteOutcome
       if (isInSameBlock) {
-        const ops: DeltaOperation[] = [{retain: fromIndex}]
-
-        let insertLength = 0
-        // 是否需要和本段合并
-        if (snapshots[0].nodeType === BlockNodeType.editable
-          && (snapshots[0].flavour === 'paragraph' || snapshots[0].flavour === editableBlock.flavour)
-          && compareSimpleValue(snapshots[0].props['heading'] as SimpleBasicType, editableBlock.props['heading']) <= 0
-        ) {
-          insertLength = deltaStrLength(snapshots[0].children)
-          ops.push(...snapshots[0].children)
-          snapshots.shift()
-        }
-
-        // 不需要拆分, 代表这是一个行内操作
-        if (!snapshots.length) {
-          // 删除 + 插入并入同一事务：协同方观察不到「已删未插」的中间态
-          this.doc.crud.transact(() => {
-            editableBlock.deleteText(fromIndex, fromLength)
-            editableBlock.applyDeltaOperations(ops)
-          })
-          insertLength > 0 && nextTick().then(() => {
-            collapsed
-              ? this._setInlineRangeIfAlive(editableBlock, fromIndex + insertLength)
-              : this._setInlineRangeIfAlive(editableBlock, fromIndex, insertLength)
-          })
-          emitFormatData('html', this._captureRegion(editableBlock.id, fromIndex, editableBlock.id, fromIndex + insertLength))
-          return;
-        }
-
-        // 拆分/删除 + 行内合并 + 插入后续块并入同一事务（原先分散在 2-3 个
-        // 事务，远端会闪现拆分了但内容未到的中间态）
-        this.doc.crud.transact(() => {
-          if (this.doc.revisions?.isTracking && fromIndex + fromLength < textLength) {
-            this._pasteMultipleSnapshotsWithRevisionTracking(
-              editableBlock,
-              fromIndex,
-              fromLength,
-              ops.slice(1) as DeltaInsert[],
-              snapshots,
-            )
-            return
-          }
-          if (this.doc.revisions?.isTracking) {
-            this.doc.revisions.runInGroup(() => {
-              editableBlock.deleteText(fromIndex, fromLength)
-              editableBlock.applyDeltaOperations(ops)
-              this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
-            })
-            return
-          }
-          // 文本中间位置
-          if (fromIndex + fromLength < textLength) {
-            ops.push({delete: textLength - fromIndex})
-            // 拆分
-            const sliceDeltas = sliceDelta(editableBlock.textDeltas(), fromIndex + fromLength, textLength)
-            const splitSnapshot = this.doc.schemas.createSnapshot('paragraph', [sliceDeltas, editableBlock.props])
-            this.doc.crud.insertBlocksAfter(editableBlock, [splitSnapshot])
-          } else {
-            editableBlock.deleteText(fromIndex, fromLength)
-          }
-          editableBlock.applyDeltaOperations(ops)
-          this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
-        })
+        outcome = this._executeSameBlockSnapshotPaste(editableBlock, fromIndex, fromLength, snapshots)
       } else {
         // 端点存活校验：HTML 异步解析期间选区端点块可能已被远端删除
         const endPoint = state.selection.end
@@ -1561,42 +1472,40 @@ export class CoreClipboardManager {
           this.doc.logger.warn('paste: selection end block removed during parsing, abort')
           return false
         }
+        outcome = this._executeCrossBlockSnapshotPaste(state.selection, editableBlock, fromIndex, snapshots)
+      }
 
-        let mergedInsertLength = 0
-        // 跨块粘贴：删选区 + 首块合并 + 插入后续块并入同一事务。
-        // 注：deleteContentFromSelection 内部 _replaceText 原设计是「删除事务 +
-        // 独立 append 事务」两步；嵌套后被 Yjs 合并为单事务——这是有意为之：
-        // 整次粘贴成为一步 undo，远端也只观察到一次原子变更。观察者收到的
-        // 合并 delta 若超出增量应用能力，会走一致性检查 → rerender 兜底。
-        this.doc.crud.transact(() => {
-          // 删除区间内容
-          this.deleteContentFromSelection(state.selection)
-
-          // 是否需要和本段合并
-          if (snapshots[0].nodeType === BlockNodeType.editable && (snapshots[0].flavour === 'paragraph' || snapshots[0].flavour === editableBlock.flavour)) {
-            mergedInsertLength = deltaStrLength(snapshots[0].children)
-            editableBlock.applyDeltaOperations([{retain: fromIndex}, ...snapshots[0].children])
-            snapshots.shift()
-          }
-
-          if (snapshots.length) {
-            this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
-          }
+      if (outcome.kind === 'inline') {
+        outcome.insertLength > 0 && nextTick().then(() => {
+          collapsed
+            ? this._setInlineRangeIfAlive(editableBlock, fromIndex + outcome.insertLength)
+            : this._setInlineRangeIfAlive(editableBlock, fromIndex, outcome.insertLength)
         })
+        emitFormatData('html', this._captureRegion(editableBlock.id, fromIndex, editableBlock.id, fromIndex + outcome.insertLength))
+        return
+      }
 
-        if (!snapshots.length) {
-          mergedInsertLength > 0 && nextTick().then(() => {
-            collapsed
-              ? this._setInlineRangeIfAlive(editableBlock, fromIndex + mergedInsertLength)
-              : this._setInlineRangeIfAlive(editableBlock, fromIndex, mergedInsertLength)
-          })
-          emitFormatData('html', this._captureRegion(editableBlock.id, fromIndex, editableBlock.id, fromIndex + mergedInsertLength))
-          return
-        }
+      if (outcome.kind === 'prepended') {
+        const firstBlock = this._getBlockByIdSafe(outcome.firstBlockId)
+        const endBlock = this._getBlockByIdSafe(outcome.lastBlockId)
+        if (!firstBlock || !endBlock) return true
+        nextTick().then(() => this._setCursorAndSync(endBlock, true))
+        emitFormatData(
+          'html',
+          this._captureRegion(
+            firstBlock.id,
+            0,
+            endBlock.id,
+            this.doc.isEditable(endBlock) ? endBlock.textLength : null,
+          ),
+          firstBlock.id,
+        )
+        return true
       }
 
       // 粘贴块的选区设置（原 chain.tap 逻辑；插入已在上方事务内完成）
-      const endBlock = this.doc.getBlockById(snapshots[snapshots.length - 1].id)
+      const endBlock = this._getBlockByIdSafe(outcome.lastBlockId)
+      if (!endBlock) return true
       if (!collapsed) {
         this.doc.selection.setSelection({
           blockId: editableBlock.id,
@@ -1688,6 +1597,145 @@ export class CoreClipboardManager {
     return false
   }
 
+  private _createSplitTailSnapshot(
+    editableBlock: EditableBlockComponent,
+    sliceDeltas: DeltaInsert[],
+  ): IBlockSnapshot {
+    const nextStyle = resolveNextParagraphStyle(editableBlock.flavour, editableBlock.props, false)
+    return this.doc.schemas.createSnapshot(
+      nextStyle.flavour as any,
+      [sliceDeltas, nextStyle.props] as any,
+    )
+  }
+
+  private _canMergeFirstSnapshot(
+    editableBlock: EditableBlockComponent,
+    firstSnapshot: IBlockSnapshot,
+    checkHeading: boolean,
+  ): firstSnapshot is Extract<IBlockSnapshot, {nodeType: BlockNodeType.editable}> {
+    if (firstSnapshot.nodeType !== BlockNodeType.editable) return false
+    if (firstSnapshot.flavour !== 'paragraph' && firstSnapshot.flavour !== editableBlock.flavour) return false
+    if (!checkHeading) return true
+    return compareSimpleValue(firstSnapshot.props['heading'] as SimpleBasicType, editableBlock.props['heading']) <= 0
+  }
+
+  private _executeSameBlockSnapshotPaste(
+    editableBlock: EditableBlockComponent,
+    fromIndex: number,
+    fromLength: number,
+    snapshots: IBlockSnapshot[],
+  ): SnapshotPasteOutcome {
+    const textLength = editableBlock.textLength
+    const firstSnapshot = snapshots[0]
+    const canMergeFirst = this._canMergeFirstSnapshot(editableBlock, firstSnapshot, true)
+
+    // 分支 ①：单块可合并内容 → 行内替换/插入，不拆块
+    if (snapshots.length === 1 && canMergeFirst) {
+      const insertLength = deltaStrLength(firstSnapshot.children)
+      const ops: DeltaOperation[] = [{retain: fromIndex}, ...firstSnapshot.children]
+      // 删除 + 插入并入同一事务：协同方观察不到「已删未插」的中间态
+      this.doc.crud.transact(() => {
+        editableBlock.deleteText(fromIndex, fromLength)
+        editableBlock.applyDeltaOperations(ops)
+      })
+      return {kind: 'inline', insertLength}
+    }
+
+    // 分支 ②：非空块段首折叠光标 → 作为前置兄弟块插入原块之前，保留原块身份/状态与修订边界
+    if (fromIndex === 0 && fromLength === 0 && textLength > 0) {
+      const targetPropsPatch = alignOrderedPrependBoundary(editableBlock, snapshots)
+      const firstBlockId = snapshots[0].id
+      const lastBlockId = snapshots[snapshots.length - 1].id
+      const applyPrepend = () => {
+        const inserted = this.doc.crud.insertBlocksBefore(editableBlock, snapshots)
+        if (inserted.length && targetPropsPatch) {
+          editableBlock.updateProps(targetPropsPatch as any)
+        }
+      }
+      this.doc.crud.transact(() => {
+        if (this.doc.revisions?.isTracking) {
+          this.doc.revisions.runInGroup(applyPrepend)
+          return
+        }
+        applyPrepend()
+      })
+      return {kind: 'prepended', firstBlockId, lastBlockId}
+    }
+
+    // 分支 ③ / ④：块中拆分或块尾覆盖插入；全部写入合并进单一事务，协同方无中间态
+    const ops: DeltaOperation[] = [{retain: fromIndex}]
+    if (canMergeFirst) {
+      ops.push(...firstSnapshot.children)
+      snapshots.shift()
+    }
+    const lastBlockId = snapshots[snapshots.length - 1].id
+
+    this.doc.crud.transact(() => {
+      if (this.doc.revisions?.isTracking && fromIndex + fromLength < textLength) {
+        this._pasteMultipleSnapshotsWithRevisionTracking(
+          editableBlock,
+          fromIndex,
+          fromLength,
+          ops.slice(1) as DeltaInsert[],
+          snapshots,
+        )
+        return
+      }
+      if (this.doc.revisions?.isTracking) {
+        this.doc.revisions.runInGroup(() => {
+          editableBlock.deleteText(fromIndex, fromLength)
+          editableBlock.applyDeltaOperations(ops)
+          this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
+        })
+        return
+      }
+      if (fromIndex + fromLength < textLength) {
+        ops.push({delete: textLength - fromIndex})
+        const sliceDeltas = sliceDelta(editableBlock.textDeltas(), fromIndex + fromLength, textLength)
+        const splitSnapshot = this._createSplitTailSnapshot(editableBlock, sliceDeltas)
+        this.doc.crud.insertBlocksAfter(editableBlock, [splitSnapshot])
+      } else {
+        editableBlock.deleteText(fromIndex, fromLength)
+      }
+      editableBlock.applyDeltaOperations(ops)
+      this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
+    })
+
+    return {kind: 'appended', lastBlockId}
+  }
+
+  private _executeCrossBlockSnapshotPaste(
+    selection: BlockCraft.Selection,
+    editableBlock: EditableBlockComponent,
+    fromIndex: number,
+    snapshots: IBlockSnapshot[],
+  ): SnapshotPasteOutcome {
+    let mergedInsertLength = 0
+    // 跨块粘贴：删选区 + 首块合并 + 插入后续块并入同一事务。
+    // 注：deleteContentFromSelection 内部 _replaceText 原设计是「删除事务 +
+    // 独立 append 事务」两步；嵌套后被 Yjs 合并为单事务——这是有意为之：
+    // 整次粘贴成为一步 undo，远端也只观察到一次原子变更。观察者收到的
+    // 合并 delta 若超出增量应用能力，会走一致性检查 → rerender 兜底。
+    this.doc.crud.transact(() => {
+      this.deleteContentFromSelection(selection)
+
+      const firstSnapshot = snapshots[0]
+      if (this._canMergeFirstSnapshot(editableBlock, firstSnapshot, false)) {
+        mergedInsertLength = deltaStrLength(firstSnapshot.children)
+        editableBlock.applyDeltaOperations([{retain: fromIndex}, ...firstSnapshot.children])
+        snapshots.shift()
+      }
+
+      if (snapshots.length) {
+        this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
+      }
+    })
+
+    return snapshots.length
+      ? {kind: 'appended', lastBlockId: snapshots[snapshots.length - 1].id}
+      : {kind: 'inline', insertLength: mergedInsertLength}
+  }
+
   private _pasteMultipleSnapshotsWithRevisionTracking(
     editableBlock: EditableBlockComponent,
     fromIndex: number,
@@ -1726,10 +1774,7 @@ export class CoreClipboardManager {
           splitOffset,
           editableBlock.textLength,
         )
-        const splitSnapshot = this.doc.schemas.createSnapshot('paragraph', [
-          sliceDeltas,
-          editableBlock.props,
-        ])
+        const splitSnapshot = this._createSplitTailSnapshot(editableBlock, sliceDeltas)
         revisions.runWithoutTracking(() => {
           editableBlock.yText.delete(splitOffset, editableBlock.textLength - splitOffset)
           this.doc.crud.insertBlocksAfter(editableBlock, [splitSnapshot])

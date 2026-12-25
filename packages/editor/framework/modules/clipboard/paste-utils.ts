@@ -1,11 +1,12 @@
 import type {IBlockSnapshot} from "../../block-std/types/block.type";
+import {isOrderedMarkerStyleId} from "../../../global";
 import {normalizeTableSnapshot} from "../table/table-snapshot-normalizer";
 import {ClipboardDataType} from "./types";
 
 /** Mirrors `MAX_TAB_INDENT_DEPTH` in `InputTransformer`. */
 export const MAX_PASTE_INDENT_DEPTH = 8;
 
-function normalizePasteDepth(value: unknown): number {
+function normalizeNonNegativeInt(value: unknown): number {
   const num = Number(value ?? 0);
   if (!Number.isFinite(num) || num <= 0) return 0;
   return Math.floor(num);
@@ -26,13 +27,13 @@ export function rebasePasteSnapshotsDepth(
   maxDepth = MAX_PASTE_INDENT_DEPTH,
 ): void {
   if (!snapshots.length) return;
-  const baseTarget = normalizePasteDepth(targetDepth);
-  const firstDepth = normalizePasteDepth(snapshots[0]?.props?.depth);
-  const upperBound = Math.max(normalizePasteDepth(maxDepth), baseTarget);
+  const baseTarget = normalizeNonNegativeInt(targetDepth);
+  const firstDepth = normalizeNonNegativeInt(snapshots[0]?.props?.depth);
+  const upperBound = Math.max(normalizeNonNegativeInt(maxDepth), baseTarget);
 
   for (const snapshot of snapshots) {
     if (!snapshot) continue;
-    const srcDepth = normalizePasteDepth(snapshot.props?.depth);
+    const srcDepth = normalizeNonNegativeInt(snapshot.props?.depth);
     const nextDepth = Math.min(
       upperBound,
       Math.max(baseTarget, baseTarget + (srcDepth - firstDepth)),
@@ -46,6 +47,62 @@ export function rebasePasteSnapshotsDepth(
       snapshot.props.depth = nextDepth;
     }
   }
+}
+
+function isSameOrderedCounterSnapshot(
+  target: {flavour: string; props?: Record<string, unknown>},
+  snapshot: IBlockSnapshot | undefined,
+): snapshot is IBlockSnapshot {
+  if (target.flavour !== 'ordered' || snapshot?.flavour !== 'ordered') return false;
+  return normalizeNonNegativeInt(target.props?.['depth']) === normalizeNonNegativeInt(snapshot.props?.['depth'])
+    && normalizeNonNegativeInt(target.props?.['heading']) === normalizeNonNegativeInt(snapshot.props?.['heading']);
+}
+
+/**
+ * Align the leading pasted ordered item when prepending before a non-empty
+ * ordered block at offset 0 in the same ordered counter (same rebased depth
+ * and heading level):
+ *
+ * - Resets source-side numbering overrides (`order`, `start`, `continuePrevious`)
+ *   so pasted Markdown/copied lists continue the host list instead of restarting at 1.
+ * - Inherits the target's marker style when the leading pasted item has none.
+ * - Transfers an explicit target `start`/`continuePrevious` boundary onto the
+ *   leading pasted item, returning the patch to clear it from `target`.
+ */
+export function alignOrderedPrependBoundary(
+  target: {flavour: string; props?: Record<string, unknown>},
+  snapshots: readonly IBlockSnapshot[],
+): Record<string, null> | null {
+  const first = snapshots[0];
+  if (!isSameOrderedCounterSnapshot(target, first)) return null;
+
+  const firstProps = first.props ?? (first.props = {});
+  firstProps['order'] = 0;
+  delete firstProps['start'];
+  delete firstProps['continuePrevious'];
+
+  const targetProps = target.props;
+  const targetMs = targetProps?.['ms'];
+  if (isOrderedMarkerStyleId(targetMs) && firstProps['ms'] === undefined) {
+    firstProps['ms'] = targetMs;
+  }
+
+  const targetStart = normalizeNonNegativeInt(targetProps?.['start']);
+  const targetContinue = targetProps?.['continuePrevious'];
+  const targetPatch: Record<string, null> = {};
+  if (targetStart > 0) {
+    firstProps['start'] = targetStart;
+    targetPatch['start'] = null;
+    if (typeof targetContinue === 'boolean') {
+      firstProps['continuePrevious'] = targetContinue;
+      targetPatch['continuePrevious'] = null;
+    }
+  } else if (targetContinue === true) {
+    firstProps['continuePrevious'] = true;
+    targetPatch['continuePrevious'] = null;
+  }
+
+  return Object.keys(targetPatch).length ? targetPatch : null;
 }
 
 const MARKDOWN_PATTERNS = [
