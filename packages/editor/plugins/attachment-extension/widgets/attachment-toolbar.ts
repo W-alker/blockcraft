@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, output, input } from "@angular/core";
-import { CsTooltipDirective } from '@cses/ui';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent } from "../../../components";
 
 export interface IAttachmentToolbarItem {

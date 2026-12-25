@@ -117,6 +117,7 @@ const SUBPACKAGE_BOUNDARIES = {
     ],
   },
   'snapshot-viewer/specs': {
+    lazyOnlyRuntime: ['shiki'],
     runtime: [
       '@ccc/blockcraft/framework/block-std/block/object-format',
       '@ccc/blockcraft/framework/block-std/primitives',
@@ -138,6 +139,7 @@ const SUBPACKAGE_BOUNDARIES = {
     ],
   },
   'snapshot-viewer': {
+    lazyOnlyRuntime: ['mermaid'],
     runtime: [
       '@ccc/blockcraft/framework/block-std/block/object-format',
       '@ccc/blockcraft/framework/block-std/primitives',
@@ -171,11 +173,11 @@ const SUBPACKAGE_BOUNDARIES = {
   'components/svg-icon': {
     allowUiAndAngular: true,
     runtime: [
-      '@cses/ui',
+      '@cses/ui/icon',
     ],
     types: [
       '@angular/core',
-      '@cses/ui',
+      '@cses/ui/icon',
     ],
   },
   'components/snapshot-viewer': {
@@ -184,13 +186,13 @@ const SUBPACKAGE_BOUNDARIES = {
       '@angular/core',
       '@ccc/blockcraft/components/svg-icon',
       '@ccc/blockcraft/snapshot-viewer',
-      '@cses/ui',
+      '@cses/ui/icon',
     ],
     types: [
       '@angular/core',
       '@ccc/blockcraft/framework/model',
       '@ccc/blockcraft/snapshot-viewer',
-      '@cses/ui',
+      '@cses/ui/icon',
     ],
   },
 };
@@ -213,11 +215,13 @@ for (const [name, boundary] of Object.entries(SUBPACKAGE_BOUNDARIES)) {
     const filename = path.resolve(packageRoot, target);
     const source = ts.createSourceFile(filename, await readFile(filename, 'utf8'), ts.ScriptTarget.Latest, true);
     const allowed = new Set(boundary[kind]);
-    const validate = specifier => {
+    const lazyOnly = new Set(kind === 'runtime' ? (boundary.lazyOnlyRuntime ?? []) : []);
+    const validate = (specifier, { isStatic = true } = {}) => {
       const dependency = specifier.startsWith('.')
         ? knownFiles.get(path.resolve(path.dirname(filename), specifier)) ?? specifier
         : specifier;
       assert.notEqual(dependency, '@ccc/blockcraft', `${name} 的 ${kind} 禁止回流依赖主入口 @ccc/blockcraft`);
+      assert.notEqual(dependency, '@cses/ui', `${name} 的 ${kind} 禁止从 @cses/ui 根入口导入，必须改用 @cses/ui/<subpath>`);
       const forbidden = boundary.allowUiAndAngular
         ? FORBIDDEN_PREFIXES.filter(prefix => prefix !== '@angular/' && prefix !== '@cses/ui')
         : FORBIDDEN_PREFIXES;
@@ -225,17 +229,21 @@ for (const [name, boundary] of Object.entries(SUBPACKAGE_BOUNDARIES)) {
         !forbidden.some(prefix => dependency === prefix || dependency.startsWith(prefix)),
         `${name} 的 ${kind} 禁止依赖编辑器重运行时: ${dependency}`,
       );
+      assert.ok(
+        !(isStatic && lazyOnly.has(dependency)),
+        `${name} 的 ${kind} 禁止顶层静态导入重型依赖 ${dependency}，请改为按需动态 import()`,
+      );
       assert.ok(allowed.has(dependency), `${name} 的 ${kind} 出现未授权依赖: ${dependency}`);
     };
     const visit = node => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
         assert.ok(ts.isStringLiteral(node.moduleSpecifier));
-        validate(node.moduleSpecifier.text);
+        validate(node.moduleSpecifier.text, { isStatic: true });
       } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
-        validate(node.argument.literal.text);
+        validate(node.argument.literal.text, { isStatic: true });
       } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
         assert.ok(node.arguments[0] && ts.isStringLiteral(node.arguments[0]), `${name} 不允许无法静态检查的动态导入`);
-        validate(node.arguments[0].text);
+        validate(node.arguments[0].text, { isStatic: false });
       }
       ts.forEachChild(node, visit);
     };

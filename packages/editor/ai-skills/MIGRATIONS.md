@@ -4,6 +4,23 @@
 >
 > Last updated: 2026-12-25 | Tracks `@ccc/blockcraft` npm releases.
 
+## `0.13.0-beta.8` — 升级 `@cses/ui` 按需次级入口，并将 `mermaid` / `konva` / `shiki` 转为按需动态加载（2026-12-25）
+
+- Severity: minor（`packages/editor/package.json` 的 `peerDependencies["@cses/ui"]` 由 `>=4.40.0-beta.0 <6.0.0` 收紧至 `>=5.4.0 <6.0.0`，以支持 `@cses/ui/<subpath>` 二级入口；公开 TypeScript API 与文档数据格式无破坏性变更）。
+- What changed / Why:
+  - **全量切换 `@cses/ui/<subpath>` 按需次级入口**：`@ccc/blockcraft` 包内全部 `@cses/ui` 根入口导入迁移至对应的 20 个 `@cses/ui/<subpath>` 次级入口，彻底消除引入编辑/预览子包时被拖入 `@cses/ui` 整包（如 `personnel-tree`、`pinyin-pro`、`table` 等未用重组件）的问题；轻量二级入口 `@ccc/blockcraft/components/svg-icon` 与 `@ccc/blockcraft/components/snapshot-viewer` 收紧至仅依赖 `@cses/ui/icon`。
+  - **重型第三方运行时按需动态加载**：
+    - `mermaid`：`blocks/mermaid-block/mermaid-theme.ts` 与 `mermaid.block.ts` 移除顶层静态 `import mermaid from 'mermaid'`，改为首次渲染或可视化解析 Mermaid 块时动态 `import('mermaid')`；
+    - `konva`：`plugins/demo-presentation` 将 `DrawingCanvas`、画笔工具集与 `DrawingToolbarComponent` 收拢至内部 `drawing/drawing-runtime.ts`，改为进入演示模式并点击涂鸦工具时按需动态 `import()`；
+    - `shiki`：`snapshot-viewer/specs/code/shiki-config.ts` 移除顶层静态 `import { createHighlighter } from 'shiki'`，改为首次调用 `shikiService.getHighlighter()` 时动态 `import('shiki')` 并补齐失败恢复。
+  - **发布门禁加固**：`scripts/check-editor-package-dependencies.mjs` 与 `scripts/check-editor-subpackage-entrypoints.mjs` 强制禁止发布产物出现 `@cses/ui` 根入口导入，并禁止公开入口 FESM 顶层静态导入 `mermaid`、`konva`、`shiki`、`xlsx` 与 `@visimer/*`。
+- Behavior Changes:
+  - 首次打开 Mermaid 块、首次在演示模式点击画笔或首次触发代码高亮时，构建产物将按需加载对应的异步 chunk；未触发这些能力的文档与快照视图不再下载/解析相关重型依赖。
+  - 演示模式点击画笔后异步加载涂鸦运行时期间若关闭画笔或退出演示，会通过 generation 校验自动取消挂载，避免幽灵浮层。
+- Migration Recipe:
+  - 宿主需将 `@cses/ui` 升级至 `>=5.4.0 <6.0.0`（支持 `@cses/ui/<subpath>` 次级入口 exports）。业务代码与文档数据无需改动。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`MIGRATIONS.md`。
+
 ## `0.13.0-beta.6` — 专注模式放开正文流式媒体交互与工具栏，并修复浮层 Signal Input（2026-12-25）
 
 ### 1. 专注模式放开正文流式媒体（图片/视频/嵌入）与行内图片缩放/拖拽/工具栏，按流式媒体与自由排版分层

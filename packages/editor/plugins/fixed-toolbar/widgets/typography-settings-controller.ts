@@ -1,4 +1,4 @@
-import {CsModalRef, CsModalService} from '@cses/ui';
+import { CsModalRef, CsModalService } from '@cses/ui/modal';
 import {take} from 'rxjs';
 import {BlockNodeType, TextToolbarHelper, createInlineTypographyPatch, normalizeParagraphSpacing, normalizeTypographyLineHeight, supportsParagraphFirstLineIndent} from '../../../framework';
 import type {ISelectionJSON, IInlineNodeAttrs, IBlockProps, IEditableBlockProps} from '../../../framework';

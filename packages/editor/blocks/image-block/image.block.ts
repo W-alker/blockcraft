@@ -1,7 +1,7 @@
 import {storeBlockPosition} from '../../framework/modules/object/block-placement/state'
 import {focusAfterImageInsertion} from '../../framework/modules/selection/after-insertion';
 import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core';
-import {CsTooltipDirective} from '@cses/ui';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import {
   BaseBlockComponent,
   deriveObjectSizeFromPixels,

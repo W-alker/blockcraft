@@ -15,7 +15,8 @@ import {
   viewChild,
   input
 } from '@angular/core'
-import {CsButtonComponent, CsTooltipDirective} from '@cses/ui'
+import { CsButtonComponent } from '@cses/ui/button'
+import { CsTooltipDirective } from '@cses/ui/tooltip'
 import {Subscription} from 'rxjs'
 import type {BlockCraftDoc} from '../../framework/doc'
 import type {RevisionOverlapConflict} from '../../framework/revision'

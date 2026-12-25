@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, viewChild } from '@angular/core'
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
-import {CsTooltipDirective} from '@cses/ui'
+import { CsTooltipDirective } from '@cses/ui/tooltip'
 import {
   BLOCK_OBJECT_GROUP_PADDING,
   BaseBlockComponent,

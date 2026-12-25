@@ -1,6 +1,6 @@
 import { By } from "@angular/platform-browser";
 import { TestBed } from "@angular/core/testing";
-import { CS_MODAL_DATA } from "@cses/ui";
+import { CS_MODAL_DATA } from "@cses/ui/modal";
 import { FontSettingsDialogComponent } from "./font-settings-dialog.component";
 import { ParagraphSettingsDialogComponent } from "./paragraph-settings-dialog.component";
 

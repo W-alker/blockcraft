@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, Input } from '@angular/core';
-import {CsIconComponent, CsIconRegistry} from '@cses/ui';
+import { CsIconComponent, CsIconRegistry } from '@cses/ui/icon';
 import {registerBlockCraftIcons} from '@ccc/blockcraft/components/svg-icon';
 
 @Component({

@@ -15,14 +15,9 @@ import {
   takeUntil,
 } from "rxjs";
 import { outputToObservable } from "@angular/core/rxjs-interop";
-import {
-  CsEmojiPickerComponent,
-  CsIconPickerComponent,
-  type CsIconPickerChangeEvent,
-  type CsPickerCategoryDirection,
-  type CsPickerGridDirection,
-  type CsPickerNavigationOptions,
-} from "@cses/ui";
+import { CsEmojiPickerComponent } from "@cses/ui/emoji-picker";
+import { CsIconPickerComponent, type CsIconPickerChangeEvent } from "@cses/ui/icon-picker";
+import type { CsPickerCategoryDirection, CsPickerGridDirection, CsPickerNavigationOptions } from "@cses/ui/picker";
 import {
   BLOCK_CREATOR_SERVICE_TOKEN,
   BindHotKey,

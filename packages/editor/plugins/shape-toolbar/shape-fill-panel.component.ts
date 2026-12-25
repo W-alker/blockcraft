@@ -1,12 +1,9 @@
 import { ChangeDetectionStrategy, Component, Input, output, input } from "@angular/core";
 import { ObjectFormatNumberPipe } from "../object-format-toolbar/object-format-number.pipe";
-import {
-  CsColorPickerComponent,
-  CsInputNumberComponent,
-  CsOptionComponent,
-  CsSelectComponent,
-  CsTooltipDirective,
-} from "@cses/ui";
+import { CsColorPickerComponent } from "@cses/ui/color-picker";
+import { CsInputNumberComponent } from "@cses/ui/input-number";
+import { CsOptionComponent, CsSelectComponent } from "@cses/ui/select";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {
   createObjectPaint,
   type ObjectPaint,

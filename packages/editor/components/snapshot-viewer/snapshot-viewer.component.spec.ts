@@ -1,7 +1,7 @@
 import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { CsIconRegistry } from "@cses/ui";
+import { CsIconRegistry } from "@cses/ui/icon";
 import { BlockNodeType, type BlockSnapshot } from "@ccc/blockcraft/framework/model";
 import type { SnapshotBlockRenderer, SnapshotViewerOptions } from "@ccc/blockcraft/snapshot-viewer";
 import { SnapshotViewerComponent } from "./snapshot-viewer.component";

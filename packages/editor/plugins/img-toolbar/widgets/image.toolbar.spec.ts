@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { CsTooltipDirective } from '@cses/ui';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import { ImageToolbar } from './image.toolbar';
 import { FloatingToolbarState } from '../../../components/floating-toolbar';
 

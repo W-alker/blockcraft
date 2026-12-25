@@ -9,7 +9,7 @@ import {EditorContextMenuComponent} from './menu.component';
 import type {ShapeBlockComponent} from '../../blocks/shape-block';
 import {ObjectContextMenuController, type ObjectContextMenuAction, type ObjectMenuContext} from './object-menu';
 import {TableContextMenuController, type TableContextMenuAction, type TableMenuContext} from './table-menu';
-import {CsModalService} from '@cses/ui';
+import { CsModalService } from '@cses/ui/modal';
 import {TypographySettingsController} from '../fixed-toolbar/widgets/typography-settings-controller';
 
 /** Editor-owned context menu; native form controls retain their existing handling. */

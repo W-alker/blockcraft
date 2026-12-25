@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from "@angular/core";
 import { outputToObservable } from "@angular/core/rxjs-interop";
-import { CsEmojiPickerComponent } from "@cses/ui";
+import { CsEmojiPickerComponent } from "@cses/ui/emoji-picker";
 import { BaseBlockComponent, getPositionWithOffset } from "../../framework";
 import { CalloutBlockModel } from "./index";
 import { Subject, takeUntil } from "rxjs";

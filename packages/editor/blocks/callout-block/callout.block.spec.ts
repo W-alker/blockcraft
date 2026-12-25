@@ -1,4 +1,4 @@
-import { CsEmojiPickerComponent } from "@cses/ui";
+import { CsEmojiPickerComponent } from "@cses/ui/emoji-picker";
 import { Subject } from "rxjs";
 import { CalloutBlockComponent } from "./callout.block";
 

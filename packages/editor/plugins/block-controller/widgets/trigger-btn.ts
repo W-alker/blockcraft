@@ -35,7 +35,8 @@ import {
   IContextMenuItem
 } from "../types";
 import { parseInt } from "lib0/number";
-import { CsIconComponent, CsIconRegistry, CsTooltipDirective } from "@cses/ui";
+import { CsIconComponent, CsIconRegistry } from "@cses/ui/icon";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import { registerBlockCraftIcons } from "@ccc/blockcraft/components/svg-icon";
 import { BlockMenuComponent } from "./block-menu";
 

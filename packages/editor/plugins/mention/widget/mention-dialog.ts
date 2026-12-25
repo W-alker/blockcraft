@@ -7,7 +7,8 @@ import {
   output,
   input
 } from "@angular/core";
-import {CsButtonComponent, CsEmptyComponent} from "@cses/ui";
+import { CsButtonComponent } from "@cses/ui/button";
+import { CsEmptyComponent } from "@cses/ui/empty";
 import {IMentionData, MentionType} from "../types";
 
 const MENTION_TABS: {

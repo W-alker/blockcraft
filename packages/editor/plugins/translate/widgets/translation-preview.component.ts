@@ -1,11 +1,7 @@
 import { ChangeDetectionStrategy, Component, Input, output, input } from "@angular/core";
-import {
-  CsDropdownDirective,
-  CsDropdownMenuComponent,
-  CsMenuDirective,
-  CsMenuItemComponent,
-  CsTooltipDirective,
-} from "@cses/ui";
+import { CsDropdownDirective, CsDropdownMenuComponent } from "@cses/ui/dropdown";
+import { CsMenuDirective, CsMenuItemComponent } from "@cses/ui/menu";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import type { TranslateLanguageOption } from "../translate.plugin";
 
 @Component({

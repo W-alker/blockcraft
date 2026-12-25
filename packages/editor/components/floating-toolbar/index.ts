@@ -10,7 +10,7 @@ import {
   viewChild,
   input
 } from '@angular/core';
-import {CsTooltipDirective} from '@cses/ui';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import {Subject, type Subscription} from 'rxjs';
 
 export interface FloatingToolbarOptions {

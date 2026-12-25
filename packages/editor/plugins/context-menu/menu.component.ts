@@ -1,7 +1,7 @@
 import {CdkMenu, CdkMenuItem} from '@angular/cdk/menu';
 import {CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition} from '@angular/cdk/overlay';
 import { afterNextRender, type AfterRenderRef, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, inject, input, output, computed, signal, viewChildren, viewChild } from '@angular/core';
-import {CsIconComponent} from '@cses/ui';
+import { CsIconComponent } from '@cses/ui/icon';
 import {generateId} from '../../framework/utils';
 import type {ObjectContextMenuAction, ObjectContextMenuItem} from './object-menu';
 import type {TableContextMenuAction, TableContextMenuItem} from './table-menu';

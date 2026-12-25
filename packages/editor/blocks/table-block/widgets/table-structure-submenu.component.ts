@@ -1,6 +1,6 @@
 import {ChangeDetectionStrategy, Component, Input} from '@angular/core'
 import type {TableStructureToolbarComponent} from './table-structure-toolbar.component'
-import {CsTooltipDirective} from '@cses/ui'
+import { CsTooltipDirective } from '@cses/ui/tooltip'
 
 /** Table-owned secondary menu; every command resolves the main menu's ID bookmark. */
 @Component({

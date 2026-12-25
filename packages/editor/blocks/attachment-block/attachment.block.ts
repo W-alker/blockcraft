@@ -8,7 +8,8 @@ import {
   IDLE_DOC_BLOCK_UPLOAD_STATE,
   type DocBlockUploadState,
 } from "../../framework";
-import {CsIconComponent, CsTooltipDirective} from "@cses/ui";
+import { CsIconComponent } from "@cses/ui/icon";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {AttachmentBlockModel} from "./index";
 import {FileSizePipe} from "./file-size.pipe";
 import {getAttachmentFileIcon, getAttachmentIcon} from "./icons";

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { CsIconRegistry } from '@cses/ui';
+import { CsIconRegistry } from '@cses/ui/icon';
 import { BlockMenuComponent } from './block-menu';
 import { BlockControllerPlugin } from '../index';
 

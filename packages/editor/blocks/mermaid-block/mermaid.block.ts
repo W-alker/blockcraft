@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject } from "@angular/core";
 import { outputToObservable } from '@angular/core/rxjs-interop';
-import { CsIconComponent, CsTooltipDirective } from '@cses/ui';
+import { CsIconComponent } from '@cses/ui/icon';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import {
   BaseBlockComponent, DOC_FILE_SERVICE_TOKEN,
   generateId,
   getPositionWithOffset,
 } from "../../framework";
 import { MermaidBlockModel } from "./index";
-import mermaid from "mermaid";
 import { Subject, takeUntil } from "rxjs";
 import { MermaidTypeListComponent } from "./widgets/mermaid-type-list.component";
 import { IMermaidType, MermaidViewMode } from "./types";
@@ -17,7 +17,7 @@ import { isFormatOnlyDelta } from "../code-block/color-merge";
 import { BlockFullscreenController } from "../../framework/doc/view/block-fullscreen-controller";
 
 import type {MermaidVisualSession} from './mermaid-visual-session';
-import {type MermaidRenderTheme, renderMermaidWithTheme, resolveMermaidRenderTheme} from './mermaid-theme';
+import {type MermaidRenderTheme, parseMermaid, renderMermaidWithTheme, resolveMermaidRenderTheme} from './mermaid-theme';
 import {BLOCK_EXPANSION_HOST, type BlockExpansionController} from '../../framework/doc/view/block-expansion-host';
 import type {TextEdit} from '@visimer/core';
 
@@ -216,7 +216,7 @@ export class MermaidBlockComponent extends BaseBlockComponent<MermaidBlockModel>
             return result
           })
         },
-        parse: (code) => mermaid.parse(code),
+        parse: (code, options) => parseMermaid(code, options),
       }, {
         read: () => this.getGraphDefinition(),
         write: (base, edits) => this.applyVisualEdits(base, edits),

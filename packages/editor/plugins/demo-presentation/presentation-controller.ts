@@ -13,15 +13,9 @@ import {analyzePages} from "./page-analyzer";
 import * as Y from 'yjs';
 import {DemoCoverBlockModel, DemoCoverBlockSchema, DemoRootBlockSchema, DemoRootComponent} from "./blocks";
 import {SimpleImagePreview} from "./widgets/simple-image-preview.component";
-import {
-  PenTool, HighlighterTool, EraserTool,
-  RectTool, EllipseTool, ArrowTool,
-  TextTool, LaserTool, DrawingTool,
-  LineTool, TriangleTool, DiamondTool,
-  CalloutTool
-} from "./drawing/drawing-tools";
-import {DrawingCanvas} from "./drawing/drawing-canvas";
-import {DrawingToolbarComponent, DrawingToolType} from "./drawing/drawing-toolbar.component";
+import type {CalloutTool, DrawingTool} from "./drawing/drawing-tools";
+import type {DrawingCanvas} from "./drawing/drawing-canvas";
+import type {DrawingToolbarComponent, DrawingToolType} from "./drawing/drawing-toolbar.component";
 import {PaginationPlugin} from "../pagination";
 import {PaginationDocumentHeaderOptions} from "../../framework/modules/pagination";
 import {StablePaginationLayout} from "../../framework/modules/pagination/view/stable-pagination-layout";
@@ -90,6 +84,8 @@ export class PresentationController {
   private drawingCanvas: DrawingCanvas | null = null;
   private drawingToolbarRef: ComponentRef<DrawingToolbarComponent> | null = null;
   private drawingTools: Map<DrawingToolType, DrawingTool> = new Map();
+  private drawingRuntimePromise: Promise<typeof import('./drawing/drawing-runtime')> | null = null;
+  private drawingGeneration = 0;
   private isDrawingMode = false;
   private isImgPreviewMode = false;
   private needReenterFullscreen = false;
@@ -1176,51 +1172,63 @@ export class PresentationController {
 
   // ─── Drawing ───
 
-  private initDrawingTools(): void {
-    // this.drawingTools.set('select', new SelectTool());
-    this.drawingTools.set('pen', new PenTool());
-    this.drawingTools.set('highlighter', new HighlighterTool());
-    this.drawingTools.set('eraser', new EraserTool());
-    this.drawingTools.set('line', new LineTool());
-    this.drawingTools.set('rect', new RectTool());
-    this.drawingTools.set('ellipse', new EllipseTool());
-    this.drawingTools.set('triangle', new TriangleTool());
-    this.drawingTools.set('diamond', new DiamondTool());
-    this.drawingTools.set('arrow', new ArrowTool());
-    this.drawingTools.set('text', new TextTool());
-    this.drawingTools.set('laser', new LaserTool());
-    this.drawingTools.set('callout', new CalloutTool());
+  private loadDrawingRuntime(): Promise<typeof import('./drawing/drawing-runtime')> {
+    if (!this.drawingRuntimePromise) {
+      this.drawingRuntimePromise = import('./drawing/drawing-runtime').catch(error => {
+        this.drawingRuntimePromise = null;
+        throw error;
+      });
+    }
+    return this.drawingRuntimePromise;
   }
 
   toggleDrawing(): void {
     this.isDrawingMode = !this.isDrawingMode;
     if (this.isDrawingMode) {
-      this.enableDrawing();
+      void this.enableDrawing();
     } else {
       this.disableDrawing();
     }
   }
 
-  private enableDrawing(): void {
+  private async enableDrawing(): Promise<void> {
     if (!this.presentationContainer || !this._demoDoc?.root) return;
 
+    const generation = ++this.drawingGeneration;
+    let drawingRuntime: typeof import('./drawing/drawing-runtime') | null = null;
+    if (this.drawingTools.size === 0 || !this.drawingCanvas || !this.drawingToolbarRef) {
+      try {
+        drawingRuntime = await this.loadDrawingRuntime();
+      } catch (error) {
+        if (generation === this.drawingGeneration) {
+          this.isDrawingMode = false;
+        }
+        this.originDoc.logger?.warn('demoPresentationDrawingLoadError', error);
+        return;
+      }
+      if (generation !== this.drawingGeneration || !this.isDrawingMode || !this.presentationContainer || !this._demoDoc?.root) {
+        return;
+      }
+    }
+
     // 初始化工具映射
-    if (this.drawingTools.size === 0) {
-      this.initDrawingTools();
+    if (this.drawingTools.size === 0 && drawingRuntime) {
+      this.drawingTools = drawingRuntime.createDrawingTools();
     }
 
     // 创建 DrawingCanvas（如果尚未创建）
-    if (!this.drawingCanvas) {
-      this.drawingCanvas = new DrawingCanvas();
+    if (!this.drawingCanvas && drawingRuntime) {
+      this.drawingCanvas = new drawingRuntime.DrawingCanvas();
       this.drawingCanvas.mount(this._demoDoc.root.hostElement, this.presentationContainer);
       this.drawingCanvas.restorePageState(this.currentPageIndex);
     }
+    if (!this.drawingCanvas) return;
     this.drawingCanvas.setEnabled(true);
 
     // 创建工具栏（如果尚未创建）
-    if (!this.drawingToolbarRef) {
+    if (!this.drawingToolbarRef && drawingRuntime) {
       const appRef = this.originDoc.injector.get(ApplicationRef);
-      this.drawingToolbarRef = createComponent(DrawingToolbarComponent, {
+      this.drawingToolbarRef = createComponent(drawingRuntime.DrawingToolbarComponent, {
         environmentInjector: appRef.injector,
         elementInjector: this.originDoc.injector,
         bindings: [
@@ -1257,6 +1265,7 @@ export class PresentationController {
 
       this.presentationContainer.appendChild(this.drawingToolbarRef.location.nativeElement);
     }
+    if (!this.drawingToolbarRef) return;
 
     // 显示工具栏
     this.drawingToolbarRef.location.nativeElement.style.display = '';
@@ -1277,6 +1286,7 @@ export class PresentationController {
   }
 
   private disableDrawing(): void {
+    this.drawingGeneration++;
     // 保存当前页绘图状态
     if (this.drawingCanvas) {
       this.drawingCanvas.savePageState(this.currentPageIndex);
@@ -1406,6 +1416,7 @@ export class PresentationController {
     this.eventCleanups = [];
 
     // 重置引用
+    this.drawingGeneration++;
     this.drawingCanvas?.unmount();
     this.drawingCanvas = null;
     this.drawingToolbarRef?.destroy();

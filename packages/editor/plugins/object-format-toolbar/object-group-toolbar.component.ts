@@ -6,7 +6,8 @@ import {
   output,
   input
 } from "@angular/core";
-import { CsButtonComponent, CsTooltipDirective } from "@cses/ui";
+import { CsButtonComponent } from "@cses/ui/button";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {
   BLOCK_OBJECT_LAYOUT_OPTIONS,
   type BlockObjectAlignment,

@@ -4,7 +4,8 @@ import {
   output,
   input
 } from "@angular/core";
-import { CsTabComponent, CsTabsComponent, CsTooltipDirective } from "@cses/ui";
+import { CsTabComponent, CsTabsComponent } from "@cses/ui/tabs";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {
   getTextBoxPresetsFor,
   TEXT_BOX_PRESET_CATEGORIES,

@@ -1,4 +1,4 @@
-import { provideCsIcons, type CsIconDefinition, type CsIconRegistry } from '@cses/ui';
+import { provideCsIcons, type CsIconDefinition, type CsIconRegistry } from '@cses/ui/icon';
 
 /**
  * BlockCraft 内置块多色 SVG 图标定义（提取自 packages/editor/assets/iconfont/bc-iconfont.js）。

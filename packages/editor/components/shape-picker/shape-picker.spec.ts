@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { CsTooltipDirective } from '@cses/ui';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import { SHAPE_CATEGORIES, SHAPE_DEFINITIONS, type ShapeKind, } from '../../blocks/shape-block';
 import { ShapePickerComponent } from './shape-picker';
 

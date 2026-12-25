@@ -153,6 +153,8 @@ packages/editor/ai-skills/   # 同时随 npm 包发布到 node_modules/@ccc/bloc
 - [ ] Overlay/Toolbar 使用 CDK Overlay，不污染文档 DOM 结构
 - [ ] `destroy()` 中清理所有订阅、定时器、事件监听
 - [ ] 不在渲染路径中执行同步 DOM 查询（如 `getBoundingClientRect`、`offsetHeight`）
+- [ ] 引入 `@cses/ui` 组件/服务/类型一律走按需次级入口 `@cses/ui/<subpath>`，禁止从 `@cses/ui` 根入口导入（`components/svg-icon` 与 `components/snapshot-viewer` 仅允许 `@cses/ui/icon`）
+- [ ] 重型第三方运行时（`mermaid`、`konva`、`shiki`、`xlsx`、`@visimer/*`）禁止在公开入口顶层静态导入，必须通过按需动态 `import()` 延迟加载
 
 ## 浏览器兼容性补充（BlockCraft 特定）
 

@@ -9,7 +9,7 @@ import {
   viewChild,
   input
 } from "@angular/core";
-import {CsButtonComponent} from "@cses/ui";
+import { CsButtonComponent } from "@cses/ui/button";
 import {isUrl} from "../../../global";
 
 @Component({

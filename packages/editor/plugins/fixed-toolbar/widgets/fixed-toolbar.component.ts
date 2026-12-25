@@ -14,17 +14,12 @@ import {
   viewChild,
 } from "@angular/core";
 import { outputToObservable } from '@angular/core/rxjs-interop';
-import {
-  CsColorPickerPanelComponent,
-  CsDropdownDirective,
-  CsDropdownMenuComponent,
-  CsIconComponent,
-  CsMenuDirective,
-  CsMenuItemComponent,
-  CsModalService,
-  CsSubmenuComponent,
-  CsTooltipDirective,
-} from "@cses/ui";
+import { CsColorPickerPanelComponent } from "@cses/ui/color-picker";
+import { CsDropdownDirective, CsDropdownMenuComponent } from "@cses/ui/dropdown";
+import { CsIconComponent } from "@cses/ui/icon";
+import { CsMenuDirective, CsMenuItemComponent, CsSubmenuComponent } from "@cses/ui/menu";
+import { CsModalService } from "@cses/ui/modal";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {
   debounceTime,
   filter,

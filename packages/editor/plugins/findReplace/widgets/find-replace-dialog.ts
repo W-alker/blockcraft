@@ -4,7 +4,8 @@ import {FormsModule} from "@angular/forms";
 import {debounce} from "../../../global";
 import {AsyncPipe} from "@angular/common";
 import {FindReplaceHelper} from "../find-replace.helper";
-import {CsButtonComponent, CsTooltipDirective} from "@cses/ui";
+import { CsButtonComponent } from "@cses/ui/button";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 
 @Component({
   selector: 'find-replace',

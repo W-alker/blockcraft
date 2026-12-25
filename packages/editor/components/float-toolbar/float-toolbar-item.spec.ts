@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { CsIconRegistry } from '@cses/ui';
+import { CsIconRegistry } from '@cses/ui/icon';
 import { BcFloatToolbarItemComponent } from './float-toolbar-item';
 
 describe('BcFloatToolbarItemComponent', () => {

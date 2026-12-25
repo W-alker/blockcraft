@@ -1,7 +1,10 @@
 import {NgComponentOutlet} from '@angular/common';
 import {A11yModule, CdkTrapFocus} from '@angular/cdk/a11y';
 import { AfterViewInit, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, linkedSignal, OnDestroy, untracked, viewChild, output } from '@angular/core';
-import {CsButtonComponent, CsColorPickerComponent, CsInputNumberComponent, CsOptionComponent, CsSelectComponent} from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsColorPickerComponent } from '@cses/ui/color-picker';
+import { CsInputNumberComponent } from '@cses/ui/input-number';
+import { CsOptionComponent, CsSelectComponent } from '@cses/ui/select';
 import {TYPOGRAPHY_FONT_FAMILIES} from '../../../framework/block-std/typography/core';
 import {defineBorderConfigs} from '../kernel/material-border.util';
 import {materialStyleFixedSize} from '../kernel/material-styles.util';

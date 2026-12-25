@@ -12,19 +12,15 @@ import {
   input
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
-import {
-  CsButtonComponent,
-  CsColorPickerComponent,
-  CsInputDirective,
-  CsInputNumberComponent,
-  CsOptionComponent,
-  CsSelectComponent,
-  CsSegmentedComponent,
-  CsSliderComponent,
-  CsSwitchComponent,
-  CsTooltipDirective,
-} from "@cses/ui";
-import type { CsSegmentedOptions, CsSliderValue } from "@cses/ui";
+import { CsButtonComponent } from "@cses/ui/button";
+import { CsColorPickerComponent } from "@cses/ui/color-picker";
+import { CsInputDirective } from "@cses/ui/input";
+import { CsInputNumberComponent } from "@cses/ui/input-number";
+import { CsSegmentedComponent, type CsSegmentedOptions } from "@cses/ui/segmented";
+import { CsOptionComponent, CsSelectComponent } from "@cses/ui/select";
+import { CsSliderComponent, type CsSliderValue } from "@cses/ui/slider";
+import { CsSwitchComponent } from "@cses/ui/switch";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import type {
   BlockObjectFormatSelectionState,
   BlockObjectLayout,

@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, output, input } from '@angular/core';
-import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsIconComponent } from '@cses/ui/icon';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 
 @Component({
   selector: 'bc-divider-toolbar',

@@ -13,13 +13,10 @@ import {
   signal,
   computed,
 } from "@angular/core";
-import {
-  CS_MODAL_DATA,
-  CsColorPickerComponent,
-  CsInputNumberComponent,
-  CsOptionComponent,
-  CsSelectComponent,
-} from "@cses/ui";
+import { CsColorPickerComponent } from "@cses/ui/color-picker";
+import { CsInputNumberComponent } from "@cses/ui/input-number";
+import { CS_MODAL_DATA } from "@cses/ui/modal";
+import { CsOptionComponent, CsSelectComponent } from "@cses/ui/select";
 import {
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,

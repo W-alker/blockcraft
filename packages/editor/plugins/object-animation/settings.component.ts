@@ -1,6 +1,8 @@
 import {Subscription} from 'rxjs';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnInit, OnDestroy, inject, output } from '@angular/core';
-import {CsButtonComponent, CsInputNumberComponent, CsOptionComponent, CsSelectComponent} from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsInputNumberComponent } from '@cses/ui/input-number';
+import { CsOptionComponent, CsSelectComponent } from '@cses/ui/select';
 import {OBJECT_ANIMATION_EFFECTS, normalizeObjectAnimation, type ObjectAnimationConfig} from '../../framework/modules/object/animation/config';
 
 @Component({

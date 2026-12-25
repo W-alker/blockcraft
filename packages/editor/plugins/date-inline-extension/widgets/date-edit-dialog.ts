@@ -6,12 +6,9 @@ import {
   linkedSignal,
   output,
 } from '@angular/core'
-import {
-  CsButtonComponent,
-  CsDateTimePickerComponent,
-  CsOptionComponent,
-  CsSelectComponent,
-} from '@cses/ui'
+import { CsButtonComponent } from '@cses/ui/button'
+import { CsDateTimePickerComponent } from '@cses/ui/date-time-picker'
+import { CsOptionComponent, CsSelectComponent } from '@cses/ui/select'
 import {
   DEFAULT_INLINE_DATE_FORMAT,
   INLINE_DATE_FORMATS,

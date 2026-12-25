@@ -6,7 +6,7 @@
 
 ## 全 Zoneless 架构、Angular 20 最佳实践与功能性 Provider 接入（未发布）
 
-- **依赖范围**：`@ccc/blockcraft` 已彻底移除 `NgZone`、`zone.js`、`@angular/material` 与 `@angular/animations`；构建工具链已升级至 Angular 22（`^22.3.4`）+ TypeScript 6.0（`~6.0.3`）并保持 100% Ivy Partial Compilation；`@angular/core` peerDependency 范围为 `>=20.2.0 <23.0.0`（支持稳定的 `provideZonelessChangeDetection()` 与动态组件 `inputBinding`/`outputBinding`），其余 `@angular/*` 与 `@angular/cdk` 为 `>=20.0.0 <23.0.0`，`@cses/ui` 为 `>=4.40.0-beta.0 <6.0.0`（同时兼容 `@cses/ui` 4.40.0-beta.0+ 与 5.x）。
+- **依赖范围**：`@ccc/blockcraft` 已彻底移除 `NgZone`、`zone.js`、`@angular/material` 与 `@angular/animations`；构建工具链已升级至 Angular 22（`^22.3.4`）+ TypeScript 6.0（`~6.0.3`）并保持 100% Ivy Partial Compilation；`@angular/core` peerDependency 范围为 `>=20.2.0 <23.0.0`（支持稳定的 `provideZonelessChangeDetection()` 与动态组件 `inputBinding`/`outputBinding`），其余 `@angular/*` 与 `@angular/cdk` 为 `>=20.0.0 <23.0.0`，`@cses/ui` 为 `>=5.4.0 <6.0.0`（包内全部按需从 `@cses/ui/<subpath>` 次级入口导入，零根入口整包引入）。
 - **纯 Zoneless 架构**：`CoreBlockCraftDoc` / `BlockCraftDoc` 已彻底移除 `doc.ngZone` 属性；包内全部 162 个组件均为 `OnPush`、零 `NgZone` 注入与零 `zone.js` 依赖，通过 Signal / `ChangeDetectorRef.markForCheck()` 驱动视图刷新；`SnapshotViewer` 卡片渲染器（`material-renderers.ts`）固定使用 `provideZonelessChangeDetection()` + `inputBinding(...)`。宿主应用应启用 `provideZonelessChangeDetection()` 且无需加载 `zone.js` 或 `provideAnimations()`。
 - **功能性 Provider**：主入口新增 `provideBlockCraft(options)`（返回 `EnvironmentProviders`，用于 `bootstrapApplication` / 路由级 providers）与 `provideBlockCraftProviders(options)`（返回 `Provider[]`，用于组件级 `providers`），统一声明 `fileService` / `messageService` / `blockCreator` / `adapterService` / `linkPreviewer` / `weatherService` / `expansionHost` 等宿主 DI Token，并可按需附带多色图标注册：
   ```typescript
@@ -462,8 +462,8 @@ Yjs、RxJS、编辑器主入口或 `BlockCraft` 全局类型命名空间（统�
 | `adapters/bundled` | 全量 35 个内置块 + 10 个行内 Embed 适配器及 `BUNDLED_ADAPTER_REGISTRY` / `createBundledAdapterRegistry` | 零 Angular / Yjs / Mermaid，供 `adapters` 离线转换或 `markdown-stream` 按需装配 |
 | `adapters/yne` | 有道云 `parseYneJson` / `parseYoudaoHtml` / `isYoudaoHtml` / `collectAndStripRehostMarkers` 纯解析器 | 零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；`parseYneJson` 可纯 Node 运行，`parseYoudaoHtml` 依赖 `DOMParser`；编辑器剪贴板胶水留在主包 |
 | `snapshot-viewer` | 纯 DOM 快照渲染引擎 `createSnapshotRenderer`、`createBlockShell`、`SnapshotRenderEngine` | 零 Angular / Yjs / unified；不包含 Angular 动态物料卡（`date-card`/`person-card`/`weather`），需要时可从主包显式引入 `createMaterialRenderers()` 传入 `blockRenderers` |
-| `components/snapshot-viewer` | 轻量 Angular `<bc-snapshot-viewer>` 组件、宿主同步/懒加载扩展 DI Token（`provideSnapshotViewerExtensions` / `provideSnapshotViewerAsyncBlockRenderers`）与公共 SVG 图标解析 helper | 仅依赖 `@angular/core` / `@cses/ui` / `components/svg-icon` / `snapshot-viewer`，零 Yjs 与编辑器运行时；支持逐实例 `[options]` 与宿主级 DI 扩展自定义块/行内元素，并可按需懒加载动态物料渲染器 |
-| `components/svg-icon` | 17 个 BlockCraft 多色块图标注册（`BLOCKCRAFT_COLOR_ICONS`、`provideBlockCraftIcons`、`registerBlockCraftIcons`） | 仅依赖 `@cses/ui`，零编辑器运行时 |
+| `components/snapshot-viewer` | 轻量 Angular `<bc-snapshot-viewer>` 组件、宿主同步/懒加载扩展 DI Token（`provideSnapshotViewerExtensions` / `provideSnapshotViewerAsyncBlockRenderers`）与公共 SVG 图标解析 helper | 仅依赖 `@angular/core` / `@cses/ui/icon` / `components/svg-icon` / `snapshot-viewer`，零 Yjs 与编辑器运行时；支持逐实例 `[options]` 与宿主级 DI 扩展自定义块/行内元素，并可按需懒加载动态物料渲染器 |
+| `components/svg-icon` | 17 个 BlockCraft 多色块图标注册（`BLOCKCRAFT_COLOR_ICONS`、`provideBlockCraftIcons`、`registerBlockCraftIcons`） | 仅依赖 `@cses/ui/icon`，零编辑器运行时 |
 | `markdown-stream` | 纯 DOM 流式 Markdown 渲染器 `createMarkdownStreamViewer`、`MarkdownStreamSession`（同时转导出 `BUNDLED_ADAPTER_REGISTRY`） | 零 Angular / Yjs / 编辑器运行时；默认支持完整 Markdown 及全部 BlockCraft 指令/块；不含 Angular 动态物料卡，主入口同名导出默认自动附带 `createMaterialRenderers()` |
 | `framework/block-std/typography` | 字体目录、字号/字距规范化、段落单位换算、行内排版补丁 | 导入及计算无需 DOM；`applyInlineTypographyAttribute` 需要传入真实 HTMLElement |
 | `framework/block-std/block/object-format` | 对象填充、轮廓、效果、文本框/文字样式的规范化、紧凑存储和 CSS 值计算 | 不包含 Angular 组件、格式管理服务或文档写入 |
@@ -2665,7 +2665,7 @@ doc.dragController.isDragging  // boolean
 - [ ] A fresh bundled capability result is used per Doc (if using the factory)
 - [ ] `BlockCraftDoc` constructed with `yDoc`, `docId`, `schemas`, `logger`, `injector`
 - [ ] Container element passed to `initBySnapshot` or `initByYBlock`
-- [ ] Exact `@cses/ui@4.37.3` peer installed
+- [ ] `@cses/ui` (`>=5.4.0 <6.0.0`) peer installed
 - [ ] `@cses/ui/styles/cses-ui.scss` loaded for CSES component styles
 - [ ] BlockCraft base + selected theme stylesheet imported
 - [ ] Persistence wired up (snapshot save/load OR Yjs provider)

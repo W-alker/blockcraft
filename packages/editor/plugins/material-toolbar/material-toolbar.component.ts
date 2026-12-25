@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, inject, output, viewChild, input } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {auditTime, merge} from 'rxjs';
-import {CsButtonComponent, CsIconComponent, CsTooltipDirective} from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsIconComponent } from '@cses/ui/icon';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import {BLOCK_OBJECT_LAYOUT_OPTIONS, type BlockObjectLayout} from '../../framework';
 import {DateCardSettingsComponent} from '../../blocks/dynamic-material-blocks/date-card/date-card-settings.component';
 import {DATE_CARD_WATCHED_PROPS, type DateCardRenderComponent, type DateCardModel} from '../../blocks/dynamic-material-blocks/date-card/date-card-render.component';

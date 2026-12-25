@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, input, linkedSignal, output, signal, viewChild } from "@angular/core";
 import {FormsModule} from "@angular/forms";
-import {CsButtonComponent} from "@cses/ui";
+import { CsButtonComponent } from "@cses/ui/button";
 import {isUrl} from "../../../global";
 
 @Component({

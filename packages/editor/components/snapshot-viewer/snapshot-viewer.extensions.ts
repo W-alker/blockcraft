@@ -1,5 +1,5 @@
 import {InjectionToken, type Provider} from "@angular/core";
-import type {CsIconRegistry} from "@cses/ui";
+import type { CsIconRegistry } from "@cses/ui/icon";
 import type {BlockSnapshot} from "@ccc/blockcraft/framework/model";
 import type {SnapshotBlockRenderer, SnapshotViewerOptions} from "@ccc/blockcraft/snapshot-viewer";
 

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from "@angular/core";
 import { BaseBlockComponent, ORIGIN_SYSTEM_REPAIR } from "../../framework";
 import { ColumnsBlockModel, ColumnBlockSchema } from "./index";
-import { CsTooltipDirective } from '@cses/ui';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import { takeUntil } from 'rxjs';
 
 /**

@@ -6,7 +6,7 @@ import {
   input,
   output,
 } from '@angular/core'
-import {CsTooltipDirective} from '@cses/ui'
+import { CsTooltipDirective } from '@cses/ui/tooltip'
 import type {RevisionViewMode} from '../../framework/revision'
 import type {RevisionReviewItem} from '../../plugins/revision-review'
 import type {RevisionReviewPopoverIntent} from './revision-review.types'

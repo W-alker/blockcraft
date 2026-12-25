@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, output, input } from '@angular/core';
-import {CsButtonComponent, CsTooltipDirective} from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import {ObjectAnimationSettingsComponent} from './settings.component';
 import {OBJECT_FORMAT_POPUP_STYLES} from '../object-format-toolbar/object-format-popup';
 

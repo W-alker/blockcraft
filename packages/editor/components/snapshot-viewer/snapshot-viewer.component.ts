@@ -11,7 +11,7 @@ import {
   inject,
   signal,
 } from "@angular/core";
-import {CsIconRegistry} from "@cses/ui";
+import { CsIconRegistry } from "@cses/ui/icon";
 import {registerBlockCraftIcons} from "@ccc/blockcraft/components/svg-icon";
 import type {BlockSnapshot} from "@ccc/blockcraft/framework/model";
 import {

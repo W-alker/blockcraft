@@ -1,6 +1,6 @@
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { CsTooltipDirective } from "@cses/ui";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import { resolveWordArtPresentation, WORD_ART_PRESETS, type WordArtPresetId, } from "../../../blocks/word-art-block";
 import { WordArtPresetPickerComponent } from "./word-art-preset-picker.component";
 

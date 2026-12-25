@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, viewChild } from '@angular/core';
 import {DomSanitizer, SafeHtml, SafeResourceUrl} from '@angular/platform-browser';
-import {CsTooltipDirective} from '@cses/ui';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import {
   BaseBlockComponent,
   deriveObjectSizeFromPixels,

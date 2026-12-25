@@ -1,6 +1,6 @@
 import {Injectable, inject} from "@angular/core";
 import {DocMessageService} from "../../framework";
-import {CsMessageService} from "@cses/ui";
+import { CsMessageService } from "@cses/ui/message";
 
 @Injectable()
 export class MyDocMessageService implements DocMessageService {

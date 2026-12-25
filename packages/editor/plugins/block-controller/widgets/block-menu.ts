@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, output, input } from "@angular/core";
 import { NgComponentOutlet, NgTemplateOutlet } from "@angular/common";
-import { CsIconComponent, CsIconRegistry, CsSwitchComponent } from '@cses/ui';
+import { CsIconComponent, CsIconRegistry } from '@cses/ui/icon';
+import { CsSwitchComponent } from '@cses/ui/switch';
 import { BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective } from "../../../components";
 import { registerBlockCraftIcons } from "@ccc/blockcraft/components/svg-icon";
 import {

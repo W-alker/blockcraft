@@ -4,7 +4,7 @@ import {
   output,
   input
 } from "@angular/core";
-import { CsTooltipDirective } from "@cses/ui";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {
   resolveWordArtPresentation,
   WORD_ART_PRESETS,

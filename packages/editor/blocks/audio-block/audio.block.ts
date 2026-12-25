@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, viewChild } from '@angular/core';
 import {takeUntil} from 'rxjs';
-import {CsButtonComponent, CsTooltipDirective} from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsTooltipDirective } from '@cses/ui/tooltip';
 import {
   BaseBlockComponent,
   DOC_FILE_SERVICE_TOKEN,

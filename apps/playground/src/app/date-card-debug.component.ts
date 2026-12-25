@@ -1,5 +1,5 @@
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, inject, input, output} from '@angular/core'
-import {CsInputNumberComponent} from '@cses/ui'
+import { CsInputNumberComponent } from '@cses/ui/input-number'
 import {Subscription} from 'rxjs'
 import {BlockCraftDoc, DATE_CARD_STYLES, DATE_FORMATS, TYPOGRAPHY_FONT_FAMILIES, isTypographyFontFamilyId, dateCardFonts, storeDateCardFont, type DateCardModel, type DateCardRenderComponent, type DateCardFontRole} from '@ccc/blockcraft'
 

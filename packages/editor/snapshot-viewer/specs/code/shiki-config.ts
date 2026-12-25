@@ -1,9 +1,8 @@
-import {
-  createHighlighter,
-  type Highlighter,
-  type BundledLanguage,
-  type BundledTheme,
-  type LanguageInput
+import type {
+  Highlighter,
+  BundledLanguage,
+  BundledTheme,
+  LanguageInput
 } from 'shiki'
 import {CODE_LANGUAGE_MAP} from '@ccc/blockcraft/framework/block-std/primitives'
 
@@ -28,10 +27,12 @@ class ShikiHighlighterService {
     }
 
     this.initPromise = this.createHighlighter()
-    this.highlighter = await this.initPromise
-    this.initPromise = null
-
-    return this.highlighter
+    try {
+      this.highlighter = await this.initPromise
+      return this.highlighter
+    } finally {
+      this.initPromise = null
+    }
   }
 
   /**
@@ -41,6 +42,7 @@ class ShikiHighlighterService {
   private async createHighlighter(): Promise<Highlighter> {
     console.log('[Shiki] 正在初始化高亮器...')
 
+    const {createHighlighter} = await import('shiki')
     const highlighter = await createHighlighter({
       themes: [
         'github-light',      // 浅色主题

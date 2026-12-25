@@ -1,7 +1,8 @@
 import {ChangeDetectionStrategy, Component, Type, input} from '@angular/core'
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import {filter, Subject, take, takeUntil} from 'rxjs'
-import {CsModalService, CsTooltipDirective} from '@cses/ui'
+import { CsModalService } from '@cses/ui/modal'
+import { CsTooltipDirective } from '@cses/ui/tooltip'
 import {BcFloatToolbarComponent, BcFloatToolbarItemComponent, BcOverlayTriggerDirective} from '../../../components'
 import {EmbedFrameCreator} from '../../../blocks/embed-blocks/components/embed-source-editor'
 import {runLinkViewChange} from '../../link-view-utils'
@@ -20,7 +21,7 @@ function isWritable(doc: BlockCraft.Doc, block: FrameBlock) {
 function openFrameDialog<T>(doc: BlockCraft.Doc, block: FrameBlock, content: Type<T>, title: string, data: unknown) {
   const release = doc.virtualization.acquireBlockViewLease([block.id])
   const close$ = new Subject<void>()
-  let ref: import('@cses/ui').CsModalRef<T>
+  let ref: import('@cses/ui/modal').CsModalRef<T>
   try {
     ref = doc.injector.get(CsModalService).open<unknown, unknown, T>({
       content, title, data, injector: doc.injector,

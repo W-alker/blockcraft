@@ -8,7 +8,7 @@ import {
   Input,
   output,
 } from "@angular/core";
-import { CsIconComponent, CsIconRegistry } from "@cses/ui";
+import { CsIconComponent, CsIconRegistry } from "@cses/ui/icon";
 import { registerBlockCraftIcons } from "@ccc/blockcraft/components/svg-icon";
 import {asapScheduler, auditTime, Subject} from "rxjs";
 import { EditableBlockComponent, OneShotRangeAnchor } from "../../../framework";

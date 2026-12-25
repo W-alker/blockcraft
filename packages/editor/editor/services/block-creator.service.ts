@@ -7,7 +7,7 @@ import {EmbedFrameCreator} from "./embed-frame-creator";
 import {MediaCreatorComponent, MediaCreatorResult} from "../../components/media-creator";
 import {ComponentPortal} from "@angular/cdk/portal";
 import {takeUntilDestroyed, outputToObservable} from "@angular/core/rxjs-interop";
-import {CsModalService} from '@cses/ui';
+import { CsModalService } from '@cses/ui/modal';
 import {take, takeUntil} from 'rxjs';
 
 @Injectable()

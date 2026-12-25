@@ -1,5 +1,5 @@
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, inject, input, output} from '@angular/core'
-import {CsInputNumberComponent} from '@cses/ui'
+import { CsInputNumberComponent } from '@cses/ui/input-number'
 import {Subscription} from 'rxjs'
 import {BlockCraftDoc, PERSON_CARD_STYLES, showsDept, personCardFonts, storePersonCardFont, type PersonCardRenderComponent, type PersonCardFontRole} from '@ccc/blockcraft'
 

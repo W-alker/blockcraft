@@ -4,7 +4,7 @@ import {
   output,
   input
 } from '@angular/core'
-import {CsTooltipDirective} from '@cses/ui'
+import { CsTooltipDirective } from '@cses/ui/tooltip'
 import {
   ORDERED_MARKER_STYLES,
   OrderedMarkerStyleId,

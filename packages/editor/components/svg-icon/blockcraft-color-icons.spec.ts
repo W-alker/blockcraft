@@ -1,6 +1,6 @@
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { CsIconComponent, CsIconRegistry } from '@cses/ui';
+import { CsIconComponent, CsIconRegistry } from '@cses/ui/icon';
 import { BLOCKCRAFT_COLOR_ICONS, provideBlockCraftIcons, registerBlockCraftIcons, } from './blockcraft-color-icons';
 
 @Component({

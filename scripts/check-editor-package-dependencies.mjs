@@ -16,14 +16,34 @@ const declared = new Set([
 ]);
 const used = new Set();
 const errors = new Set();
+const publicRuntimeEntries = new Set(
+  Object.values(manifest.exports ?? {})
+    .map(entry => entry?.default)
+    .filter(target => typeof target === 'string' && /\.(?:mjs|cjs|js)$/.test(target))
+    .map(target => path.resolve(packageRoot, target)),
+);
+const LAZY_ONLY_RUNTIME_DEPS = new Set([
+  'mermaid',
+  'shiki',
+  'konva',
+  'xlsx',
+  '@visimer/core',
+  '@visimer/dom',
+]);
 const packageName = specifier => specifier.startsWith('@')
   ? specifier.split('/').slice(0, 2).join('/')
   : specifier.split('/')[0];
 
-function checkImport(specifier, typesOnly, file) {
+function checkImport(specifier, typesOnly, file, { isStatic = true, isPublicRuntimeEntry = false } = {}) {
   if (specifier.startsWith('.') || specifier.startsWith('node:')) return;
+  if (specifier === '@cses/ui') {
+    errors.add(`${file}: 禁止从 @cses/ui 根入口导入，请改用按需次级入口 @cses/ui/<subpath>`);
+  }
   const name = packageName(specifier);
   if (name === manifest.name) return;
+  if (!typesOnly && isStatic && isPublicRuntimeEntry && LAZY_ONLY_RUNTIME_DEPS.has(name)) {
+    errors.add(`${file}: 公开入口禁止顶层静态导入重型依赖 ${specifier}，请改用按需动态 import()`);
+  }
   // hast/mdast 等类型模块由 @types 提供；空壳同名包不能满足类型契约。
   const typesName = '@types/' + name.replace(/^@/, '').replace('/', '__');
   const dependency = typesOnly && declared.has(typesName) ? typesName : name;
@@ -41,28 +61,30 @@ async function scan(directory) {
     }
     if (!/\.(?:mjs|cjs|js|d\.ts)$/.test(entry.name)) continue;
     const typesOnly = entry.name.endsWith('.d.ts');
+    const isPublicRuntimeEntry = !typesOnly && publicRuntimeEntries.has(path.resolve(file));
     const source = ts.createSourceFile(file, await readFile(file, 'utf8'), ts.ScriptTarget.Latest, true);
     const relative = path.relative(packageRoot, file);
     function visit(node) {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
           node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-        checkImport(node.moduleSpecifier.text, typesOnly, relative);
+        checkImport(node.moduleSpecifier.text, typesOnly, relative, { isStatic: true, isPublicRuntimeEntry });
       }
       if (ts.isCallExpression(node) &&
           (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
             (ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
           node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
-        checkImport(node.arguments[0].text, typesOnly, relative);
+        const isStatic = node.expression.kind !== ts.SyntaxKind.ImportKeyword;
+        checkImport(node.arguments[0].text, typesOnly, relative, { isStatic, isPublicRuntimeEntry });
       }
       if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) &&
           ts.isStringLiteral(node.argument.literal)) {
-        checkImport(node.argument.literal.text, true, relative);
+        checkImport(node.argument.literal.text, true, relative, { isStatic: true, isPublicRuntimeEntry });
       }
       ts.forEachChild(node, visit);
     }
     visit(source);
     for (const reference of source.typeReferenceDirectives) {
-      checkImport(reference.fileName, true, relative);
+      checkImport(reference.fileName, true, relative, { isStatic: true, isPublicRuntimeEntry });
     }
   }
 }
@@ -85,4 +107,4 @@ for (const dependency of Object.keys(manifest.peerDependencies ?? {})) {
   if (!used.has(dependency)) errors.add(`未使用的 peerDependency: ${dependency}`);
 }
 assert.equal(errors.size, 0, [...errors].join('\n'));
-console.log(`PASS: editor 发布产物 ${used.size} 个依赖均有声明，peerDependencies 无冗余`);
+console.log(`PASS: editor 发布产物 ${used.size} 个依赖均有声明，peerDependencies 无冗余，零 @cses/ui 根入口导入，公开入口零静态重依赖（${[...LAZY_ONLY_RUNTIME_DEPS].join(', ')}）`);

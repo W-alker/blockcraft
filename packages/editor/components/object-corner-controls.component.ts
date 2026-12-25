@@ -1,5 +1,5 @@
 import {ChangeDetectionStrategy, Component, input} from '@angular/core'
-import {CsTooltipDirective} from '@cses/ui'
+import { CsTooltipDirective } from '@cses/ui/tooltip'
 
 /** 对象的轻量选择入口；边缘移动仍交给 ObjectDragPlugin。 */
 @Component({

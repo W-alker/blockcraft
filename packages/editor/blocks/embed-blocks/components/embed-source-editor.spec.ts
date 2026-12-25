@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { CS_MODAL_DATA, CsButtonComponent, CsInputDirective } from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsInputDirective } from '@cses/ui/input';
+import { CS_MODAL_DATA } from '@cses/ui/modal';
 import { EmbedFrameCreator } from './embed-source-editor';
 import { EmbedBlockSchema } from '../embed-block';
 import { FigmaEmbedBlockSchema } from '../figma-embed-block';

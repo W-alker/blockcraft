@@ -733,6 +733,56 @@ describe("PresentationController", () => {
         }
     });
 
+    it("cancels an in-flight lazy drawing runtime load when drawing is disabled before resolve", async () => {
+        const container = document.createElement("div");
+        const hostElement = document.createElement("div");
+        const mount = vi.fn().mockName("mount");
+        let resolveRuntime!: (value: any) => void;
+        const runtimePromise = new Promise(resolve => { resolveRuntime = resolve; });
+        const controller = new PresentationController({} as BlockCraft.Doc, {});
+        (controller as any).presentationContainer = container;
+        (controller as any)._demoDoc = { root: { hostElement } };
+        vi.spyOn(controller as any, "loadDrawingRuntime").mockReturnValue(runtimePromise);
+
+        controller.toggleDrawing();
+        expect((controller as any).isDrawingMode).toBe(true);
+
+        controller.toggleDrawing();
+        expect((controller as any).isDrawingMode).toBe(false);
+
+        resolveRuntime({
+            DrawingCanvas: class {
+                mount = mount;
+                restorePageState = vi.fn();
+                setEnabled = vi.fn();
+                setTool = vi.fn();
+            },
+            DrawingToolbarComponent: class {},
+            createDrawingTools: () => new Map([["pen", { name: "pen" }]]),
+        });
+        await runtimePromise;
+        await Promise.resolve();
+
+        expect(mount).not.toHaveBeenCalled();
+        expect((controller as any).drawingCanvas).toBeNull();
+        expect((controller as any).drawingToolbarRef).toBeNull();
+    });
+
+    it("resets drawing mode and logs a warning if lazy drawing runtime fails to load", async () => {
+        const warn = vi.fn().mockName("warn");
+        const controller = new PresentationController({ logger: { warn } } as unknown as BlockCraft.Doc, {});
+        (controller as any).presentationContainer = document.createElement("div");
+        (controller as any)._demoDoc = { root: { hostElement: document.createElement("div") } };
+        vi.spyOn(controller as any, "loadDrawingRuntime").mockRejectedValue(new Error("chunk failed"));
+
+        controller.toggleDrawing();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect((controller as any).isDrawingMode).toBe(false);
+        expect(warn).toHaveBeenCalledWith("demoPresentationDrawingLoadError", expect.any(Error));
+    });
+
     it("does not overwrite a host theme change made during presentation", () => {
         const originalTheme = document.body.getAttribute("blockcraft-theme");
         const controller = new PresentationController({

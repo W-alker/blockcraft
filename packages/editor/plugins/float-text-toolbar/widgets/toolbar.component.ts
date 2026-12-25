@@ -23,7 +23,7 @@ import {filter, merge} from "rxjs";
 import {takeUntilDestroyed, outputToObservable} from "@angular/core/rxjs-interop";
 import {LinkInputPad} from "./link-input-pad";
 import {TextToolbarUtils} from "../utils";
-import {CsTooltipDirective} from "@cses/ui";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {isFloatTextToolbarSelection} from "../selection";
 import {isSelectionAlive} from "../../../framework/modules/selection/liveness";
 import {captureRelativeSelectionBookmark, resolveRelativeSelectionBookmark} from "../../../framework/modules/selection/relative-bookmark";

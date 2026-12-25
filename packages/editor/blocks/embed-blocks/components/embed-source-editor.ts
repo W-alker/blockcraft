@@ -10,7 +10,9 @@ import {
 } from "@angular/core";
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {take} from 'rxjs';
-import {CS_MODAL_DATA, CsButtonComponent, CsInputDirective, CsModalRef} from '@cses/ui';
+import { CsButtonComponent } from '@cses/ui/button';
+import { CsInputDirective } from '@cses/ui/input';
+import { CS_MODAL_DATA, CsModalRef } from '@cses/ui/modal';
 import {IBlockSchemaOptions} from "../../../framework/block-std/schema/block-schema";
 import {figmaUrlRegex, jueJinUrlRegex, urlRegex} from "../../../global";
 

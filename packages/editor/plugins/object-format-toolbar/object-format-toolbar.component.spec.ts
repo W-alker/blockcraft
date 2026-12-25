@@ -1,6 +1,10 @@
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { CsColorPickerComponent, CsInputNumberComponent, CsSelectComponent, CsSliderComponent, CsSwitchComponent, } from "@cses/ui";
+import { CsColorPickerComponent } from "@cses/ui/color-picker";
+import { CsInputNumberComponent } from "@cses/ui/input-number";
+import { CsSelectComponent } from "@cses/ui/select";
+import { CsSliderComponent } from "@cses/ui/slider";
+import { CsSwitchComponent } from "@cses/ui/switch";
 import { DEFAULT_OBJECT_EFFECTS, DEFAULT_OBJECT_LINE, DEFAULT_OBJECT_PAINT, DEFAULT_OBJECT_TEXT_FRAME, DEFAULT_OBJECT_TEXT_STYLE, createObjectPaint, type BlockObjectFormatSelectionState, type ObjectFormatPatch, type ObjectPaint, } from "../../framework";
 import { ObjectFormatToolbarComponent } from "./object-format-toolbar.component";
 

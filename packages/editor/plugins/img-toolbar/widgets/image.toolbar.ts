@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, inject, output } from "@angular/core";
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { BcFloatToolbarItemComponent, FloatingToolbarComponent, FloatingToolbarState } from "../../../components";
-import { CsTooltipDirective } from "@cses/ui";
+import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {
   BLOCK_OBJECT_LAYOUT_OPTIONS,
   BlockObjectLayout,

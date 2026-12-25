@@ -9,7 +9,7 @@ function createFixedToolbar(cdr: ChangeDetectorRef): FixedTextToolbarComponent {
 }
 import { TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
-import { CsDropdownDirective } from "@cses/ui";
+import { CsDropdownDirective } from "@cses/ui/dropdown";
 import { BlockNodeType } from "../../../framework";
 import { BlockSelection } from "../../../framework/modules/selection/blockSelection";
 import { getWordArtPreset } from "../../../blocks/word-art-block";

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core'
-import {CsButtonComponent, CsOptionComponent, CsSelectComponent} from '@cses/ui'
+import { CsButtonComponent } from '@cses/ui/button'
+import { CsOptionComponent, CsSelectComponent } from '@cses/ui/select'
 import type {DeltaInsertEmbed} from '../../framework/block-std/types'
 import {
   INLINE_WEATHER_FORMATS, InlineWeatherFormat, formatInlineWeatherDelta,

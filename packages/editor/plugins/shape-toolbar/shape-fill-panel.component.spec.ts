@@ -1,6 +1,6 @@
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { CsSelectComponent } from "@cses/ui";
+import { CsSelectComponent } from "@cses/ui/select";
 import { createObjectPaint, DEFAULT_OBJECT_PAINT, type ObjectPaint, } from "../../framework";
 import { SHAPE_FILL_GRADIENT_PRESETS } from "../../blocks/shape-block";
 import { ShapeFillPanelComponent } from "./shape-fill-panel.component";

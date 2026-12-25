@@ -1,12 +1,9 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, inject, Input, OnDestroy } from '@angular/core';
 import { FormsModule } from "@angular/forms";
-import {
-  CsButtonComponent,
-  CsColorPickerComponent,
-  CsSegmentedComponent,
-  CsSliderComponent,
-} from "@cses/ui";
-import type { CsSegmentedOptions, CsSliderValue } from "@cses/ui";
+import { CsButtonComponent } from "@cses/ui/button";
+import { CsColorPickerComponent } from "@cses/ui/color-picker";
+import { CsSegmentedComponent, type CsSegmentedOptions } from "@cses/ui/segmented";
+import { CsSliderComponent, type CsSliderValue } from "@cses/ui/slider";
 import { DividerLength, DividerThickness } from '../../../blocks/divider-block';
 
 @Component({
