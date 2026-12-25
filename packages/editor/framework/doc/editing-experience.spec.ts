@@ -10,10 +10,12 @@ import { DIVIDER_TOOLBAR_INTERACTION } from '../../plugins/divider-toolbar/inter
 import { BOOKMARK_TOOLBAR_INTERACTION } from '../../plugins/bookmark-frame-extension/interaction-config';
 
 import { EMBED_TOOLBAR_INTERACTION } from '../../plugins/embed-frame-extension/interaction-config';
+import { IMAGE_TOOLBAR_INTERACTION } from '../../plugins/img-toolbar/interaction-config';
 
 const definitions = [BLOCK_CONTROLLER_INTERACTION, TEXT_TOOLBAR_INTERACTION,
     ATTACHMENT_TOOLBAR_INTERACTION, TABLE_TOOLBAR_INTERACTION, GROUP_TOOLBAR_INTERACTION,
-    DIVIDER_TOOLBAR_INTERACTION, BOOKMARK_TOOLBAR_INTERACTION, EMBED_TOOLBAR_INTERACTION];
+    DIVIDER_TOOLBAR_INTERACTION, BOOKMARK_TOOLBAR_INTERACTION, EMBED_TOOLBAR_INTERACTION,
+    IMAGE_TOOLBAR_INTERACTION];
 
 describe('official editing experiences', () => {
     it('preserves the five existing combinations using installed declarations', () => {
@@ -26,6 +28,7 @@ describe('official editing experiences', () => {
             expect(result.preset).toBe(item.preset);
             expect(result.overrides).toEqual({});
             expect(native.layoutControls).toBe(i > 0);
+            expect(native.flowMediaControls).toBe(true);
             expect(native.objectFloatingHandles).toBe(i !== 1);
             expect(native.moveExistingBlocks).toBe(i > 0);
             expect(native.groupOutline).toBe(i > 0);
@@ -44,7 +47,9 @@ describe('official editing experiences', () => {
             expect(plugins['dividerToolbar']!['enabled']).toBe(i > 0);
             expect(plugins['dividerToolbar']!['autoOpen']).toBe(i === 4);
             expect(plugins['bookmarkToolbar']!['enabled']).toBe(i >= 2);
-            expect(plugins['embedToolbar']!['enabled']).toBe(i >= 2);
+            expect(plugins['embedToolbar']!['enabled']).toBe(true);
+            expect(plugins['imageToolbar']!['enabled']).toBe(true);
+            expect(plugins['imageToolbar']!['contentSelection']).toBe(i >= 3);
         }
     });
 
@@ -99,12 +104,13 @@ describe('official editing experiences', () => {
         expect(registry.resolve({ preset: 'mixed' }).policy.plugins['bookmarkToolbar']!['enabled']).toBe(true);
     });
 
-    it('allows embed toolbar overrides in focus and light without changing mixed defaults', () => {
+    it('keeps embed toolbar enabled across experiences while allowing explicit disable overrides', () => {
         const registry = new EditorInteractionRegistry(definitions);
         for (const experience of ['focus', 'light'] as const) {
+            expect(registry.resolve({ experience }).policy.plugins['embedToolbar']!['enabled']).toBe(true);
             expect(registry.resolve({ experience, overrides: {
-                    plugins: { embedToolbar: { enabled: true } },
-                } }).policy.plugins['embedToolbar']!['enabled']).toBe(true);
+                    plugins: { embedToolbar: { enabled: false } },
+                } }).policy.plugins['embedToolbar']!['enabled']).toBe(false);
         }
         expect(registry.resolve({ preset: 'mixed' }).policy.plugins['embedToolbar']!['enabled']).toBe(true);
     });
@@ -119,6 +125,23 @@ describe('official editing experiences', () => {
         expect(result.policy.plugins['tableToolbar']!['textFocus']).toBe(false);
         expect(registry.resolve({ preset: 'mixed' }).policy.plugins['textToolbar']!['openDelay']).toBe(200);
         expect(registry.resolve(result)).toEqual(result);
+    });
+
+    it('keeps flow media controls and image/embed toolbars enabled in focus while supporting explicit overrides', () => {
+        const registry = new EditorInteractionRegistry(definitions);
+        const focus = registry.resolve({ experience: 'focus' }).policy;
+        expect(focus.native.layoutControls).toBe(false);
+        expect(focus.native.moveExistingBlocks).toBe(false);
+        expect(focus.native.flowMediaControls).toBe(true);
+        expect(focus.plugins['imageToolbar']).toEqual({ enabled: true, contentSelection: false });
+        expect(focus.plugins['embedToolbar']).toEqual({ enabled: true });
+        const overridden = registry.resolve({ experience: 'focus', overrides: {
+                native: { flowMediaControls: false },
+                plugins: { imageToolbar: { enabled: false }, embedToolbar: { enabled: false } },
+            } }).policy;
+        expect(overridden.native.flowMediaControls).toBe(false);
+        expect(overridden.plugins['imageToolbar']!['enabled']).toBe(false);
+        expect(overridden.plugins['embedToolbar']!['enabled']).toBe(false);
     });
 
     it('lets a new plugin declare its experience without editing the catalog', () => {

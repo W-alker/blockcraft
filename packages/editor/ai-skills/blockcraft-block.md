@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-23
+> Last updated: 2026-12-25
 
 ## 表格结构完整性、单写口与数据瘦身（未发布）
 
@@ -1059,6 +1059,7 @@ metadata: {
 需要在视图中标记 `data-bc-object-drag-surface` / `data-bc-object-drag-handle`，
 无需修改 `ObjectDragPlugin` 的类型判断。完整交互与忽略标记见
 `blockcraft-plugins-block.md` 的 ObjectDragPlugin。
+正文内容媒体块可通过可选的 `metadata.flowMediaInteraction: true`（内置为 `image`、`video`、`embed`、`figma-embed`、`juejin-embed`）声明其非浮动/非组合流式实例的缩放与拖拽归属 `native.flowMediaControls`（流式视图在 `<shape-resizer>` 投影 `data-bc-flow-media-control`），专注模式下仍可调整大小与拖拽排序；绝对定位浮动或组合内实例仍由 `layoutControls` / `moveExistingBlocks` 约束。公共判定 helper 为 `isFlowMediaBlock(doc, block)`。
 
 The Schema metadata declares capability only. Layout mode is structural: a
 direct root child is relative flow, and a direct child of `placement-layout` or

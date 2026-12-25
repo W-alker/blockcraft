@@ -15,11 +15,21 @@
     bc-object-corner-controls,
     bc-object-edge-controls,
     block-resizer,
-    shape-resizer,
+    shape-resizer:not([data-bc-flow-media-control]),
     shape-geometry-editor,
     shape-adjustment-editor,
     .object-group-block__move-edge {
       display: none !important;
+    }
+  }
+  [data-blockcraft-root='true'][data-bc-interaction-flow-media-controls='false']:not(.readonly) {
+    shape-resizer[data-bc-flow-media-control],
+    inline-image-resizer {
+      display: none !important;
+    }
+    .bc-inline-image-shell--selected > .bc-inline-image-frame {
+      cursor: default;
+      touch-action: auto;
     }
   }
   [data-blockcraft-root='true'][data-bc-interaction-group-outline='false']:not(.readonly) {

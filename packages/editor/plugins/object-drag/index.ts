@@ -1,5 +1,5 @@
 import {Subscription, fromEvent, merge, takeUntil} from 'rxjs'
-import {DocPlugin, closetBlockId} from '../../framework'
+import {DocPlugin, closetBlockId, isFlowMediaBlock} from '../../framework'
 
 /** 按 Schema 的拖拽职责和 placement 能力提供本体选择与移动。 */
 export class ObjectDragPlugin extends DocPlugin {
@@ -21,7 +21,6 @@ export class ObjectDragPlugin extends DocPlugin {
   }
 
   private onPointerDown(event: PointerEvent): void {
-    const movementEnabled = this.doc.interaction?.policy.native.moveExistingBlocks !== false
     if (event.defaultPrevented || event.button !== 0 || this.doc.isReadonly) return
     if (this.doc.dragController.state !== 'idle' || this.doc.placement.state !== 'idle') return
     const target = event.target
@@ -32,7 +31,6 @@ export class ObjectDragPlugin extends DocPlugin {
     const isHandle = interaction?.hasAttribute('data-bc-object-drag-handle') === true
     const selectionOnly = !isHandle && interaction?.hasAttribute('data-bc-object-select-handle') === true
     const isPickHandle = isHandle || selectionOnly
-    const canMove = movementEnabled && !selectionOnly
     if (interaction && !isPickHandle) return
     const blockId = closetBlockId(target)
     if (!blockId) return
@@ -55,6 +53,10 @@ export class ObjectDragPlugin extends DocPlugin {
     // 显式流式抓手无需对象定位能力；其他对象仍受 relative 能力约束。
     const supportsBodySort = flowHandlesOnly || (usesMarkedTarget && this.doc.placement.supports(block, 'relative'))
     if (!supportsAbsolute && !supportsBodySort && !selectionOnly) return
+    const nativePolicy = this.doc.interaction?.policy.native
+    const canMove = !selectionOnly && (isFlowMediaBlock(this.doc, block)
+      ? nativePolicy?.flowMediaControls !== false
+      : nativePolicy?.moveExistingBlocks !== false)
 
     // 原生选区会把自绘 void 块的点击落到旁边的 gap，必须显式选择本体。
     // 已选对象重新点击也要唤起对应工具条，保持原有宿主交互。

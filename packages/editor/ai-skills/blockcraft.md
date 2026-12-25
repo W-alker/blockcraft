@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-23 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-25 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 ## 文档级媒体上传架构 `DocUploadManager`（未发布）
 
@@ -39,7 +39,7 @@
 
 组合创建、整体缩放和边界重算写入的像素尺寸最多保留两位小数；预览保留计算精度，图片等原生比例成员的 `wr/ar` 继续保留四位/六位精度。等比意图和尺寸边界不受取整误差影响，见 `blockcraft-block.md` 的 Fixed Object Groups。
 
-专注（immersive）默认停用已安装的文字、代码标记、对象、图片、内容区域、贴纸、物料及组合浮动工具栏；独立开关由插件声明，保留输入和格式快捷键，详见 `blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
+专注（immersive）默认停用已安装的文字、代码标记、对象、内容区域、贴纸、物料及组合浮动工具栏，以及浮动/组合对象的布局控件与移动；正文流式媒体（图片、视频、嵌入块）与行内/环绕图片的缩放、拖拽（`native.flowMediaControls`）以及选中工具栏（`imageToolbar.enabled`、`embedToolbar.enabled`，浮动/组合内图片仍受 `layoutControls` 约束）在全档位默认可用，悬停显框（`hoverControls`）与图注联动（`imageToolbar.contentSelection`）继续随编辑模式切换。独立开关由原生与插件声明，保留输入和格式快捷键，详见 `blockcraft-app.md`、`blockcraft-plugins-formatting.md` 与 `blockcraft-plugins-toolbar.md`。
 
 ## 正文块抓手偏好（未发布）
 

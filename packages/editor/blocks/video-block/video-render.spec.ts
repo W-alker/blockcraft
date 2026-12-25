@@ -195,8 +195,10 @@ describe('VideoBlockComponent click-to-focus selection interaction', () => {
         try {
             const card = linkMounted.fixture.nativeElement.querySelector('.video-link-preview') as HTMLElement | null;
             const link = linkMounted.fixture.nativeElement.querySelector('.video-link-preview a.link-url') as HTMLElement | null;
+            const resizer = linkMounted.fixture.nativeElement.querySelector('shape-resizer') as HTMLElement | null;
             expect(card?.hasAttribute('data-bc-selection-interaction-frame')).toBe(true);
             expect(link?.hasAttribute('data-bc-selection-interaction-ignore')).toBe(true);
+            expect(resizer?.hasAttribute('data-bc-flow-media-control')).toBe(true);
         }
         finally {
             linkMounted.destroy();

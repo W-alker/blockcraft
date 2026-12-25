@@ -89,7 +89,17 @@ for (const flavour of ['image', 'video', 'embed', 'person-card']) for (const sca
     await expect(frame).toBeHidden()
     await page.emulateMedia({media: 'screen'})
     await page.evaluate(() => (window as any).mediaChromeFixture.doc.interactionMode.set('immersive'))
-    await expect(frame).toBeHidden()
+    if (['image', 'video', 'embed'].includes(flavour)) {
+      await expect(frame).toBeVisible()
+      await page.evaluate(() => (window as any).mediaChromeFixture.doc.selection.blur())
+      await surface.hover({position: {x: 20, y: 20}})
+      await expect(frame).toBeHidden()
+      await select(page)
+      await page.evaluate(() => (window as any).mediaChromeFixture.doc.interaction.setOverrides({native: {flowMediaControls: false}}))
+      await expect(frame).toBeHidden()
+    } else {
+      await expect(frame).toBeHidden()
+    }
     await page.evaluate(() => (window as any).mediaChromeFixture.doc.toggleReadonly(true))
     await expect(surface.locator('shape-resizer')).toHaveCount(0)
   })

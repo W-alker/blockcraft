@@ -45,28 +45,32 @@ async function selectFrame(page: Page, id: string) {
 }
 
 test('三种嵌入的五档开关生效，切档保留 iframe 内部状态', async ({page}) => {
+  test.setTimeout(60_000)
   const ids = await setup(page)
   const frameButton = page.locator(`[data-block-id="${ids.frames[0]}"]`).frameLocator('iframe').getByRole('button')
   await selectFrame(page, ids.frames[0])
   await frameButton.click()
-  for (const [name, enabled] of [
-    ['专注内容', false], ['轻量编辑', false], ['图文混排', true], ['布局调整', true], ['精细设计', true],
-  ] as const) {
+  for (const name of ['专注内容', '轻量编辑', '图文混排', '布局调整', '精细设计'] as const) {
     await page.getByTestId('editing-experience').getByRole('button', {name, exact: true}).click()
     for (const id of ids.frames) {
       await resetSelection(page, ids.paragraph)
       await selectFrame(page, id)
-      if (enabled) {
-        await expect(page.locator('.iframe-toolbar')).toBeVisible()
-        await expect(page.locator('.iframe-toolbar [aria-label="修改嵌入来源"]')).toBeVisible()
-      } else {
-        await page.waitForTimeout(300)
-        await expect(page.locator('.iframe-toolbar')).toHaveCount(0)
-      }
+      await expect(page.locator('.iframe-toolbar')).toBeVisible()
+      await expect(page.locator('.iframe-toolbar [aria-label="修改嵌入来源"]')).toBeVisible()
     }
     await expect(page.locator('bc-fixed-toolbar')).toBeVisible()
     await expect(frameButton).toHaveText('clicked')
   }
+  await page.evaluate(() => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+    doc.interaction.setOverrides({plugins: {embedToolbar: {enabled: false}}})
+  })
+  await expect(page.locator('.iframe-toolbar')).toHaveCount(0)
+  await resetSelection(page, ids.paragraph)
+  await selectFrame(page, ids.frames[0])
+  await page.waitForTimeout(300)
+  await expect(page.locator('.iframe-toolbar')).toHaveCount(0)
+  await expect(frameButton).toHaveText('clicked')
 })
 
 test('只读嵌入保留重载和外部打开，隐藏编辑操作', async ({page, context}) => {
@@ -85,7 +89,7 @@ test('只读嵌入保留重载和外部打开，隐藏编辑操作', async ({pag
     await button.click()
     await selectFrame(page, id)
     await expect.poll(() => page.locator('.iframe-toolbar').evaluate(el =>
-      (window as any).ng.getComponent(el).frameBlock.id)).toBe(id)
+      (window as any).ng.getComponent(el).frameBlock().id)).toBe(id)
     await page.locator('.iframe-toolbar [aria-label="重新加载"]').click()
     await expect(button).toHaveText('frame action')
   }
@@ -102,15 +106,24 @@ test('嵌入配置关闭取消待打开任务，低档位可显式覆盖', async
   const ids = await setup(page)
   await page.evaluate(id => {
     const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
-    doc.selection.selectBlock(id)
     doc.interaction.setExperience('focus')
-    doc.interaction.setExperience('mixed')
+    doc.selection.selectBlock(id)
+    doc.interaction.setOverrides({plugins: {embedToolbar: {enabled: false}}})
+    doc.interaction.setOverrides({})
   }, ids.frames[0])
   await page.waitForTimeout(300)
   await expect(page.locator('.iframe-toolbar')).toHaveCount(0)
   await page.evaluate(() => {
     const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
-    doc.interaction.configure({experience: 'light', overrides: {plugins: {embedToolbar: {enabled: true}}}})
+    doc.interaction.configure({experience: 'light', overrides: {plugins: {embedToolbar: {enabled: false}}}})
+  })
+  await resetSelection(page, ids.paragraph)
+  await selectFrame(page, ids.frames[0])
+  await page.waitForTimeout(300)
+  await expect(page.locator('.iframe-toolbar')).toHaveCount(0)
+  await page.evaluate(() => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+    doc.interaction.setOverrides({plugins: {embedToolbar: {enabled: true}}})
   })
   await resetSelection(page, ids.paragraph)
   await selectFrame(page, ids.frames[0])
@@ -123,6 +136,7 @@ test('嵌入配置关闭取消待打开任务，低档位可显式覆盖', async
 })
 
 test('嵌入灰框与八向抓手互斥，并保留 4px 圆角', async ({page}) => {
+  test.setTimeout(60_000)
   const ids = await setup(page)
   await page.getByTestId('editing-experience').getByRole('button', {name: '专注内容', exact: true}).click()
   for (const id of ids.frames) {
@@ -136,17 +150,21 @@ test('嵌入灰框与八向抓手互斥，并保留 4px 圆角', async ({page}) 
       const probe = document.createElement('span'); probe.style.color = value; el.append(probe)
       const color = getComputedStyle(probe).color; probe.remove(); return color
     }, expectedBorder)
+    await expect(card.locator('shape-resizer')).toBeHidden()
     await expect(card).toHaveCSS('border-top-color', resolvedBorder)
     await expect(card).toHaveCSS('border-top-left-radius', '4px')
     await expect(card.locator('.iframe-wrapper')).toHaveCSS('border-top-left-radius', '4px')
     await expect(card.locator('.iframe-wrapper')).toHaveCSS('overflow', 'hidden')
     await selectFrame(page, id)
     await page.mouse.move(1, 1)
-    await expect(card).toHaveCSS('border-top-color', resolvedBorder)
+    await expect(card.locator('shape-resizer')).toBeVisible()
+    await expect(card.locator('[data-handle]')).toHaveCount(8)
+    await expect(card).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+    await expect(card.locator('.shape-resizer__frame')).toHaveCSS('border-top-left-radius', '4px')
     const selectedSize = await card.boundingBox()
     expect(selectedSize!.width).toBe(originalSize!.width)
     expect(selectedSize!.height).toBe(originalSize!.height)
-    await expect(page.locator('.iframe-toolbar')).toHaveCount(0)
+    await expect(page.locator('.iframe-toolbar')).toBeVisible()
   }
   await resetSelection(page, ids.paragraph)
   const first = page.locator(`[data-block-id="${ids.frames[0]}"]`)
@@ -161,6 +179,12 @@ test('嵌入灰框与八向抓手互斥，并保留 4px 圆角', async ({page}) 
     await expect(card.locator('.shape-resizer__frame')).toHaveCSS('border-top-left-radius', '4px')
   }
   await page.getByTestId('editing-experience').getByRole('button', {name: '专注内容', exact: true}).click()
+  await expect(card.locator('shape-resizer')).toBeVisible()
+  await expect(card).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  await page.evaluate(() => {
+    const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc
+    doc.interaction.setOverrides({native: {flowMediaControls: false}})
+  })
   await expect(card.locator('shape-resizer')).not.toBeVisible()
   await expect(card).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
   await card.screenshot({path: '/tmp/embed-gray-focus.png'})

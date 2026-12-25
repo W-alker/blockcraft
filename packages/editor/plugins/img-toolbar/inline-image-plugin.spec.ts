@@ -1449,4 +1449,72 @@ describe('ImgToolbarPlugin inline-image interaction', () => {
         expect(h.overlayRef.dispose).toHaveBeenCalled();
         h.destroy();
     });
+
+    it('decouples inline resizer and wrap drag from toolbarEnabled and moveExistingBlocks via flowMediaControls', () => {
+        const h = makeHarness(false, true);
+        const policyChanges$ = new Subject<void>();
+        const state = {
+            toolbarEnabled: false,
+            layoutControls: false,
+            moveExistingBlocks: false,
+            flowMediaControls: true,
+        };
+        h.doc.interaction = {
+            get: () => ({ enabled: state.toolbarEnabled, contentSelection: false }),
+            policy: {
+                get native() {
+                    return {
+                        layoutControls: state.layoutControls,
+                        moveExistingBlocks: state.moveExistingBlocks,
+                        flowMediaControls: state.flowMediaControls,
+                    };
+                },
+            },
+            policyChanges$,
+        };
+        h.plugin.init();
+
+        // With imageToolbar.enabled=false and focus layout/move disabled, resizer still mounts and toolbar stays closed
+        h.image.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+        expect(h.shell.classList.contains('bc-inline-image-shell--selected')).toBe(true);
+        expect(h.shell.querySelector('inline-image-resizer')).not.toBeNull();
+        expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+
+        // Turning toolbarEnabled=true live mounts the toolbar without tearing down the resizer
+        state.toolbarEnabled = true;
+        policyChanges$.next();
+        expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+        expect(h.shell.querySelector('inline-image-resizer')).not.toBeNull();
+
+        // Turning toolbarEnabled=false live closes only the toolbar overlay and keeps the resizer mounted
+        state.toolbarEnabled = false;
+        policyChanges$.next();
+        expect(h.overlayRef.dispose).toHaveBeenCalledTimes(1);
+        expect(h.shell.querySelector('inline-image-resizer')).not.toBeNull();
+
+        // Wrap drag still starts when moveExistingBlocks=false and flowMediaControls=true
+        h.frame.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, button: 0, isPrimary: true, pointerId: 11, clientX: 250, clientY: 110,
+        }));
+        window.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, pointerId: 11, clientX: 280, clientY: 110,
+        }));
+        expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).not.toBeNull();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).toBeNull();
+
+        // Turning flowMediaControls=false unmounts resizer and blocks wrap drag
+        state.flowMediaControls = false;
+        policyChanges$.next();
+        expect(h.shell.querySelector('inline-image-resizer')).toBeNull();
+        expect(h.shell.classList.contains('bc-inline-image-shell--selected')).toBe(false);
+        h.frame.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, button: 0, isPrimary: true, pointerId: 12, clientX: 250, clientY: 110,
+        }));
+        window.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, pointerId: 12, clientX: 280, clientY: 110,
+        }));
+        expect(document.querySelector('[data-bc-inline-image-drag-proxy]')).toBeNull();
+        h.destroy();
+    });
 });

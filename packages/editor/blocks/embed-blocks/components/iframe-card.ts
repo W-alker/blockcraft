@@ -27,7 +27,7 @@ import {isAutoWidthTableMedia} from '../../table-block/table-auto-width-media';
       <div class="iframe-mask" #iframeMask></div>
     </div>
     @if (block && !block.isReadonly) {
-      <shape-resizer [frameRadius]="4" data-bc-selection-interaction-ignore
+      <shape-resizer [frameRadius]="4" data-bc-selection-interaction-ignore data-bc-flow-media-control
         [target]="hostElement" [maxWidthContainer]="block.hostElement"
         [maxWidthResolver]="resizeMaxWidth" [rotatable]="false"
         [resizeCalculator]="resizeCalculator" (resizeStart)="onResizeStart()"

@@ -83,12 +83,29 @@ describe('DocumentInteractionMode', () => {
         expect(key.defaultPrevented).toBe(false);
     });
 
-    it('immersive consumes object controls but leaves text editing alone', () => {
+    it('immersive consumes object controls but leaves text editing, drag handle, and flow media controls alone', () => {
         const h = setup('immersive');
         const control = document.createElement('shape-resizer');
-        h.frame.append(control);
+        const flowMediaResizer = document.createElement('shape-resizer');
+        flowMediaResizer.setAttribute('data-bc-flow-media-control', '');
+        const inlineResizer = document.createElement('inline-image-resizer');
+        const dragHandle = document.createElement('bc-drag-handle');
+        h.frame.append(control, flowMediaResizer, inlineResizer, dragHandle);
+        expect(h.host.getAttribute('data-bc-interaction-flow-media-controls')).toBe('true');
         expect(down(control).defaultPrevented).toBe(true);
+        expect(down(flowMediaResizer).defaultPrevented).toBe(false);
+        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        expect(down(inlineResizer).defaultPrevented).toBe(false);
+        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        expect(down(dragHandle).defaultPrevented).toBe(false);
+        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
         expect(down(h.text).defaultPrevented).toBe(false);
+        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        expect(h.mode.setOverrides({ native: { flowMediaControls: false } })).toBe(true);
+        expect(h.host.getAttribute('data-bc-interaction-flow-media-controls')).toBe('false');
+        expect(down(flowMediaResizer).defaultPrevented).toBe(true);
+        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        expect(down(inlineResizer).defaultPrevented).toBe(true);
     });
 
     it('bypasses native forms and preserves IME keys', () => {

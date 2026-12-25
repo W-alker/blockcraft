@@ -8,7 +8,8 @@ import type {DocPlugin} from '../plugin'
 
 // These are editor controls, never document content. Keep native forms and
 // embedded applications on their existing event path in every mode.
-const CHROME = 'bc-drag-handle, bc-object-corner-controls, bc-object-edge-controls, block-resizer, shape-resizer, shape-geometry-editor, shape-adjustment-editor, .object-group-block__move-edge, [data-bc-object-drag-handle]'
+const CHROME = 'bc-object-corner-controls, bc-object-edge-controls, block-resizer, shape-resizer, shape-geometry-editor, shape-adjustment-editor, .object-group-block__move-edge, [data-bc-object-drag-handle]'
+const FLOW_MEDIA_CHROME = 'shape-resizer[data-bc-flow-media-control], inline-image-resizer'
 
 /** Local interaction intent. Design exposes focused-object controls without
  * changing text selection. Selection/Placement/DnD keep their existing paths.
@@ -156,9 +157,14 @@ export class DocumentInteraction {
   }
 
   private target(event: Event): Element | null {
-    if (this.policy.native.layoutControls || this.doc.isReadonly || event.defaultPrevented) return null
+    if ((this.policy.native.layoutControls && this.policy.native.flowMediaControls) || this.doc.isReadonly || event.defaultPrevented) return null
     const target = event.target instanceof Element ? event.target : null
     return target && this.host?.contains(target) ? target : null
+  }
+
+  private shouldConsumeChrome(target: Element): boolean {
+    if (target.closest(FLOW_MEDIA_CHROME)) return !this.policy.native.flowMediaControls
+    return !this.policy.native.layoutControls && !!target.closest(CHROME)
   }
 
   private consume(event: Event): void {
@@ -172,14 +178,14 @@ export class DocumentInteraction {
     }
     const target = this.target(event)
     if (!target || event.button !== 0) return
-    if (target.closest(CHROME)) this.consume(event)
+    if (this.shouldConsumeChrome(target)) this.consume(event)
   }
 
   private onPointerEnd = (): void => { this.pointerActive = false }
 
   private onClick = (event: MouseEvent): void => {
     const target = this.target(event)
-    if (target && target.closest(CHROME)) this.consume(event)
+    if (target && this.shouldConsumeChrome(target)) this.consume(event)
   }
 
   destroy(): void {

@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-23
+> Last updated: 2026-12-25
 
 ## 全 Zoneless 架构、Angular 20 最佳实践与功能性 Provider 接入（未发布）
 
@@ -146,7 +146,7 @@ subscription.unsubscribe();
 
 内置声明分别导出为 `OBJECT_TOOLBAR_INTERACTION`、`GROUP_TOOLBAR_INTERACTION`、`IMAGE_TOOLBAR_INTERACTION`、`REGION_TOOLBAR_INTERACTION`。推荐用 `doc.interaction.get(OBJECT_TOOLBAR_INTERACTION).contentSelection` 获取类型化值；通用动态访问使用 `policy.plugins['objectToolbar']?.['contentSelection']`。get 必须传实际注册的声明对象。
 
-`native` 支持 `layoutControls`、`objectFloatingHandles`、`hoverControls`、`contentResizeHandles`、`moveExistingBlocks`、`groupOutline`、`groupContentOutline`，均为 boolean。关闭布局控件优先于 hover/内部抓手显隐；移动开关独立控制已有块拖动及浮动对象方向键微调，仍允许合法的新对象插入与正文编辑。组合边框可独立于组合工具栏配置。`groupOutline` 仍是组合边框总开关；`groupContentOutline` 仅控制编辑组内内容时的祖先组合框，不影响明确整组选中的选框。轻编默认前者 true、后者 false，因此整组选中显示边框及抓手，组内文字编辑不显示祖先框；混排、布局、设计两者默认 true；专注仍通过 `groupOutline: false` 关闭全部组合框，新项保持默认 true，兼容宿主显式开启原总开关的配置。宿主原有 `groupOutline: false` 继续关闭全部组合边框；轻编若需恢复组内提示，可显式设置 `groupContentOutline: true`。`objectFloatingHandles` 默认开启；关闭仅收起对象顶部浮动抓手按钮，不影响正文块抓手、边框、整体选中的缩放抓手及工具栏。
+`native` 支持 `layoutControls`、`flowMediaControls`、`objectFloatingHandles`、`hoverControls`、`contentResizeHandles`、`moveExistingBlocks`、`groupOutline`、`groupContentOutline`，均为 boolean。关闭布局控件优先于 hover/内部抓手显隐；`flowMediaControls` 默认在所有预设与五档体验中均为 `true`，独立控制正文流式媒体块（Schema 声明 `metadata.flowMediaInteraction: true`，内置为非浮动/非组合内的 `image` 与 `video`/`embed`/`figma-embed`/`juejin-embed`）与行内/环绕图片的选中缩放及拖拽，使专注模式仍可调整和拖动正文媒体，同时保持绝对定位浮动图与组合内图片继续受 `layoutControls` / `moveExistingBlocks` 防误触保护；悬停显框仍受 `layoutControls` 与 `hoverControls` 共同控制，专注模式下流式媒体悬停保持安静。移动开关独立控制已有布局/普通块拖动及浮动对象方向键微调，仍允许合法的新对象插入与正文编辑。组合边框可独立于组合工具栏配置。`groupOutline` 仍是组合边框总开关；`groupContentOutline` 仅控制编辑组内内容时的祖先组合框，不影响明确整组选中的选框。轻编默认前者 true、后者 false，因此整组选中显示边框及抓手，组内文字编辑不显示祖先框；混排、布局、设计两者默认 true；专注仍通过 `groupOutline: false` 关闭全部组合框，新项保持默认 true，兼容宿主显式开启原总开关的配置。宿主原有 `groupOutline: false` 继续关闭全部组合边框；轻编若需恢复组内提示，可显式设置 `groupContentOutline: true`。`objectFloatingHandles` 默认开启；关闭仅收起对象顶部浮动抓手按钮，不影响正文块抓手、边框、整体选中的缩放抓手及工具栏。
 `plugins.objectToolbar/imageToolbar/regionToolbar.contentSelection` 独立控制内部选区触发；`plugins.groupToolbar.enabled` 控制整组选中工具栏。组合不继承成员选区。既有整块工具栏与 callout 正文触发保持原语义，配置不会自动安装插件；对未安装插件的覆盖会被拒绝。初始配置无效抛 TypeError，后装插件应先 register，再设置其覆盖。
 
 对象边缘命中与移动权限分离：布局控件开启且 `moveExistingBlocks: false` 时，文本框、艺术字和组合未选中时保留边缘的透明选中入口；形状等已有显式边缘也继续可选。点击只选中，不启动拖动、不显示悬停框，正文继续编辑，媒体等本体按 Schema 的既有对象拾取声明选中。开启移动时沿用已有拖动路径；只读与关闭布局控件不提供该入口。内容区域的边缘仅选中、只有顶部抓手可排序，禁移时两者均不会启动排序；已选中的透明命中层由共享缩放框提供，并位于缩放抓手之下。
@@ -2732,4 +2732,4 @@ Mermaid 和表格均显式消费此 Token。表格的 `toggleFullscreen/setFulls
 
 ### 专注预设的工具栏开关（未发布）
 
-已安装的 `textToolbar`、`textMarker`、`objectToolbar`、`imageToolbar`、`regionToolbar`、`stickerToolbar`、`materialToolbar`、`groupToolbar` 均由各自插件声明 `enabled` 字段；immersive 默认为 `false`，mixed/design 默认为 `true`。需要专注时仍显示某一工具栏，可覆盖 `plugins: {textToolbar: {enabled: true}}` 等字段。框架不枚举插件命名空间；未安装的插件不得配置。
+已安装的 `textToolbar`、`textMarker`、`objectToolbar`、`regionToolbar`、`stickerToolbar`、`materialToolbar`、`groupToolbar` 均由各自插件声明 `enabled` 字段；immersive 默认为 `false`，mixed/design 默认为 `true`。`imageToolbar.enabled` 与 `embedToolbar.enabled` 在所有模式与档位默认 `true`（`imageToolbar` 在专注模式下仅对正文流式与行内/环绕图片生效，绝对定位浮动与组合内图片仍受 `native.layoutControls` 约束；行内图片缩放手柄由 `native.flowMediaControls` 独立控制，不随工具栏开关隐藏）。需要专注时仍显示或隐藏某一工具栏，可覆盖 `plugins: {textToolbar: {enabled: true}}` 或 `plugins: {imageToolbar: {enabled: false}, embedToolbar: {enabled: false}}` 等字段。框架不枚举插件命名空间；未安装的插件不得配置。

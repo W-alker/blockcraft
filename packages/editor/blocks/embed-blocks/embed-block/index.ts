@@ -36,6 +36,7 @@ export const EmbedBlockSchema: IBlockSchemaOptions<EmbedBlockModel> = {
   metadata: {
     version: 1,
     objectSizing: EMBED_OBJECT_SIZING,
+    flowMediaInteraction: true,
     selectionInteraction: {frame: 'selectable'},
     virtualization: {
       viewRetention: 'keep-alive',

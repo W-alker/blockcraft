@@ -235,7 +235,7 @@ describe('ObjectDragPlugin', () => {
         for (const mode of flavour === 'render-unit' ? ['relative'] : ['relative', 'absolute']) {
             it(`${flavour} 禁止移动时仍从 ${mode} 显式边缘选中，释放后保留选区`, () => {
                 const h = harness(flavour);
-                (h.doc as any).interaction = { policy: { native: { moveExistingBlocks: false } } };
+                (h.doc as any).interaction = { policy: { native: { moveExistingBlocks: false, flowMediaControls: false } } };
                 h.doc.placement.getState = () => ({ mode });
                 h.target.setAttribute('data-bc-object-drag-handle', '');
                 h.down();
@@ -248,6 +248,24 @@ describe('ObjectDragPlugin', () => {
             });
         }
     }
+    it('专注模式下流式图片仍可通过 flowMediaControls 拖拽，浮动与组合内图片保持禁移', () => {
+        const cases = [
+            { mode: 'relative', grouped: false, native: { moveExistingBlocks: false, flowMediaControls: true }, expectFlowDrag: 1 },
+            { mode: 'absolute', grouped: false, native: { moveExistingBlocks: false, flowMediaControls: true }, expectFlowDrag: 0 },
+            { mode: 'relative', grouped: true, native: { moveExistingBlocks: false, flowMediaControls: true }, expectFlowDrag: 0 },
+            { mode: 'relative', grouped: false, native: { moveExistingBlocks: true, flowMediaControls: false }, expectFlowDrag: 0 },
+        ];
+        for (const c of cases) {
+            const h = harness('image');
+            (h.doc as any).interaction = { policy: { native: c.native } };
+            h.doc.placement.getState = () => ({ mode: c.mode });
+            (h.doc.placement as any).isInObjectGroup = () => c.grouped;
+            h.down();
+            expect(h.doc.selection.selectBlock).toHaveBeenCalledTimes(1);
+            expect(h.doc.dragController.startDrag).toHaveBeenCalledTimes(c.expectFlowDrag);
+            expect(h.doc.placement.startDrag).not.toHaveBeenCalled();
+        }
+    });
     it('嵌套对象不能借用外层的可视区域标记', () => {
         const h = harness('custom-object', { objectDrag: 'body' });
         h.target.removeAttribute('data-bc-object-drag-surface');

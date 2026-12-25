@@ -722,4 +722,72 @@ describe('DocInternalDragController state machine', () => {
         hostA.remove();
         hostTarget.remove();
     });
+
+    it('separates flow media drag from moveExistingBlocks policy', () => {
+        const imageHost = document.createElement('div');
+        const paraHost = document.createElement('div');
+        document.body.appendChild(imageHost);
+        document.body.appendChild(paraHost);
+        const flowImage = { id: 'img-flow', hostElement: imageHost, flavour: 'image' };
+        const flowVideo = { id: 'vid-flow', hostElement: imageHost, flavour: 'video' };
+        const flowEmbed = { id: 'emb-flow', hostElement: imageHost, flavour: 'embed' };
+        const floatingImage = { id: 'img-abs', hostElement: imageHost, flavour: 'image' };
+        const groupedImage = { id: 'img-grp', hostElement: imageHost, flavour: 'image' };
+        const paragraph = makeBlock('para-1', paraHost);
+        const byId: Record<string, any> = {
+            'img-flow': flowImage,
+            'vid-flow': flowVideo,
+            'emb-flow': flowEmbed,
+            'img-abs': floatingImage,
+            'img-grp': groupedImage,
+            'para-1': paragraph,
+        };
+        doc.getBlockById = (id: string) => byId[id] ?? null;
+        doc.schemas.get = (flavour: string) => ['image', 'video', 'embed'].includes(flavour)
+            ? { metadata: { flowMediaInteraction: true } }
+            : { metadata: {} };
+        doc.placement = {
+            getState: (block: any) => ({ mode: block.id === 'img-abs' ? 'absolute' : 'relative' }),
+            isInObjectGroup: (id: string) => id === 'img-grp',
+        };
+        const pointer = () => {
+            const evt = makePointerEvent('pointerdown', { clientX: 10, clientY: 10 });
+            Object.defineProperty(evt, 'target', { value: imageHost });
+            return evt;
+        };
+
+        // Focus mode: moveExistingBlocks=false, flowMediaControls=true
+        doc.interaction = { policy: { native: { moveExistingBlocks: false, flowMediaControls: true } } };
+        for (const id of ['img-flow', 'vid-flow', 'emb-flow']) {
+            ctrl.startDrag(pointer(), { kind: 'origin-block', blockId: id });
+            expect(ctrl.state).toBe('armed');
+            ctrl.cancel();
+        }
+
+        ctrl.startDrag(pointer(), { kind: 'origin-block', blockId: 'para-1' });
+        expect(ctrl.state).toBe('idle');
+
+        ctrl.startDrag(pointer(), { kind: 'origin-block', blockId: 'img-abs' });
+        expect(ctrl.state).toBe('idle');
+
+        ctrl.startDrag(pointer(), { kind: 'origin-block', blockId: 'img-grp' });
+        expect(ctrl.state).toBe('idle');
+
+        ctrl.startDrag(pointer(), { kind: 'origin-blocks', blockIds: ['img-flow', 'para-1'] });
+        expect(ctrl.state).toBe('idle');
+
+        // Explicit flowMediaControls=false with moveExistingBlocks=true
+        doc.interaction = { policy: { native: { moveExistingBlocks: true, flowMediaControls: false } } };
+        for (const id of ['img-flow', 'vid-flow', 'emb-flow']) {
+            ctrl.startDrag(pointer(), { kind: 'origin-block', blockId: id });
+            expect(ctrl.state).toBe('idle');
+        }
+
+        ctrl.startDrag(pointer(), { kind: 'origin-block', blockId: 'para-1' });
+        expect(ctrl.state).toBe('armed');
+        ctrl.cancel();
+
+        imageHost.remove();
+        paraHost.remove();
+    });
 });

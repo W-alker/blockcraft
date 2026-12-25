@@ -4,7 +4,33 @@
 >
 > Last updated: 2026-12-25 | Tracks `@ccc/blockcraft` npm releases.
 
-## 未发布（Unreleased） — 修复公式工具栏、评论面板等 Signal Input 误标必填与异步聚焦防护（2026-12-25）
+## `0.13.0-beta.6` — 专注模式放开正文流式媒体交互与工具栏，并修复浮层 Signal Input（2026-12-25）
+
+### 1. 专注模式放开正文流式媒体（图片/视频/嵌入）与行内图片缩放/拖拽/工具栏，按流式媒体与自由排版分层
+
+- Severity: minor（`EditorNativeInteractionPolicy` 新增布尔字段 `flowMediaControls`，`IBlockSchemaOptions.metadata` 新增可选 `flowMediaInteraction?: boolean`，新增公共 helper `isFlowMediaBlock()`，并调整专注/轻量等模式下正文流式媒体与行内图片的默认交互及 `imageToolbar`/`embedToolbar` 默认值；无持久化数据格式变更）。
+- What changed / Why:
+  - 此前专注模式（`focus` / `immersive`）通过 `layoutControls: false`、`moveExistingBlocks: false`、`imageToolbar.enabled: false` 与 `embedToolbar.enabled: false`（含 `light`）将正文图片、视频与嵌入一并锁定，导致日常正文写作中连调整流式/行内媒体大小、拖动排序、调整环绕位置或修改/刷新嵌入来源都无法进行；同时 `ImgToolbarPlugin` 将行内图片缩放手柄 `InlineImageResizerComponent` 与 `imageToolbar.enabled` 绑定，且 `DocumentInteraction` 的 `CHROME` 选择器残留 `bc-drag-handle`，在专注模式下会拦截左侧抓手点击。
+  - 按「正文流/行内媒体」与「自由排版对象」分层收敛：
+    - `NATIVE_INTERACTION_CONFIG` / `EditorNativeInteractionPolicy` 新增 `flowMediaControls: boolean`（所有预设与五档体验默认 `true`，标签 `'正文媒体缩放与拖动'`，根元素投影 `data-bc-interaction-flow-media-controls`），独立控制正文流式媒体块与行内/环绕图片的选中缩放与拖拽；
+    - `IBlockSchemaOptions.metadata` 新增 `flowMediaInteraction?: boolean`（内置 `image`、`video`、`embed`、`figma-embed`、`juejin-embed` 声明为 `true`），导出 `isFlowMediaBlock(doc, block)` 判定非绝对定位且非组合内的流式媒体块；`ImageBlockComponent`（非浮动且非组合时）、`VideoBlockComponent` 与 `IframeCardComponent` 向 `<shape-resizer>` 投影 `data-bc-flow-media-control`；
+    - `interaction-mode.scss`、`media-object-resizer.scss`、`embed-frame-block.scss` 与 `DocumentInteraction` 放行 `shape-resizer[data-bc-flow-media-control]`、`inline-image-resizer` 与 `bc-drag-handle`，保持媒体悬停显框受 `layoutControls` 与 `hoverControls` 共同控制（专注模式下流式媒体悬停保持安静，点击选中才显示八向抓手；嵌入卡片灰框与八向蓝框随 `flowMediaControls` 互斥，关闭时回退灰框）；
+    - `ObjectDragPlugin` 与 `DocInternalDragController` 对 `isFlowMediaBlock` 块读取 `native.flowMediaControls`，其余块及绝对定位/组合内图片继续受 `native.moveExistingBlocks` 约束；
+    - `IMAGE_TOOLBAR_INTERACTION.enabled` 与 `EMBED_TOOLBAR_INTERACTION.enabled` 改为全档位默认 `true`（`imageToolbar.contentSelection` 仍仅在 `layout` / `design` 开启），`ImgToolbarPlugin` 对绝对定位浮动与组合内图片在 `layoutControls: false` 时仍保持工具栏静默，并将行内图片缩放手柄与环绕拖拽解耦至 `native.flowMediaControls`。
+- New APIs:
+  - `EditorNativeInteractionPolicy.flowMediaControls: boolean`（`overrides.native.flowMediaControls`，根属性 `data-bc-interaction-flow-media-controls`）
+  - `IBlockSchemaOptions['metadata']['flowMediaInteraction']?: boolean`
+  - `isFlowMediaBlock(doc, block): boolean`
+- Behavior Changes:
+  - 专注模式（`focus` / `immersive`）下，正文流式图片/视频/嵌入（含 `figma-embed`、`juejin-embed`）与行内/环绕图片点击选中后可正常调整大小、拖拽排序/调环绕位置并使用图片/嵌入工具栏（`embedToolbar.enabled` 在 `focus`/`light` 亦默认开启）；悬停不弹出边框与抓手，图注聚焦不自动弹工具栏；绝对定位浮动图片（含 `under` 衬底）与组合内图片继续保持静默与防误触禁止拖动。
+  - 单独覆盖 `plugins.imageToolbar.enabled: false` 不再禁用行内图片缩放手柄与环绕拖拽。
+  - 专注模式下点击左侧 `bc-drag-handle` 不再被 `DocumentInteraction` 捕获阶段吞掉；非流式媒体块的已有块拖拽仍由 `moveExistingBlocks` 拦截。
+- Migration Recipe:
+  - 普通宿主无需迁移数据。若宿主仍希望在专注（或任意）模式下禁用正文流式媒体与行内图片缩放/拖拽，请显式配置 `overrides: { native: { flowMediaControls: false } }`；若需隐藏图片或嵌入浮动工具栏，分别配置 `overrides: { plugins: { imageToolbar: { enabled: false } } }` 或 `overrides: { plugins: { embedToolbar: { enabled: false } } }`。
+  - 显式构造完整 `EditorNativeInteractionPolicy` 对象的宿主需补上 `flowMediaControls: boolean` 字段；普通部分覆盖（`EditorInteractionOverrides`）无需修改。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-block.md`、`blockcraft-event.md`、`blockcraft-plugins-block.md`、`blockcraft-plugins-toolbar.md`、`blockcraft-theme.md`、`MIGRATIONS.md`。
+
+### 2. 修复公式工具栏、评论面板等 Signal Input 误标必填与异步聚焦防护
 
 - Severity: patch（公开导出的 `CommentPad.selection` 与 `CommentPad.close` 从 `input.required()` 恢复为可选 `input()`，与 `0.12.39-beta.18` 迁移前契约一致；其余改动均为内部浮层修复，无数据格式变更）。
 - What changed / Why:

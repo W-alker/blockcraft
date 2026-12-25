@@ -257,6 +257,12 @@ export interface IBlockSchemaOptions<T extends NativeBlockModel = NativeBlockMod
      */
     objectDrag?: 'placement' | 'body' | 'handles' | 'flow-handles' | 'custom'
     /**
+     * Marks a content-media block whose flow-mode resize and drag are governed
+     * by `native.flowMediaControls` instead of layout-object policies. Absolute
+     * and grouped instances remain governed by `layoutControls` / `moveExistingBlocks`.
+     */
+    flowMediaInteraction?: boolean
+    /**
      * Opts this flavour into root-relative object sizing.
      *
      * Sized blocks persist `props.wr` (root width percentage) and `props.ar`

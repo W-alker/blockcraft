@@ -148,6 +148,7 @@ import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
 
         @if (!isReadonly) {
           <shape-resizer data-bc-selection-interaction-ignore
+                         data-bc-flow-media-control
                          [target]="resizeContainer" [rotatable]="false"
                          [maxWidthContainer]="sizingContainer"
                          [maxWidthResolver]="resizeMaxWidth" [resizeCalculator]="resizeCalculator"

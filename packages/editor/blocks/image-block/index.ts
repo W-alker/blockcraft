@@ -44,6 +44,7 @@ export const ImageBlockSchema: IBlockSchemaOptions<ImageBlockModel> = {
       defaultAr: 4 / 3,
     },
     objectDrag: 'body',
+    flowMediaInteraction: true,
     placement: {modes: ['relative', 'absolute']}
   }
 }

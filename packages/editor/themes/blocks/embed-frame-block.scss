@@ -92,12 +92,12 @@
   // Match the existing handle visibility policy: a visible resize frame owns
   // focus/hover feedback; the neutral card border is only its fallback.
   @media screen {
-    &:not(.readonly):not([data-bc-interaction-layout-controls='false']) {
+    &:not(.readonly):not([data-bc-interaction-flow-media-controls='false']) {
       div.embed-frame-block.selected > embed-frame-card:has(> shape-resizer),
       div.embed-frame-block > embed-frame-card:has(> shape-resizer):focus-within {
         border-color: transparent;
       }
-      &:not([data-bc-interaction-hover-controls='false']) {
+      &:not([data-bc-interaction-layout-controls='false']):not([data-bc-interaction-hover-controls='false']) {
         div.embed-frame-block > embed-frame-card:has(> shape-resizer):hover {
           border-color: transparent;
         }

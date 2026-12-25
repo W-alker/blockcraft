@@ -17,6 +17,7 @@ import {
   getPositionWithOffset,
   IBlockSnapshot,
   IInlineNodeAttrs,
+  isFlowMediaBlock,
   isNativeInputTarget,
   measureObjectPlacement,
   ORIGIN_NO_RECORD,
@@ -403,14 +404,25 @@ export class ImgToolbarPlugin extends DocPlugin {
         .subscribe(event => this._backfillInlineImageSize(event)),
     );
 
-    const syncToolbar = (selection: BlockCraft.Selection | null) => {
-      if (!this.toolbarEnabled) {
-        this.closeToolbar();
+    const syncInlineSelection = (selection: BlockCraft.Selection | null) => {
+      const inline = this._inlineContext;
+      if (!inline) return;
+      if (
+        !selection ||
+        !selection.isInSameBlock ||
+        selection.firstBlockId !== inline.blockId ||
+        selection.start.type !== 'text' ||
+        selection.end.type !== 'text' ||
+        selection.start.offset !== inline.offset ||
+        selection.end.offset !== inline.offset + 1
+      ) {
         this.closeInlineToolbar();
-        return;
       }
+    };
+
+    const syncToolbar = (selection: BlockCraft.Selection | null) => {
       const imgBlock = this.resolveImageToolbarBlock(selection);
-      if (!imgBlock) {
+      if (!imgBlock || !this.isImageToolbarAllowed(imgBlock)) {
         this.clearOpenToolbarTimer();
         this._toolbarRef && this.closeToolbar();
         return;
@@ -428,7 +440,7 @@ export class ImgToolbarPlugin extends DocPlugin {
       this.clearOpenToolbarTimer();
       this._openToolbarTimer = setTimeout(() => {
         this._openToolbarTimer = undefined;
-        if (!this.toolbarEnabled || this.doc.isReadonly || this.doc.readonlyManager.isReadonly(imgBlock)) {
+        if (!this.isImageToolbarAllowed(imgBlock) || this.doc.isReadonly || this.doc.readonlyManager.isReadonly(imgBlock)) {
           this.closeToolbar();
           return;
         }
@@ -593,14 +605,33 @@ export class ImgToolbarPlugin extends DocPlugin {
           });
       }, 200);
     };
-    this._sub.add(this.doc.selection.selectionChange$.subscribe(syncToolbar));
+    this._sub.add(this.doc.selection.selectionChange$.subscribe(selection => {
+      syncInlineSelection(selection);
+      syncToolbar(selection);
+    }));
     if (this.doc.interaction) {
-      this._sub.add(this.doc.interaction.policyChanges$.subscribe(() => syncToolbar(this.doc.selection.value)));
+      this._sub.add(this.doc.interaction.policyChanges$.subscribe(() => {
+        this._syncInlineImageControls();
+        syncToolbar(this.doc.selection.value);
+      }));
     }
   }
 
   private get toolbarEnabled(): boolean {
     return this.doc.interaction?.get(IMAGE_TOOLBAR_INTERACTION).enabled !== false;
+  }
+
+  private get flowMediaControlsEnabled(): boolean {
+    return this.doc.interaction?.policy.native.flowMediaControls !== false;
+  }
+
+  private isImageToolbarAllowed(imgBlock: BlockCraft.IBlockComponents['image']): boolean {
+    // Floating and grouped images belong to the layout layer; keep them quiet
+    // when layout controls are hidden (e.g. focus/immersive mode).
+    return this.toolbarEnabled && (
+      this.doc.interaction?.policy.native.layoutControls !== false ||
+      isFlowMediaBlock(this.doc, imgBlock)
+    );
   }
 
   private resolveImageToolbarBlock(selection: BlockCraft.Selection | null): BlockCraft.IBlockComponents['image'] | null {
@@ -643,25 +674,137 @@ export class ImgToolbarPlugin extends DocPlugin {
   };
 
   closeInlineToolbar = () => {
+    this._disposeInlineImageResizer();
+    this._disposeInlineImageToolbarOverlay();
+    this._inlineContext?.shell.classList.remove('bc-inline-image-shell--selected');
+    this._inlineContext = undefined;
+  };
+
+  private _disposeInlineImageResizer(): void {
     this._inlineWrapDragCancel?.();
     const resizeSession = this._inlineResizeSession;
     this._inlineResizeSession = undefined;
     resizeSession?.cancel();
-    this._inlineClose$.next();
-    this._inlineToolbarRef?.dispose();
-    this._inlineToolbarRef = undefined;
-    this._inlineContext?.shell.classList.remove('bc-inline-image-shell--selected');
 
     const resizerRef = this._inlineResizerRef;
     const appRef = this._inlineAppRef;
     this._inlineResizerRef = undefined;
     this._inlineAppRef = undefined;
-    this._inlineContext = undefined;
     if (resizerRef) {
       try { appRef?.detachView(resizerRef.hostView); } catch {}
       resizerRef.destroy();
     }
-  };
+  }
+
+  private _disposeInlineImageToolbarOverlay(): void {
+    const overlayRef = this._inlineToolbarRef;
+    this._inlineToolbarRef = undefined;
+    this._inlineClose$.next();
+    overlayRef?.dispose();
+  }
+
+  private _visualToLayout(value: number): number {
+    return this.doc.viewScale?.visualToLayout(value) ?? value;
+  }
+
+  private _syncInlineImageControls(liveData?: InlineImageData): void {
+    const context = this._inlineContext;
+    if (!context) return;
+    if (!this.flowMediaControlsEnabled && !this.toolbarEnabled) {
+      this.closeInlineToolbar();
+      return;
+    }
+    const live = liveData ?? this._resolveLiveInlineImage(context);
+    if (!live) {
+      this.closeInlineToolbar();
+      return;
+    }
+    if (!this.flowMediaControlsEnabled) {
+      this._disposeInlineImageResizer();
+    } else if (!this._inlineResizerRef) {
+      this._mountInlineImageResizer(context);
+    }
+    if (!this.toolbarEnabled) {
+      this._disposeInlineImageToolbarOverlay();
+    } else if (!this._inlineToolbarRef) {
+      this._openInlineImageToolbar(context, live);
+    }
+  }
+
+  private _mountInlineImageResizer(context: ActiveInlineImageContext): void {
+    const appRef = this.doc.injector.get(ApplicationRef);
+    const resizerRef = createComponent(InlineImageResizerComponent, {
+      environmentInjector: appRef.injector,
+      elementInjector: this.doc.injector,
+      bindings: [
+        inputBinding('container', () => context.frame),
+        outputBinding<InlineImageResizeHandleEvent>('handlePointerDown', ({event: pointerEvent, side}) => {
+          this._startInlineImageResize(context, pointerEvent, side);
+        }),
+      ],
+    });
+    this._inlineAppRef = appRef;
+    this._inlineResizerRef = resizerRef;
+    appRef.attachView(resizerRef.hostView);
+    context.frame.appendChild(resizerRef.location.nativeElement);
+    resizerRef.changeDetectorRef.detectChanges();
+  }
+
+  private _openInlineImageToolbar(
+    context: ActiveInlineImageContext,
+    data: InlineImageData,
+  ): void {
+    const rect = context.frame.getBoundingClientRect();
+    const size = calculateInlineImageSize(
+      data.width ?? this._visualToLayout(rect.width),
+      data,
+      {
+        naturalWidth: context.image.naturalWidth,
+        naturalHeight: context.image.naturalHeight,
+        renderedWidth: this._visualToLayout(rect.width),
+        renderedHeight: this._visualToLayout(rect.height),
+      },
+    );
+    const {overlayRef, componentRef} =
+      this.doc.overlayService.createConnectedOverlay<InlineImageToolbar>({
+        target: context.frame,
+        positions: [
+          getPositionWithOffset('top-center', 0, 8),
+          getPositionWithOffset('bottom-center', 0, 8),
+        ],
+        component: InlineImageToolbar,
+      }, this._inlineClose$, () => {
+        if (this._inlineToolbarRef) {
+          this.closeInlineToolbar();
+        }
+      });
+    this._inlineToolbarRef = overlayRef;
+    componentRef.setInput('width', size.width);
+    componentRef.setInput('height', size.height);
+    componentRef.setInput('layout', resolveInlineWrapToolbarLayout(data));
+    outputToObservable(componentRef.instance.onItemClicked)
+      .pipe(takeUntil(this._inlineClose$))
+      .subscribe(item => {
+        if (item.name === 'object-layout') {
+          if (isInlineWrapLayoutValue(item.value)) {
+            this._setInlineImageWrap(context, item.value);
+            return;
+          }
+          if (item.value === 'inline') {
+            if (data.wrap) this._setInlineImageWrap(context, false);
+            return;
+          }
+          if (
+            item.value === 'top-bottom' ||
+            item.value === 'under' ||
+            item.value === 'over'
+          ) {
+            this._convertInlineImageToBlock(context, item.value);
+          }
+          return;
+        }
+      });
+  }
 
   private _onInlineImageMouseDown(event: MouseEvent) {
     if (event.button !== 0) return;
@@ -680,7 +823,6 @@ export class ImgToolbarPlugin extends DocPlugin {
       return;
     }
     if (isNativeInputTarget(target)) return;
-    const alreadyActive = this._inlineContext?.shell === shell;
 
     const blockId = closetBlockId(shell);
     if (!blockId) return;
@@ -719,97 +861,34 @@ export class ImgToolbarPlugin extends DocPlugin {
       return;
     }
     if (
-      !this.toolbarEnabled || this.doc.isReadonly ||
-      this.doc.readonlyManager.isReadonly(block)
+      this.doc.isReadonly ||
+      this.doc.readonlyManager.isReadonly(block) ||
+      (!this.flowMediaControlsEnabled && !this.toolbarEnabled)
     ) {
       this.closeInlineToolbar();
       return;
     }
     // A repeated click must still restore the Embed selection, but does not
     // need to tear down and rebuild the already connected controls.
-    if (alreadyActive) return this._inlineContext;
-
-    this.closeToolbar();
-    this.closeInlineToolbar();
-
-    const context: ActiveInlineImageContext = {
-      block: editable,
-      blockId,
-      offset,
-      shell,
-      frame,
-      image,
-      data,
-    };
-    this._inlineContext = context;
-    shell.classList.add('bc-inline-image-shell--selected');
-
-    const appRef = this.doc.injector.get(ApplicationRef);
-    const resizerRef = createComponent(InlineImageResizerComponent, {
-      environmentInjector: appRef.injector,
-      elementInjector: this.doc.injector,
-      bindings: [
-        inputBinding('container', () => frame),
-        outputBinding<InlineImageResizeHandleEvent>('handlePointerDown', ({event: pointerEvent, side}) => {
-          this._startInlineImageResize(context, pointerEvent, side);
-        }),
-      ],
-    });
-    this._inlineAppRef = appRef;
-    this._inlineResizerRef = resizerRef;
-    appRef.attachView(resizerRef.hostView);
-    frame.appendChild(resizerRef.location.nativeElement);
-    resizerRef.changeDetectorRef.detectChanges();
-
-    const rect = frame.getBoundingClientRect();
-    const visualToLayout = (value: number) =>
-      this.doc.viewScale?.visualToLayout(value) ?? value;
-    const size = calculateInlineImageSize(
-      data.width ?? visualToLayout(rect.width),
-      data,
-      {
-        naturalWidth: image.naturalWidth,
-        naturalHeight: image.naturalHeight,
-        renderedWidth: visualToLayout(rect.width),
-        renderedHeight: visualToLayout(rect.height),
-      },
-    );
-    const {overlayRef, componentRef} =
-      this.doc.overlayService.createConnectedOverlay<InlineImageToolbar>({
-        target: frame,
-        positions: [
-          getPositionWithOffset('top-center', 0, 8),
-          getPositionWithOffset('bottom-center', 0, 8),
-        ],
-        component: InlineImageToolbar,
-      }, this._inlineClose$, this.closeInlineToolbar);
-    this._inlineToolbarRef = overlayRef;
-    componentRef.setInput('width', size.width);
-    componentRef.setInput('height', size.height);
-    componentRef.setInput('layout', resolveInlineWrapToolbarLayout(data));
-    outputToObservable(componentRef.instance.onItemClicked)
-      .pipe(takeUntil(this._inlineClose$))
-      .subscribe(item => {
-        if (item.name === 'object-layout') {
-          if (isInlineWrapLayoutValue(item.value)) {
-            this._setInlineImageWrap(context, item.value);
-            return;
-          }
-          if (item.value === 'inline') {
-            if (data.wrap) this._setInlineImageWrap(context, false);
-            return;
-          }
-          if (
-            item.value === 'top-bottom' ||
-            item.value === 'under' ||
-            item.value === 'over'
-          ) {
-            this._convertInlineImageToBlock(context, item.value);
-          }
-          return;
-        }
-      });
-    return context;
+    const alreadyActive =
+      this._inlineContext?.shell === shell &&
+      this._inlineContext.offset === offset;
+    if (!alreadyActive) {
+      this.closeToolbar();
+      this.closeInlineToolbar();
+      this._inlineContext = {
+        block: editable,
+        blockId,
+        offset,
+        shell,
+        frame,
+        image,
+        data,
+      };
+      shell.classList.add('bc-inline-image-shell--selected');
+    }
+    this._syncInlineImageControls(data);
+    return this._inlineContext;
   }
 
   private _resolveLiveInlineImage(
@@ -875,7 +954,7 @@ export class ImgToolbarPlugin extends DocPlugin {
 
   private _onInlineWrapPointerDown(event: PointerEvent): void {
     if (
-      this.doc.interaction?.policy.native.moveExistingBlocks === false ||
+      !this.flowMediaControlsEnabled ||
       event.button !== 0 ||
       event.isPrimary === false ||
       this.doc.isReadonly ||
@@ -1032,10 +1111,8 @@ export class ImgToolbarPlugin extends DocPlugin {
       }
 
       const targetRect = target.block.containerElement.getBoundingClientRect();
-      const visualToLayout = (value: number) =>
-        this.doc.viewScale?.visualToLayout(value) ?? value;
       const targetWidth = target.block.containerElement.clientWidth ||
-        visualToLayout(targetRect.width);
+        this._visualToLayout(targetRect.width);
       if (targetWidth <= 0) {
         releaseDragResources();
         return;
@@ -1119,6 +1196,7 @@ export class ImgToolbarPlugin extends DocPlugin {
     side: InlineImageResizeSide,
   ): void {
     if (
+      !this.flowMediaControlsEnabled ||
       event.button !== 0 ||
       event.isPrimary === false ||
       this.doc.isReadonly ||
@@ -1193,37 +1271,21 @@ export class ImgToolbarPlugin extends DocPlugin {
     context: ActiveInlineImageContext,
     result: InlineImageResizeCommit,
   ) {
-    const liveBlock = this._getLiveBlockById(context.blockId);
-    if (
-      this.doc.isReadonly ||
-      liveBlock !== context.block ||
-      !this.doc.isEditable(liveBlock) ||
-      this.doc.readonlyManager.isReadonly(liveBlock)
-    ) {
-      this.closeInlineToolbar();
-      return;
-    }
-    const current = resolveInlineImageAtOffset(
-      context.block.textDeltas(),
-      context.offset,
-      context.data.src,
-    );
+    const current = this._resolveLiveInlineImage(context);
     if (!current) {
       this.closeInlineToolbar();
       return;
     }
 
     const rect = context.frame.getBoundingClientRect();
-    const visualToLayout = (value: number) =>
-      this.doc.viewScale?.visualToLayout(value) ?? value;
     const size = calculateInlineImageSize(
-      visualToLayout(result.width),
+      this._visualToLayout(result.width),
       current,
       {
         naturalWidth: context.image.naturalWidth,
         naturalHeight: context.image.naturalHeight,
-        renderedWidth: visualToLayout(rect.width),
-        renderedHeight: visualToLayout(rect.height),
+        renderedWidth: this._visualToLayout(rect.width),
+        renderedHeight: this._visualToLayout(rect.height),
       },
     );
     let attributes: {width: number; height: number} &
@@ -1302,21 +1364,7 @@ export class ImgToolbarPlugin extends DocPlugin {
     context: ActiveInlineImageContext,
     layout: Exclude<BlockObjectLayout, 'inline'>,
   ) {
-    const liveBlock = this._getLiveBlockById(context.blockId);
-    if (
-      this.doc.isReadonly ||
-      liveBlock !== context.block ||
-      !this.doc.isEditable(liveBlock) ||
-      this.doc.readonlyManager.isReadonly(liveBlock)
-    ) {
-      this.closeInlineToolbar();
-      return;
-    }
-    const current = resolveInlineImageAtOffset(
-      context.block.textDeltas(),
-      context.offset,
-      context.data.src,
-    );
+    const current = this._resolveLiveInlineImage(context);
     if (!current) {
       this.closeInlineToolbar();
       return;

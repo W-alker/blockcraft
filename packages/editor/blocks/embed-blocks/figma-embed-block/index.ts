@@ -37,6 +37,7 @@ export const FigmaEmbedBlockSchema: IBlockSchemaOptions<FigmaEmbedBlockModel> = 
     version: 1,
     hideInInsertMenu: true,
     objectSizing: EMBED_OBJECT_SIZING,
+    flowMediaInteraction: true,
     selectionInteraction: {frame: 'selectable'},
     virtualization: {
       viewRetention: 'keep-alive',

@@ -4,6 +4,7 @@ import { calcDragLineRect, calcPositionByRect, type DragLineRect, type DragPosit
 import { closetBlockId } from "../../utils"
 import { getElementVisualRect } from "../../utils/visual-rect"
 import { BlockReadonlyError, BlockReadonlyOperation } from "../../doc/block-readonly.types"
+import { isFlowMediaBlock } from "../../doc/interaction-policy"
 import { ColumnDragPreview } from '../columns/column-drag-preview'
 import { captureRelativeSelectionBookmark, resolveRelativeSelectionBookmark, RelativeSelectionBookmark } from '../selection/relative-bookmark'
 import { ISelectionPointJSON } from '../selection/types'
@@ -130,10 +131,7 @@ export class DocInternalDragController {
   }
 
   startDrag(evt: PointerEvent, data: InternalDragData, options: InternalDragOptions = {}): void {
-    if (this._state$.value !== 'idle') return
-    if (this.doc.interaction?.policy.native.moveExistingBlocks === false && data.kind !== 'new-block') return
-    if (this.doc.isReadonly) return
-    if (!evt.target) return
+    if (this._state$.value !== 'idle' || this.doc.isReadonly || !evt.target) return
 
     // Normalize origin-blocks: must have >= 2 ids; otherwise downgrade to origin-block.
     // Empty array has nothing to fall back to → refuse (return early).
@@ -145,10 +143,17 @@ export class DocInternalDragController {
       }
     }
 
-    if (normalized.kind === 'origin-block' || normalized.kind === 'origin-blocks') {
+    if (normalized.kind !== 'new-block') {
       const blockIds = normalized.kind === 'origin-block'
         ? [normalized.blockId]
         : normalized.blockIds
+      const native = this.doc.interaction?.policy.native
+      if (native && !blockIds.every(id => {
+        const block = this._safeGetBlockById(id)
+        return (block && isFlowMediaBlock(this.doc, block)
+          ? native.flowMediaControls
+          : native.moveExistingBlocks) !== false
+      })) return
       try {
         this.doc.readonlyManager.assertRemovable(
           blockIds,

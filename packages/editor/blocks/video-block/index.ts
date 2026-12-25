@@ -58,6 +58,7 @@ export const VideoBlockSchema: IBlockSchemaOptions<VideoBlockModel> = {
       defaultWr: 100,
       defaultAr: 16 / 9,
     },
+    flowMediaInteraction: true,
   }
 };
 

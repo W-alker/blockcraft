@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-12-02
+> Last updated: 2026-12-25
 
 These plugins provide floating toolbars that appear when specific block types are selected.
 
@@ -41,7 +41,7 @@ These plugins provide floating toolbars that appear when specific block types ar
 
 ## 专注预设停用浮动编辑工具栏（未发布）
 
-各插件声明自己的 `enabled` 字段：`objectToolbar`、`imageToolbar`、`regionToolbar`、`stickerToolbar`、`materialToolbar`。默认 `true`，immersive 预设为 `false`；`groupToolbar.enabled` 继续独立控制组合工具栏。切换关闭时清理现有浮层及待打开计时器，点击、选区、焦点和行内对象路径均不会重开；切回 mixed/design 后恢复原触发规则。物料配置由 `MaterialToolbarPlugin` 拥有，兼容 `WeatherToolbarPlugin` 继承使用，不应同时安装两者。
+各插件声明自己的 `enabled` 字段：`objectToolbar`、`regionToolbar`、`stickerToolbar`、`materialToolbar` 默认 `true`、immersive 预设为 `false`；`groupToolbar.enabled` 继续独立控制组合工具栏。`imageToolbar.enabled` 与 `embedToolbar.enabled` 在所有模式与档位默认 `true`（`imageToolbar` 在 `native.layoutControls === false` 时仅对正文流式与行内/环绕图片生效，绝对定位浮动与组合内图片保持静默；显式覆盖 `imageToolbar.enabled: false` / `embedToolbar.enabled: false` 可关闭）。行内图片缩放手柄（`InlineImageResizerComponent`）与环绕拖拽由 `native.flowMediaControls` 独立控制，与 `imageToolbar.enabled` 解耦。切换关闭时清理现有浮层及待打开计时器，点击、选区、焦点和行内对象路径均不会重开；切回 mixed/design 后恢复原触发规则。物料配置由 `MaterialToolbarPlugin` 拥有，兼容 `WeatherToolbarPlugin` 继承使用，不应同时安装两者。
 
 这是停用插件的浮动 UI 能力，不卸载渲染器、布局转换适配器或正文命令；正文输入、原生选区与行内对象复制仍可用。图片查看、附件打开等内容访问功能不属于本开关。高级宿主可在 immersive 下用 `overrides.plugins.<namespace>.enabled = true` 单独恢复所需工具栏。
 
@@ -60,8 +60,7 @@ These plugins provide floating toolbars that appear when specific block types ar
 
 ## 模式下的对象拖动（未发布）
 
-`native.layoutControls` 控制几何控件显隐；`native.moveExistingBlocks` 控制 ObjectDrag、浮动 Placement、已有块排序、
-行内环绕图片/形状/艺术字的移动入口（immersive 预设两项均关闭）；对象格式命令与媒体内容操作继续可用。
+`native.layoutControls` 控制对象/浮动层几何控件显隐；`native.moveExistingBlocks` 控制非流式媒体块的 ObjectDrag、浮动 Placement、已有块排序及行内环绕形状/艺术字的移动入口（immersive 预设两项均关闭）；`native.flowMediaControls`（所有预设与档位默认 `true`）独立控制正文流式媒体块与行内/环绕图片的选中缩放及拖拽。对象格式命令与媒体内容操作继续可用。
 underlay 对象的 CDK 控制层随模式切换移除/重建，避免正文下方对象通过浮层继续被误拖。
 mixed/design 沿用原正文编辑和对象移动/排序事务；design 在对象文字聚焦时直接显示缩放抓手。
 
@@ -1077,15 +1076,15 @@ Shows a floating `EmbedFrameBlockToolbar` for any block whose flavour ends with 
 
 ### Configuration
 
-构造器无参数。插件注册并导出 `EMBED_TOOLBAR_INTERACTION`，声明 `plugins.embedToolbar.enabled`：默认 true，immersive/focus 与官方 light 体验为 false。配置控制可编辑嵌入的工具栏，mixed/layout/design 仍在整块选中后延迟 200ms 显示，不增加 hover 入口。
+构造器无参数。插件注册并导出 `EMBED_TOOLBAR_INTERACTION`，声明 `plugins.embedToolbar.enabled`：所有预设与五档体验默认 `true`，在整块选中后延迟 200ms 显示，不增加 hover 入口；支持任意档位通过 `overrides.plugins.embedToolbar.enabled: false` 显式关闭。
 只读/锁定嵌入保留选中后的重新加载和外部打开，编辑转换及修改来源仍受权限限制。支持所有 flavour 以 `embed` 结尾的既有块，包含统一网页、Figma 和掘金。关闭配置立即收起编辑工具栏并取消待打开任务，恢复后等待下一次选中；切换文档只读状态按当前选区和新权限重建浮层。
 配置只控制工具栏入口，不重载 iframe、不改尺寸、选区规则、内容数据和顶部固定工具栏。已经显式打开的来源编辑弹窗仍由目标块与文档管理，切档不会丢弃正在编辑的输入；文档只读或目标销毁仍关闭弹窗。
 
 ```typescript
 new EmbedFrameExtensionPlugin();
-// 显式恢复轻量档的编辑工具栏；不能绕过只读权限。
-doc.interaction.configure({experience: 'light', overrides: {
-  plugins: {embedToolbar: {enabled: true}},
+// 显式关闭专注或轻量档的嵌入编辑工具栏；只读访问工具栏不受影响。
+doc.interaction.configure({experience: 'focus', overrides: {
+  plugins: {embedToolbar: {enabled: false}},
 }});
 ```
 

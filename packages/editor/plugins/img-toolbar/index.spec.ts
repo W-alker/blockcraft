@@ -1400,6 +1400,65 @@ describe("ImgToolbarPlugin lifecycle", () => {
         }
     }));
 
+    it("keeps image toolbar available for flow images when layoutControls is false, while hiding it for floating or grouped images", () => withClock(() => {
+        const h = makeHarness();
+        const policyChanges$ = new Subject<void>();
+        const policy = { native: { layoutControls: false, flowMediaControls: true }, imageEnabled: true };
+        let grouped = false;
+        h.doc.placement.isInObjectGroup = () => grouped;
+        h.doc.interaction = {
+            get: () => ({ enabled: policy.imageEnabled, contentSelection: false }),
+            policy: { get native() { return policy.native; } },
+            policyChanges$,
+        };
+        try {
+            h.plugin.init();
+            // Flow image in focus mode: toolbar opens
+            h.placementMode.current = "relative";
+            h.selectionValue.current = h.imageSelection;
+            h.selection$.next(h.imageSelection);
+            vi.advanceTimersByTime(250);
+            expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+
+            // Absolute floating image in focus mode: toolbar does not open
+            h.plugin.closeToolbar();
+            h.doc.overlayService.createConnectedOverlay.mockClear();
+            h.placementMode.current = "absolute";
+            h.selection$.next(h.imageSelection);
+            vi.advanceTimersByTime(250);
+            expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+
+            // Switching floating image into mixed mode opens toolbar, then switching back to focus closes it
+            policy.native = { layoutControls: true, flowMediaControls: true };
+            policyChanges$.next();
+            vi.advanceTimersByTime(250);
+            expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+            policy.native = { layoutControls: false, flowMediaControls: true };
+            policyChanges$.next();
+            expect(h.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
+
+            // Grouped image in focus mode: toolbar does not open
+            h.doc.overlayService.createConnectedOverlay.mockClear();
+            h.placementMode.current = "relative";
+            grouped = true;
+            h.selection$.next(h.imageSelection);
+            vi.advanceTimersByTime(250);
+            expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+
+            // Explicit imageToolbar.enabled=false hides flow image toolbar too
+            grouped = false;
+            policy.imageEnabled = false;
+            policyChanges$.next();
+            h.selection$.next(h.imageSelection);
+            vi.advanceTimersByTime(250);
+            expect(h.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
+        }
+        finally {
+            h.plugin.destroy();
+            h.rootHost.remove();
+        }
+    }));
+
     it("tears down document pointer and readonly observers on destroy", () => withClock(() => {
         const { plugin, doc, rootHost, wrapper, selection$, selectionValue, imageSelection, readonlySub } = makeHarness();
         try {

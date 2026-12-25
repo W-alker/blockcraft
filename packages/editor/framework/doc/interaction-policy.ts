@@ -6,6 +6,7 @@ export type {EditorInteractionMode} from './interaction-schema'
 /** Native capabilities belong to Document; plugin declarations never extend this namespace. */
 export interface EditorNativeInteractionPolicy {
   readonly layoutControls: boolean
+  readonly flowMediaControls: boolean
   readonly objectFloatingHandles: boolean
   readonly hoverControls: boolean
   readonly contentResizeHandles: boolean
@@ -36,6 +37,7 @@ export interface EditorInteractionSnapshot {
 export const NATIVE_INTERACTION_CONFIG = defineInteractionConfig({
   namespace: 'native', label: '原生交互', fields: {
     layoutControls: {type: 'boolean', label: '布局控件', default: true, presets: {immersive: false}},
+    flowMediaControls: {type: 'boolean', label: '正文媒体缩放与拖动', default: true},
     objectFloatingHandles: {type: 'boolean', label: '对象浮动抓手按钮', default: true, experiences: {light: false}},
     hoverControls: {type: 'boolean', label: '悬停边框与抓手', default: false, presets: {immersive: true, design: true}, experiences: {layout: false}},
     contentResizeHandles: {type: 'boolean', label: '文字聚焦时显示缩放抓手', default: false, presets: {design: true}},
@@ -44,6 +46,19 @@ export const NATIVE_INTERACTION_CONFIG = defineInteractionConfig({
     groupContentOutline: {type: 'boolean', label: '组合内部聚焦边框', default: true, experiences: {light: false}},
   },
 })
+
+/**
+ * True when `block` is a normal-flow (non-absolute, non-grouped) instance of a
+ * schema declaring `flowMediaInteraction`.
+ */
+export function isFlowMediaBlock(
+  doc: Pick<BlockCraft.Doc, 'schemas'> & {placement?: Partial<Pick<BlockCraft.Doc['placement'], 'getState' | 'isInObjectGroup'>>},
+  block: Pick<BlockCraft.BlockComponent, 'id' | 'flavour'>,
+): boolean {
+  if (!doc.schemas.get(block.flavour, false)?.metadata?.flowMediaInteraction) return false
+  return doc.placement?.getState?.(block as BlockCraft.BlockComponent).mode !== 'absolute' &&
+    !doc.placement?.isInObjectGroup?.(block.id)
+}
 
 function valuesFor(definition: InteractionConfigDefinition, mode: EditorInteractionMode, experience?: EditorExperience): Record<string, InteractionValue> {
   return Object.fromEntries(Object.entries(definition.fields).map(([key, field]) => [key, (experience ? field.experiences?.[experience] : undefined) ?? field.presets?.[mode] ?? field.default]))

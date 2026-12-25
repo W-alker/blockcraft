@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-12-07
+> Last updated: 2026-12-25
 
 ## ObjectSelectionPlugin（未发布，可选）
 
@@ -28,7 +28,7 @@
 
 ## 编辑模式下的块抓手（未发布）
 
-`BlockControllerPlugin` 声明并导出 `BLOCK_CONTROLLER_INTERACTION`（namespace `blockController`）：`enabled` 控制正文块操作入口（默认 true，所有模式及档位一致），`hoverMenu` 控制悬停自动展开菜单（默认 true）。只读仍优先；正文块抓手不受 `native.layoutControls` 控制；关闭时隐藏入口并清理当前菜单、延迟显示与待确认点击。`hoverMenu: false` 保留点击选择并打开菜单，关闭已有菜单和待执行 hover 弹出。已有块排序另由 `moveExistingBlocks` 控制，显隐不是移动授权。
+`BlockControllerPlugin` 声明并导出 `BLOCK_CONTROLLER_INTERACTION`（namespace `blockController`）：`enabled` 控制正文块操作入口（默认 true，所有模式及档位一致），`hoverMenu` 控制悬停自动展开菜单（默认 true）。只读仍优先；正文块抓手不受 `native.layoutControls` 隐藏或事件拦截；关闭时隐藏入口并清理当前菜单、延迟显示与待确认点击。`hoverMenu: false` 保留点击选择并打开菜单，关闭已有菜单和待执行 hover 弹出。普通已有块排序另由 `moveExistingBlocks` 控制，声明 `flowMediaInteraction` 的流式媒体块由 `flowMediaControls` 控制，显隐不是移动授权。
 
 `enabled` 与 `hoverMenu` 均不设模式或档位预设，仅由宿主显式偏好覆盖；切换编辑体验不改变抓手配置。固定工具栏、BlockGapCreator 的光标/输入能力及快捷键不随本配置改变。自定义入口配置使用 `doc.interaction.configure({preset: "mixed", overrides: {plugins: {blockController: {enabled: true, hoverMenu: false}}}})`，无需卸载插件或修改 Doc 字段清单。
 mixed/design 保持原正文拾取与块抓手行为；design 仅增强聚焦对象的几何控制点显示。
@@ -98,6 +98,7 @@ const plugins = [
 组/成员拾取插件必须先注册，消费的事件不会继续进入公共拖拽入口。
 
 对象移动须通过 `doc.placement.supports(block, mode)`，不会突破容器的定位限制；
+流式内容媒体块（`isFlowMediaBlock(doc, block)`）的移动权限读取 `native.flowMediaControls`，其余块及绝对定位/组合内对象读取 `native.moveExistingBlocks`。
 `flow-handles` 单独复用 `dragController` 的正文结构排序与落点校验，不授予 `placement` 权限。
 轻编默认开启 `native.moveExistingBlocks`，复用上述浮动定位和正文排序路径；不增加对象类型特判。
 `native.moveExistingBlocks: false` 只禁止启动移动：Schema 声明的本体和显式边缘/抓手仍可选中对象，并在释放后保留选区；不把正文及嵌套对象的编辑路径变成外层对象选择。组边缘也复用此入口，避免与移动策略耦合。布局控件总开关、只读、专属自定义交互与嵌套对象边界继续优先。

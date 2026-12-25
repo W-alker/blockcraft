@@ -1,7 +1,8 @@
 import { EDITOR_INTERACTION_PRESETS, resolveEditorInteraction as resolve } from './interaction-policy';
 import { OBJECT_TOOLBAR_INTERACTION } from '../../plugins/object-format-toolbar/interaction-config';
 import { IMAGE_TOOLBAR_INTERACTION } from '../../plugins/img-toolbar/interaction-config';
-const resolveEditorInteraction = (config: Parameters<typeof resolve>[0]) => resolve(config, [OBJECT_TOOLBAR_INTERACTION, IMAGE_TOOLBAR_INTERACTION]);
+import { EMBED_TOOLBAR_INTERACTION } from '../../plugins/embed-frame-extension/interaction-config';
+const resolveEditorInteraction = (config: Parameters<typeof resolve>[0]) => resolve(config, [OBJECT_TOOLBAR_INTERACTION, IMAGE_TOOLBAR_INTERACTION, EMBED_TOOLBAR_INTERACTION]);
 
 describe('editor interaction policy', () => {
     it('separates light content frames while preserving legacy group-outline overrides', () => {
@@ -38,6 +39,25 @@ describe('editor interaction policy', () => {
         expect(resolved.policy.native.layoutControls).toBe(true);
         expect(resolved.policy.native.moveExistingBlocks).toBe(true);
         expect(EDITOR_INTERACTION_PRESETS.mixed.native.objectFloatingHandles).toBe(true);
+    });
+
+    it('keeps flow media controls and image/embed toolbars enabled in immersive by default and independently overridable', () => {
+        const immersive = resolveEditorInteraction({ preset: 'immersive' }).policy;
+        expect(immersive.native.flowMediaControls).toBe(true);
+        expect(immersive.native.layoutControls).toBe(false);
+        expect(immersive.native.moveExistingBlocks).toBe(false);
+        expect(immersive.plugins['imageToolbar']!['enabled']).toBe(true);
+        expect(immersive.plugins['imageToolbar']!['contentSelection']).toBe(false);
+        expect(immersive.plugins['embedToolbar']!['enabled']).toBe(true);
+        const disabled = resolveEditorInteraction({ preset: 'mixed', overrides: {
+                native: { flowMediaControls: false },
+                plugins: { imageToolbar: { enabled: false }, embedToolbar: { enabled: false } },
+            } }).policy;
+        expect(disabled.native.flowMediaControls).toBe(false);
+        expect(disabled.native.layoutControls).toBe(true);
+        expect(disabled.native.moveExistingBlocks).toBe(true);
+        expect(disabled.plugins['imageToolbar']!['enabled']).toBe(false);
+        expect(disabled.plugins['embedToolbar']!['enabled']).toBe(false);
     });
 
     it('copies and freezes both the effective policy and overrides, without modifying caller input', () => {

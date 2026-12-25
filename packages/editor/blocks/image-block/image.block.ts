@@ -83,6 +83,7 @@ export function deriveInitialImageObjectSize(
           @if (!isReadonly && isReady) {
             <shape-resizer
               data-bc-selection-interaction-ignore
+              [attr.data-bc-flow-media-control]="!isAbsolute && !isGrouped ? '' : null"
               [target]="imgWrapper"
               [maxWidthContainer]="resizeMaxWidthContainer"
               [maxWidthResolver]="resizeMaxWidth"

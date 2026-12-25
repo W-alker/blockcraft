@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-22
+> Last updated: 2026-12-25
 
 ## 内置双色 SVG 图标主题适配（0.13.0-beta.1）
 
@@ -53,7 +53,7 @@
 
 ## 对象浮动抓手按钮的交互投影（未发布）
 
-`overrides.native.objectFloatingHandles: false` 投影为根元素的 `data-bc-interaction-object-floating-handles="false"`；主题仅隐藏 `[data-bc-object-floating-handle]`。对象边框、边缘拖动区、缩放与正文 `bc-drag-handle` 保留各自的规则。默认 `true`，不改变既有主题表现；布局控件总开关仍控制对象控件；正文 `bc-drag-handle` 独立由 `plugins.blockController.enabled` 控制，不随编辑模式隐藏。
+`overrides.native.objectFloatingHandles: false` 投影为根元素的 `data-bc-interaction-object-floating-handles="false"`；主题仅隐藏 `[data-bc-object-floating-handle]`。对象边框、边缘拖动区、缩放与正文 `bc-drag-handle` 保留各自的规则。默认 `true`，不改变既有主题表现；`data-bc-interaction-layout-controls="false"` 仅隐藏未标记 `data-bc-flow-media-control` 的对象控件并同时抑制媒体悬停显框；正文流式媒体（图片、视频、嵌入的 `shape-resizer[data-bc-flow-media-control]`）与行内图片缩放手柄（`inline-image-resizer`）及环绕拖动光标独立受 `data-bc-interaction-flow-media-controls="false"` 控制（嵌入卡片灰框在 `shape-resizer` 可见时自动透明互斥，关闭 `flowMediaControls` 后回退灰框）；正文 `bc-drag-handle` 独立由 `plugins.blockController.enabled` 控制，不随编辑模式隐藏。
 
 ## 浮动抓手反馈（未发布）
 

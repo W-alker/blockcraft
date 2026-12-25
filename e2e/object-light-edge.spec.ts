@@ -20,7 +20,9 @@ for (const flavour of ['text-box', 'word-art', 'shape', 'image', 'sticker', 'ren
         const Drag = source.plugins.find((plugin: any) => plugin.name === 'ObjectDrag').constructor
         const doc = new source.constructor({...source.config, yDoc: new source.yDoc.constructor(),
           plugins: [new Format(), new Drag()], readonly: false, virtualization: {enabled: false},
-          scrollContainer: viewport, interaction: {experience: 'light', overrides: {native: {moveExistingBlocks: false}}}})
+          scrollContainer: viewport, interaction: {experience: 'light', overrides: {
+            native: {moveExistingBlocks: false, ...(flavour === 'image' && !absolute ? {flowMediaControls: false} : {})},
+          }}})
         const props = {width: 300, height: 160}
         const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 160
         const args = flavour === 'shape' ? ['rectangle', '正文保持可编辑']
