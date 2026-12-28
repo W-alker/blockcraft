@@ -1,0 +1,1 @@
+import{U as mf,v as Ot}from"./chunk-Dp9G8DtF.js";var g=Ot((t,e)=>{let n;return e===`sandbox`&&(n=mf(`#i`+t)),(e===`sandbox`?mf(n.nodes()[0].contentDocument.body):mf(`body`)).select(`[id="${t}"]`)},`getDiagramElement`);export{g as t};
