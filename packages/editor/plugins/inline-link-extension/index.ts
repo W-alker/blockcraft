@@ -173,13 +173,19 @@ export class InlineLinkExtension extends DocPlugin {
   }
 
   openToolbar(target: HTMLElement, link: string, block: BlockCraft.BlockComponent) {
-    if (this._cpr || !this._isBlockAlive(block) || !this.doc.isEditable(block)) return
+    if (
+      this._cpr ||
+      !this._isBlockAlive(block) ||
+      !this.doc.isEditable(block) ||
+      this.doc.overlayService.hasActiveChannel('context-menu')
+    ) return
     this._activeBlock = block
     this._linkNode = target
 
     const {componentRef, overlayRef} = this.doc.overlayService.createConnectedOverlay<InlineLinkToolbar>({
       target,
       component: InlineLinkToolbar,
+      channel: 'float-toolbar',
     }, this._closeToolbar$, this.closeToolbar)
 
     this._cpr = componentRef

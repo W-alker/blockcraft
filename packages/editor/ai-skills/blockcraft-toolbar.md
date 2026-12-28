@@ -158,6 +158,16 @@ BlockController 点击完成整块/多段选择后使用此模式，并锁定当
 同一个类；`doc.overlayService` 与主入口导入方式不变。Overlay 是 Angular/CDK 接入能力，
 不放入纯宿主 ports，也不为它单独增加 npm 入口。
 
+### 浮层通道互斥（OverlayChannel）（未发布）
+
+`createConnectedOverlay()` 与 `createGlobalOverlay()` 支持可选 `channel?: OverlayChannel`（当前内置 `'float-toolbar' | 'context-menu'`），按当前 `BlockCraftDoc` 实例做文档级浮层互斥协调（不依赖全局 DOM selector，多编辑器实例天然隔离）：
+
+- 打开 `channel: 'context-menu'` 的浮层时，`DocOverlayService` 自动调用 `dismissChannel('float-toolbar')`，关闭当前文档内所有已挂载的 `'float-toolbar'` 浮层并触发其 `close$` / `onDestroy`。
+- `doc.overlayService.dismissChannel(channel)`：关闭该通道内所有活跃浮层，并向 `doc.overlayService.channelDismissed$` 广播事件（即使当前无已挂载浮层也会广播，用于让带 `openDelay` 延迟弹出的工具栏取消待触发定时器）。
+- `doc.overlayService.hasActiveChannel(channel)`：查询该文档下指定通道当前是否处于打开状态，用于工具栏打开/刷新前守卫。
+- 未传入 `channel` 的浮层（如常驻查找替换、表格行列抓手、对象侧边工具栏、带遮罩的输入弹窗等）保持完全独立，不参与自动关闭。
+- `ContextMenuPlugin` 注册为 `'context-menu'`（并在右键捕获按下与 `selection.replay()` 前主动 `dismissChannel('float-toolbar')`）；`FloatTextToolbarPlugin`、`TextMarkerPlugin`、`BgTagNavigationPlugin`（默认浮层）与 `InlineLinkExtension` 工具栏均接入 `'float-toolbar'`。
+
 All floating UI in BlockCraft uses Angular CDK Overlay via `doc.overlayService`. Two main patterns:
 
 ### 1. Connected Overlay (Anchored to Element or Block)

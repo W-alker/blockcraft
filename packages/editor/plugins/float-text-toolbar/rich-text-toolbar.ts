@@ -13,7 +13,7 @@ import {isFloatTextToolbarSelection} from "./selection";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
 import type {IBlockModelContentChange} from "../../framework/doc/model-graph";
 import {getSelectionFormatBlockIds} from "../../framework/utils/selection-format-blocks";
-import {isEditorContextMenuOpen, isExternalModalOpen} from "./external-modal";
+import {isExternalModalOpen} from "./external-modal";
 
 export interface FloatTextToolbarPluginOptions {
   /** 只控制浮层，保留格式快捷键。默认开启。 */
@@ -47,7 +47,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   private _originRectGetter?: () => DOMRect | null;
   private _updatePosition?: () => void;
   private _openReadonly = false;
-  private _closeCpr$ = new Subject();
+  private _closeCpr$?: Subject<void>;
   private readonly _cancelPendingOpen$ = new Subject<void>();
   private _undoRefreshQueued = false;
   private _destroyed = false;
@@ -110,17 +110,10 @@ export class FloatTextToolbarPlugin extends DocPlugin {
       if (this.toolbarOvr && isExternalModalOpen(this.doc)) this.closeToolbar();
     }));
 
-    const dismissForContextMenu = () => {
+    this._sub.add(this.doc.overlayService.channelDismissed$.subscribe(channel => {
+      if (channel !== 'float-toolbar') return;
       this._cancelPendingOpen$.next();
       if (this.toolbarOvr) this.closeToolbar();
-    };
-    // Capture on ownerDocument so ContextMenuPlugin's capture-phase mousedown
-    // stopPropagation() on root.hostElement cannot suppress toolbar dismissal.
-    this._sub.add(fromEvent<MouseEvent>(ownerDocument, 'mousedown', { capture: true }).subscribe(event => {
-      if (event.button === 2) dismissForContextMenu();
-    }));
-    this._sub.add(fromEvent<MouseEvent>(ownerDocument, 'contextmenu', { capture: true }).subscribe(() => {
-      dismissForContextMenu();
     }));
 
     this._sub.add(
@@ -178,7 +171,11 @@ export class FloatTextToolbarPlugin extends DocPlugin {
   }
 
   private _openToolbarFor(selection: BlockCraft.Selection | null) {
-    if (!this.isDisplayEnabled() || isExternalModalOpen(this.doc) || isEditorContextMenuOpen(this.doc)) return;
+    if (
+      !this.isDisplayEnabled() ||
+      isExternalModalOpen(this.doc) ||
+      this.doc.overlayService.hasActiveChannel('context-menu')
+    ) return;
     if (!isFloatTextToolbarSelection(selection) || !isSelectionAlive(selection as any, this.doc)) return;
     const readonly = this._isSelectionReadonly(selection);
     const visibleExtras = this.visibleExtraItems(selection, readonly);
@@ -190,33 +187,40 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     const { connectElement, connectPositions, getOriginRect } = position;
     this._originRectGetter = getOriginRect;
 
+    const close$ = new Subject<void>();
+    this._closeCpr$ = close$;
     const { componentRef, overlayRef, updatePosition } = this.doc.overlayService.createConnectedOverlay<FloatTextToolbarComponent>({
       target: connectElement,
       getOriginRect: typeof getOriginRect === 'function' ? () => this._originRectGetter?.() ?? null : undefined,
       component: FloatTextToolbarComponent,
       positions: connectPositions,
-      allowReadonly: readonly
-    }, this._closeCpr$);
+      allowReadonly: readonly,
+      channel: 'float-toolbar',
+    }, close$, () => {
+      if (this._closeCpr$ !== close$) return;
+      this._clearToolbarState();
+    });
+    if (this._closeCpr$ !== close$) return;
     this._cpr = componentRef;
     this.toolbarOvr = overlayRef;
     this._connectElement = connectElement;
     this._updatePosition = updatePosition;
     this._openReadonly = readonly;
     // CSS zoom 不一定触发 ResizeObserver；等视图缩放落到 DOM 后按帧重新测量。
-    this.doc.viewScale?.change$.pipe(auditTime(0, animationFrameScheduler), takeUntil(this._closeCpr$))
+    this.doc.viewScale?.change$.pipe(auditTime(0, animationFrameScheduler), takeUntil(close$))
       .subscribe(updatePosition);
 
     this._applyToolbarInputs(selection, readonly, visibleExtras);
 
     if (!readonly && this.doc.model?.contentChange$) {
       this.doc.model.contentChange$
-        .pipe(takeUntil(this._closeCpr$))
+        .pipe(takeUntil(close$))
         .subscribe(change => this._handleOpenToolbarContentChange(change));
     }
 
     if (this.options?.onExtraItemClick) {
       const handler = this.options.onExtraItemClick;
-      outputToObservable(this._cpr.instance.onExtraItemClick).pipe(takeUntil(this._closeCpr$)).subscribe(item => {
+      outputToObservable(this._cpr.instance.onExtraItemClick).pipe(takeUntil(close$)).subscribe(item => {
         // 权限或锁状态可能在展示后变化；不允许旧按钮继续执行。
         const current = this.doc.selection.value;
         if (!isFloatTextToolbarSelection(current) || !isSelectionAlive(current, this.doc)
@@ -232,14 +236,14 @@ export class FloatTextToolbarPlugin extends DocPlugin {
 
     if (readonly) {
       const ownerDocument = connectElement.ownerDocument;
-      fromEvent<KeyboardEvent>(ownerDocument, 'keydown').pipe(takeUntil(this._closeCpr$)).subscribe(event => {
+      fromEvent<KeyboardEvent>(ownerDocument, 'keydown').pipe(takeUntil(close$)).subscribe(event => {
         if (event.key === 'Escape') this.closeToolbar();
       });
-      fromEvent<PointerEvent>(ownerDocument, 'pointerdown', {capture: true}).pipe(takeUntil(this._closeCpr$)).subscribe(event => {
+      fromEvent<PointerEvent>(ownerDocument, 'pointerdown', {capture: true}).pipe(takeUntil(close$)).subscribe(event => {
         if (!overlayRef.overlayElement.contains(event.target as Node)) this.closeToolbar();
       });
       if (ownerDocument.defaultView) fromEvent(ownerDocument.defaultView, 'blur')
-        .pipe(takeUntil(this._closeCpr$)).subscribe(() => this.closeToolbar());
+        .pipe(takeUntil(close$)).subscribe(() => this.closeToolbar());
     }
   }
 
@@ -310,7 +314,7 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     if (
       !this.isDisplayEnabled() ||
       isExternalModalOpen(this.doc) ||
-      isEditorContextMenuOpen(this.doc) ||
+      this.doc.overlayService.hasActiveChannel('context-menu') ||
       !isFloatTextToolbarSelection(sel) ||
       !isSelectionAlive(sel as any, this.doc)
     ) {
@@ -345,14 +349,25 @@ export class FloatTextToolbarPlugin extends DocPlugin {
     return calcFloatToolbarPosition(this.doc, selection);
   }
 
-  closeToolbar() {
+  private _clearToolbarState(): void {
+    this._closeCpr$ = undefined;
     this._connectElement = undefined;
     this._originRectGetter = undefined;
     this._updatePosition = undefined;
-    this._closeCpr$.next(true);
-    this.toolbarOvr?.dispose();
     this.toolbarOvr = undefined;
     this._cpr = undefined;
+  }
+
+  closeToolbar() {
+    const close$ = this._closeCpr$;
+    const overlay = this.toolbarOvr;
+    this._clearToolbarState();
+    if (close$) {
+      close$.next();
+      close$.complete();
+    } else {
+      overlay?.dispose();
+    }
   }
 
   @BindHotKey({ key: 'b', shortKey: true })

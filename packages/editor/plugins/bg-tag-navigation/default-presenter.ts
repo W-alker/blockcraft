@@ -42,6 +42,7 @@ export function createDefaultBgTagNavigationPresenter(
         positions: OVERLAY_POSITIONS,
         backdrop: false,
         allowReadonly: true,
+        channel: 'float-toolbar',
       },
       close$,
       () => {

@@ -108,6 +108,8 @@ function createHarness() {
         subscriptions.add(destroyed$.pipe(takeUntil(close$)).subscribe(() => close$.next(true)));
         return { overlayRef: session.overlayRef, componentRef: session.componentRef };
     });
+    const activeChannels = new Set<string>();
+    const channelDismissed$ = new Subject<string>();
     const doc = {
         isReadonly: false,
         scrollContainer,
@@ -140,7 +142,12 @@ function createHarness() {
                 return () => { registration.removed = true; };
             },
         },
-        overlayService: { createConnectedOverlay },
+        overlayService: {
+            createConnectedOverlay,
+            channelDismissed$: channelDismissed$.asObservable(),
+            hasActiveChannel: (channel: string) => activeChannels.has(channel),
+            dismissChannel: (channel: string) => channelDismissed$.next(channel),
+        },
         getBlockById: (id: string) => id === owner.id ? owner : id === other.id ? other : undefined,
         queryBlocksBetween: () => [owner.id],
         isEditable: () => true,
@@ -170,12 +177,13 @@ function createHarness() {
         readonly$.complete();
         readonlyState$.complete();
         destroyed$.complete();
+        channelDismissed$.complete();
         owner.onTextChange.complete();
         other.onTextChange.complete();
         scrollContainer.remove();
     };
     return {
-        plugin, doc, owner, other, liveIds, sessions, registrations, selection$, readonly$, readonlyState$,
+        plugin, doc, owner, other, liveIds, sessions, registrations, createConnectedOverlay, activeChannels, selection$, readonly$, readonlyState$,
         destroyed$, makeSelection, select, open, expectClosed, cleanup,
     };
 }
@@ -500,5 +508,22 @@ describe('TextMarkerComponent color active highlight', () => {
         expect(fontItems[6].classList.contains('active')).toBe(true);
         expect(bgItems[3].classList.contains('active')).toBe(true);
         fixture.destroy();
+    });
+
+    it('registers under float-toolbar channel and stays hidden while context-menu channel is active', () => {
+        const h = createHarness();
+        try {
+            h.activeChannels.add('context-menu');
+            h.plugin.onSelectEnd();
+            expect(h.createConnectedOverlay).not.toHaveBeenCalled();
+
+            h.activeChannels.delete('context-menu');
+            h.plugin.onSelectEnd();
+            expect(h.createConnectedOverlay).toHaveBeenCalledTimes(1);
+            expect((h.createConnectedOverlay.mock.lastCall![0] as any).channel).toBe('float-toolbar');
+        }
+        finally {
+            h.cleanup();
+        }
     });
 });

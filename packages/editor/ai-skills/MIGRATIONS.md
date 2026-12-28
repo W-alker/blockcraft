@@ -4,6 +4,24 @@
 >
 > Last updated: 2026-12-28 | Tracks `@ccc/blockcraft` npm releases.
 
+## 未发布（minor）— `DocOverlayService` 下沉文档级浮层通道互斥（`OverlayChannel`）（2026-12-28）
+
+- Severity: minor（新增导出类型 `OverlayChannel`；`IConnectOverlayCreateOptions` / `IGlobalOverlayCreateOptions` 新增可选 `channel?: OverlayChannel`；`DocOverlayService` 新增 `hasActiveChannel(channel)`、`dismissChannel(channel)` 与 `channelDismissed$`；默认不传 `channel` 的浮层行为完全不变，无破坏性变更）。
+- What changed / Why:
+  - 此前文本浮动工具栏（`FloatTextToolbarPlugin`）与编辑器右键菜单（`ContextMenuPlugin`）的互斥依赖在 `ownerDocument` 上捕获右键事件和全局 DOM 查询 `bc-editor-context-menu`，既与其他瞬态浮动工具栏割裂，也在多编辑器实例下存在文档间串扰与 selector 字符串耦合。
+  - **下沉到 `DocOverlayService`**：新增文档级 `OverlayChannel`（`'float-toolbar' | 'context-menu'`）注册与互斥协调。打开 `'context-menu'` 浮层时自动 `dismissChannel('float-toolbar')` 关闭同文档所有瞬态浮动条并通知取消待触发延迟弹窗；`hasActiveChannel('context-menu')` 提供按文档隔离的活跃状态守卫。
+  - **插件统一接入**：`ContextMenuPlugin` 声明 `channel: 'context-menu'` 并在右键捕获按下与 `selection.replay()` 前触发 `dismissChannel('float-toolbar')`；`FloatTextToolbarPlugin`（同步补齐外部关闭时的状态清理与每会话独立 `close$`）、`TextMarkerPlugin`、`BgTagNavigationPlugin` 默认浮层与 `InlineLinkExtension` 工具栏统一接入 `channel: 'float-toolbar'`。
+- New APIs:
+  - `OverlayChannel`（`'float-toolbar' | 'context-menu'`）
+  - `IConnectOverlayCreateOptions.channel?: OverlayChannel`
+  - `IGlobalOverlayCreateOptions.channel?: OverlayChannel`
+  - `DocOverlayService.hasActiveChannel(channel: OverlayChannel): boolean`
+  - `DocOverlayService.dismissChannel(channel: OverlayChannel): void`
+  - `DocOverlayService.channelDismissed$: Observable<OverlayChannel>`
+- Migration Recipe:
+  - 存量代码无需修改。若外部自定义瞬态浮动工具栏希望在编辑器右键菜单打开时自动关闭，在调用 `doc.overlayService.createConnectedOverlay` 时传入 `channel: 'float-toolbar'`，并确保传入 `onDestroy` 清理内部引用；若有延迟打开逻辑，可订阅 `doc.overlayService.channelDismissed$` 并在打开前检查 `doc.overlayService.hasActiveChannel('context-menu')`。
+- Affected ai-skills files: `blockcraft-toolbar.md`、`MIGRATIONS.md`。
+
 ## Unreleased — 新增独立二级子包 `@ccc/blockcraft/plugins/bg-tag-navigation`（背景图形标签跳转）（2026-12-28）
 
 - Severity: minor（新增按需二级入口 `@ccc/blockcraft/plugins/bg-tag-navigation`，提供无头优先插件 `BgTagNavigationPlugin`、可替换展示契约 `BgTagNavigationPresenter`、默认浮层实现 `createDefaultBgTagNavigationPresenter` / `BgTagNavigationToolbarComponent` 及纯模型扫描工具；同时从主入口 `@ccc/blockcraft` 补齐公开导出 `getElementVisualRect` / `getRangeVisualClientRects` / `getRangeVisualRect`；不改变主包默认装配，无持久化数据格式与破坏性 API 变更）。

@@ -125,6 +125,13 @@ export type OverlayPosition =
   | 'right-center'
   | 'right-bottom';
 
+/**
+ * Document-scoped overlay channels for mutual-exclusion coordination.
+ * Opening a `'context-menu'` overlay automatically dismisses active
+ * `'float-toolbar'` overlays and notifies subscribers to cancel pending opens.
+ */
+export type OverlayChannel = 'float-toolbar' | 'context-menu';
+
 export interface IConnectOverlayCreateOptions {
   /**
    * Pass a BlockComponent when the overlay owns a block-level interaction: its
@@ -144,6 +151,8 @@ export interface IConnectOverlayCreateOptions {
   clampTo?: HTMLElement;
   /** Opt in only for controls whose actions remain valid in readonly mode. Defaults to false. */
   allowReadonly?: boolean;
+  /** Optional document-scoped channel for overlay mutual-exclusion coordination. */
+  channel?: OverlayChannel;
   /**
    * Forwarded to CDK's `withFlexibleDimensions`. Defaults to `false` so
    * fixed-size overlays stay centered on their origin after position updates.
@@ -156,6 +165,8 @@ export interface IConnectOverlayCreateOptions {
 export type IGlobalOverlayCreateOptions = {
   /** Keep read-only actions available, matching connected overlays. */
   allowReadonly?: boolean;
+  /** Optional document-scoped channel for overlay mutual-exclusion coordination. */
+  channel?: OverlayChannel;
   component: ComponentType<any>;
   backdrop?: boolean;
 } & {
@@ -204,11 +215,46 @@ type ConnectedOverlayState = {
   internalScroll?: boolean;
 };
 
+type OverlayChannelEntry = {
+  close$: Subject<any>;
+};
+
+const OVERLAY_CHANNEL_DISMISS_MAP: Readonly<
+  Partial<Record<OverlayChannel, readonly OverlayChannel[]>>
+> = {
+  'context-menu': ['float-toolbar'],
+};
+
 export class DocOverlayService {
   public readonly overlay = this.doc.injector.get(Overlay);
   private readonly templateConnections = new WeakMap<OverlayRef, ConnectedOverlayState>();
+  private readonly _channelEntries = new Map<OverlayChannel, Set<OverlayChannelEntry>>();
+  private readonly _channelDismissed$ = new Subject<OverlayChannel>();
+  /** Emits whenever a channel is dismissed so callers can cancel pending delayed opens. */
+  public readonly channelDismissed$ = this._channelDismissed$.asObservable();
 
   constructor(private readonly doc: BlockCraft.Doc) {}
+
+  /** Returns whether this document currently has at least one active overlay in `channel`. */
+  hasActiveChannel(channel: OverlayChannel): boolean {
+    return (this._channelEntries.get(channel)?.size ?? 0) > 0;
+  }
+
+  /**
+   * Closes every active overlay registered under `channel` in this document
+   * and emits on `channelDismissed$` even if none is currently mounted.
+   */
+  dismissChannel(channel: OverlayChannel): void {
+    const entries = this._channelEntries.get(channel);
+    if (entries?.size) {
+      const active = [...entries];
+      entries.clear();
+      for (const entry of active) {
+        entry.close$.next(true);
+      }
+    }
+    this._channelDismissed$.next(channel);
+  }
 
   private _acquireTargetViewLease(
     params: IGlobalOverlayCreateOptions | IConnectOverlayCreateOptions,
@@ -738,6 +784,15 @@ export class DocOverlayService {
     close$: Subject<any>,
     onDestroy?: () => void,
   ) {
+    const channelsToDismiss = params.channel
+      ? OVERLAY_CHANNEL_DISMISS_MAP[params.channel]
+      : undefined;
+    if (channelsToDismiss) {
+      for (const targetChannel of channelsToDismiss) {
+        this.dismissChannel(targetChannel);
+      }
+    }
+
     const releaseTargetView = this._acquireTargetViewLease(params);
     const {overlayRef, componentRef, positionStrategy} = (() => {
       let partialOverlayRef: OverlayRef | undefined;
@@ -766,13 +821,32 @@ export class DocOverlayService {
       }
     })();
 
+    let releaseChannel: (() => void) | undefined;
+    if (params.channel) {
+      const channel = params.channel;
+      const entry: OverlayChannelEntry = { close$ };
+      let entries = this._channelEntries.get(channel);
+      if (!entries) {
+        entries = new Set();
+        this._channelEntries.set(channel, entries);
+      }
+      entries.add(entry);
+      releaseChannel = () => {
+        entries.delete(entry);
+      };
+    }
+
     merge(close$, overlayRef.detachments())
       .pipe(take(1))
-      .subscribe(releaseTargetView);
+      .subscribe(() => {
+        releaseChannel?.();
+        releaseTargetView();
+      });
 
     let closed = false;
     close$.pipe(take(1)).subscribe(() => {
       closed = true;
+      releaseChannel?.();
       onDestroy?.();
       overlayRef.dispose();
       releaseTargetView();

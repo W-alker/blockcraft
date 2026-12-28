@@ -1,4 +1,4 @@
-import { Subject } from "rxjs";
+import { Subject, take } from "rxjs";
 import { BlockNodeType } from "../../framework";
 import { FloatTextToolbarPlugin } from "./rich-text-toolbar";
 import { TextMarkerPlugin } from "./text-marker-toolbar";
@@ -179,7 +179,16 @@ describe("float text toolbar selection guard", () => {
                 getSelectionRects,
             },
             overlayService: {
-                createConnectedOverlay: vi.fn().mockName("createConnectedOverlay").mockReturnValue({ componentRef, overlayRef }),
+                createConnectedOverlay: vi.fn().mockName("createConnectedOverlay").mockImplementation((_params: unknown, close$: Subject<any>, onDestroy?: () => void) => {
+                    close$.pipe(take(1)).subscribe(() => {
+                        onDestroy?.();
+                        overlayRef.dispose();
+                    });
+                    return { componentRef, overlayRef };
+                }),
+                channelDismissed$: new Subject(),
+                hasActiveChannel: vi.fn().mockName("hasActiveChannel").mockReturnValue(false),
+                dismissChannel: vi.fn().mockName("dismissChannel"),
             },
             event: {
                 add: vi.fn().mockName("add").mockReturnValue(removeEvent),

@@ -997,4 +997,146 @@ describe('DocOverlayService', () => {
             h.cleanup();
         }
     });
+
+    it('dismisses active float-toolbar overlays when a context-menu overlay opens and tracks channel liveness', () => {
+        const h = createOverlayHarness();
+        const toolbarClose$ = new Subject<void>();
+        const unrelatedClose$ = new Subject<void>();
+        const menuClose$ = new Subject<void>();
+        const toolbarDestroy = vi.fn().mockName('toolbarDestroy');
+        const unrelatedDestroy = vi.fn().mockName('unrelatedDestroy');
+        const dismissedChannels: string[] = [];
+        const dismissedSub = h.service.channelDismissed$.subscribe(channel => dismissedChannels.push(channel));
+
+        const makeOverlayRef = () => {
+            const detachments$ = new Subject<void>();
+            let attached = true;
+            return {
+                attach: vi.fn().mockReturnValue({ instance: {} }),
+                hasAttached: vi.fn().mockImplementation(() => attached),
+                backdropClick: () => new Subject<void>().asObservable(),
+                detachments: () => detachments$.asObservable(),
+                updatePosition: vi.fn(),
+                getDirection: vi.fn().mockReturnValue('ltr'),
+                updateSize: vi.fn(),
+                overlayElement: document.createElement('div'),
+                hostElement: document.createElement('div'),
+                dispose: vi.fn().mockImplementation(() => {
+                    if (!attached) return;
+                    attached = false;
+                    detachments$.next();
+                    detachments$.complete();
+                }),
+            };
+        };
+
+        const toolbarRef = makeOverlayRef();
+        const unrelatedRef = makeOverlayRef();
+        const menuRef = makeOverlayRef();
+        h.overlay.create
+            .mockReturnValueOnce(toolbarRef)
+            .mockReturnValueOnce(unrelatedRef)
+            .mockReturnValueOnce(menuRef);
+
+        try {
+            h.service.createConnectedOverlay({
+                target: h.targetElement,
+                component: TestOverlayComponent,
+                channel: 'float-toolbar',
+            }, toolbarClose$, toolbarDestroy);
+            h.service.createConnectedOverlay({
+                target: h.targetElement,
+                component: TestOverlayComponent,
+            }, unrelatedClose$, unrelatedDestroy);
+
+            expect(h.service.hasActiveChannel('float-toolbar')).toBe(true);
+            expect(h.service.hasActiveChannel('context-menu')).toBe(false);
+
+            h.service.createGlobalOverlay({
+                component: TestOverlayComponent,
+                channel: 'context-menu',
+                allowReadonly: true,
+            }, menuClose$);
+
+            expect(toolbarDestroy).toHaveBeenCalledTimes(1);
+            expect(toolbarRef.dispose).toHaveBeenCalledTimes(1);
+            expect(unrelatedDestroy).not.toHaveBeenCalled();
+            expect(unrelatedRef.dispose).not.toHaveBeenCalled();
+            expect(dismissedChannels).toEqual(['float-toolbar']);
+            expect(h.service.hasActiveChannel('float-toolbar')).toBe(false);
+            expect(h.service.hasActiveChannel('context-menu')).toBe(true);
+
+            menuClose$.next();
+            expect(menuRef.dispose).toHaveBeenCalledTimes(1);
+            expect(h.service.hasActiveChannel('context-menu')).toBe(false);
+        }
+        finally {
+            dismissedSub.unsubscribe();
+            toolbarClose$.complete();
+            unrelatedClose$.next();
+            unrelatedClose$.complete();
+            menuClose$.complete();
+            h.cleanup();
+        }
+    });
+
+    it('emits channelDismissed$ even without mounted overlays, isolates channels per document, and never leaks failed attaches', () => {
+        const docA = createOverlayHarness();
+        const docB = createOverlayHarness();
+        const dismissedA: string[] = [];
+        const dismissedB: string[] = [];
+        const subA = docA.service.channelDismissed$.subscribe(c => dismissedA.push(c));
+        const subB = docB.service.channelDismissed$.subscribe(c => dismissedB.push(c));
+        const menuCloseA$ = new Subject<void>();
+        const toolbarCloseB$ = new Subject<void>();
+        const failedCloseA$ = new Subject<void>();
+        const toolbarDestroyB = vi.fn().mockName('toolbarDestroyB');
+
+        try {
+            // Dismissing with no active overlay still notifies listeners to cancel pending timers.
+            docA.service.dismissChannel('float-toolbar');
+            expect(dismissedA).toEqual(['float-toolbar']);
+            expect(dismissedB).toEqual([]);
+
+            // Another document's float-toolbar is untouched when docA opens a context-menu.
+            docB.service.createConnectedOverlay({
+                target: docB.targetElement,
+                component: TestOverlayComponent,
+                channel: 'float-toolbar',
+            }, toolbarCloseB$, toolbarDestroyB);
+            docA.service.createGlobalOverlay({
+                component: TestOverlayComponent,
+                channel: 'context-menu',
+            }, menuCloseA$);
+
+            expect(docA.service.hasActiveChannel('context-menu')).toBe(true);
+            expect(docB.service.hasActiveChannel('context-menu')).toBe(false);
+            expect(docB.service.hasActiveChannel('float-toolbar')).toBe(true);
+            expect(toolbarDestroyB).not.toHaveBeenCalled();
+
+            // External detach (without close$.next) releases channel state.
+            docA.overlayRef.dispose();
+            expect(docA.service.hasActiveChannel('context-menu')).toBe(false);
+
+            // A failed attach must not leave the channel stuck active.
+            docA.overlayRef.attach.mockImplementationOnce(() => {
+                throw new Error('attach failed');
+            });
+            expect(() => docA.service.createGlobalOverlay({
+                component: TestOverlayComponent,
+                channel: 'context-menu',
+            }, failedCloseA$)).toThrow('attach failed');
+            expect(docA.service.hasActiveChannel('context-menu')).toBe(false);
+        }
+        finally {
+            subA.unsubscribe();
+            subB.unsubscribe();
+            menuCloseA$.complete();
+            toolbarCloseB$.next();
+            toolbarCloseB$.complete();
+            failedCloseA$.complete();
+            docA.cleanup();
+            docB.cleanup();
+        }
+    });
 });

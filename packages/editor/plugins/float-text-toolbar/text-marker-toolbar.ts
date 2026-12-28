@@ -83,6 +83,7 @@ export class TextMarkerPlugin extends DocPlugin {
 
   private _canShow(selection: BlockCraft.Selection | null): selection is BlockCraft.Selection {
     if (this.doc.interaction?.get(TEXT_MARKER_INTERACTION).enabled === false || this._destroyed || this.doc.isReadonly || isExternalModalOpen(this.doc) ||
+      this.doc.overlayService.hasActiveChannel('context-menu') ||
       !isFloatTextToolbarSelection(selection) || !selection.isInSameBlock ||
       !isSelectionAlive(selection, this.doc) || this._isSelectionReadonly(selection)) return false
     const session = this.doc.inputManger?.compositionSession
@@ -127,7 +128,8 @@ export class TextMarkerPlugin extends DocPlugin {
       getOriginRect,
       component: TextMarkerComponent,
       positions: connectPositions,
-      backdrop: true
+      backdrop: true,
+      channel: 'float-toolbar',
     }, close$, () => {
       // A backdrop, disconnected anchor or document teardown can close the
       // service-owned overlay without calling the plugin's explicit close.

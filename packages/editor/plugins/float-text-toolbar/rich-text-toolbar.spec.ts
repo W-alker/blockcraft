@@ -1,5 +1,6 @@
 import type { Mock } from "vitest";
-import { Subject } from 'rxjs';
+import { Subject, take } from 'rxjs';
+import type { OverlayChannel } from '../../framework/angular/overlay.service';
 import { FloatTextToolbarPlugin } from './rich-text-toolbar';
 
 describe('floating toolbar keyboard formatting', () => {
@@ -94,6 +95,36 @@ describe('floating toolbar readonly actions', () => {
             end: { type: 'text', blockId: 'p', offset: 4 }, firstBlock: block, lastBlock: block };
         const componentRef = { setInput: vi.fn().mockName('setInput'), instance: { onExtraItemClick: clicks } };
         const overlayRef = { dispose: vi.fn().mockName('dispose'), overlayElement: document.createElement('div') };
+        const activeChannels = new Map<OverlayChannel, Set<Subject<any>>>();
+        const channelDismissed$ = new Subject<OverlayChannel>();
+        const dismissChannel = vi.fn().mockName('dismissChannel').mockImplementation((channel: OverlayChannel) => {
+            const entries = activeChannels.get(channel);
+            if (entries?.size) {
+                const active = [...entries];
+                entries.clear();
+                for (const close$ of active) close$.next(true);
+            }
+            channelDismissed$.next(channel);
+        });
+        const hasActiveChannel = vi.fn().mockName('hasActiveChannel').mockImplementation((channel: OverlayChannel) =>
+            (activeChannels.get(channel)?.size ?? 0) > 0);
+        const createConnectedOverlay = vi.fn().mockName('overlay').mockImplementation((params: { channel?: OverlayChannel }, close$: Subject<any>, onDestroy?: () => void) => {
+            const channel = params?.channel;
+            if (channel) {
+                let entries = activeChannels.get(channel);
+                if (!entries) {
+                    entries = new Set();
+                    activeChannels.set(channel, entries);
+                }
+                entries.add(close$);
+            }
+            close$.pipe(take(1)).subscribe(() => {
+                if (channel) activeChannels.get(channel)?.delete(close$);
+                onDestroy?.();
+                overlayRef.dispose();
+            });
+            return { componentRef, overlayRef, updatePosition };
+        });
         const doc: any = { isReadonly: true, scrollContainer: document.createElement('div'),
             viewScale: { change$: scaleChanges },
             interaction: { get: () => ({ ...policy }), policyChanges$: policyChanges },
@@ -102,14 +133,14 @@ describe('floating toolbar readonly actions', () => {
             readonlyManager: { isSelectionReadonly: () => false, stateChange$: lockChanges },
             dragController: { state$: drags }, onDestroy$: new Subject<void>(),
             getBlockById: () => block,
-            overlayService: { createConnectedOverlay: vi.fn().mockName('overlay').mockReturnValue({ componentRef, overlayRef, updatePosition }) } };
+            overlayService: { createConnectedOverlay, channelDismissed$, hasActiveChannel, dismissChannel } };
         const handler = vi.fn().mockName('action').mockReturnValue(true);
         const plugin = new FloatTextToolbarPlugin({ onExtraItemClick: handler, ...options }) as any;
         plugin.doc = doc;
         plugin.init();
         vi.spyOn(plugin, '_calcPosition').mockReturnValue({ connectElement: document.createElement('div'), connectPositions: [] });
         vi.spyOn(plugin.utils, 'getCurrentCommonAttrs').mockReturnValue({ attrs: new Map(), colors: {}, props: {} });
-        return { plugin, doc, selection, changes, readonlyChanges, lockChanges, drags, clicks, componentRef, overlayRef, handler, policy, policyChanges, scaleChanges, updatePosition };
+        return { plugin, doc, selection, changes, readonlyChanges, lockChanges, drags, clicks, componentRef, overlayRef, handler, policy, policyChanges, scaleChanges, updatePosition, activeChannels, channelDismissed$ };
     }
     const comment = { name: 'comment', value: 'comment', label: '添加评论' };
 
@@ -523,48 +554,46 @@ describe('floating toolbar readonly actions', () => {
         t.plugin.destroy();
     });
 
-    it('closes open toolbar and cancels pending open on right-click even when a child host stops propagation', withFakeClock(() => {
+    it('registers under float-toolbar channel, closes and cancels pending open when dismissed via overlayService', withFakeClock(() => {
         const t = setup();
         t.doc.isReadonly = false;
-        const rootHost = document.createElement('div');
-        document.body.appendChild(rootHost);
-        const stopRightClick = (event: MouseEvent) => {
-            if (event.button === 2) event.stopPropagation();
-        };
-        rootHost.addEventListener('mousedown', stopRightClick, true);
         try {
             t.plugin.openToolbar();
             expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
-            rootHost.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true, cancelable: true }));
-            expect(t.overlayRef.dispose).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(t.doc.overlayService.createConnectedOverlay).mock.lastCall![0].channel).toBe('float-toolbar');
 
+            // External dismissal via DocOverlayService closes the overlay and clears plugin references.
+            t.doc.overlayService.dismissChannel('float-toolbar');
+            expect(t.overlayRef.dispose).toHaveBeenCalledTimes(1);
+            expect(t.plugin.toolbarOvr).toBeUndefined();
+            expect(t.plugin._cpr).toBeUndefined();
+
+            // Unrelated channel dismissal must not cancel a pending open.
             t.changes.next(t.selection);
             vi.advanceTimersByTime(100);
-            rootHost.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }));
+            t.doc.overlayService.dismissChannel('context-menu');
             vi.advanceTimersByTime(100);
             expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
 
-            rootHost.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+            // Dismissing float-toolbar cancels a pending delayed open as well.
+            t.doc.overlayService.dismissChannel('float-toolbar');
             expect(t.overlayRef.dispose).toHaveBeenCalledTimes(2);
-
             t.changes.next(t.selection);
             vi.advanceTimersByTime(100);
-            rootHost.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true, cancelable: true }));
+            t.doc.overlayService.dismissChannel('float-toolbar');
             vi.advanceTimersByTime(500);
             expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(2);
         }
         finally {
-            rootHost.removeEventListener('mousedown', stopRightClick, true);
-            rootHost.remove();
             t.plugin.destroy();
         }
     }));
 
-    it('suppresses opening and closes open toolbar while bc-editor-context-menu is mounted, then recovers after dismissal', withFakeClock(() => {
+    it('suppresses opening and closes open toolbar while context-menu channel is active, then recovers after dismissal', withFakeClock(() => {
         const t = setup();
         t.doc.isReadonly = false;
-        const contextMenu = document.createElement('bc-editor-context-menu');
-        document.body.appendChild(contextMenu);
+        const menuClose$ = new Subject<void>();
+        t.activeChannels.set('context-menu', new Set([menuClose$]));
         try {
             t.plugin.openToolbar();
             expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
@@ -573,17 +602,18 @@ describe('floating toolbar readonly actions', () => {
             vi.advanceTimersByTime(500);
             expect(t.doc.overlayService.createConnectedOverlay).not.toHaveBeenCalled();
 
-            contextMenu.remove();
+            t.activeChannels.delete('context-menu');
             t.changes.next(t.selection);
             vi.advanceTimersByTime(t.policy.openDelay);
             expect(t.doc.overlayService.createConnectedOverlay).toHaveBeenCalledTimes(1);
 
-            document.body.appendChild(contextMenu);
+            t.activeChannels.set('context-menu', new Set([menuClose$]));
             t.changes.next({ ...t.selection });
             expect(t.overlayRef.dispose).toHaveBeenCalledTimes(1);
         }
         finally {
-            contextMenu.remove();
+            t.activeChannels.delete('context-menu');
+            menuClose$.complete();
             t.plugin.destroy();
         }
     }));

@@ -42,6 +42,7 @@ export class ContextMenuPlugin extends DocPlugin {
       const element = root.hostElement;
       const prepare = (event: MouseEvent) => {
         if (event.button !== 2 || !this.accepts(event)) return;
+        this.doc.overlayService.dismissChannel('float-toolbar');
         this.selectTarget(event);
         event.preventDefault();
         event.stopPropagation();
@@ -108,6 +109,9 @@ export class ContextMenuPlugin extends DocPlugin {
     if (!selection || !bookmark) return;
     event.preventDefault();
     event.stopPropagation();
+    // Dismiss floating toolbars before replaying the selection so an open toolbar
+    // does not refresh synchronously on the replayed range.
+    this.doc.overlayService.dismissChannel('float-toolbar');
     // WebKit can select the word under a secondary click before contextmenu,
     // despite cancelling mousedown. Reassert the unchanged model range now.
     this.doc.selection.replay(selection.toJSON());
@@ -117,6 +121,7 @@ export class ContextMenuPlugin extends DocPlugin {
     const owner = this.doc.root.hostElement.ownerDocument;
     const {componentRef, overlayRef} = this.doc.overlayService.createGlobalOverlay<EditorContextMenuComponent>({
       component: EditorContextMenuComponent, allowReadonly: true,
+      channel: 'context-menu',
       left: `${event.clientX}px`, top: `${event.clientY}px`, backdrop: false,
     }, close$);
     // CDK selection toolbars use layer 1000 and may open after a debounce.
