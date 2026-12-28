@@ -128,7 +128,7 @@ describe("TextToolbarHelper boundary selections", () => {
         h.helper.applyHeading(1, range as any);
         for (const block of [h.p1, h.p2]) {
             expect(block.updateProps).toHaveBeenCalledTimes(1);
-            expect(block.updateProps).toHaveBeenCalledWith({ heading: 1, fs: null, pfs: null, lh: null });
+            expect(block.updateProps).toHaveBeenCalledWith({ heading: 1, fs: null, pfs: null, lh: null, lhf: null });
             expect(block.formatText).toHaveBeenCalledTimes(1);
             expect(block.formatText).toHaveBeenCalledWith(0, 3, expect.objectContaining({ 't:px': null, 't:fs': null, 's:fontSize': null }));
         }
@@ -430,6 +430,7 @@ describe("TextToolbarHelper boundary selections", () => {
             hi: null,
             pfs: null,
             lh: 1.5,
+            lhf: null,
             psb: 6,
             psa: 12,
         });
@@ -877,6 +878,32 @@ describe('TextToolbarHelper table cell selections', () => {
         expect(helper.getFontScaleTargets(selection as any)).toEqual([]);
         helper.updateBlockProps({ heading: 2 }, selection as any);
         expect(doc.crud.updateBlockProps).not.toHaveBeenCalled();
+        host.remove();
+    });
+
+    it('clears conflicting lh/lhf when updating paragraph line height', () => {
+        const { host, facts, doc, selection, helper } = makeHarness();
+        facts['p00'].props = { lh: 1.5 };
+        facts['p10'].props = { lhf: 28 };
+        facts['p11'].props = {};
+
+        helper.updateBlockProps({ lhf: 24 }, selection as any);
+        expect(vi.mocked(doc.crud.updateBlockProps).mock.calls).toEqual([
+            ['p00', { lhf: 24, lh: null }],
+            ['p10', { lhf: 24 }],
+            ['p11', { lhf: 24 }],
+        ]);
+
+        vi.mocked(doc.crud.updateBlockProps).mockClear();
+        facts['p00'].props = { lhf: 24 };
+        facts['p10'].props = { lhf: 24 };
+        facts['p11'].props = {};
+        helper.updateBlockProps({ lh: 1.75 }, selection as any);
+        expect(vi.mocked(doc.crud.updateBlockProps).mock.calls).toEqual([
+            ['p00', { lh: 1.75, lhf: null }],
+            ['p10', { lh: 1.75, lhf: null }],
+            ['p11', { lh: 1.75 }],
+        ]);
         host.remove();
     });
 });

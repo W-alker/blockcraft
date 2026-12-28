@@ -63,6 +63,7 @@
                 <cs-option csValue="default" [csLabel]="defaultLineHeightLabel" />
                 <cs-option csValue="single" csLabel="单倍行距" /><cs-option csValue="one-half" csLabel="1.5 倍行距" />
                 <cs-option csValue="double" csLabel="2 倍行距" /><cs-option csValue="multiple" csLabel="多倍行距" />
+                <cs-option csValue="fixed" csLabel="固定值" />
               </cs-select>
             </label>
           }
@@ -72,8 +73,16 @@
           </div></label>
           @if (allowTextSettings) {
             <label class="bc-settings-field" data-setting-field="line-height-amount"><span>设置值</span><div class="bc-number-field">
-              <cs-input-number csSize="sm" csVariant="outlined" [csMin]="1" [csMax]="3" [csStep]="0.05" [csPrecision]="2"
-                [csValue]="lineHeightAmount" [csDisabled]="lineHeightMode() !== 'multiple'" csPlaceholder="多种值" (csValueChange)="setLineHeightAmount($event)" /><span>倍</span>
+              <cs-input-number #lineHeightInput csSize="sm" csVariant="outlined"
+                [csMin]="lineHeightMode() === 'fixed' ? 6 : 1"
+                [csMax]="lineHeightMode() === 'fixed' ? 240 : 3"
+                [csStep]="lineHeightMode() === 'fixed' ? 1 : 0.05"
+                [csPrecision]="lineHeightMode() === 'fixed' ? 1 : 2"
+                [csValue]="lineHeightAmount"
+                [csDisabled]="lineHeightMode() !== 'multiple' && lineHeightMode() !== 'fixed'"
+                csPlaceholder="多种值"
+                (csValueChange)="setLineHeightAmount($event)"
+                (csBlur)="syncLineHeightInput(lineHeightInput)" /><span>{{ lineHeightMode() === 'fixed' ? 'pt' : '倍' }}</span>
             </div></label>
           }
         </div>

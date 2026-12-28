@@ -11,7 +11,7 @@ export type FontSettingsTarget =
   | "font-scale"
   | "letter-spacing";
 
-export type ParagraphSettingsTarget = "paragraph-align" | "line-height" | "paragraph-spacing" | "first-line-indent";
+export type ParagraphSettingsTarget = "paragraph-align" | "line-height" | "line-height-amount" | "paragraph-spacing" | "first-line-indent";
 
 export interface FontSettingsDialogData {
   target: FontSettingsTarget;
@@ -47,11 +47,14 @@ export interface ParagraphSettingsDialogData {
   allowDecoration?: boolean;
   allowTextSettings?: boolean;
   allowFirstLineIndent?: boolean;
+  initialLineHeightMode?: "fixed";
   target: ParagraphSettingsTarget;
   align: IBlockProps["textAlign"] | "left";
   defaults: {
     /** Resolved document line-height ratio. Display-only until changed. */
     lineHeight: number;
+    /** Resolved document line-height in typographic pt. Used when switching to fixed mode. */
+    fixedLineHeight?: number;
     /** Resolved document segment gap converted from CSS px to typographic pt. */
     spaceAfter: number;
   };
@@ -61,6 +64,8 @@ export interface ParagraphSettingsDialogData {
     /** null means none; undefined means mixed. Mutually exclusive with `fli`. */
     hi?: number | null;
     lh: number | null | undefined;
+    /** Fixed line-height in typographic pt; null means none, undefined means mixed. Mutually exclusive with `lh`. */
+    lhf?: number | null;
     psb: number | null | undefined;
     psa: number | null | undefined;
   };
@@ -73,6 +78,7 @@ export interface ParagraphSettingsDialogResult {
     decoration?: ParagraphDecoration | null;
     textAlign?: IBlockProps["textAlign"] | null;
     lh?: number | null;
+    lhf?: number | null;
     psb?: number | null;
     psa?: number | null;
   };

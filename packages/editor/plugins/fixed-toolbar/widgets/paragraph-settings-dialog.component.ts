@@ -6,6 +6,7 @@ import {
   afterNextRender,
   type AfterRenderRef,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   Injector,
@@ -20,8 +21,11 @@ import { CsOptionComponent, CsSelectComponent } from "@cses/ui/select";
 import {
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
+  normalizeParagraphFixedLineHeight,
   normalizeParagraphHangingIndent,
   normalizeTypographyLineHeight,
+  paragraphPointsToCss,
+  resolveParagraphLineHeight,
   resolveParagraphSpecialIndent,
   type ParagraphSpecialIndentMode,
 } from "../../../framework";
@@ -31,7 +35,7 @@ import type {
 } from "./typography-settings-dialog.types";
 
 type ParagraphAlign = NonNullable<ParagraphSettingsDialogData["align"]>;
-type LineHeightMode = 'default' | 'single' | 'one-half' | 'double' | 'multiple' | null;
+type LineHeightMode = 'default' | 'single' | 'one-half' | 'double' | 'multiple' | 'fixed' | null;
 const lineHeightModeFor = (value: number | null | undefined): LineHeightMode =>
   value === undefined ? null : value === null ? 'default' : value === 1 ? 'single' :
     value === 1.5 ? 'one-half' : value === 2 ? 'double' : 'multiple';
@@ -56,6 +60,7 @@ export class ParagraphSettingsDialogComponent {
   private readonly data = inject(CS_MODAL_DATA) as ParagraphSettingsDialogData;
   private readonly host = inject(ElementRef) as ElementRef<HTMLElement>;
   private readonly injector = inject(Injector);
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly dirty = new Set<string>();
   private focusRenderRef?: AfterRenderRef;
   protected readonly lengthMode = decorationLengthMode;
@@ -152,8 +157,18 @@ export class ParagraphSettingsDialogComponent {
   protected readonly spaceAfter = signal<number | null>(
     this.data.paragraph.psa ?? null,
   );
+  private readonly initialLineHeight = resolveParagraphLineHeight(this.data.paragraph);
+  private readonly lhInitiallyMixed = isMixedProp(this.data.paragraph, 'lh');
+  private readonly lhfInitiallyMixed = isMixedProp(this.data.paragraph, 'lhf');
+  private readonly lhInitiallyPresentOrMixed =
+    this.lhInitiallyMixed || normalizeTypographyLineHeight(this.data.paragraph.lh) !== null;
+  private readonly lhfInitiallyPresentOrMixed =
+    this.lhfInitiallyMixed || normalizeParagraphFixedLineHeight(this.data.paragraph.lhf) !== null;
   protected readonly lineHeight = signal<number | null>(
-    this.data.paragraph.lh ?? null,
+    this.initialLineHeight.mode === 'multiple' ? this.initialLineHeight.value : null,
+  );
+  protected readonly fixedLineHeight = signal<number | null>(
+    this.initialLineHeight.mode === 'fixed' ? this.initialLineHeight.value : null,
   );
 
   private readonly spaceBeforeInitiallyMixed = this.data.paragraph.psb === undefined;
@@ -169,9 +184,34 @@ export class ParagraphSettingsDialogComponent {
     return this.spaceAfter() ?? this.data.defaults.spaceAfter;
   }
 
-  protected readonly lineHeightMode = signal<LineHeightMode>(lineHeightModeFor(this.data.paragraph.lh));
+  private get defaultFixedLineHeightPt(): number {
+    const basePt = this.data.defaults.fixedLineHeight ?? Math.round(16 * this.data.defaults.lineHeight * 0.75);
+    const ratio = this.lineHeight();
+    const derived = ratio !== null && this.data.defaults.lineHeight > 0
+      ? Math.round((basePt / this.data.defaults.lineHeight) * ratio)
+      : Math.round(basePt);
+    return Math.min(240, Math.max(6, derived || 18));
+  }
+
+  protected readonly lineHeightMode = signal<LineHeightMode>(
+    this.lhInitiallyMixed || this.lhfInitiallyMixed
+      ? null
+      : this.initialLineHeight.mode === 'fixed'
+        ? 'fixed'
+        : lineHeightModeFor(this.initialLineHeight.value),
+  );
+
+  constructor() {
+    if (this.allowTextSettings && this.data.initialLineHeightMode === 'fixed' && this.lineHeightMode() !== 'fixed') {
+      this.setLineHeightMode('fixed');
+    }
+  }
+
   protected get lineHeightAmount(): number | null {
-    return this.lineHeightMode() === null ? null : this.lineHeight() ?? this.data.defaults.lineHeight;
+    const mode = this.lineHeightMode();
+    if (mode === null) return null;
+    if (mode === 'fixed') return this.fixedLineHeight() ?? this.defaultFixedLineHeightPt;
+    return this.lineHeight() ?? this.data.defaults.lineHeight;
   }
   protected setLineHeightMode(value: unknown): void {
     if (value === 'default') this.setLineHeight(null);
@@ -181,12 +221,35 @@ export class ParagraphSettingsDialogComponent {
     else if (value === 'multiple') {
       this.setLineHeight(this.lineHeight() ?? this.data.defaults.lineHeight);
       this.lineHeightMode.set('multiple');
+    } else if (value === 'fixed') {
+      this.fixedLineHeight.set(this.fixedLineHeight() ?? this.defaultFixedLineHeightPt);
+      this.lineHeightMode.set('fixed');
+      this.dirty.add("lh");
     }
   }
   protected setLineHeightAmount(value: unknown): void {
-    if (this.lineHeightMode() !== 'multiple' || normalizeTypographyLineHeight(value) === null) return;
-    this.setLineHeight(value);
+    const mode = this.lineHeightMode();
+    if (mode === 'fixed') {
+      const normalized = normalizeParagraphFixedLineHeight(value);
+      if (normalized === null || normalized < 6 || normalized === this.fixedLineHeight()) return;
+      this.fixedLineHeight.set(normalized);
+      this.lineHeightMode.set('fixed');
+      this.dirty.add("lh");
+      return;
+    }
+    const normalized = normalizeTypographyLineHeight(value);
+    if (mode !== 'multiple' || normalized === null || normalized === this.lineHeight()) return;
+    this.setLineHeight(normalized);
     this.lineHeightMode.set('multiple');
+  }
+
+  protected syncLineHeightInput(input: CsInputNumberComponent): void {
+    const mode = this.lineHeightMode();
+    if (mode !== 'fixed' && mode !== 'multiple') return;
+    const expected = this.lineHeightAmount;
+    if (expected === null || input.csValue() === expected) return;
+    this.cdr.detectChanges();
+    input.csValue.set(expected);
   }
 
   protected get defaultLineHeightLabel(): string {
@@ -202,6 +265,9 @@ export class ParagraphSettingsDialogComponent {
   }
 
   protected get previewLineHeight(): string {
+    if (this.lineHeightMode() === 'fixed') {
+      return paragraphPointsToCss(this.fixedLineHeight() ?? this.defaultFixedLineHeightPt);
+    }
     return `${this.lineHeight() ?? this.data.defaults.lineHeight}`;
   }
 
@@ -258,7 +324,15 @@ export class ParagraphSettingsDialogComponent {
       const align = this.align();
       patch.textAlign = align === "left" ? null : align;
     }
-    if (this.allowTextSettings && this.dirty.has("lh")) patch.lh = this.lineHeight();
+    if (this.allowTextSettings && this.dirty.has("lh")) {
+      if (this.lineHeightMode() === 'fixed') {
+        patch.lhf = this.fixedLineHeight();
+        if (this.lhInitiallyPresentOrMixed) patch.lh = null;
+      } else {
+        patch.lh = this.lineHeight();
+        if (this.lhfInitiallyPresentOrMixed) patch.lhf = null;
+      }
+    }
     if (this.allowFirstLineIndent && this.dirty.has('indent')) {
       const mode = this.indentMode();
       if (mode === 'hanging') {

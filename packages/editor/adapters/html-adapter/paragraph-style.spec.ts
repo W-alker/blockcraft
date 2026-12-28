@@ -136,4 +136,29 @@ describe('段落标记格式序列化', () => {
                 properties: { dataBcDepth, style: 'margin-left:64px' } })['depth']).toBeUndefined();
         }
     });
+
+    it('HTML 往返保真固定值行距并识别外部 pt/px 固定行高', () => {
+        const exported = editableTypographyToHtmlProperties({ lhf: 28, lh: 1.5 });
+        expect(exported['dataBcLhf']).toBe(28);
+        expect(exported['dataBcLh']).toBeUndefined();
+        expect(exported['style']).toContain('line-height: 28pt');
+
+        const restored = editableTypographyFromHtml({
+            type: 'element', tagName: 'p', children: [], properties: exported,
+        });
+        expect(restored.lhf).toBe(28);
+        expect(restored.lh).toBeUndefined();
+
+        expect(editableTypographyFromHtml({
+            type: 'element', tagName: 'p', children: [], properties: { style: 'line-height: 28pt' },
+        })).toEqual({ lhf: 28 });
+
+        expect(editableTypographyFromHtml({
+            type: 'element', tagName: 'p', children: [], properties: { style: 'line-height: 32px' },
+        })).toEqual({ lhf: 24 });
+
+        expect(editableTypographyFromHtml({
+            type: 'element', tagName: 'p', children: [], properties: { style: 'line-height: 1.75' },
+        })).toEqual({ lh: 1.75 });
+    });
 });

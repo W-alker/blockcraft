@@ -956,7 +956,9 @@ export class DocxDocumentConverter {
     if (paraStyle.textAlign && paraStyle.textAlign !== 'left') {
       props['textAlign'] = paraStyle.textAlign;
     }
-    if (paraStyle.lineHeight !== undefined) {
+    if (paraStyle.lineHeightFixedPt !== undefined) {
+      props['lhf'] = paraStyle.lineHeightFixedPt;
+    } else if (paraStyle.lineHeight !== undefined && Math.abs(paraStyle.lineHeight - 1) >= 0.05) {
       props['lh'] = paraStyle.lineHeight;
     } else if (inTextBox) {
       // Fixed-size Word text boxes assume compact line spacing (~1.35) rather than body 1.65

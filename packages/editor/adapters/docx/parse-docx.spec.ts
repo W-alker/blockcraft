@@ -1133,5 +1133,54 @@ describe('adapters/docx', () => {
                 'https://oss.example.com/rIdExt2.png',
             ]);
         });
+
+        it('将 DOCX lineRule="exact" 无损导入为固定值行距 lhf，且样式继承与倍数行距互斥', async () => {
+            const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:styleId="BaseMultiple">
+    <w:name w:val="BaseMultiple"/>
+    <w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="OfficialExact">
+    <w:name w:val="OfficialExact"/>
+    <w:basedOn w:val="BaseMultiple"/>
+    <w:pPr><w:spacing w:line="560" w:lineRule="exact"/></w:pPr>
+  </w:style>
+</w:styles>`;
+
+            const docXml = wrapDocXml(`
+        <w:p>
+          <w:pPr><w:pStyle w:val="OfficialExact"/></w:pPr>
+          <w:r><w:t>公文固定行距段落</w:t></w:r>
+        </w:p>
+        <w:p>
+          <w:pPr>
+            <w:pStyle w:val="OfficialExact"/>
+            <w:spacing w:line="480" w:lineRule="auto"/>
+          </w:pPr>
+          <w:r><w:t>覆盖回双倍行距</w:t></w:r>
+        </w:p>
+        <w:p>
+          <w:pPr>
+            <w:pStyle w:val="OfficialExact"/>
+            <w:spacing w:line="240" w:lineRule="auto"/>
+          </w:pPr>
+          <w:r><w:t>覆盖回单倍行距</w:t></w:r>
+        </w:p>
+      `);
+
+            const bytes = buildStoredZip({
+                'word/document.xml': docXml,
+                'word/styles.xml': stylesXml,
+            });
+            const result = await parseDocx(bytes);
+            const paragraphs = result.snapshot.children as BlockSnapshot[];
+            expect(paragraphs[0].props['lhf']).toBe(28);
+            expect(paragraphs[0].props['lh']).toBeUndefined();
+            expect(paragraphs[1].props['lh']).toBe(2);
+            expect(paragraphs[1].props['lhf']).toBeUndefined();
+            expect(paragraphs[2].props['lh']).toBeUndefined();
+            expect(paragraphs[2].props['lhf']).toBeUndefined();
+        });
     });
 });

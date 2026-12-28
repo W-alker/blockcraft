@@ -151,63 +151,34 @@ for (const keyboard of [false, true]) {
   });
 }
 
-test('delayed text toolbar stays behind overlapping context menu items', async ({page}) => {
-  // Keep the taller settings menu below the selection so the two overlays overlap.
+test('delayed text toolbar stays hidden while context menu is open', async ({page}) => {
+  // Keep the taller settings menu below the selection where the two overlays previously overlapped.
   await page.setViewportSize({width: 1280, height: 1000});
   const id = await setup(page);
   await expect(page.locator('.float-text-toolbar')).toBeVisible();
   await page.evaluate(id => {
-    const timing = {opened: 0, toolbar: 0};
-    (window as any).contextMenuTiming = timing;
-    document.addEventListener('contextmenu', () => timing.opened = performance.now(), {capture: true, once: true});
-    const observer = new MutationObserver(records => {
-      if (!timing.opened) return;
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (node instanceof Element && (node.matches('.float-text-toolbar') || node.querySelector('.float-text-toolbar'))) {
-            timing.toolbar = performance.now();
-            observer.disconnect();
-          }
-        }
-      }
-    });
-    observer.observe(document.body, {childList: true, subtree: true});
-    // Queue a real selection change; replaying an unchanged range does not
-    // schedule another toolbar after selection notification deduplication.
     const doc = (window as any).ng.getComponent(document.querySelector('block-craft-editor')).doc;
     doc.interaction.setOverrides({...doc.interaction.overrides, plugins: {
-      ...doc.interaction.overrides?.plugins, textToolbar: {enabled: true, openDelay: 1000},
+      ...doc.interaction.overrides?.plugins, textToolbar: {enabled: true, openDelay: 250},
     }});
     doc.selection.setSelection({blockId: id, type: 'text', offset: 0},
       {blockId: id, type: 'text', offset: doc.model.getTextLength(id) - 1});
   }, id);
   await open(page, id);
-  await expect.poll(() => page.evaluate(() => (window as any).contextMenuTiming.toolbar)).toBeGreaterThan(0);
-  await expect(page.locator('.float-text-toolbar')).toBeVisible();
-  const overlap = await menu(page).evaluate(contextMenu => {
-    const menuRect = contextMenu.getBoundingClientRect();
-    const toolbarRect = document.querySelector('.float-text-toolbar')!.getBoundingClientRect();
-    const left = Math.max(menuRect.left, toolbarRect.left);
-    const right = Math.min(menuRect.right, toolbarRect.right);
-    const top = Math.max(menuRect.top, toolbarRect.top);
-    const bottom = Math.min(menuRect.bottom, toolbarRect.bottom);
-    const x = (left + right) / 2;
-    const y = (top + bottom) / 2;
-    const hit = document.elementFromPoint(x, y);
-    return {width: right - left, height: bottom - top, menuReceivesPointer: contextMenu.contains(hit), x, y};
-  });
-  expect(overlap.width).toBeGreaterThan(0);
-  expect(overlap.height).toBeGreaterThan(0);
-  expect(overlap.menuReceivesPointer).toBe(true);
+  await expect(page.locator('.float-text-toolbar')).toHaveCount(0);
+  await page.waitForTimeout(450);
+  await expect(page.locator('.float-text-toolbar')).toHaveCount(0);
+  await expect(menu(page)).toBeVisible();
   await clipboard(page, {'text/plain': ''});
-  await page.mouse.click(overlap.x, overlap.y);
+  await menu(page).getByRole('menuitem', {name: /^复制/}).click();
   await expect(menu(page)).toHaveCount(0);
 });
 
 test('right click preserves range, menu is opaque and keyboard Escape restores selection', async ({page}) => {
   const id = await setup(page);
-  await open(page, id);
   await expect(page.locator('.float-text-toolbar')).toBeVisible();
+  await open(page, id);
+  await expect(page.locator('.float-text-toolbar')).toHaveCount(0);
   expect(await menu(page).getByRole('menuitem', {name: /^剪切/}).evaluate(button => {
     const rect = button.getBoundingClientRect();
     return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));

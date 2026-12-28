@@ -296,6 +296,22 @@ describe("snapshot-viewer renderers", () => {
         expect(bulletContent.hasAttribute("data-bc-hanging-indent")).toBe(false);
     });
 
+    it("projects fixed line height via --bc-block-lh-fixed without polluting --bc-block-lh", () => {
+        const fixedParagraph: BlockSnapshot = {
+            id: "fixed-lh-paragraph",
+            flavour: "paragraph",
+            nodeType: BlockNodeType.editable,
+            props: { lhf: 28, lh: 1.5 },
+            meta: {},
+            children: [{ insert: "Fixed line height paragraph" }],
+        };
+        const host = renderFixture([fixedParagraph]);
+        const element = host.querySelector<HTMLElement>('[data-block-id="fixed-lh-paragraph"]')!;
+        expect(element.hasAttribute("data-bc-block-lh")).toBe(true);
+        expect(element.style.getPropertyValue("--bc-block-lh-fixed")).toBe("28pt");
+        expect(element.style.getPropertyValue("--bc-block-lh")).toBe("");
+    });
+
     it("projects non-editable block spacing and the following block's before gap", () => {
         const image = createAllBlocksFixture().image;
         image.props = { ...image.props, psb: 6, psa: 8 };

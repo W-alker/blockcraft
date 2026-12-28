@@ -9,7 +9,7 @@ interface IFormatBrushPayload {
   inlineAttrs: IInlineNodeAttrs;
   fontScale?: number | null;
   fontSize?: number;
-  blockProps: Partial<Pick<IEditableBlockProps, "lh" | "fli">>;
+  blockProps: Partial<Pick<IEditableBlockProps, "lh" | "lhf" | "fli">>;
 }
 
 interface FormatBrushContext {
@@ -195,9 +195,17 @@ export class FormatBrushController {
       );
     }
 
-    const blockProps: Partial<Pick<IEditableBlockProps, "lh" | "fli">> = {};
-    if (common.paragraph?.lh !== undefined) blockProps.lh = common.paragraph.lh;
-    if (common.paragraph?.fli !== undefined) blockProps.fli = common.paragraph.fli;
+    const blockProps: Partial<Pick<IEditableBlockProps, "lh" | "lhf" | "fli">> = {};
+    const paragraph = common.paragraph;
+    const lh = paragraph?.lh;
+    const lhf = paragraph && Object.prototype.hasOwnProperty.call(paragraph, "lhf")
+      ? paragraph.lhf
+      : null;
+    if (paragraph && lh !== undefined && lhf !== undefined) {
+      blockProps.lh = lh;
+      blockProps.lhf = lhf;
+    }
+    if (paragraph?.fli !== undefined) blockProps.fli = paragraph.fli;
 
     return {
       inlineAttrs,

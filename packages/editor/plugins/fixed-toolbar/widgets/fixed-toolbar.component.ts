@@ -123,6 +123,7 @@ interface IInlineTypographyState {
 interface IParagraphTypographyState {
   pfs: number | null | undefined;
   lh: number | null | undefined;
+  lhf?: number | null;
   psb: number | null | undefined;
   psa: number | null | undefined;
 }
@@ -373,6 +374,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   protected activeParagraphTypography: IParagraphTypographyState = {
     pfs: null,
     lh: null,
+    lhf: null,
     psb: null,
     psa: null,
   };
@@ -863,8 +865,10 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
   }
 
   protected get activeLineHeightLabel(): string {
+    const fixed = this.activeParagraphTypography.lhf;
     const value = this.activeParagraphTypography.lh;
-    if (value === undefined) return "混合";
+    if (value === undefined || fixed === undefined) return "混合";
+    if (fixed !== null) return `${Math.round(fixed * 10) / 10}pt`;
     if (value === null) return "默认";
     return `${Math.round(value * 100) / 100}×`;
   }
@@ -940,6 +944,11 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     trigger: IToolbarPopupController,
     parentTrigger?: IToolbarPopupController,
   ) {
+    if (item.name === "fixed-line-height") {
+      this.closePopupBeforeSettings(trigger, parentTrigger);
+      this.openParagraphSettings("line-height-amount", { initialLineHeightMode: "fixed" });
+      return;
+    }
     if (item.name === "more-paragraph-settings") {
       this.closePopupBeforeSettings(trigger, parentTrigger);
       this.openParagraphSettings(item.value as ParagraphSettingsTarget);
@@ -950,7 +959,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     const value = normalizeTypographyLineHeight(item.value);
     this.runWithSelection(
       () => {
-        this.toolbarHelper.updateBlockProps({ lh: value });
+        this.toolbarHelper.updateBlockProps(value === null ? { lh: null, lhf: null } : { lh: value });
       },
       { allowPartialEditableBlocks: true },
     );
@@ -1030,9 +1039,12 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
     this.typographySettings.openFontSettings(target, this.selectionJSON);
   }
 
-  protected openParagraphSettings(target: ParagraphSettingsTarget): void {
+  protected openParagraphSettings(
+    target: ParagraphSettingsTarget,
+    options?: { initialLineHeightMode?: "fixed" },
+  ): void {
     if (this.readonly || !this.selectionJSON) return;
-    this.typographySettings.openParagraphSettings(target, this.selectionJSON);
+    this.typographySettings.openParagraphSettings(target, this.selectionJSON, options);
   }
 
   protected insertQuickTable(
@@ -1247,6 +1259,7 @@ export class FixedTextToolbarComponent implements OnInit, AfterViewInit, OnDestr
         textAlign: undefined,
         pfs: null,
         lh: null,
+        lhf: null,
       });
     });
   }

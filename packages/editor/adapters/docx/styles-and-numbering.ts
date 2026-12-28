@@ -3,6 +3,7 @@ import type {TypographyFontFamilyId} from '@ccc/blockcraft/framework/model';
 import {
   matchTypographyFontFamily,
   normalizeParagraphFirstLineIndent,
+  normalizeParagraphFixedLineHeight,
   normalizeParagraphHangingIndent,
   normalizeParagraphSpacing,
   normalizeTypographyLineHeight,
@@ -40,6 +41,7 @@ export interface ParagraphStyleProps {
   isCode?: boolean;
   textAlign?: ParagraphAlign;
   lineHeight?: number;
+  lineHeightFixedPt?: number;
   spaceBeforePt?: number;
   overflowSpaceBeforePt?: number;
   spaceAfterPt?: number;
@@ -306,17 +308,24 @@ export function parseParagraphProperties(
     const line = parseNumberAttr(spacing, 'line');
     const lineRule = (xmlAttr(spacing, 'lineRule') ?? 'auto').toLowerCase();
     if (line !== undefined && line > 0) {
-      let ratio: number | null = null;
-      if (lineRule === 'auto') {
-        ratio = normalizeTypographyLineHeight(line / 240);
+      if (lineRule === 'exact') {
+        const fixedPt = normalizeParagraphFixedLineHeight(line / 20);
+        if (fixedPt !== null) {
+          out.lineHeightFixedPt = fixedPt;
+        }
       } else {
-        // exact / atLeast in twips (1pt = 20 twips)
-        const linePt = line / 20;
-        const basePt = Math.max(8, defaultFontSizePt);
-        ratio = normalizeTypographyLineHeight(linePt / basePt);
-      }
-      if (ratio !== null && Math.abs(ratio - 1) >= 0.05) {
-        out.lineHeight = ratio;
+        let ratio: number | null = null;
+        if (lineRule === 'auto') {
+          ratio = normalizeTypographyLineHeight(line / 240);
+        } else {
+          // atLeast in twips (1pt = 20 twips)
+          const linePt = line / 20;
+          const basePt = Math.max(8, defaultFontSizePt);
+          ratio = normalizeTypographyLineHeight(linePt / basePt);
+        }
+        if (ratio !== null) {
+          out.lineHeight = ratio;
+        }
       }
     }
   }
@@ -455,6 +464,11 @@ export function mergeParagraphProps(...layers: (ParagraphStyleProps | undefined)
       } else if (val !== undefined) {
         if (key === 'spaceBeforePt' && layer.overflowSpaceBeforePt === undefined) {
           delete merged.overflowSpaceBeforePt;
+        }
+        if (key === 'lineHeightFixedPt') {
+          delete merged.lineHeight;
+        } else if (key === 'lineHeight') {
+          delete merged.lineHeightFixedPt;
         }
         (merged as Record<string, unknown>)[key] = val;
       }

@@ -79,7 +79,7 @@ describe("ClipboardManager selection copy", () => {
                         id: "generated-paragraph",
                         flavour,
                         nodeType: BlockNodeType.editable,
-                        props: { depth: 0 },
+                        props: { depth: 0, ...(params[1] ?? {}) },
                         meta: {},
                         children: params[0],
                     } as IBlockSnapshot)
@@ -531,6 +531,36 @@ describe("ClipboardManager selection copy", () => {
             "first",
             "last",
         ]);
+        rootHost.remove();
+    });
+
+    it("preserves paragraph lhf/lh on single whole-block text copy and omits them on partial substring copy", () => {
+        const { addBlock, manager, makeSelection, rootHost } = makeHarness();
+        const fixedBlock = addBlock("fixed", "fixed line height", BlockNodeType.editable);
+        (fixedBlock as any).props = { depth: 0, lhf: 28, lh: 1.5 };
+        const multipleBlock = addBlock("multi", "multiple line height", BlockNodeType.editable);
+        (multipleBlock as any).props = { depth: 0, lh: 1.75 };
+
+        const wholeFixedSel = makeSelection(
+            { blockId: "fixed", type: "text", offset: 0, block: fixedBlock },
+            { blockId: "fixed", type: "text", offset: 17, block: fixedBlock },
+        );
+        const wholeFixed = (manager as any)._buildCopyPayload(wholeFixedSel);
+        expect((wholeFixed.snapshot.children[0] as IBlockSnapshot).props).toEqual({ depth: 0, lhf: 28 });
+
+        const wholeMultiSel = makeSelection(
+            { blockId: "multi", type: "text", offset: 0, block: multipleBlock },
+            { blockId: "multi", type: "text", offset: 20, block: multipleBlock },
+        );
+        const wholeMulti = (manager as any)._buildCopyPayload(wholeMultiSel);
+        expect((wholeMulti.snapshot.children[0] as IBlockSnapshot).props).toEqual({ depth: 0, lh: 1.75 });
+
+        const partialFixedSel = makeSelection(
+            { blockId: "fixed", type: "text", offset: 0, block: fixedBlock },
+            { blockId: "fixed", type: "text", offset: 5, block: fixedBlock },
+        );
+        const partialFixed = (manager as any)._buildCopyPayload(partialFixedSel);
+        expect((partialFixed.snapshot.children[0] as IBlockSnapshot).props).toEqual({ depth: 0 });
         rootHost.remove();
     });
 });

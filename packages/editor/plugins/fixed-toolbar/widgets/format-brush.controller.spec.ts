@@ -108,4 +108,47 @@ describe('FormatBrushController', () => {
         component.context.isDestroyed = () => true;
         expect(() => keydown({ key: 'Escape' })).not.toThrow();
     });
+
+    it('copies lh and lhf atomically and omits both when source line-height is mixed', () => {
+        const makeBrush = (paragraph: Record<string, unknown>) => {
+            const helper = {
+                getCurrentCommonAttrs: () => ({
+                    attrs: new Map(),
+                    colors: {},
+                    props: {},
+                    typography: { ff: null, fs: null, ls: null },
+                    paragraph,
+                }),
+            };
+            const doc: any = { isInitialized: true, selection: { value: null } };
+            return new FormatBrushController(() => doc, {
+                getHelper: () => helper as any,
+                canFormatTextSelection: () => true,
+                getHost: () => undefined,
+                isDestroyed: () => false,
+                syncToolbarState: vi.fn(),
+                markForCheck: vi.fn(),
+            }) as any;
+        };
+
+        const textSel = { start: { type: 'text' } };
+
+        const fixedPayload = makeBrush({ lh: null, lhf: 28, fli: null }).buildFormatBrushPayload(textSel);
+        expect(fixedPayload.blockProps).toEqual({ lh: null, lhf: 28, fli: null });
+
+        const multiplePayload = makeBrush({ lh: 1.5, lhf: null, fli: null }).buildFormatBrushPayload(textSel);
+        expect(multiplePayload.blockProps).toEqual({ lh: 1.5, lhf: null, fli: null });
+
+        // Mixed multiple source (1.5x + 2x) must NOT emit { lhf: null } and wipe a fixed target
+        const mixedMultiple = makeBrush({ lh: undefined, lhf: null, fli: null }).buildFormatBrushPayload(textSel);
+        expect(mixedMultiple.blockProps).toEqual({ fli: null });
+        expect('lh' in mixedMultiple.blockProps).toBe(false);
+        expect('lhf' in mixedMultiple.blockProps).toBe(false);
+
+        // Mixed fixed source (20pt + 28pt) must NOT emit { lh: null } and wipe a multiple target
+        const mixedFixed = makeBrush({ lh: null, lhf: undefined, fli: null }).buildFormatBrushPayload(textSel);
+        expect(mixedFixed.blockProps).toEqual({ fli: null });
+        expect('lh' in mixedFixed.blockProps).toBe(false);
+        expect('lhf' in mixedFixed.blockProps).toBe(false);
+    });
 });

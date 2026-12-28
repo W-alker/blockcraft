@@ -64,5 +64,11 @@ describe('段落格式领域规则', () => {
             const list = editableBlockCreateSnapShotFn(flavour)('列表项', { depth: 1, fli: 2, hi: 2, lh: 1.5 });
             expect(list.props).toEqual({ depth: 1, lh: 1.5 });
         }
+        const fixedLh = editableBlockCreateSnapShotFn('paragraph')('公文正文', { lhf: 28, lh: 1.5 });
+        expect(fixedLh.props).toEqual({ depth: 0, lhf: 28 });
+        const nextSame = resolveNextParagraphStyle('paragraph', { depth: 0, lhf: 28, lh: 1.5 }, true);
+        expect(nextSame.props).toEqual({ depth: 0, lhf: 28 });
+        const nextFromHeading = resolveNextParagraphStyle('paragraph', { depth: 0, heading: 1, lhf: 28 }, true);
+        expect(nextFromHeading).toEqual({ flavour: 'paragraph', props: { depth: 0 }, continueTextFormat: false });
     });
 });

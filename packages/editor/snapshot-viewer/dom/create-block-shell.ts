@@ -4,9 +4,9 @@ import {applyRenderUnitTypography} from "@ccc/blockcraft/snapshot-viewer/specs";
 import {
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
-  normalizeTypographyLineHeight,
   paragraphPointsToCss,
   editableBlockFontSizeCss,
+  resolveParagraphLineHeight,
 } from "@ccc/blockcraft/framework/block-std/typography";
 
 export function createBlockShell(snapshot: BlockSnapshot): HTMLElement {
@@ -66,10 +66,13 @@ function applyEditableTypography(
     element.style.setProperty("--bc-block-fs-scale", `${fontScale}`)
   }
 
-  const lineHeight = normalizeTypographyLineHeight(props["lh"])
-  if (lineHeight !== null) {
+  const lineHeight = resolveParagraphLineHeight(props)
+  if (lineHeight.mode === "fixed" && lineHeight.value !== null) {
     element.setAttribute("data-bc-block-lh", "")
-    element.style.setProperty("--bc-block-lh", `${lineHeight}`)
+    element.style.setProperty("--bc-block-lh-fixed", paragraphPointsToCss(lineHeight.value))
+  } else if (lineHeight.mode === "multiple" && lineHeight.value !== null) {
+    element.setAttribute("data-bc-block-lh", "")
+    element.style.setProperty("--bc-block-lh", `${lineHeight.value}`)
   }
 
 }

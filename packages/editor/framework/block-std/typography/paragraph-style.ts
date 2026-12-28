@@ -3,7 +3,8 @@ import type {IEditableBlockProps, IInlineNodeAttrs, ParagraphNextStyle} from '@c
 import {
   isTypographyFontFamilyId, normalizeFontSizePixels, normalizeInlineFontScale,
   normalizeInlineLetterSpacing, normalizeParagraphFirstLineIndent,
-  normalizeParagraphHangingIndent, supportsParagraphFirstLineIndent,
+  normalizeParagraphFixedLineHeight, normalizeParagraphHangingIndent,
+  normalizeTypographyLineHeight, supportsParagraphFirstLineIndent,
 } from './core';
 
 /** 段落标记只保存字符外观，链接和业务/修订属性仍归文本本身。 */
@@ -65,6 +66,13 @@ export function resolveNextParagraphStyle<F extends string>(
     } else if (fli !== null && fli > 0) {
       delete inherited.hi;
     }
+  }
+  const lhf = normalizeParagraphFixedLineHeight(inherited.lhf);
+  const lh = normalizeTypographyLineHeight(inherited.lh);
+  if (lhf !== null) {
+    delete inherited.lh;
+  } else if (lh !== null) {
+    delete inherited.lhf;
   }
   return {flavour, props: inherited, continueTextFormat: true};
 }

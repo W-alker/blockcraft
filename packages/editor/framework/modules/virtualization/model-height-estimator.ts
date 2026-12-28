@@ -2,11 +2,13 @@ import {
   BlockNodeType,
   DeltaInsert,
   DeltaInsertEmbed,
+  normalizeParagraphFixedLineHeight,
   normalizeParagraphFontScale,
   normalizeFontSizePixels,
   normalizeParagraphSpacing,
   normalizeTypographyLineHeight,
   paragraphPointsToPixels,
+  resolveParagraphLineHeight,
 } from '../../block-std'
 import {resolvedBlockFontSize, resolvedInlineFontSize} from '../../utils/typography-font-size';
 import {normalizeParagraphTextDefaults} from '../../block-std/typography/paragraph-style';
@@ -433,18 +435,20 @@ function estimateTableCellChildHeight(
   const props = doc.model.getProps(childId) ?? {}
   const rootFontSize =
     positiveNumber(doc.layoutMetrics?.baseFontSize) ?? 16
-  const paragraphLineHeight = normalizeTypographyLineHeight(props['lh'])
-  const rootLineHeight = paragraphLineHeight === null
-    ? positiveNumber(doc.layoutMetrics?.lineHeight) ??
+  const resolvedLineHeight = resolveParagraphLineHeight(props)
+  const rootLineHeight = resolvedLineHeight.mode === 'multiple' && resolvedLineHeight.value !== null
+    ? rootFontSize * resolvedLineHeight.value
+    : positiveNumber(doc.layoutMetrics?.lineHeight) ??
       rootFontSize * TABLE_ESTIMATED_LINE_HEIGHT_RATIO
-    : rootFontSize * paragraphLineHeight
   const paragraphSize = resolvedBlockFontSize(doc, childId, props, doc.model.getFlavour(childId))
   const emptySize = textLength === 0 && !doc.isPlainTextBlock?.(childId)
     ? resolvedInlineFontSize(paragraphSize, props, normalizeParagraphTextDefaults(props['textDefaults'])) : paragraphSize
   const fontScale = Math.max(paragraphSize, emptySize) / rootFontSize
   const characterWidth = rootFontSize *
     TABLE_ESTIMATED_CHARACTER_WIDTH_RATIO * fontScale
-  const lineHeight = rootLineHeight * fontScale
+  const lineHeight = resolvedLineHeight.mode === 'fixed' && resolvedLineHeight.value !== null
+    ? paragraphPointsToPixels(resolvedLineHeight.value)
+    : rootLineHeight * fontScale
   const lineCount = Math.max(
     1,
     Math.ceil(
@@ -498,13 +502,15 @@ function estimateEditableBlockHeight(
   const defaultLineHeight = positiveNumber(doc.layoutMetrics?.lineHeight) ??
     baseFontSize * 1.5
   const defaultGap = nonNegativeNumber(doc.layoutMetrics?.segmentGap) ?? 10
-  const lineHeightRatio = normalizeTypographyLineHeight(props['lh'])
+  const resolvedLineHeight = resolveParagraphLineHeight(props)
   const headingScale = (hasInlinePixels || hasEmptyFont ? maxFontSize : paragraphSize) / baseFontSize
-  const lineHeight = (
-    lineHeightRatio === null
-      ? defaultLineHeight
-      : baseFontSize * lineHeightRatio
-  ) * headingScale
+  const lineHeight = resolvedLineHeight.mode === 'fixed' && resolvedLineHeight.value !== null
+    ? paragraphPointsToPixels(resolvedLineHeight.value)
+    : (
+        resolvedLineHeight.mode === 'multiple' && resolvedLineHeight.value !== null
+          ? baseFontSize * resolvedLineHeight.value
+          : defaultLineHeight
+      ) * headingScale
   const textLength = Math.max(0, doc.model.getTextLength?.(blockId) ?? 0)
   const widthFontSize = hasInlinePixels && sampledLength > 0 ? weightedFontSize / sampledLength : paragraphSize
   const characterWidth = widthFontSize * DEFAULT_ESTIMATED_CHARACTER_WIDTH / 16
@@ -591,6 +597,7 @@ function hasParagraphTypographyFacts(props: Record<string, unknown>): boolean {
     normalizeFontSizePixels(props['fs']),
     normalizeParagraphFontScale(props['pfs']),
     normalizeTypographyLineHeight(props['lh']),
+    normalizeParagraphFixedLineHeight(props['lhf']),
     normalizeParagraphSpacing(props['psb']),
     normalizeParagraphSpacing(props['psa']),
   ].some(value => value !== null)

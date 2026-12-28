@@ -11,6 +11,7 @@ import type {DocAttachmentInfo} from '@ccc/blockcraft/framework/ports'
 import {
   normalizeFontSizePixels,
   normalizeParagraphFirstLineIndent,
+  normalizeParagraphFixedLineHeight,
   normalizeParagraphFontScale,
   normalizeParagraphHangingIndent,
   normalizeParagraphNextStyle,
@@ -89,12 +90,31 @@ export function createEditableBlockSnapshot(
   if (fs !== null || inputProps?.['fs'] === null) _props['fs'] = fs
   if (pfs !== null || inputProps?.['pfs'] === null) _props['pfs'] = pfs
   for (const [key, normalize] of [
-    ['lh', normalizeTypographyLineHeight],
     ['psb', normalizeParagraphSpacing],
     ['psa', normalizeParagraphSpacing],
   ] as const) {
     const value = normalize(inputProps?.[key])
     if (value !== null) _props[key] = value
+  }
+  for (const [key, normalize] of [
+    ['lh', normalizeTypographyLineHeight],
+    ['lhf', normalizeParagraphFixedLineHeight],
+  ] as const) {
+    if (!inputProps || !Object.prototype.hasOwnProperty.call(inputProps, key)) continue
+    const normalized = normalize(inputProps[key])
+    if (normalized !== null) _props[key] = normalized
+    else if (inputProps[key] === null) delete _props[key]
+  }
+  const lhf = normalizeParagraphFixedLineHeight(_props['lhf'])
+  const lh = normalizeTypographyLineHeight(_props['lh'])
+  if (lhf !== null && lh !== null) {
+    const inputSetsOnlyLh =
+      normalizeTypographyLineHeight(inputProps?.['lh']) !== null
+      && normalizeParagraphFixedLineHeight(inputProps?.['lhf']) === null
+    delete _props[inputSetsOnlyLh ? 'lhf' : 'lh']
+  } else {
+    if (lhf === null) delete _props['lhf']
+    if (lh === null) delete _props['lh']
   }
   if (!supportsParagraphFirstLineIndent(flavour)) {
     delete _props['fli']

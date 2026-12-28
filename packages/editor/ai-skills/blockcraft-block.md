@@ -5,7 +5,7 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-25
+> Last updated: 2026-12-28
 
 ## 表格结构完整性、单写口与数据瘦身（未发布）
 
@@ -2884,6 +2884,10 @@ HTML 文件需通过 HTTP(S) 返回页面内容（`text/html`），下载附件�
 旧 `FigmaEmbedBlockSchema` / `JueJinEmbedBlockSchema` 与旧快照类型仍可使用，
 无需自动改写持久化文档。手动装配宿主应保留旧 schemas，再添加新 schema。
 旧块也可从浮动菜单修改对应平台的链接，保留原块 ID 与尺寸；URL 修改、撤销与重做会更新 iframe 预览。
+
+## 固定值行距（未发布）
+
+`IEditableBlockProps.lhf?: number | null` 表示段落固定值行距，单位为排版磅值 `pt`（归一化范围 `1 ~ 240`，弹窗输入 `6 ~ 240`），与既有无单位倍率 `IEditableBlockProps.lh?: number | null`（`1 ~ 3`）严格互斥。`normalizeParagraphFixedLineHeight()` 规范化数值，`resolveParagraphLineHeight(props)` 给出唯一解析结果（同存时 `lhf` 优先）。编辑态（`BaseBlockComponent`）与只读快照（`SnapshotViewer`）统一将固定行距投影到独立 CSS 变量 `--bc-block-lh-fixed`（保持 `--bc-lh` 与 `--bc-block-lh` 永远无单位），避免 `todo-block` / `bullet-block` 首行前缀 `calc(1em * ...)` 失效。`model-height-estimator` 对固定行距直接使用 `paragraphPointsToPixels(lhf)` 估算，不乘字号缩放倍率。
 
 ## 首行缩进与悬挂缩进
 

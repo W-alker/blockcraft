@@ -1218,18 +1218,24 @@
             <bc-float-toolbar-item
               name="line-height"
               [value]="null"
-              [active]="activeParagraphTypography.lh === null"
+              [active]="activeParagraphTypography.lh === null && activeParagraphTypography.lhf === null"
               >默认</bc-float-toolbar-item
             >
             @for (lineHeight of lineHeightPresets; track lineHeight) {
               <bc-float-toolbar-item
                 name="line-height"
                 [value]="lineHeight"
-                [active]="activeParagraphTypography.lh === lineHeight"
+                [active]="activeParagraphTypography.lhf === null && activeParagraphTypography.lh === lineHeight"
                 >{{ lineHeight }} 倍</bc-float-toolbar-item
               >
             }
             <span class="bc-float-toolbar__divider"></span>
+            <bc-float-toolbar-item
+              name="fixed-line-height"
+              value="line-height-amount"
+              [active]="activeParagraphTypography.lhf !== null && activeParagraphTypography.lhf !== undefined"
+              >固定值…</bc-float-toolbar-item
+            >
             <bc-float-toolbar-item
               name="more-paragraph-settings"
               value="line-height"
@@ -1392,18 +1398,24 @@
         <bc-float-toolbar-item
           name="line-height"
           [value]="null"
-          [active]="activeParagraphTypography.lh === null"
+          [active]="activeParagraphTypography.lh === null && activeParagraphTypography.lhf === null"
           >默认</bc-float-toolbar-item
         >
         @for (lineHeight of lineHeightPresets; track lineHeight) {
           <bc-float-toolbar-item
             name="line-height"
             [value]="lineHeight"
-            [active]="activeParagraphTypography.lh === lineHeight"
+            [active]="activeParagraphTypography.lhf === null && activeParagraphTypography.lh === lineHeight"
             >{{ lineHeight }} 倍</bc-float-toolbar-item
           >
         }
         <span class="bc-float-toolbar__divider"></span>
+        <bc-float-toolbar-item
+          name="fixed-line-height"
+          value="line-height-amount"
+          [active]="activeParagraphTypography.lhf !== null && activeParagraphTypography.lhf !== undefined"
+          >固定值…</bc-float-toolbar-item
+        >
         <bc-float-toolbar-item
           name="more-paragraph-settings"
           value="line-height"

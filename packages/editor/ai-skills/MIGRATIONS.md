@@ -36,6 +36,26 @@
     ```
 - Affected ai-skills files: `blockcraft.md`、`blockcraft-plugin.md`、`blockcraft-plugins-ref.md`、`blockcraft-plugins-inline.md`、`blockcraft-toolbar.md`、`MIGRATIONS.md`。
 
+## 未发布（minor）— 段落行距支持固定值（`props.lhf`，单位 `pt`）（2026-12-28）
+
+- Severity: minor（`IEditableBlockProps` 新增可选字段 `lhf?: number | null`，新增排版 helper `normalizeParagraphFixedLineHeight` / `resolveParagraphLineHeight` 与类型 `ParagraphLineHeightMode` / `ParagraphLineHeight`，新增 CSS 变量 `--bc-block-lh-fixed`；`lh` 与文档级 `--bc-lh` 无单位契约保持不变，旧文档无需迁移）。
+- What changed / Why:
+  - 此前段落行距 `props.lh` 仅支持无单位倍率（`1 ~ 3`），无法满足公文/分页排版对固定磅值行距（如 `28pt`）的需求；且列表前缀高度（`todo-block.scss`、`bullet-block.scss`）依赖 `calc(1em * var(--bc-block-lh, var(--bc-lh)))`，不能直接向 `--bc-block-lh` 注入带单位长度。
+  - **数据模型与互斥规则**：在 `IEditableBlockProps` 新增 `lhf?: number | null`（排版磅值 `pt`，归一化范围 `1 ~ 240`，弹窗输入范围 `6 ~ 240`），与既有无单位倍率 `lh` 严格互斥；由 `resolveParagraphLineHeight(props)` 统一解析（同存时 `lhf` 优先），并在 `createEditableBlockSnapshot`、`resolveNextParagraphStyle` 与 `TextToolbarHelper.updateBlockProps` 中自动互斥清理。
+  - **CSS 投影与虚拟化**：`BaseBlockComponent` 与 `SnapshotViewer` 将固定值行距投影到独立 CSS 变量 `--bc-block-lh-fixed`（保持 `--bc-lh` 与 `--bc-block-lh` 永远无单位），`base.scss` / `heading-block.scss` 消费 `var(--bc-block-lh-fixed, var(--bc-block-lh, var(--bc-lh)))`，`todo-block.scss` / `bullet-block.scss` / `ordered-block.scss` 同步适配首行前缀对齐；`model-height-estimator.ts` 对固定值行距直接使用 `paragraphPointsToPixels(lhf)` 估算，不再乘以字号缩放倍率。
+  - **工具栏、弹窗、格式刷与导入导出**：段落设置弹窗新增「固定值」行距选项与 `pt` 输入（含实时预览），固定工具栏行距按钮回显 `<n>pt` 并新增「固定值…」直达入口；格式刷、清除格式、标题重置与空标题回车同步处理 `lhf`；`HtmlAdapter` 双向支持 `data-bc-lhf` 与 `line-height: <n>pt / <n>px`；`DocxAdapter` 将 `w:lineRule="exact"` 无损映射为 `props.lhf`。
+- New APIs:
+  - `IEditableBlockProps.lhf?: number | null`
+  - `normalizeParagraphFixedLineHeight(value: unknown): number | null`
+  - `resolveParagraphLineHeight(props): ParagraphLineHeight`
+  - `ParagraphLineHeightMode` / `ParagraphLineHeight`
+  - CSS custom property `--bc-block-lh-fixed`
+- Behavior Changes:
+  - 导入含 `<w:spacing w:lineRule="exact">` 的 `.docx` 时不再按默认字号折算为倍率 `lh`，改为直接保留为固定值 `lhf`（pt）。
+- Migration Recipe:
+  - 存量文档与宿主代码无需迁移。若宿主自定义了块 `props` 白名单或 HTML 清洗规则，请放行 `lhf` 字段与 `data-bc-lhf` 属性。
+- Affected ai-skills files: `blockcraft-theme.md`、`blockcraft-block.md`、`blockcraft-adapter.md`、`blockcraft-plugins-formatting.md`、`MIGRATIONS.md`。
+
 ## `0.13.0-beta.8` — 升级 `@cses/ui` 按需次级入口，并将 `mermaid` / `konva` / `shiki` 转为按需动态加载（2026-12-25）
 
 - Severity: minor（`packages/editor/package.json` 的 `peerDependencies["@cses/ui"]` 由 `>=4.40.0-beta.0 <6.0.0` 收紧至 `>=5.4.0 <6.0.0`，以支持 `@cses/ui/<subpath>` 二级入口；公开 TypeScript API 与文档数据格式无破坏性变更）。
