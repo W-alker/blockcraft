@@ -35,7 +35,7 @@ jobs:
 
       - name: Install Docs Dependencies (Public Registry Only)
         working-directory: apps/docs
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --no-frozen-lockfile --ignore-workspace
 
       - name: Build VitePress Site
         working-directory: apps/docs

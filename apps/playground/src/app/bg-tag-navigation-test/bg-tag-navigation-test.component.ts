@@ -21,15 +21,15 @@ import {BgTagNavigationPlugin} from '@ccc/blockcraft/plugins/bg-tag-navigation'
     <main class="bg-tag-test">
       <header class="bg-tag-test__header">
         <div>
-          <a class="bg-tag-test__back" href="/">BlockCraft Playground / 专项测试</a>
+          <a class="bg-tag-test__back" href="./">BlockCraft Playground / 专项测试</a>
           <h1>背景图形标签 · 点击跳转上一个 / 下一个</h1>
           <p>点击任意带背景图形（圆角 <code>r1</code> / 侧边强调 <code>rb</code>）的行内标签，测试「同名 / 全部」切换、首尾循环跳转、滚动居中与临时高亮环；也可以选中文本通过工具栏继续添加新标签。</p>
         </div>
 
         <div class="bg-tag-test__actions">
           <nav class="bg-tag-test__modes" aria-label="测试场景">
-            <a href="/tests/bg-tag-navigation" [class.active]="!virtualMode">普通多屏场景</a>
-            <a href="/tests/bg-tag-navigation?virtual=1" [class.active]="virtualMode">虚拟滚动长文档</a>
+            <a href="tests/bg-tag-navigation" [class.active]="!virtualMode">普通多屏场景</a>
+            <a href="tests/bg-tag-navigation?virtual=1" [class.active]="virtualMode">虚拟滚动长文档</a>
           </nav>
 
           <button type="button" (click)="toggleReadonly()" [class.active]="readonly()">

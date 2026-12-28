@@ -1,4 +1,4 @@
-<header class="example-header"><a href="/">BlockCraft Playground</a><strong>对象选择 · 宿主接入示例</strong><span>真实编辑器</span></header>
+<header class="example-header"><a href="./">BlockCraft Playground</a><strong>对象选择 · 宿主接入示例</strong><span>真实编辑器</span></header>
 <nav class="example-tools" aria-label="宿主自定义对象操作">
   <button [disabled]="!ready()" [class.active]="mode() === 'objects'" [attr.aria-pressed]="mode() === 'objects'" (mousedown)="$event.preventDefault()" (click)="toggleMode()"><i class="bc_icon bc_quanxuan-" aria-hidden="true"></i>选择对象</button>
   <button [disabled]="!ready()" (mousedown)="$event.preventDefault()" (click)="navigate('previous')" title="选择上一个对象"><i class="bc_icon bc_chevron-left" aria-hidden="true"></i></button>

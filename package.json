@@ -26,6 +26,8 @@
     "unpublish:editor": "node ./scripts/unpublish-editor.mjs",
     "build:docs": "pnpm --filter @blockcraft/docs docs:build",
     "dev:docs": "pnpm --filter @blockcraft/docs docs:dev",
+    "build:pages": "node ./scripts/build-pages.mjs",
+    "deploy:pages": "node ./scripts/build-pages.mjs --publish",
     "build": "pnpm build:editor && pnpm build:playground && pnpm build:docs",
     "test": "ng test",
     "test:e2e": "playwright test",

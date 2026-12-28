@@ -37,6 +37,7 @@ export default defineConfig({
           { text: 'Standalone', link: '/standalone/overview', activeMatch: '/standalone/' },
           { text: 'AI & Agent', link: '/ai/overview', activeMatch: '/ai/' },
           { text: 'Testing & OSS', link: '/reference/testing-and-oss', activeMatch: '/reference/' },
+          { text: 'Playground', link: '/playground/', target: '_self' },
         ],
         sidebar: [
           {
@@ -100,6 +101,7 @@ export default defineConfig({
           { text: '独立子包', link: '/zh/standalone/overview', activeMatch: '/zh/standalone/' },
           { text: 'AI 与 Agent', link: '/zh/ai/overview', activeMatch: '/zh/ai/' },
           { text: '测试与开源', link: '/zh/reference/testing-and-oss', activeMatch: '/zh/reference/' },
+          { text: '在线体验', link: '/playground/', target: '_self' },
         ],
         sidebar: [
           {

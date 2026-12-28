@@ -123,7 +123,7 @@ export class ObjectSelectionExampleComponent implements AfterViewInit, OnDestroy
     ]])
     Object.assign(group.props,{name:'共创组合',position:'440 300'})
     const textBox=schemas.createSnapshot('text-box',['可以双击进入文本框编辑。',{name:'讨论记录',position:'40 460',width:355,height:110,fill:'#eef1ec',outline:'none',textPadding:'16'}])
-    const image=schemas.createSnapshot('image',[{src:'/assets/debug/urban-renewal.svg',wr:28,ar:840/640}])
+    const image=schemas.createSnapshot('image',[{src:'assets/debug/urban-renewal.svg',wr:28,ar:840/640}])
     Object.assign(image.props,{name:'场地示意图',position:'445 460'})
     const floats = [background,shape('rectangle','观察区域',40,300,'#dee9ec'),shape('ellipse','试点区域',240,300,'#e2eadc'),group,textBox,image]
     const flow = [

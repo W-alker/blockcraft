@@ -5,6 +5,17 @@
   <title>Blockcraft Playground</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    (function () {
+      try {
+        var redirect = sessionStorage.getItem('__bc_ghp_redirect__');
+        if (redirect) {
+          sessionStorage.removeItem('__bc_ghp_redirect__');
+          history.replaceState(null, '', redirect);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script defer src="assets/blockcraft-iconfont/bc-iconfont.js"></script>
 </head>
 <body>

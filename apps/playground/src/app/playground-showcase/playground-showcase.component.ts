@@ -803,6 +803,7 @@ function countStats(snapshot: IBlockSnapshot): { blocks: number; chars: number }
           }
         </div>
         <div class="studio-statusbar__group">
+          <a class="studio-statusbar__link" [href]="docsHref">文档站</a>
           <a class="studio-statusbar__link" routerLink="/template">模板工作台</a>
           <a class="studio-statusbar__link" routerLink="/debug">工程调试台</a>
         </div>
@@ -817,6 +818,11 @@ export class PlaygroundShowcaseComponent implements AfterViewInit, OnDestroy {
 
   readonly presetOptions = PRESET_OPTIONS;
   readonly snapshotViewerOptions = { resourcePolicy: 'eager' as const };
+  readonly docsHref =
+    typeof document !== 'undefined' &&
+    new URL(document.baseURI).pathname.endsWith('/playground/')
+      ? '../zh/'
+      : 'https://w-alker.github.io/blockcraft/zh/';
 
   readonly mainMode = signal<MainViewMode>('editor');
   readonly activePreset = signal<PresetId>('showcase');
