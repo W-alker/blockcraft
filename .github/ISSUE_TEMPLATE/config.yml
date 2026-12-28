@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & Guides
+    url: https://github.com/W-alker/blockcraft/tree/best/apps/docs
+    about: Browse architecture guides, standalone packages, and extension recipes.
+  - name: Security Vulnerability Report
+    url: https://github.com/W-alker/blockcraft/security/advisories/new
+    about: Privately report a security vulnerability instead of opening a public issue.

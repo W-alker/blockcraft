@@ -1,0 +1,11 @@
+# Default repository owners
+* @W-alker
+
+# Core framework & architecture boundaries
+/packages/editor/framework/ @W-alker
+/packages/editor/ai-skills/ @W-alker
+/packages/blockcraft-agent/ @W-alker
+
+# Build, verification gates & CI
+/scripts/ @W-alker
+/.github/ @W-alker

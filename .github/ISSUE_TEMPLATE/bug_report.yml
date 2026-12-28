@@ -1,0 +1,59 @@
+name: Bug Report
+description: Report a reproducible bug in BlockCraft editor, adapters, snapshot-viewer, or agent.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please provide enough context so maintainers can reproduce it reliably.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - packages/editor (Core / Selection / Input / IME)
+        - packages/editor (Blocks / Tables / Floating Objects / Pagination)
+        - packages/editor (Plugins / Toolbars / Overlays)
+        - packages/editor/adapters (HTML / Markdown / DOCX / YNE)
+        - packages/editor/snapshot-viewer or markdown-stream
+        - packages/blockcraft-agent
+        - apps/playground or apps/docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: Clearly describe what happened and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open Playground or minimal host app
+        2. Insert ...
+        3. Press ...
+        4. Observe error
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: BlockCraft version, Angular version, Zoneless on/off, Browser, OS, and IME (if input-related).
+      placeholder: "BlockCraft 0.13.x · Angular 22 (Zoneless) · Chrome 131 · macOS 15 · Apple Pinyin IME"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console Logs / Snapshots / Screenshots
+      description: Paste any console errors, Yjs/Snapshot JSON snippets, or drag screenshots here.

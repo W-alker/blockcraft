@@ -1,0 +1,17 @@
+dist/
+coverage/
+node_modules/
+.angular/
+.vitest/
+.playwright-cli/
+playwright-report/
+test-results/
+apps/docs/docs/.vitepress/dist/
+apps/docs/docs/.vitepress/cache/
+apps/desktop/src-tauri/target/
+packages/editor/assets/iconfont/
+packages/blockcraft-agent/src/core/document-design-skills.generated.ts
+docs/*.json
+docs/*.html
+prototypes/
+pnpm-lock.yaml

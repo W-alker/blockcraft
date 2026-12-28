@@ -1,73 +1,138 @@
-# Blockcraft Monorepo
+<div align="center">
 
-该仓库是新的正式工作区，所有后续重构都在这里完成。
+# BlockCraft
 
-## 结构
+**A modern, block-based collaborative rich-text editor framework built on Angular (Zoneless) and Yjs CRDT — with framework-agnostic standalone packages and AI-native editing capabilities.**
 
-- `packages/editor`：编辑器源码与正式 npm 发版包
-- `packages/editor/ai-skills`：**AI 技能包** —— 渐进式披露文档，用于 AI agent 与外部应用快速上手 BlockCraft（创建 plugin/block/embed/集成等），随 npm 包发布
-- `apps/playground`：Angular 20 playground
-- `apps/docs`：文档站
-- `apps/desktop`：离线桌面应用（Angular + Tauri，独立 Angular 配置）
+English | [简体中文](./README.zh-CN.md)
 
-编辑器内部以领域所有权组织，目录和 npm 子入口不要求一一对应。当前边界与兼容策略见
-[`packages/editor/ARCHITECTURE.md`](packages/editor/ARCHITECTURE.md)；迁移计划与验证记录见
-[`docs/plans/2026-09-20-ddd-boundaries-and-entrypoints.md`](docs/plans/2026-09-20-ddd-boundaries-and-entrypoints.md)。
+[![License: MIT](https://img.shields.io/badge/License-MIT-4857E2.svg)](./LICENSE)
+[![Angular](https://img.shields.io/badge/Angular-20%20--%2022%20Zoneless-DD0031.svg)](https://angular.dev)
+[![CRDT: Yjs](https://img.shields.io/badge/CRDT-Yjs-22C55E.svg)](https://yjs.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6.svg)](https://www.typescriptlang.org)
+[![Tests](https://img.shields.io/badge/Tests-650%2B%20Unit%20%7C%20200%2B%20E2E-4857E2.svg)](./CONTRIBUTING.md)
 
-## AI 技能包
+[Documentation](./apps/docs/docs/index.md) · [Architecture](./packages/editor/ARCHITECTURE.md) · [AI Skill Pack](./packages/editor/ai-skills/README.md) · [Roadmap](./ROADMAP.md) · [Contributing](./CONTRIBUTING.md)
 
-`packages/editor/ai-skills/` 是一份按 L0/L1/L2 渐进式披露组织的技能包，覆盖：
-- 在宿主 Angular 应用中集成 BlockCraft（`blockcraft-app.md`）
-- 创建 Plugin / Block / Inline Embed / Adapter / Toolbar
-- Selection / Input / Inline / Event / Yjs 数据模型的深潜文档
-- **版本适配**：`MIGRATIONS.md` 记录每个版本的破坏性变更与 before/after 迁移代码
+</div>
 
-外部消费者通过 `node_modules/@ccc/blockcraft/ai-skills/` 访问，或运行：
-```bash
-node node_modules/@ccc/blockcraft/ai-skills/install.mjs           # 安装到 ~/.claude/skills/
-node node_modules/@ccc/blockcraft/ai-skills/install.mjs --target codex  # 安装到 ~/.agents/skills/
+---
+
+> **Pre-Release Notice**: BlockCraft is currently completing its open-source preparation phase. Package names (`@ccc/blockcraft`, `@ccc/blockcraft-agent`) and internal UI dependencies are being decoupled prior to public npm publication. Track live progress with `pnpm check:oss` or see [`ROADMAP.md`](./ROADMAP.md).
+
+## Why BlockCraft?
+
+- **True Angular 20–22 Zoneless Architecture** — 100% `OnPush` standalone components, zero `zone.js`, zero `@angular/material`, driven by Signals and Angular CDK overlays.
+- **CRDT-First Real-Time Collaboration** — Backed by Yjs (`Y.Doc`, `Y.Map`, `Y.Array`, `Y.Text`) with `Y.RelativePosition` cursor anchors, Awareness presence, document-level media uploads (`DocUploadManager`), and track-changes revisions.
+- **Controlled Inline & IME Engine** — Custom Blot tree (`InlineRuntime` / `ScrollBlot`) + deterministic `CompositionSession` state machine built for rock-solid CJK / IME input and incremental delta patching.
+- **Rich Document & Layout Capabilities** — 35+ built-in blocks including tables with cell merging & auto-sizing, Shiki code blocks, KaTeX math, Mermaid diagrams, callouts, multi-column layouts, floating/wrapped objects, 111 geometric shapes, virtualization, and live pagination/PDF export.
+- **Framework-Agnostic Standalone Subpackages** — Consume HTML/Markdown/DOCX adapters, read-only `snapshot-viewer`, and streaming AI `markdown-stream` in React, Vue, Vanilla DOM, or pure Node.js without importing Angular or Yjs.
+- **AI-Native by Design** — Ships with `@ccc/blockcraft-agent` (schema-driven structured editing, Master tool loop, Revision Diff review) and an embedded **AI Skill Pack** (`ai-skills/`) for Claude Code, Codex, and Cursor.
+
+---
+
+## Monorepo Packages & Apps
+
+| Path | Package / App | Description | Runtime |
+|------|--------------|-------------|---------|
+| [`packages/editor`](./packages/editor) | `@ccc/blockcraft` | Core block editor, 35+ blocks, plugins, themes, and 20+ secondary entrypoints | Angular 20–22 (Zoneless) + Yjs |
+| [`packages/editor/adapters`](./packages/editor/adapters) | `@ccc/blockcraft/adapters` | Pure HTML/Markdown/DOCX ↔ `BlockSnapshot` conversion kernel | Pure Node.js / Browser (Zero Angular/Yjs) |
+| [`packages/editor/snapshot-viewer`](./packages/editor/snapshot-viewer) | `@ccc/blockcraft/snapshot-viewer` | Read-only DOM snapshot rendering engine | Pure DOM (Zero Angular/Yjs) |
+| [`packages/editor/markdown-stream`](./packages/editor/markdown-stream) | `@ccc/blockcraft/markdown-stream` | Prefix-frozen streaming Markdown renderer for AI chat responses | Pure DOM (Zero Angular/Yjs) |
+| [`packages/blockcraft-agent`](./packages/blockcraft-agent) | `@ccc/blockcraft-agent` | Schema-aware Document Agent runner, tool executor & Revision Diff integration | TypeScript / Angular |
+| [`apps/playground`](./apps/playground) | Playground Workbench | Interactive editor, collaboration simulator, Snapshot Viewer & debugging console | Angular 22 |
+| [`apps/docs`](./apps/docs) | Documentation Site | Bilingual (EN / ZH) VitePress documentation portal | VitePress |
+| [`apps/desktop`](./apps/desktop) | Desktop App (Experimental) | Offline `.bcdoc` desktop editor prototype | Angular + Tauri 2 |
+
+---
+
+## Quick Start (Angular Host)
+
+```typescript
+import { provideZonelessChangeDetection } from '@angular/core';
+import { bootstrapApplication } from '@angular/platform-browser';
+import {
+  provideBlockCraft,
+  provideBlockCraftIcons,
+} from '@ccc/blockcraft';
+
+bootstrapApplication(AppComponent, {
+  providers: [
+    provideZonelessChangeDetection(),
+    provideBlockCraft({
+      fileService: HostFileService,
+      messageService: HostMessageService,
+    }),
+    provideBlockCraftIcons(),
+  ],
+});
 ```
-详情见 `packages/editor/ai-skills/README.md`。
 
-> **贡献者注意**：架构性修改必须在同一个 PR 中同步相关 ai-skills 文档与 `MIGRATIONS.md`。包版本由用户决定，不随重构自动调整。完整规则见 `CLAUDE.md` "文档同步规则" 章节。
+### Standalone Streaming Markdown (Zero Angular / Zero Yjs)
 
-## 启动
+```typescript
+import { createMarkdownStreamViewer } from '@ccc/blockcraft/markdown-stream';
+
+const viewer = createMarkdownStreamViewer({
+  container: document.getElementById('preview')!,
+});
+viewer.append('# Hello BlockCraft\n\nStreaming **rich** markdown ');
+viewer.append('with tables, code blocks, KaTeX, and Mermaid.');
+viewer.finish();
+```
+
+---
+
+## Local Development
 
 ```bash
+# 1. Install dependencies (Node 22.24.0 + pnpm 9.12.3)
 pnpm install
+
+# 2. Launch the interactive Playground (http://localhost:8081)
 pnpm playground
-```
 
-## 构建
+# 3. Launch the Documentation Site (http://localhost:4173)
+pnpm dev:docs
 
-```bash
+# 4. Build packages & run all 9 architecture/boundary/DTS gates
 pnpm build:editor
+pnpm build:agent
 pnpm build:playground
 pnpm build:docs
-pnpm build:desktop
+
+# 5. Run tests & open-source readiness checks
+pnpm test
+pnpm verify:editor:smoke
+pnpm check:oss
 ```
 
-桌面开发使用 `pnpm dev:desktop`，单元测试使用 `pnpm test:desktop`；原生窗口使用
-`pnpm --dir apps/desktop tauri:dev`。从旧位置迁移后，若 Cargo 缓存记录旧绝对路径，
-可用 `CARGO_TARGET_DIR=/tmp/blockcraft-desktop-check cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml --locked`
-在独立目录重新验证，无需改动 Rust 源码或包标识。
+---
 
-## 编辑器发版
+## AI Skill Pack (Progressive Disclosure for Coding Agents)
+
+`packages/editor/ai-skills/` ships directly inside the npm package and provides L0/L1/L2 architecture guides, extension templates, and versioned migration recipes (`MIGRATIONS.md`):
 
 ```bash
-pnpm publish:editor
-pnpm publish:editor:minor
-pnpm publish:editor:major
-pnpm cancel-publish:editor
-pnpm unpublish:editor
+# Install for Claude Code (~/.claude/skills/blockcraft-editor)
+node node_modules/@ccc/blockcraft/ai-skills/install.mjs
+
+# Install for Codex (~/.agents/skills/blockcraft-editor)
+node node_modules/@ccc/blockcraft/ai-skills/install.mjs --target codex
 ```
 
-- `pnpm publish:editor` 会先显示当前版本号，再在控制台里让你选择大版本 / 中版本 / 小版本，或直接输入精确版本号
-- 编辑器 npm 包名固定为 `@ccc/blockcraft`
-- 脚本会先构建 `dist/editor`，再固定发布到 `http://npm.runtongqiuben.com`
-- `pnpm cancel-publish:editor` 和 `pnpm unpublish:editor` 等价
-- `pnpm unpublish:editor` 默认撤销当前 `packages/editor/package.json` 对应版本的发版
-- 指定版本可用 `pnpm unpublish:editor -- 0.1.31`
-- 需要附加 npm 参数时可用 `pnpm publish:editor -- --tag beta`
-- 撤销发版演练可用 `pnpm unpublish:editor -- --dry-run`
-- 验证流程可用 `pnpm publish:editor -- --dry-run`，脚本会在结束后恢复版本文件
+See [`packages/editor/ai-skills/README.md`](./packages/editor/ai-skills/README.md) for details.
+
+---
+
+## Documentation & Community
+
+- **Architecture & DDD Boundaries**: [`packages/editor/ARCHITECTURE.md`](./packages/editor/ARCHITECTURE.md)
+- **Contributing Guide**: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
+- **Changelog & Migrations**: [`CHANGELOG.md`](./CHANGELOG.md) · [`MIGRATIONS.md`](./packages/editor/ai-skills/MIGRATIONS.md)
+- **Security Policy**: [`SECURITY.md`](./SECURITY.md)
+- **Code of Conduct**: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
+
+## License
+
+Licensed under the [MIT License](./LICENSE).

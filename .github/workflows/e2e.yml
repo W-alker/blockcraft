@@ -1,0 +1,93 @@
+name: E2E Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Verification suite (smoke, core, zoneless, collab, full)"
+        required: true
+        default: "smoke"
+        type: choice
+        options:
+          - smoke
+          - core
+          - zoneless
+          - collab
+          - full
+      browser:
+        description: "Target Playwright browser"
+        required: true
+        default: "chromium"
+        type: choice
+        options:
+          - chromium
+          - firefox
+          - webkit
+          - all
+  schedule:
+    # Nightly core regression at 02:30 UTC
+    - cron: "30 2 * * *"
+
+concurrency:
+  group: e2e-${{ github.ref }}-${{ inputs.suite || 'nightly' }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Playwright E2E (${{ inputs.suite || 'core' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Configure Optional Private Registry (Transition Phase)
+        if: ${{ vars.PRIVATE_NPM_REGISTRY != '' }}
+        env:
+          PRIVATE_NPM_REGISTRY: ${{ vars.PRIVATE_NPM_REGISTRY }}
+          PRIVATE_NPM_TOKEN: ${{ secrets.PRIVATE_NPM_TOKEN }}
+        run: |
+          echo "@cses:registry=${PRIVATE_NPM_REGISTRY}" >> ~/.npmrc
+          if [ -n "${PRIVATE_NPM_TOKEN}" ]; then
+            REGISTRY_HOST="${PRIVATE_NPM_REGISTRY#http://}"
+            REGISTRY_HOST="${REGISTRY_HOST#https://}"
+            echo "//${REGISTRY_HOST}/:_authToken=${PRIVATE_NPM_TOKEN}" >> ~/.npmrc
+          fi
+
+      - name: Install Dependencies
+        run: pnpm install
+
+      - name: Install Playwright Browsers
+        run: |
+          BROWSER="${{ inputs.browser || 'chromium' }}"
+          if [ "$BROWSER" = "all" ]; then
+            pnpm exec playwright install --with-deps chromium firefox webkit
+          else
+            pnpm exec playwright install --with-deps "$BROWSER"
+          fi
+
+      - name: Run Full-Chain Verification
+        run: >
+          node ./scripts/verify-editor-fullchain.mjs
+          --suite ${{ inputs.suite || 'core' }}
+          --browser ${{ inputs.browser || 'chromium' }}
+          --workers 2
+          --retries 1
+
+      - name: Upload Playwright Failure Artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ inputs.suite || 'core' }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

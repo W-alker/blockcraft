@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main, best]
+  pull_request:
+    branches: [main, best]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  oss-and-docs:
+    name: OSS Readiness & Docs Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Check Open-Source Prep Readiness
+        run: node ./scripts/check-oss-readiness.mjs && node --test ./scripts/check-oss-readiness.test.mjs
+
+      - name: Install & Build Documentation Site
+        working-directory: apps/docs
+        run: pnpm install --no-frozen-lockfile && pnpm docs:build
+
+  build-and-test:
+    name: Build, Boundary Gates & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      # During the pre-public transition (while @cses/ui is hosted privately),
+      # configure repository variables PRIVATE_NPM_REGISTRY and secret PRIVATE_NPM_TOKEN.
+      # Once @cses/ui is decoupled, this step is a no-op and CI runs purely against npmjs.org.
+      - name: Configure Optional Private Registry (Transition Phase)
+        if: ${{ vars.PRIVATE_NPM_REGISTRY != '' }}
+        env:
+          PRIVATE_NPM_REGISTRY: ${{ vars.PRIVATE_NPM_REGISTRY }}
+          PRIVATE_NPM_TOKEN: ${{ secrets.PRIVATE_NPM_TOKEN }}
+        run: |
+          echo "@cses:registry=${PRIVATE_NPM_REGISTRY}" >> ~/.npmrc
+          if [ -n "${PRIVATE_NPM_TOKEN}" ]; then
+            REGISTRY_HOST="${PRIVATE_NPM_REGISTRY#http://}"
+            REGISTRY_HOST="${REGISTRY_HOST#https://}"
+            echo "//${REGISTRY_HOST}/:_authToken=${PRIVATE_NPM_TOKEN}" >> ~/.npmrc
+          fi
+
+      - name: Install Dependencies
+        run: pnpm install
+
+      - name: Build Editor & Run All 9 Boundary / Style / Zoneless / DTS Gates
+        run: pnpm build:editor
+
+      - name: Build Agent Package & Verify Skill Sync
+        run: pnpm build:agent
+
+      - name: Build Playground (Default & Zoneless)
+        run: pnpm build:playground && pnpm build:playground:zoneless
+
+      - name: Run Verification Script Unit Tests
+        run: pnpm test:verify-editor
+
+      - name: Run Unit Tests
+        run: pnpm test -- --watch=false

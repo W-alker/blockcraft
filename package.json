@@ -39,7 +39,9 @@
     "verify:editor:zoneless": "node ./scripts/verify-editor-fullchain.mjs --suite zoneless --zoneless",
     "verify:editor:collab": "node ./scripts/verify-editor-fullchain.mjs --suite collab --skip-build --skip-unit",
     "verify:editor:full": "node ./scripts/verify-editor-fullchain.mjs --suite full",
-    "verify:editor:list": "node ./scripts/verify-editor-fullchain.mjs --list"
+    "verify:editor:list": "node ./scripts/verify-editor-fullchain.mjs --list",
+    "check:oss": "node ./scripts/check-oss-readiness.mjs && node --test ./scripts/check-oss-readiness.test.mjs",
+    "check:oss:strict": "node ./scripts/check-oss-readiness.mjs --strict"
   },
   "dependencies": {
     "@angular/cdk": "^22.3.4",

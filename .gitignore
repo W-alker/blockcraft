@@ -5,6 +5,8 @@
 /tmp
 /out-tsc
 /bazel-out
+/apps/docs/docs/.vitepress/dist
+/apps/docs/docs/.vitepress/cache
 
 # Node
 node_modules/
@@ -61,3 +63,9 @@ pnpm-lock.yaml
 /.codegraph
 /.pnpm-store
 /.vitest
+
+# Impeccable ephemeral mocks, decision state and visual review captures
+/.impeccable/mocks/
+/.impeccable/review/
+/.impeccable/questions/
+/.impeccable/config.local.json
