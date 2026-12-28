@@ -850,4 +850,50 @@ describe('ClipboardManager – list paste structure preservation', () => {
       ['ordered', 'tail', 'a2', undefined],
     ]);
   });
+
+  it('空段落粘贴单段或多段固定行距快照时首段继承 lhf（且互斥清理 lh），非空段落粘贴不覆盖目标行距', async () => {
+    const hSingle = createListPasteHarness(
+      [{ id: 'empty-1', flavour: 'paragraph', text: '', props: { lh: 1.5 } }],
+      { targetBlockId: 'empty-1', startOffset: 0 },
+    );
+    cleanups.push(hSingle.cleanup);
+    await hSingle.pasteSnapshot([editableSnapshot('paragraph', '固定行距正文', { lhf: 28 })]);
+    expect(hSingle.describeBlocks().map(b => [b.text, b.props['lhf'], b.props['lh']])).toEqual([
+      ['固定行距正文', 28, undefined],
+    ]);
+
+    const hMulti = createListPasteHarness(
+      [{ id: 'empty-2', flavour: 'paragraph', text: '' }],
+      { targetBlockId: 'empty-2', startOffset: 0 },
+    );
+    cleanups.push(hMulti.cleanup);
+    await hMulti.pasteSnapshot([
+      editableSnapshot('paragraph', '第一段', { lhf: 28 }),
+      editableSnapshot('paragraph', '第二段', { lhf: 20 }),
+    ]);
+    expect(hMulti.describeBlocks().map(b => [b.text, b.props['lhf']])).toEqual([
+      ['第一段', 28],
+      ['第二段', 20],
+    ]);
+
+    const hNonEmpty = createListPasteHarness(
+      [{ id: 'body-1', flavour: 'paragraph', text: '已有正文', props: { lh: 1.5 } }],
+      { targetBlockId: 'body-1', startOffset: 2 },
+    );
+    cleanups.push(hNonEmpty.cleanup);
+    await hNonEmpty.pasteSnapshot([editableSnapshot('paragraph', '插入', { lhf: 28 })]);
+    expect(hNonEmpty.describeBlocks().map(b => [b.text, b.props['lhf'], b.props['lh']])).toEqual([
+      ['已有插入正文', undefined, 1.5],
+    ]);
+
+    const hReverse = createListPasteHarness(
+      [{ id: 'empty-3', flavour: 'paragraph', text: '', props: { lhf: 28 } }],
+      { targetBlockId: 'empty-3', startOffset: 0 },
+    );
+    cleanups.push(hReverse.cleanup);
+    await hReverse.pasteSnapshot([editableSnapshot('paragraph', '倍数行距正文', { lh: 1.5 })]);
+    expect(hReverse.describeBlocks().map(b => [b.text, b.props['lh'], b.props['lhf']])).toEqual([
+      ['倍数行距正文', 1.5, undefined],
+    ]);
+  });
 });

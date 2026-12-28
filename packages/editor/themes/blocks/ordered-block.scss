@@ -25,6 +25,7 @@
       border: none;
       background: none;
       font-size: 1em;
+      line-height: inherit;
 
       &:hover {
         background-color: var(--bc-select-background-color);
@@ -38,11 +39,10 @@
         width: 1.15em;
         height: 1.15em;
         // Align the enclosure with the first text line, including custom line spacing.
-        margin-top: calc((1lh - 1.15em) / 2);
+        margin-top: calc((var(--bc-block-lh-fixed, 1lh) - 1.15em) / 2);
         padding: 0;
         border: .0625em solid currentColor;
         border-radius: 50%;
-        line-height: inherit;
         print-color-adjust: exact;
         -webkit-print-color-adjust: exact;
 

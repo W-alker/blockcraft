@@ -6,8 +6,10 @@ import {
   DocEventRegister,
   EditableBlockComponent,
   EventListen,
+  IEditableBlockProps,
   IBlockSnapshot, STR_LINE_BREAK,
-  UIEventStateContext, UIEventState, EventSourceState, EventScopeSourceType
+  UIEventStateContext, UIEventState, EventSourceState, EventScopeSourceType,
+  resolveParagraphLineHeight,
 } from "../../block-std";
 import {
   compareSimpleValue,
@@ -191,8 +193,10 @@ export class CoreClipboardManager {
     return copyBlocks.call(this, rootSnapshot)
   }
 
-  private _wrapDeltaByRoot(deltas: DeltaInsert[]) {
-    const p = this.doc.schemas.createSnapshot('paragraph', [deltas])
+  private _wrapDeltaByRoot(deltas: DeltaInsert[], props?: Partial<IEditableBlockProps>) {
+    const p = props && Object.keys(props).length
+      ? this.doc.schemas.createSnapshot('paragraph', [deltas, props] as any)
+      : this.doc.schemas.createSnapshot('paragraph', [deltas])
     return this.doc.schemas.createSnapshot('root', [generateId(), [p]])
   }
 
@@ -428,6 +432,18 @@ export class CoreClipboardManager {
           ? revisions!.filterCopyDeltas(startId, deltas, s.offset, eOff)
           : sliceDelta(deltas, s.offset, eOff)
         const wholeBlock = s.offset === 0 && eOff === deltaStrLength(deltas)
+        let wholeBlockLineHeight: Partial<IEditableBlockProps> | undefined
+        if (wholeBlock && !this.doc.isPlainTextBlock?.(startId)) {
+          const sourceProps = this._hasModelBlock(startId)
+            ? this.doc.model.getProps(startId)
+            : this.doc.getBlockById(startId)?.props
+          const resolved = resolveParagraphLineHeight(sourceProps)
+          if (resolved.mode === 'fixed' && resolved.value !== null) {
+            wholeBlockLineHeight = {lhf: resolved.value}
+          } else if (resolved.mode === 'multiple' && resolved.value !== null) {
+            wholeBlockLineHeight = {lh: resolved.value}
+          }
+        }
         let plainText: string
         if (wholeBlock && !hasTextRevisions) {
           plainText = this._copyBlockText(startId)
@@ -439,7 +455,7 @@ export class CoreClipboardManager {
           plainText = deltaToString(sliceDeltas)
         }
         return {
-          snapshot: this._wrapDeltaByRoot(sliceDeltas),
+          snapshot: this._wrapDeltaByRoot(sliceDeltas, wholeBlockLineHeight),
           plainText,
         }
       }
@@ -1619,6 +1635,21 @@ export class CoreClipboardManager {
     return compareSimpleValue(firstSnapshot.props['heading'] as SimpleBasicType, editableBlock.props['heading']) <= 0
   }
 
+  private _mergedEmptyBlockLineHeightPatch(
+    editableBlock: EditableBlockComponent,
+    firstSnapshot: Extract<IBlockSnapshot, {nodeType: BlockNodeType.editable}>,
+  ): Partial<IEditableBlockProps> | null {
+    if (editableBlock.textLength !== 0 || editableBlock.plainTextOnly) return null
+    const resolved = resolveParagraphLineHeight(firstSnapshot.props)
+    if (resolved.mode === 'fixed' && resolved.value !== null) {
+      return editableBlock.props?.['lh'] != null ? {lhf: resolved.value, lh: null} : {lhf: resolved.value}
+    }
+    if (resolved.mode === 'multiple' && resolved.value !== null) {
+      return editableBlock.props?.['lhf'] != null ? {lh: resolved.value, lhf: null} : {lh: resolved.value}
+    }
+    return null
+  }
+
   private _executeSameBlockSnapshotPaste(
     editableBlock: EditableBlockComponent,
     fromIndex: number,
@@ -1628,6 +1659,9 @@ export class CoreClipboardManager {
     const textLength = editableBlock.textLength
     const firstSnapshot = snapshots[0]
     const canMergeFirst = this._canMergeFirstSnapshot(editableBlock, firstSnapshot, true)
+    const mergedLineHeightPatch = canMergeFirst
+      ? this._mergedEmptyBlockLineHeightPatch(editableBlock, firstSnapshot)
+      : null
 
     // 分支 ①：单块可合并内容 → 行内替换/插入，不拆块
     if (snapshots.length === 1 && canMergeFirst) {
@@ -1637,6 +1671,7 @@ export class CoreClipboardManager {
       this.doc.crud.transact(() => {
         editableBlock.deleteText(fromIndex, fromLength)
         editableBlock.applyDeltaOperations(ops)
+        if (mergedLineHeightPatch) editableBlock.updateProps(mergedLineHeightPatch as any)
       })
       return {kind: 'inline', insertLength}
     }
@@ -1685,6 +1720,7 @@ export class CoreClipboardManager {
         this.doc.revisions.runInGroup(() => {
           editableBlock.deleteText(fromIndex, fromLength)
           editableBlock.applyDeltaOperations(ops)
+          if (mergedLineHeightPatch) editableBlock.updateProps(mergedLineHeightPatch as any)
           this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
         })
         return
@@ -1698,6 +1734,7 @@ export class CoreClipboardManager {
         editableBlock.deleteText(fromIndex, fromLength)
       }
       editableBlock.applyDeltaOperations(ops)
+      if (mergedLineHeightPatch) editableBlock.updateProps(mergedLineHeightPatch as any)
       this.doc.crud.insertBlocksAfter(editableBlock, snapshots)
     })
 

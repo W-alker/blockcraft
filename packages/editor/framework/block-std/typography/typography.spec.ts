@@ -1,4 +1,4 @@
-import { createInlineTypographyPatch, compactObjectTextFontFamily, resolveObjectTextFontFamily, INLINE_FONT_SCALE_PRESETS, INLINE_LETTER_SPACING_PRESETS, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, normalizeParagraphHangingIndent, resolveParagraphSpecialIndent, projectParagraphSpecialIndent, supportsParagraphFirstLineIndent, normalizeTypographyLineHeight, paragraphPointsToPixels, resolveTypographyFontFamily, resolveEditableBlockFontScale, } from "./index";
+import { createInlineTypographyPatch, compactObjectTextFontFamily, resolveObjectTextFontFamily, INLINE_FONT_SCALE_PRESETS, INLINE_LETTER_SPACING_PRESETS, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeParagraphFirstLineIndent, normalizeParagraphFixedLineHeight, normalizeParagraphHangingIndent, resolveParagraphLineHeight, resolveParagraphSpecialIndent, projectParagraphSpecialIndent, supportsParagraphFirstLineIndent, normalizeTypographyLineHeight, paragraphPointsToPixels, resolveTypographyFontFamily, resolveEditableBlockFontScale, } from "./index";
 
 describe("compact typography contract", () => {
     it("resolves short font ids to trusted portable stacks", () => {
@@ -127,5 +127,17 @@ describe("compact typography contract", () => {
             "t:ls": null,
             "s:letterSpacing": null,
         });
+    });
+
+    it("normalizes and resolves mutually exclusive fixed and multiple paragraph line heights", () => {
+        expect(normalizeParagraphFixedLineHeight(28)).toBe(28);
+        expect(normalizeParagraphFixedLineHeight("24.5")).toBe(24.5);
+        expect(normalizeParagraphFixedLineHeight(0)).toBeNull();
+        expect(normalizeParagraphFixedLineHeight(241)).toBeNull();
+        expect(normalizeParagraphFixedLineHeight("28pt")).toBeNull();
+
+        expect(resolveParagraphLineHeight({ lhf: 28, lh: 1.5 })).toEqual({ mode: "fixed", value: 28 });
+        expect(resolveParagraphLineHeight({ lh: 1.75 })).toEqual({ mode: "multiple", value: 1.75 });
+        expect(resolveParagraphLineHeight({})).toEqual({ mode: "default", value: null });
     });
 });

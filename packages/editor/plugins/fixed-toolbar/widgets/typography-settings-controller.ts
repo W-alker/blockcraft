@@ -116,7 +116,11 @@ export class TypographySettingsController {
     });
   }
 
-  public openParagraphSettings(target: ParagraphSettingsTarget, savedSelection: ISelectionJSON): void {
+  public openParagraphSettings(
+    target: ParagraphSettingsTarget,
+    savedSelection: ISelectionJSON,
+    options?: { initialLineHeightMode?: "fixed" },
+  ): void {
     if (!this.modalService || this.readonly) return;
     const selectionToOpen = this.doc.selection.createSelection(savedSelection);
     if (!this.canSetParagraphSpacingForSelection(selectionToOpen)) return;
@@ -145,6 +149,7 @@ export class TypographySettingsController {
       allowTextSettings,
       allowFirstLineIndent,
       allowDecoration,
+      initialLineHeightMode: options?.initialLineHeightMode,
       decoration: allowDecoration ? normalizeParagraphDecoration(this.doc.model.getProps(formatIds[0])?.['decoration']) : null,
       target: resolvedTarget,
       align:
@@ -160,11 +165,13 @@ export class TypographySettingsController {
             this.doc.layoutMetrics.lineHeight /
               this.doc.layoutMetrics.baseFontSize,
           ) ?? 1.5,
+        fixedLineHeight:
+          Math.round(this.doc.layoutMetrics.lineHeight * 0.75 * 10) / 10 || 18,
         spaceAfter:
           normalizeParagraphSpacing(this.doc.layoutMetrics.segmentGap * 0.75) ??
           0,
       },
-      paragraph: { lh: null, ...common.paragraph, ...this.getCommonParagraphSpacing(selectionToOpen!) },
+      paragraph: { lh: null, lhf: null, ...common.paragraph, ...this.getCommonParagraphSpacing(selectionToOpen!) },
     };
 
     let ref!: CsModalRef<

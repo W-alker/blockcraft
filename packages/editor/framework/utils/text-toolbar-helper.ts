@@ -18,6 +18,7 @@ import {
   normalizeParagraphFontScale,
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
+  normalizeParagraphFixedLineHeight,
   normalizeParagraphHangingIndent,
   supportsParagraphFirstLineIndent,
   normalizeTypographyLineHeight,
@@ -47,6 +48,7 @@ export interface ITextCommonAttrs {
     hi?: number | null
     pfs: number | null | undefined
     lh: number | null | undefined
+    lhf?: number | null
     psb: number | null | undefined
     psa: number | null | undefined
   }
@@ -76,7 +78,7 @@ export class TextToolbarHelper {
       colors: {},
       props: {},
       typography: {ff: null, fs: null, ls: null},
-      paragraph: {pfs: null, lh: null, psb: null, psa: null, fli: null, hi: null},
+      paragraph: {pfs: null, lh: null, lhf: null, psb: null, psa: null, fli: null, hi: null},
       allEditable: false,
     }
   }
@@ -269,7 +271,10 @@ export class TextToolbarHelper {
   }
 
   private paragraphTypographyFromProps(props: Partial<IEditableBlockProps>) {
-    const lineHeight = props.lh
+    const lhf = this.normalizedParagraphValue(props.lhf, normalizeParagraphFixedLineHeight)
+    const lh = lhf !== null && lhf !== undefined
+      ? null
+      : this.normalizedParagraphValue(props.lh, normalizeTypographyLineHeight)
     const hi = this.normalizedParagraphValue(props.hi, normalizeParagraphHangingIndent, true)
     const fli = hi !== null && hi !== undefined
       ? null
@@ -278,9 +283,8 @@ export class TextToolbarHelper {
       fli,
       hi,
       pfs: this.normalizedParagraphValue(props.pfs, normalizeParagraphFontScale),
-      lh: lineHeight === null || lineHeight === undefined
-        ? null
-        : normalizeTypographyLineHeight(lineHeight) ?? undefined,
+      lh,
+      lhf,
       psb: this.normalizedParagraphValue(props.psb, normalizeParagraphSpacing, true),
       psa: this.normalizedParagraphValue(props.psa, normalizeParagraphSpacing),
     }
@@ -302,6 +306,7 @@ export class TextToolbarHelper {
     hi: number | null | undefined
     pfs: number | null | undefined
     lh: number | null | undefined
+    lhf: number | null | undefined
     psb: number | null | undefined
     psa: number | null | undefined
   }>) {
@@ -310,6 +315,7 @@ export class TextToolbarHelper {
       hi: this.commonValue(states.map(state => state.hi)),
       pfs: this.commonValue(states.map(state => state.pfs)),
       lh: this.commonValue(states.map(state => state.lh)),
+      lhf: this.commonValue(states.map(state => state.lhf)),
       psb: this.commonValue(states.map(state => state.psb)),
       psa: this.commonValue(states.map(state => state.psa)),
     }
@@ -598,6 +604,9 @@ export class TextToolbarHelper {
         if (blockProps.lh !== props.lh) {
           props.lh = undefined
         }
+        if (blockProps.lhf !== props.lhf) {
+          props.lhf = undefined
+        }
         for (const key of ['psb', 'psa'] as const) {
           if (blockProps[key] !== props[key]) props[key] = undefined
         }
@@ -803,19 +812,29 @@ export class TextToolbarHelper {
     if (!selection) return
     if (!this.isSelectionAlive(selection)) return
 
-    const hasFli = Object.prototype.hasOwnProperty.call(props, 'fli')
-    const hasHi = Object.prototype.hasOwnProperty.call(props, 'hi')
+    const hasLh = Object.prototype.hasOwnProperty.call(props, 'lh')
+    const hasLhf = Object.prototype.hasOwnProperty.call(props, 'lhf')
+    const normalizedLhf = hasLhf ? normalizeParagraphFixedLineHeight(props.lhf) : null
+    const normalizedLh = hasLh ? normalizeTypographyLineHeight(props.lh) : null
+    const lineHeightProps: Partial<IEditableBlockProps> = normalizedLhf !== null
+      ? {...props, lhf: normalizedLhf, lh: null}
+      : normalizedLh !== null
+        ? {...props, lh: normalizedLh, lhf: null}
+        : props
+
+    const hasFli = Object.prototype.hasOwnProperty.call(lineHeightProps, 'fli')
+    const hasHi = Object.prototype.hasOwnProperty.call(lineHeightProps, 'hi')
     const hasSpecialIndent = hasFli || hasHi
-    const normalizedHi = hasHi ? normalizeParagraphHangingIndent(props.hi) : null
-    const normalizedFli = hasFli ? normalizeParagraphFirstLineIndent(props.fli) : null
+    const normalizedHi = hasHi ? normalizeParagraphHangingIndent(lineHeightProps.hi) : null
+    const normalizedFli = hasFli ? normalizeParagraphFirstLineIndent(lineHeightProps.fli) : null
     const indentProps: Partial<IEditableBlockProps> = !hasSpecialIndent
-      ? props
+      ? lineHeightProps
       : normalizedHi !== null && normalizedHi > 0
-        ? {...props, hi: normalizedHi, fli: null}
+        ? {...lineHeightProps, hi: normalizedHi, fli: null}
         : normalizedFli !== null && normalizedFli > 0
-          ? {...props, fli: normalizedFli, hi: null}
-          : props
-    const {fli: _fli, hi: _hi, ...propsWithoutIndent} = props
+          ? {...lineHeightProps, fli: normalizedFli, hi: null}
+          : lineHeightProps
+    const {fli: _fli, hi: _hi, ...propsWithoutIndent} = lineHeightProps
     const hasOtherProps = Object.keys(propsWithoutIndent).length > 0
 
     this.doc.crud.transact(() => {
@@ -831,14 +850,24 @@ export class TextToolbarHelper {
         const supportsIndent = supportsParagraphFirstLineIndent(this.blockFlavour(id))
         if (!supportsIndent && !hasOtherProps) continue
         let nextProps: Partial<IEditableBlockProps> = supportsIndent ? indentProps : propsWithoutIndent
-        if (supportsIndent && nextProps !== props) {
+        if (nextProps !== props) {
           const currentProps = this.blockProps(id)
-          if (!hasFli && nextProps['fli'] === null && currentProps['fli'] == null) {
-            const {fli: _omitFli, ...clean} = nextProps
+          if (supportsIndent) {
+            if (!hasFli && nextProps['fli'] === null && currentProps['fli'] == null) {
+              const {fli: _omitFli, ...clean} = nextProps
+              nextProps = clean
+            }
+            if (!hasHi && nextProps['hi'] === null && currentProps['hi'] == null) {
+              const {hi: _omitHi, ...clean} = nextProps
+              nextProps = clean
+            }
+          }
+          if (!hasLh && nextProps['lh'] === null && currentProps['lh'] == null) {
+            const {lh: _omitLh, ...clean} = nextProps
             nextProps = clean
           }
-          if (!hasHi && nextProps['hi'] === null && currentProps['hi'] == null) {
-            const {hi: _omitHi, ...clean} = nextProps
+          if (!hasLhf && nextProps['lhf'] === null && currentProps['lhf'] == null) {
+            const {lhf: _omitLhf, ...clean} = nextProps
             nextProps = clean
           }
         }

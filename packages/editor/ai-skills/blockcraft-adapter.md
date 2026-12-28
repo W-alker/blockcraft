@@ -4,7 +4,7 @@
 >
 > Adapters handle HTML ↔ BlockSnapshot and Markdown ↔ BlockSnapshot conversion.
 >
-> Last updated: 2026-12-23
+> Last updated: 2026-12-28
 
 ## 独立二级子包入口：`@ccc/blockcraft/adapters` / `adapters/bundled` / `adapters/yne` / `adapters/docx`（`0.12.39-beta.22+`）
 
@@ -934,6 +934,11 @@ Markdown 导出为 `[网页嵌入](https://example.com/report.html "blockcraft:e
 Markdown 不保留展示尺寸，统一嵌入导入恢复 `wr: 100, ar: 16 / 9`。
 HTML 元数据同时支持 `wr/ar` 与旧 `width/height`，不为比例快照补入旧像素默认值。
 旧 Figma/掘金贡献保持原有 flavour 的导入导出，无需文档数据迁移。
+
+## 固定值行距的 HTML / DOCX 往返
+
+- **HTML 适配（`adapters/html-adapter/typography.ts`）**：固定值行距 `props.lhf` 导出为 `data-bc-lhf` 与 `line-height: <lhf>pt`（不与 `data-bc-lh` 同存）；导入优先读取 `data-bc-lhf`，无元数据且无 `data-bc-lh` 时识别外部显式带单位的 `line-height: <N>pt` 或 `<N>px`（按 `0.75` 换算为 `pt`）为 `props.lhf`，纯无单位数字继续解析为 `props.lh`。
+- **DOCX 导入（`@ccc/blockcraft/adapters/docx`）**：`<w:spacing w:lineRule="exact" w:line="...">` 直接按 `line / 20`（pt）无损映射为 `props.lhf`，并在样式继承 `mergeParagraphProps` 中与倍率 `lineHeight` 保持互斥。
 
 ## 首行缩进与悬挂缩进的 HTML / DOCX 往返
 

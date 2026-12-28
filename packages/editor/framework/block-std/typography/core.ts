@@ -353,6 +353,32 @@ export const normalizeDocumentFontSize = (value: unknown): number | null =>
 export const normalizeTypographyLineHeight = (value: unknown): number | null =>
   boundedNumber(value, 1, 3);
 
+/** Fixed paragraph line-height persisted in typographic points (pt). */
+export const normalizeParagraphFixedLineHeight = (value: unknown): number | null =>
+  boundedNumber(value, 1, 240);
+
+export type ParagraphLineHeightMode = 'default' | 'multiple' | 'fixed';
+
+export interface ParagraphLineHeight {
+  readonly mode: ParagraphLineHeightMode;
+  readonly value: number | null;
+}
+
+/** Canonical mutual-exclusion resolver for paragraph line-height (`lhf` vs `lh`). */
+export const resolveParagraphLineHeight = (
+  props: Readonly<Record<string, unknown>> | null | undefined,
+): ParagraphLineHeight => {
+  const fixed = normalizeParagraphFixedLineHeight(props?.['lhf']);
+  if (fixed !== null) {
+    return { mode: 'fixed', value: fixed };
+  }
+  const ratio = normalizeTypographyLineHeight(props?.['lh']);
+  if (ratio !== null) {
+    return { mode: 'multiple', value: ratio };
+  }
+  return { mode: 'default', value: null };
+};
+
 /** Paragraph dialog values are persisted in typographic points. */
 export const normalizeParagraphSpacing = (value: unknown): number | null =>
   boundedNumber(value, 0, 240);

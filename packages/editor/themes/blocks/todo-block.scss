@@ -23,12 +23,12 @@
       background: none;
       color: var(--bc-active-color);
       // WebKit 在祖先 zoom 下会重复缩放 line-height: 1lh，令按钮偏离首行。
-      // 用当前字号与段落行高计算首行盒，图标在盒内居中。
-      height: calc(1em * var(--bc-block-lh, var(--bc-lh)));
+      // 用当前字号与段落行高计算首行盒，图标在盒内居中；固定行距直接取长度值，避免 length×length。
+      height: var(--bc-block-lh-fixed, calc(1em * var(--bc-block-lh, var(--bc-lh))));
       line-height: inherit;
       font-size: 1em;
       min-width: 1em;
-      min-height: calc(1em * var(--bc-block-lh, var(--bc-lh)));
+      min-height: var(--bc-block-lh-fixed, calc(1em * var(--bc-block-lh, var(--bc-lh))));
 
       > i {
         line-height: 1;

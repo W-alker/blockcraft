@@ -19,6 +19,7 @@ interface IInlineTypographyState {
 interface IParagraphTypographyState {
   pfs: number | null | undefined;
   lh: number | null | undefined;
+  lhf?: number | null;
   psb: number | null | undefined;
   psa: number | null | undefined;
 }
@@ -71,6 +72,7 @@ export class ToolbarStateReader {
       state.activeParagraphTypography = {
         pfs: null,
         lh: null,
+        lhf: null,
         psb: null,
         psa: null,
       };
@@ -107,6 +109,7 @@ export class ToolbarStateReader {
       state.activeParagraphTypography = {
         pfs: null,
         lh: null,
+        lhf: null,
         psb: null,
         psa: null,
       };
@@ -133,8 +136,8 @@ export class ToolbarStateReader {
       ? { ...common.typography }
       : { ff: null, fs: null, ls: null };
     state.activeParagraphTypography = common.paragraph
-      ? { ...common.paragraph }
-      : { pfs: null, lh: null, psb: null, psa: null };
+      ? { lhf: null, ...common.paragraph }
+      : { pfs: null, lh: null, lhf: null, psb: null, psa: null };
     if (state.canSetParagraphSpacing) {
       const spacing = this.typographySettings.getCommonParagraphSpacing(selection);
       state.activeParagraphTypography.psb = spacing.psb;

@@ -42,6 +42,8 @@ export interface IEditableBlockProps extends IBlockProps {
   pfs?: number | null
   /** Compact unitless line-height ratio; omitted inherits the document root. */
   lh?: number | null
+  /** Fixed paragraph line-height in typographic points (pt); mutually exclusive with `lh`. */
+  lhf?: number | null
   /** Paragraph space before, in typographic points. */
   psb?: number | null
   /** Paragraph space after, in typographic points; omitted inherits the theme gap. */

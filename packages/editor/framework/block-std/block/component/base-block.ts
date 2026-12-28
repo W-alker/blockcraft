@@ -35,8 +35,8 @@ import {
   normalizeParagraphFontScale,
   editableBlockFontSizeCss,
   normalizeParagraphSpacing,
-  normalizeTypographyLineHeight,
   paragraphPointsToCss,
+  resolveParagraphLineHeight,
 } from "@ccc/blockcraft/framework/block-std/typography";
 
 export type BlockViewState = 'mounted' | 'retained' | 'destroyed'
@@ -66,6 +66,7 @@ export type BlockViewState = 'mounted' | 'retained' | 'destroyed'
     '[style.--bc-block-border-color]': 'blockBorderColor',
     '[attr.data-bc-block-border]': 'blockBorderAttribute',
     '[style.--bc-block-lh]': 'blockLineHeight',
+    '[style.--bc-block-lh-fixed]': 'blockFixedLineHeight',
     '[attr.data-bc-block-lh]': 'blockLineHeightAttribute',
     '[style.--bc-block-fs-scale]': 'blockFontScale',
     '[style.font-size]': 'blockFontSize',
@@ -291,14 +292,24 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
 
   get blockLineHeight(): string | null {
     if (this.nodeType !== BlockNodeType.editable) return null
-    const lineHeight = normalizeTypographyLineHeight(
-      this._native?.props?.['lh'],
+    const resolved = resolveParagraphLineHeight(
+      this._native?.props as Record<string, unknown> | undefined,
     )
-    return lineHeight === null ? null : `${lineHeight}`
+    return resolved.mode === 'multiple' && resolved.value !== null ? `${resolved.value}` : null
+  }
+
+  get blockFixedLineHeight(): string | null {
+    if (this.nodeType !== BlockNodeType.editable) return null
+    const resolved = resolveParagraphLineHeight(
+      this._native?.props as Record<string, unknown> | undefined,
+    )
+    return resolved.mode === 'fixed' && resolved.value !== null
+      ? paragraphPointsToCss(resolved.value)
+      : null
   }
 
   get blockLineHeightAttribute(): '' | null {
-    return this.blockLineHeight === null ? null : ''
+    return this.blockFixedLineHeight === null && this.blockLineHeight === null ? null : ''
   }
 
   get blockFontScale(): string | null {

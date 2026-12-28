@@ -32,6 +32,8 @@ export {
   normalizeInlineLetterSpacing,
   normalizeDocumentFontSize,
   normalizeTypographyLineHeight,
+  normalizeParagraphFixedLineHeight,
+  resolveParagraphLineHeight,
   normalizeParagraphSpacing,
   normalizeParagraphFirstLineIndent,
   normalizeParagraphHangingIndent,
@@ -56,5 +58,7 @@ export type {
   TypographyFontFamilyOption,
   ParagraphSpecialIndentMode,
   ParagraphSpecialIndent,
+  ParagraphLineHeightMode,
+  ParagraphLineHeight,
   NextParagraphStyle,
 } from '@ccc/blockcraft/framework/block-std/typography';

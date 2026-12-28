@@ -785,6 +785,23 @@ describe('estimateModelBlockHeight', () => {
         hidden = false;
         expect(estimateModelBlockHeightDetails(doc, 'paragraph').height).toBeGreaterThan(0);
     });
+
+    it('uses exact fixed line-height pixels without scaling by heading size', () => {
+        const doc: any = createDoc({
+            fixedHeading: {
+                flavour: 'paragraph',
+                nodeType: BlockNodeType.editable,
+                props: { heading: 1, lhf: 30 },
+                children: [],
+                deltas: [{ insert: '短标题' }],
+            },
+        });
+        doc.objectSizing.resolve.mockReturnValue(null);
+        // 30pt = 40px (no next sibling -> 0 outer spacing; NOT 40px * 2 = 80px)
+        const details = estimateModelBlockHeightDetails(doc, 'fixedHeading');
+        expect(details.modelDriven).toBe(true);
+        expect(details.height).toBeCloseTo(40, 2);
+    });
 });
 
 function block(flavour: string, nodeType: BlockNodeType, props: Record<string, unknown> = {}, children: string[] = []) {

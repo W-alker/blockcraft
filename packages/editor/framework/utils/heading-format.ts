@@ -22,7 +22,7 @@ export function headingPropsPatch(
   props: Partial<IEditableBlockProps>, heading: number | null,
 ): Partial<IBlockProps> {
   if (heading === null) return {heading: null};
-  const patch: Partial<IEditableBlockProps> = {heading, fs: null, pfs: null, lh: null};
+  const patch: Partial<IEditableBlockProps> = {heading, fs: null, pfs: null, lh: null, lhf: null};
   if (props.textDefaults && Object.keys(HEADING_SIZE_RESET).some(key => key in props.textDefaults!)) {
     const defaults = withoutHeadingSize(props.textDefaults);
     patch.textDefaults = Object.keys(defaults).length ? defaults : null;

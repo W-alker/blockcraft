@@ -443,4 +443,89 @@ describe("typography settings dialogs", () => {
         expect(component.buildResult()).toEqual({ patch: { lh: null } });
     });
 
+    it('支持固定值行距设置、预览、单位切换及与倍数行距互斥清理', async () => {
+        await TestBed.configureTestingModule({
+            imports: [ParagraphSettingsDialogComponent],
+            providers: [{ provide: CS_MODAL_DATA, useValue: {
+                        target: 'line-height', align: 'left',
+                        defaults: { lineHeight: 1.5, fixedLineHeight: 18, spaceAfter: 7.5 },
+                        paragraph: { lh: 2, lhf: null, psb: null, psa: null },
+                    } }],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+        fixture.detectChanges();
+        const component = fixture.componentInstance as any;
+        expect(component.lineHeightMode()).toBe('double');
+        expect(component.buildResult()).toEqual({ patch: {} });
+
+        component.setLineHeightMode('fixed');
+        fixture.detectChanges();
+        expect(component.lineHeightMode()).toBe('fixed');
+        // 2x of 16px = 32px = 24pt
+        expect(component.lineHeightAmount).toBe(24);
+        expect(fixture.nativeElement.querySelector('[data-setting-field="line-height-amount"]').textContent).toContain('pt');
+        expect(fixture.nativeElement.querySelector('.bc-focus-paragraph').style.lineHeight).toBe('24pt');
+        expect(component.buildResult()).toEqual({ patch: { lhf: 24, lh: null } });
+
+        component.setLineHeightAmount(28);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('.bc-focus-paragraph').style.lineHeight).toBe('28pt');
+        expect(component.buildResult()).toEqual({ patch: { lhf: 28, lh: null } });
+
+        // Values below the dialog 6pt floor are rejected
+        component.setLineHeightAmount(4);
+        expect(component.lineHeightAmount).toBe(28);
+        expect(component.buildResult()).toEqual({ patch: { lhf: 28, lh: null } });
+
+        // Clearing the input and blurring restores the displayed value to match preview and submit
+        const amountInput = fixture.nativeElement.querySelector('[data-setting-field="line-height-amount"] input') as HTMLInputElement;
+        amountInput.value = '';
+        amountInput.dispatchEvent(new Event('input'));
+        amountInput.dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+        expect(amountInput.value).toBe('28');
+        expect(component.buildResult()).toEqual({ patch: { lhf: 28, lh: null } });
+    });
+
+    it('回显已有固定值行距并在切回倍数或默认时清理 lhf', async () => {
+        await TestBed.configureTestingModule({
+            imports: [ParagraphSettingsDialogComponent],
+            providers: [{ provide: CS_MODAL_DATA, useValue: {
+                        target: 'line-height-amount', align: 'left',
+                        defaults: { lineHeight: 1.5, fixedLineHeight: 18, spaceAfter: 7.5 },
+                        paragraph: { lh: null, lhf: 28, psb: null, psa: null },
+                    } }],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+        fixture.detectChanges();
+        const component = fixture.componentInstance as any;
+        expect(component.lineHeightMode()).toBe('fixed');
+        expect(component.lineHeightAmount).toBe(28);
+        expect(component.buildResult()).toEqual({ patch: {} });
+
+        component.setLineHeightMode('one-half');
+        expect(component.buildResult()).toEqual({ patch: { lh: 1.5, lhf: null } });
+
+        component.setLineHeightMode('default');
+        expect(component.buildResult()).toEqual({ patch: { lh: null, lhf: null } });
+    });
+
+    it('从工具栏固定值入口打开时自动切换为固定值并标记变更', async () => {
+        await TestBed.configureTestingModule({
+            imports: [ParagraphSettingsDialogComponent],
+            providers: [{ provide: CS_MODAL_DATA, useValue: {
+                        target: 'line-height-amount', align: 'left',
+                        initialLineHeightMode: 'fixed',
+                        defaults: { lineHeight: 1.5, fixedLineHeight: 18, spaceAfter: 7.5 },
+                        paragraph: { lh: null, lhf: null, psb: null, psa: null },
+                    } }],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ParagraphSettingsDialogComponent);
+        fixture.detectChanges();
+        const component = fixture.componentInstance as any;
+        expect(component.lineHeightMode()).toBe('fixed');
+        expect(component.lineHeightAmount).toBe(18);
+        expect(component.buildResult()).toEqual({ patch: { lhf: 18 } });
+    });
+
 });

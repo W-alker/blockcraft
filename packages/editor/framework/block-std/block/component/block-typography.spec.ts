@@ -44,6 +44,51 @@ import { BlockNodeType } from '../../types';
         <div class="edit-container">todo item</div>
       </div>
       <p
+        data-block-id="fixed-heading-typography"
+        data-node-type="editable"
+        data-heading="1"
+        data-bc-block-lh
+        class="paragraph-block edit-container"
+        style="--bc-block-lh-fixed: 28pt">
+        fixed heading
+      </p>
+      <div
+        data-block-id="fixed-bullet-typography"
+        data-node-type="editable"
+        data-bc-block-lh
+        class="bullet-block"
+        style="--bc-block-lh-fixed: 28pt; --bc-block-fs-scale: 1.5; font-size: 150%">
+        <span class="bullet-block-prefix"><span class="point"></span></span>
+        <div class="edit-container">fixed bullet</div>
+      </div>
+      <div
+        data-block-id="fixed-todo-typography"
+        data-node-type="editable"
+        data-bc-block-lh
+        class="todo-block"
+        style="--bc-block-lh-fixed: 28pt; --bc-block-fs-scale: .75; font-size: 75%">
+        <button class="todo-block-button"><i>✓</i></button>
+        <div class="edit-container">fixed todo</div>
+      </div>
+      <div
+        data-block-id="fixed-ordered-typography"
+        data-node-type="editable"
+        data-bc-block-lh
+        class="ordered-block"
+        style="--bc-block-lh-fixed: 28pt">
+        <button class="ordered-block-prefix">1.</button>
+        <div class="edit-container">fixed ordered</div>
+      </div>
+      <div
+        data-block-id="fixed-ordered-circle-typography"
+        data-node-type="editable"
+        data-bc-block-lh
+        class="ordered-block"
+        style="--bc-block-lh-fixed: 28pt">
+        <button class="ordered-block-prefix" data-bc-marker-enclosure="circle"><span class="ordered-block-prefix__text">1</span></button>
+        <div class="edit-container">fixed ordered circle</div>
+      </div>
+      <p
         data-block-id="paragraph-spacing"
         data-node-type="editable"
         class="paragraph-block edit-container"
@@ -239,7 +284,43 @@ describe('BaseBlockComponent typography projection', () => {
         expect(Number.parseFloat(getComputedStyle(object).paddingBlockStart)).toBeCloseTo(8, 3);
         expect(Number.parseFloat(getComputedStyle(object).marginBottom)).toBeCloseTo(24, 3);
 
+        // 28pt === 28 * 4 / 3 === 37.333px
+        const expectedFixedPx = 28 * 4 / 3;
+        const fixedHeading = host.querySelector<HTMLElement>('[data-block-id="fixed-heading-typography"]')!;
+        const fixedBullet = host.querySelector<HTMLElement>('[data-block-id="fixed-bullet-typography"]')!;
+        const fixedBulletPrefix = fixedBullet.querySelector<HTMLElement>('.bullet-block-prefix')!;
+        const fixedTodo = host.querySelector<HTMLElement>('[data-block-id="fixed-todo-typography"]')!;
+        const fixedTodoButton = fixedTodo.querySelector<HTMLElement>('.todo-block-button')!;
+        expect(Number.parseFloat(getComputedStyle(fixedHeading).lineHeight)).toBeCloseTo(expectedFixedPx, 1);
+        expect(Number.parseFloat(getComputedStyle(fixedBullet).lineHeight)).toBeCloseTo(expectedFixedPx, 1);
+        expect(Number.parseFloat(getComputedStyle(fixedBulletPrefix).height)).toBeCloseTo(expectedFixedPx, 1);
+        expect(Number.parseFloat(getComputedStyle(fixedTodo).lineHeight)).toBeCloseTo(expectedFixedPx, 1);
+        expect(Number.parseFloat(getComputedStyle(fixedTodoButton).height)).toBeCloseTo(expectedFixedPx, 1);
+
+        const fixedOrdered = host.querySelector<HTMLElement>('[data-block-id="fixed-ordered-typography"]')!;
+        const fixedOrderedPrefix = fixedOrdered.querySelector<HTMLElement>('.ordered-block-prefix')!;
+        expect(Number.parseFloat(getComputedStyle(fixedOrdered).lineHeight)).toBeCloseTo(expectedFixedPx, 1);
+        expect(Number.parseFloat(getComputedStyle(fixedOrderedPrefix).lineHeight)).toBeCloseTo(expectedFixedPx, 1);
+
+        const fixedOrderedCircle = host.querySelector<HTMLElement>('[data-block-id="fixed-ordered-circle-typography"]')!;
+        const fixedOrderedCirclePrefix = fixedOrderedCircle.querySelector<HTMLElement>('.ordered-block-prefix')!;
+        expect(Number.parseFloat(getComputedStyle(fixedOrderedCircle).lineHeight)).toBeCloseTo(expectedFixedPx, 1);
+        // margin-top = (28pt - 1.15em) / 2 = (37.333 - 18.4) / 2 ≈ 9.467px
+        expect(Number.parseFloat(getComputedStyle(fixedOrderedCirclePrefix).marginTop))
+            .toBeCloseTo((expectedFixedPx - 16 * 1.15) / 2, 1);
+
         fixture.destroy();
+    });
+
+    it('projects fixed line height via --bc-block-lh-fixed without polluting unitless --bc-block-lh', () => {
+        const block = createBlock({ lhf: 28, lh: 2 });
+        expect(block.blockFixedLineHeight).toBe('28pt');
+        expect(block.blockLineHeight).toBeNull();
+        expect(block.blockLineHeightAttribute).toBe('');
+
+        const nonEditable = createBlock({ lhf: 28 }, BlockNodeType.block);
+        expect(nonEditable.blockFixedLineHeight).toBeNull();
+        expect(nonEditable.blockLineHeightAttribute).toBeNull();
     });
 });
 

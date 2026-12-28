@@ -2,7 +2,7 @@ import {readInlineTextFill} from '@ccc/blockcraft/framework/block-std/primitives
 import {normalizeObjectPaint, objectPaintCssBackground, objectPaintTextColor} from '@ccc/blockcraft/framework/block-std/block/object-format';
 import type {Element, Properties} from 'hast'
 import {INLINE_TYPOGRAPHY_ATTRS, IBlockProps, IEditableBlockProps, IInlineNodeAttrs} from '@ccc/blockcraft/framework/model';
-import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight, paragraphPointsToCss, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';
+import {normalizeInlineFontWeight, normalizeFontSizePixels, inlineFontSizeCss, paragraphAlignmentStyles, isTypographyFontFamilyId, matchTypographyFontFamily, normalizeDocumentFontSize, normalizeInlineFontScale, normalizeInlineLetterSpacing, normalizeParagraphFixedLineHeight, normalizeParagraphFontScale, normalizeParagraphSpacing, normalizeTypographyLineHeight, paragraphPointsToCss, resolveParagraphLineHeight, resolveTypographyFontFamily} from '@ccc/blockcraft/framework/block-std/typography';
 import {
   normalizeParagraphFirstLineIndent,
   normalizeParagraphHangingIndent,
@@ -65,17 +65,25 @@ const pixels = (value: unknown, normalize = normalizeDocumentFontSize): number |
   return match ? normalize(Number(match[1])) : null
 }
 
+const explicitLengthPoints = (
+  value: unknown,
+  normalize: (value: unknown) => number | null,
+): number | null => {
+  if (typeof value !== 'string') return null
+  const source = value.trim()
+  const pointMatch = /^([+]?(?:\d+(?:\.\d+)?|\.\d+))pt$/i.exec(source)
+  if (pointMatch) return normalize(Number(pointMatch[1]))
+  const pixelMatch = /^([+]?(?:\d+(?:\.\d+)?|\.\d+))px$/i.exec(source)
+  return pixelMatch ? normalize(Number(pixelMatch[1]) * 0.75) : null
+}
+
 const points = (
   value: unknown,
   normalize: (value: unknown) => number | null,
 ): number | null => {
   if (typeof value === 'number') return normalize(value)
   if (typeof value !== 'string') return null
-  const source = value.trim()
-  const pointMatch = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))pt$/i.exec(source)
-  if (pointMatch) return normalize(Number(pointMatch[1]))
-  const pixelMatch = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))px$/i.exec(source)
-  return pixelMatch ? normalize(Number(pixelMatch[1]) * 0.75) : normalize(source)
+  return explicitLengthPoints(value, normalize) ?? normalize(value.trim())
 }
 
 const relativeFontScale = (value: unknown): number | null => {
@@ -321,7 +329,7 @@ export const editableTypographyToHtmlProperties = (
 ): Properties => {
   const px = normalizeFontSizePixels(props['fs'])
   const pfs = normalizeParagraphFontScale(props['pfs'])
-  const lh = normalizeTypographyLineHeight(props['lh'])
+  const lineHeight = resolveParagraphLineHeight(props)
   const psb = normalizeParagraphSpacing(props['psb'])
   const psa = normalizeParagraphSpacing(props['psa'])
   const specialIndent = resolveParagraphSpecialIndent(props)
@@ -354,9 +362,12 @@ export const editableTypographyToHtmlProperties = (
     properties['dataBcPfs'] = pfs
     if (px === null) declarations.push(`font-size: ${pfs * 100}%`)
   }
-  if (lh !== null) {
-    properties['dataBcLh'] = lh
-    declarations.push(`line-height: ${lh}`)
+  if (lineHeight.mode === 'fixed' && lineHeight.value !== null) {
+    properties['dataBcLhf'] = lineHeight.value
+    declarations.push(`line-height: ${paragraphPointsToCss(lineHeight.value)}`)
+  } else if (lineHeight.mode === 'multiple' && lineHeight.value !== null) {
+    properties['dataBcLh'] = lineHeight.value
+    declarations.push(`line-height: ${lineHeight.value}`)
   }
   if (psb !== null) {
     properties['dataBcSb'] = psb
@@ -397,9 +408,20 @@ export const editableTypographyFromHtml = (
   ) ?? relativeFontScale(style.get('font-size'))
   const px = normalizeFontSizePixels(propertyValue(element.properties, 'dataBcPx'))
     ?? pixels(style.get('font-size'), normalizeFontSizePixels)
-  const lh = normalizeTypographyLineHeight(
+  const dataLhf = normalizeParagraphFixedLineHeight(
+    propertyValue(element.properties, 'dataBcLhf'),
+  )
+  const dataLh = normalizeTypographyLineHeight(
     propertyValue(element.properties, 'dataBcLh'),
-  ) ?? unitless(style.get('line-height'), normalizeTypographyLineHeight)
+  )
+  const lhf = dataLhf !== null
+    ? dataLhf
+    : dataLh !== null
+      ? null
+      : explicitLengthPoints(style.get('line-height'), normalizeParagraphFixedLineHeight)
+  const lh = lhf !== null
+    ? null
+    : dataLh ?? unitless(style.get('line-height'), normalizeTypographyLineHeight)
   const psb = points(
     propertyValue(element.properties, 'dataBcSb') ?? style.get('margin-top'),
     normalizeParagraphSpacing,
@@ -420,6 +442,7 @@ export const editableTypographyFromHtml = (
     ...(textAlign ? {textAlign} : {}),
     ...(px === null ? {} : {fs: px}),
     ...(pfs === null ? {} : {pfs}),
+    ...(lhf === null ? {} : {lhf}),
     ...(lh === null ? {} : {lh}),
     ...(psb === null ? {} : {psb}),
     ...(psa === null ? {} : {psa}),

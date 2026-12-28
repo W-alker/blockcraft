@@ -203,7 +203,7 @@
 
     &[data-node-type="editable"] {
       border-radius: 4px;
-      line-height: var(--bc-block-lh, var(--bc-lh));
+      line-height: var(--bc-block-lh-fixed, var(--bc-block-lh, var(--bc-lh)));
       // A container's first editable block has no previous sibling on which
       // to realize its paragraph-before spacing. Keep it in this host's
       // border-box for stable pagination, while allowing a block theme to

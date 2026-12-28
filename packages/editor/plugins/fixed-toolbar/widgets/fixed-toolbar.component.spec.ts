@@ -1611,6 +1611,32 @@ describe("FixedTextToolbarComponent typography ownership", () => {
         expect(updateBlockProps).toHaveBeenCalledTimes(1);
         expect(updateBlockProps).toHaveBeenCalledWith({ lh: 1.5 });
     });
+
+    it("formats fixed line-height label, clears lhf on default, and opens fixed dialog shortcut", () => {
+        const component = createComponent();
+        (component as any).activeParagraphTypography = { pfs: null, lh: null, lhf: 28, psb: null, psa: null };
+        expect((component as any).activeLineHeightLabel).toBe("28pt");
+
+        (component as any).activeParagraphTypography = { pfs: null, lh: undefined, lhf: undefined, psb: null, psa: null };
+        expect((component as any).activeLineHeightLabel).toBe("混合");
+
+        const updateBlockProps = vi.fn().mockName("updateBlockProps");
+        component.utils = { updateBlockProps } as any;
+        vi.spyOn(component as any, "runWithSelection").mockImplementation(((run: () => void) => run()) as any);
+        const close = vi.fn().mockName("close");
+        (component as any).onLineHeightItemClicked({ name: "line-height", value: null }, { close });
+        expect(updateBlockProps).toHaveBeenCalledWith({ lh: null, lhf: null });
+
+        const openParagraphSettings = vi.spyOn(component as any, "openParagraphSettings").mockReturnValue(undefined);
+        (component as any).onLineHeightItemClicked({ name: "fixed-line-height", value: "line-height-amount" }, { close });
+        expect(openParagraphSettings).toHaveBeenCalledWith("line-height-amount", { initialLineHeightMode: "fixed" });
+
+        const formatText = vi.fn();
+        component.utils = { formatText, updateBlockProps } as any;
+        updateBlockProps.mockClear();
+        (component as any).clearFormat();
+        expect(updateBlockProps).toHaveBeenCalledWith(expect.objectContaining({ lh: null, lhf: null }));
+    });
 });
 
 describe("FixedTextToolbarComponent extension actions", () => {

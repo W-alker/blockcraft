@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-25
+> Last updated: 2026-12-28
 
 ## 内置双色 SVG 图标主题适配（0.13.0-beta.1）
 
@@ -332,7 +332,8 @@ Read `themes/base.scss` and `themes/variables.scss` for the current variable lis
 --bc-fs                         // document base font size; root `fs` may override
 --bc-lh                         // document unitless line-height; root `lh` may override
 --bc-block-fs-scale             // editable paragraph `pfs` ratio
---bc-block-lh                   // editable block line-height override
+--bc-block-lh                   // editable block unitless line-height override
+--bc-block-lh-fixed             // editable block fixed line-height override in pt (mutually exclusive with `--bc-block-lh`)
 
 // Spacing
 --bc-segments-gap               // default inter-block gap in CSS px
@@ -506,8 +507,11 @@ host: {
 
 Root `ff/fs/lh` are persisted document defaults. `ff` resolves a short catalog
 ID to a portable platform font stack; `fs` projects `--bc-fs`; `lh` projects
-`--bc-lh`. Editable `lh` projects `--bc-block-lh` and takes precedence only for
-that paragraph. Snapshot Viewer follows the same precedence.
+`--bc-lh`. Editable `lh` projects unitless `--bc-block-lh`, while editable `lhf`
+(fixed line-height in `pt`, mutually exclusive with `lh`) projects
+`--bc-block-lh-fixed` and takes precedence for that paragraph without breaking
+unitless `calc(1em * var(--bc-block-lh, var(--bc-lh)))` list prefix alignment.
+Snapshot Viewer follows the same precedence.
 
 Editable `pfs` projects `--bc-block-fs-scale` and an effective relative
 `font-size` on the editable host. `resolveEditableBlockFontScale()` combines

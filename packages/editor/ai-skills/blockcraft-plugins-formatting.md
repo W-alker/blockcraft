@@ -2,7 +2,11 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-12-23
+> Last updated: 2026-12-28
+
+## 段落固定值行距（未发布）
+
+“段落设置 → 间距 → 行距”新增“固定值”（`fixed`）模式，右侧“设置值”输入框自动切换为 `pt` 单位（范围 `6 ~ 240 pt`，步进 `1`，精度 `1`，首次切入按当前有效行高换算预填），右侧迷你预览实时反映固定行高；固定工具栏行距下拉按钮回显 `<n>pt`，并新增「固定值…」快捷入口直达弹窗并聚焦输入框。`ITextCommonAttrs.paragraph`、`ParagraphSettingsDialogData.paragraph`、`ParagraphSettingsDialogResult.patch` 与格式刷 `FormatBrushController` 均新增可选 `lhf?: number | null`，`TextToolbarHelper.updateBlockProps()` 在写入 `lhf` 与 `lh` 时自动互斥清理对端字段；清除格式、套用标题与空标题回车同步重置 `lhf`。
 
 ## 段落悬挂缩进（未发布）
 
