@@ -61,6 +61,7 @@ pnpm-lock.yaml
 # Superpowers brainstorm mockups
 .superpowers/
 /.codegraph
+graphify-out/
 /.pnpm-store
 /.vitest
 
