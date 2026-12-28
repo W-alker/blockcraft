@@ -5,7 +5,7 @@
 > For configuring existing built-in plugins, see `blockcraft-plugins-ref.md`.
 > For event system internals, see L2: `blockcraft-event.md`.
 >
-> Last updated: 2026-12-17
+> Last updated: 2026-12-28
 
 ## 可选无 UI 对象选择插件（未发布）
 
@@ -23,6 +23,12 @@ Tab 事件归插件，构造参数 `tab: false` 可关闭，函数形式可替�
 菜单仅在文档内容区域接管右键，原生输入控件、按钮、链接保持原有行为。
 菜单使用 CDK Overlay，关闭/销毁清理监听；不更改通用 Selection/Input 事件默认行为。
 详细能力及 ClipboardManager 命令入口见 `blockcraft-plugins-util.md`。
+
+## 背景图形标签跳转插件（独立二级子包）
+
+`BgTagNavigationPlugin`（运行时名 `bg-tag-navigation`）以独立按需二级入口 **`@ccc/blockcraft/plugins/bg-tag-navigation`** 发布，不从主入口 `@ccc/blockcraft` 转导出，也不在 `createBundledEditorCapabilities()` 中默认装配（对不使用的宿主保持主包零增量）。
+宿主按需引入 `import { BgTagNavigationPlugin } from '@ccc/blockcraft/plugins/bg-tag-navigation'` 并追加到 `DocConfig.plugins`。
+插件采用无头核心 + 可替换展示层（`options.presenter`）设计：默认使用 `createDefaultBgTagNavigationPresenter` 挂载单个常驻 CDK Connected Overlay，宿主可传入自定义 Presenter 工厂替换浮层外观，或传 `presenter: false` 纯无头接入侧边栏/底栏并通过 `state$` / `tagClick$` 与命令 API 驱动。根宿主投影 `data-bc-bg-tag-nav="true"`，编辑态和只读态均可用。详见 `blockcraft-plugins-inline.md`。
 
 ## 插件声明交互配置（未发布）
 

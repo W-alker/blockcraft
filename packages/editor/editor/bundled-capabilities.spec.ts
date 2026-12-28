@@ -77,6 +77,7 @@ describe('bundled editor capabilities', () => {
         expect(pluginNames).not.toContain('weather-toolbar');
         expect(pluginNames).toContain('sticker-toolbar');
         expect(pluginNames).toContain('revision-review');
+        expect(pluginNames).not.toContain('bg-tag-navigation');
         expect(pluginNames).not.toContain('word-art-toolbar');
         expect(pluginNames).not.toContain('text-box-toolbar');
         expect(pluginNames).not.toContain('object-group-toolbar');

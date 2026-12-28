@@ -30,6 +30,11 @@ export const routes: Routes = [
       import('./overlay-zoom-test/overlay-zoom-test.component').then(m => m.OverlayZoomTestComponent),
   },
   {
+    path: 'tests/bg-tag-navigation',
+    loadComponent: () =>
+      import('./bg-tag-navigation-test/bg-tag-navigation-test.component').then(m => m.BgTagNavigationTestComponent),
+  },
+  {
     path: 'template',
     loadComponent: () =>
       import('./template-deco/template-page.component').then(m => m.TemplatePageComponent),

@@ -4,7 +4,7 @@
 >
 > For creating new plugins, see `blockcraft-plugin.md`.
 >
-> Last updated: 2026-11-17
+> Last updated: 2026-12-28
 
 This index covers the built-in plugins. Pick the category file that matches your task — don't read all files at once.
 
@@ -15,7 +15,7 @@ This index covers the built-in plugins. Pick the category file that matches your
 | Text Formatting | `blockcraft-plugins-formatting.md` | FloatTextToolbarPlugin, TextMarkerPlugin, FixedTextToolbarComponent |
 | Block Management | `blockcraft-plugins-block.md` | BlockControllerPlugin, BlockGapCreatorPlugin, BlockTransformerPlugin, OrderedBlockPlugin, ObjectDragPlugin, ObjectSelectionPlugin |
 | Block Toolbars | `blockcraft-plugins-toolbar.md` | AttachmentExtensionPlugin, ImgToolbarPlugin, ObjectFormatToolbarPlugin, BookmarkBlockExtensionPlugin, CalloutToolbarPlugin, MaterialToolbarPlugin, WeatherToolbarPlugin, DividerExtensionPlugin, EmbedFrameExtensionPlugin, FormulaBlockExtensionPlugin |
-| Inline & Keyboard | `blockcraft-plugins-inline.md` | InlineLinkExtension, MentionPlugin, DateInlineExtensionPlugin, WeatherInlineExtensionPlugin, PersonInlineExtensionPlugin, CodeInlineEditorBinding, TableBlockBinding |
+| Inline & Keyboard | `blockcraft-plugins-inline.md` | InlineLinkExtension, BgTagNavigationPlugin, MentionPlugin, DateInlineExtensionPlugin, WeatherInlineExtensionPlugin, PersonInlineExtensionPlugin, CodeInlineEditorBinding, TableBlockBinding |
 | Utilities | `blockcraft-plugins-util.md` | ContextMenuPlugin, PlaceholderPlugin, FindReplacePlugin, PasteFormatSelectorPlugin, DemoPresentationPlugin, RevisionReviewPlugin, TranslatePlugin, PaginationPlugin |
 
 ## Quick Lookup
@@ -42,6 +42,7 @@ This index covers the built-in plugins. Pick the category file that matches your
 | `EmbedFrameExtensionPlugin` | `toolbar` | none (zero-config) |
 | `FormulaBlockExtensionPlugin` | `toolbar` | none (zero-config) |
 | `InlineLinkExtension` | `inline` | `openLink` callback |
+| `BgTagNavigationPlugin` | `inline` | optional; subpackage `@ccc/blockcraft/plugins/bg-tag-navigation` (opt-in, not bundled); `defaultScope`, `highlightDurationMs`, `presenter`, `syncSelection`, `autoDismiss`, `onTagClick` |
 | `MentionPlugin` | `inline` | `panel` (required), `trigger`, `onMentionClick` |
 | `DateInlineExtensionPlugin` | `inline` | none (zero-config) |
 | `WeatherInlineExtensionPlugin` | `inline` | none; 行内天气格式 |

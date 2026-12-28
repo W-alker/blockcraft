@@ -2,7 +2,7 @@
 
 > **Level 1: Plugin Reference** — Read `blockcraft-plugins-ref.md` for the full index.
 >
-> Last updated: 2026-12-22
+> Last updated: 2026-12-28
 
 ## Inline Extensions
 
@@ -67,6 +67,86 @@ new InlineLinkExtension((link) => {
     window.open(link, '_blank');
   }
 })
+```
+
+---
+
+### BgTagNavigationPlugin
+
+> `plugins/bg-tag-navigation/` — Secondary entrypoint **`@ccc/blockcraft/plugins/bg-tag-navigation`** (opt-in, not bundled in root). Headless-first navigation plugin for background-graphic inline tags (`a:bg`) with a pluggable presentation layer.
+
+运行时 ID 为 `bg-tag-navigation`，作为独立二级子包 `@ccc/blockcraft/plugins/bg-tag-navigation` 按需导入（不在 `createBundledEditorCapabilities()` 默认装配中，不增加 `@ccc/blockcraft` 主包体积）。
+核心层仅负责标签点击识别、按块增量模型索引、虚拟滚动块揭示与租约、同步瞬时居中滚动、编辑态折叠光标同步、临时脉冲高亮环以及响应式状态流 `state$` / `tagClick$`；展示层通过 `options.presenter` 完全可替换：
+
+- **默认内置悬浮条**（省略 `presenter`）：由 `createDefaultBgTagNavigationPresenter` 挂载单个常驻 CDK Connected Overlay（`BgTagNavigationToolbarComponent`，`allowReadonly: true`），展示 `同名 / 全部` 切换、`当前 / 总数` 与首尾循环 `上一个 / 下一个`。
+- **宿主替换自定义浮层/面板**（`presenter: BgTagNavigationPresenterFactory`）：宿主接收 `BgTagNavigationPresenterContext`（`doc`、`rootHost`、`state$`、`getAnchorRect()`、`navigate()`、`navigateTo()`、`setScope()`、`close()`），返回 `{ update, updatePosition?, containsTarget?, dispose }`，即可完全自定义外观与交互而复用全部底层跳转能力。
+- **纯无头模式**（`presenter: false`）：不创建任何内置浮层，默认 `autoDismiss: false`，宿主通过侧边栏/底栏订阅 `plugin.state$` / `plugin.tagClick$` 并直接调用 `open()` / `navigate()` / `navigateTo()` / `setScope()` / `close()`。
+
+- **双态与共存边界**：编辑态与只读态均可用；同时具备 `a:link` 与 `a:bg` 的片段由 `InlineLinkExtension` 优先接管点击；拖选文本、双击、IME 组词与拖拽期间不弹出；跳转时同步瞬时居中滚动、在编辑态将折叠光标移至目标标签末尾（同步刷新顶部工具栏，只读态不改写选区，不产生范围选区以避免误触发 `FloatTextToolbarPlugin`），并以 `FakeRange` 绘制临时外环高亮（`.bc-bg-tag-jump-highlight`）。
+- **增量缓存与虚拟滚动**：会话期间按块缓存 `doc.model` 扫描结果（跳过 `display: 'none'` 的合并表格单元格），`textChange$` 仅增量重扫变更块，连续上下跳转零 `Y.Text.toDelta()` 开销；连续相同 `a:bg` + `s:background` 合并为单个逻辑标签，跨换行或行内 Embed 拆分；虚拟滚动下目标块未挂载或离屏时自动调用 `doc.virtualization.scrollToBlock(blockId)` 揭示并做次帧位置稳定校正。
+- **动态同步与清理**：仅在会话打开期间挂载相关交互与模型变更监听；根宿主投影 `data-bc-bg-tag-nav="true"` 启用指针手势，关闭与销毁时释放全部租约、定时器与展示层实例。
+
+#### Configuration
+
+```typescript
+new BgTagNavigationPlugin(options?: BgTagNavigationPluginOptions)
+```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `defaultScope` | `'same-text' \| 'all'` | `'same-text'` | 打开会话时的默认跳转范围 |
+| `highlightDurationMs` | `number` | `1500` | 跳转后临时高亮环持续时长（毫秒）；传 `0` 关闭高亮 |
+| `presenter` | `BgTagNavigationPresenterFactory \| false` | `createDefaultBgTagNavigationPresenter` | 传工厂函数替换展示层，传 `false` 进入纯无头模式 |
+| `syncSelection` | `boolean` | `true` | 编辑态跳转后是否将折叠光标移至目标标签末尾（只读态永不改写选区） |
+| `autoDismiss` | `boolean` | 有 presenter 时 `true`，无头模式 `false` | 外部点击 / Escape / 输入 / 选区移开时是否自动关闭会话 |
+| `onTagClick` | `(ctx: BgTagClickContext) => boolean \| void` | — | 点击拦截回调；返回 `true` 跳过默认打开逻辑 |
+
+#### Public API
+
+| Member | Description |
+|--------|-------------|
+| `state$` / `state` | 响应式只读导航状态快照（`open`、`scope`、`activeEntry`、`currentIndex`、`total`、`sameTextCount`、`allCount`、`entries`、`allEntries`） |
+| `tagClick$` | 每次有效点击非链接背景图形标签时触发 `{ entry, block, event }` |
+| `isOpen` / `scope` / `activeEntry` | 当前会话状态、匹配范围与锚定标签快捷读取 |
+| `getEntries(scope?)` | 扫描/读取文档内全部或当前同名背景图形标签列表 |
+| `getAnchorRect()` | 读取当前锚定标签的实时视口矩形（供宿主自定位浮层使用） |
+| `open(entry, options?)` | 编程式打开并跳转到指定标签（支持自定义 `scope` / `scroll` / `highlight` / `syncSelection`） |
+| `navigate(direction, options?)` | 按 `'prev' \| 'next'` 首尾循环跳转（无头态未打开时亦可直接从首/尾启动） |
+| `navigateTo(entry, options?)` | 直接跳转到文档内任意指定标签 |
+| `setScope(scope)` | 在 `'same-text'` 与 `'all'` 之间切换匹配范围（关闭态亦可预设） |
+| `close()` | 关闭会话、释放展示层与临时高亮及会话监听 |
+
+#### Host Customization Example
+
+```typescript
+import { createBundledEditorCapabilities } from '@ccc/blockcraft';
+import { BgTagNavigationPlugin } from '@ccc/blockcraft/plugins/bg-tag-navigation';
+
+const capabilities = createBundledEditorCapabilities();
+
+// 方式 1：默认开箱悬浮条
+const defaultPlugin = new BgTagNavigationPlugin();
+
+// 方式 2：替换浮层展现（沿用点击触发与自动关闭生命周期）
+const customPlugin = new BgTagNavigationPlugin({
+  presenter: (ctx) => {
+    const panel = mountHostTagPopover(ctx);
+    return {
+      update: (state) => panel.setState(state),
+      updatePosition: () => panel.reposition(ctx.getAnchorRect()),
+      containsTarget: (node) => panel.el.contains(node),
+      dispose: () => panel.destroy(),
+    };
+  },
+});
+
+// 方式 3：纯无头模式，由宿主侧边栏/底栏接管展现
+const headlessPlugin = new BgTagNavigationPlugin({ presenter: false });
+headlessPlugin.state$.subscribe((state) => {
+  hostSidebar.renderTags(state);
+});
+
+const plugins = [...capabilities.plugins, headlessPlugin];
 ```
 
 ---

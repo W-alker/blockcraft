@@ -2,7 +2,7 @@
 
 > **Level 0: Overview & Router** — Always read this first. Load sub-skills on demand.
 >
-> Last updated: 2026-12-25 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
+> Last updated: 2026-12-28 | Source: `packages/editor/` (also published inside `@ccc/blockcraft/ai-skills/`)
 
 ## 文档级媒体上传架构 `DocUploadManager`（未发布）
 
@@ -1965,6 +1965,7 @@ onBold(ctx: UIEventStateContext) { ... }
 | `BookmarkBlockExtensionPlugin` | `plugins/bookmark-frame-extension/` | Bookmark preview fetch |
 | `FormulaBlockExtensionPlugin` | `plugins/formula-extension/` | KaTeX edit panel for formula blocks |
 | `InlineLinkExtension` | `plugins/inline-link-extension/` | Link hover card + open behavior |
+| `BgTagNavigationPlugin` | `plugins/bg-tag-navigation/` (`@ccc/blockcraft/plugins/bg-tag-navigation`) | Opt-in secondary-entrypoint plugin: click background-graphic inline tags (`a:bg`) to jump prev/next with pluggable presenter or headless `state$` |
 | `MentionPlugin` | `plugins/mention/` | `@`-trigger with pluggable panel factory |
 | `PersonInlineExtensionPlugin` | `plugins/person-inline-extension/` | 行内人员显示格式；人员数据在建档时由宿主固定 |
 | `WeatherInlineExtensionPlugin` | `plugins/weather-inline-extension/` | 行内天气显示格式弹窗，保留天气快照与模板意向 |

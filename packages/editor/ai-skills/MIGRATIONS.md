@@ -2,7 +2,39 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-25 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-28 | Tracks `@ccc/blockcraft` npm releases.
+
+## Unreleased — 新增独立二级子包 `@ccc/blockcraft/plugins/bg-tag-navigation`（背景图形标签跳转）（2026-12-28）
+
+- Severity: minor（新增按需二级入口 `@ccc/blockcraft/plugins/bg-tag-navigation`，提供无头优先插件 `BgTagNavigationPlugin`、可替换展示契约 `BgTagNavigationPresenter`、默认浮层实现 `createDefaultBgTagNavigationPresenter` / `BgTagNavigationToolbarComponent` 及纯模型扫描工具；同时从主入口 `@ccc/blockcraft` 补齐公开导出 `getElementVisualRect` / `getRangeVisualClientRects` / `getRangeVisualRect`；不改变主包默认装配，无持久化数据格式与破坏性 API 变更）。
+- What changed / Why:
+  - 为现有的行内背景图形标签（`a:bg`，如圆角 `r1`、侧边强调 `rb`）提供文档内快速串联跳转能力，并以独立二级子包 `@ccc/blockcraft/plugins/bg-tag-navigation` 发布，避免向不需要该能力的宿主增加主包体积，同时方便外部宿主替换展示形态（自定义浮层、侧边栏目录、底栏或纯无头驱动）。
+  - 新增 `packages/editor/plugins/bg-tag-navigation/`（含 `ng-package.json`），分层为纯模型索引 `bg-tag-index.ts`、无头插件核心 `BgTagNavigationPlugin`（运行时名 `bg-tag-navigation`）、可替换展示契约 `types.ts` 以及默认 CDK 悬浮条适配器 `default-presenter.ts` + Zoneless `OnPush` 组件 `BgTagNavigationToolbarComponent`。
+  - 新增独立插件样式文件 `packages/editor/themes/plugins/bg-tag-navigation.scss`（同步由 `themes/base.scss` 引入，通过 `[data-bc-bg-tag-nav="true"]` 与 `.bc-bg-tag-jump-highlight` 门控，未安装插件时零视觉影响）。
+- New APIs:
+  - 二级子包 `@ccc/blockcraft/plugins/bg-tag-navigation`：
+    - `BgTagNavigationPlugin`、`BgTagNavigationPluginOptions`、`BgTagNavigationState`、`BgTagClickContext`、`BgTagNavigateOptions`、`BgTagOpenOptions`
+    - `BgTagNavigationPresenter`、`BgTagNavigationPresenterContext`、`BgTagNavigationPresenterFactory`、`createDefaultBgTagNavigationPresenter`
+    - `BgTagNavigationToolbarComponent`
+    - `BgTagEntry`、`BgTagNavigationScope`、`BgTagNavigationDirection`、`BgTagModelReader`
+    - `collectEditableBlockOrder`、`collectBgTags`、`collectBlockBgTags`、`findBgTagAtOffset`、`filterBgTagsByScope`、`findBgTagIndex`、`stepBgTagIndex`、`relocateBgTagEntry`、`normalizeBgTagText`
+  - 主入口 `@ccc/blockcraft`：新增公开可视几何工具导出 `getElementVisualRect`、`getRangeVisualClientRects`、`getRangeVisualRect`。
+- Behavior Changes:
+  - 未显式引入并注册 `BgTagNavigationPlugin` 的宿主行为与包体积保持不变。
+  - 注册 `BgTagNavigationPlugin` 后，编辑态与只读态单击非链接背景图形标签弹出单个常驻紧凑悬浮条（含 `同名` / `全部` 切换、`当前 / 总数` 计数与 `上一个` / `下一个` 首尾循环按钮）；跳转采用按块增量索引缓存与同步瞬时居中滚动，编辑态同步将折叠光标移至目标标签末尾（同步顶部工具栏且不误弹浮动文本工具栏），只读态保持不改写选区，并以 `FakeRange` 绘制临时高亮环、复用原浮层即时停靠。
+  - 外部宿主可通过 `{ presenter: customFactory }` 替换浮层样式，或传 `{ presenter: false }` 切换为纯无头模式并通过 `plugin.state$` / `tagClick$` / `navigate()` / `navigateTo()` / `open()` 自行渲染侧边栏或顶部/底部导览条。
+  - 同时带有 `a:link` 与 `a:bg` 的行内文本仍优先由 `InlineLinkExtension` 处理点击；拖选、双击、输入与组词期间不触发或自动关闭浮层。
+- Migration Recipe:
+  - 按需引入并注册插件：
+    ```typescript
+    import { createBundledEditorCapabilities } from '@ccc/blockcraft';
+    import { BgTagNavigationPlugin } from '@ccc/blockcraft/plugins/bg-tag-navigation';
+
+    const capabilities = createBundledEditorCapabilities();
+    const bgTagNav = new BgTagNavigationPlugin(); // 或 { presenter: customFactory } / { presenter: false }
+    const plugins = [...capabilities.plugins, bgTagNav];
+    ```
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-plugin.md`、`blockcraft-plugins-ref.md`、`blockcraft-plugins-inline.md`、`blockcraft-toolbar.md`、`MIGRATIONS.md`。
 
 ## `0.13.0-beta.8` — 升级 `@cses/ui` 按需次级入口，并将 `mermaid` / `konva` / `shiki` 转为按需动态加载（2026-12-25）
 

@@ -795,7 +795,6 @@
     span {
       position: absolute;
     }
-
   }
 
   .bc-scrollable-container {
@@ -866,6 +865,7 @@
 }
 
 @import "blocks/paragraph-decoration";
+@import "plugins/bg-tag-navigation";
 
 // 分页样式必须最后载入，以覆盖普通块样式且不污染基础主题职责。
 @import "plugins/pagination";

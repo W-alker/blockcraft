@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-22
+> Last updated: 2026-12-28
 
 ## 在块自有装饰层中复用块抓手（未发布）
 
@@ -639,3 +639,4 @@ inside the existing toolbar ownership boundary.
 | `ObjectFormatToolbarPlugin` | Shape/TextBox/WordArt formatting plus mixed-object layout and grouping | `plugins/object-format-toolbar/` |
 | `CalloutToolbarPlugin`      | Block-type toolbar with color picker                                   | `plugins/callout-toolbar/`       |
 | `InlineLinkExtension`       | Inline element popover                                                 | `plugins/inline-link-extension/` |
+| `BgTagNavigationPlugin`     | Inline background-graphic tag previous/next navigation popover         | `plugins/bg-tag-navigation/`     |

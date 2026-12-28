@@ -1,0 +1,5 @@
+export * from './bg-tag-index'
+export * from './types'
+export * from './default-presenter'
+export * from './bg-tag-navigation.plugin'
+export {BgTagNavigationToolbarComponent} from './widgets/bg-tag-navigation-toolbar.component'
