@@ -1,7 +1,7 @@
 import {InteractionModeDebugComponent} from './interaction-mode-debug.component';
 import {createFloatingLayoutExample} from './floating-layout.example';
 import {createParagraphAlignmentExamples} from './paragraph-alignment.examples';
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ComponentRef, ElementRef, OnDestroy, inject, viewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ComponentRef, ElementRef, OnDestroy, inject, signal, viewChild } from '@angular/core';
 import { OverlayRef } from '@angular/cdk/overlay';
 import {
   BlockSelection,
@@ -336,18 +336,49 @@ const ACTION_SECTIONS: DebugSection[] = [
     RouterLink,
   ],
   template: `
-    <div class="app-shell">
-      <aside class="sidebar">
+    <div class="app-shell" [class.app-shell--sidebar-collapsed]="sidebarCollapsed()">
+      <aside class="sidebar" [attr.aria-hidden]="sidebarCollapsed()">
         <div class="sidebar-header">
-          <div>
-            <h1>Blockcraft</h1>
-            <p>Playground Debug</p>
+          <div class="sidebar-brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="24" height="24" fill="none">
+                <rect x="2" y="2" width="32" height="32" fill="var(--sp-ink, #14171a)"/>
+                <rect x="7" y="7" width="10" height="10" fill="var(--sp-paper, #f7f6f2)"/>
+                <rect x="19" y="7" width="10" height="10" fill="var(--sp-cobalt-fill, #2b4bff)"/>
+                <rect x="7" y="19" width="22" height="10" fill="var(--sp-paper, #f7f6f2)"/>
+              </svg>
+            </span>
+            <div>
+              <h1>BlockCraft</h1>
+              <p>调试与验证工作台</p>
+            </div>
           </div>
-          <span class="sidebar-badge">Editor</span>
+          <div class="sidebar-header__tools">
+            <button
+              type="button"
+              class="icon-action-btn"
+              [title]="sidebarPanelsExpanded() ? '折叠次级调试区' : '展开全部调试区'"
+              [attr.aria-label]="sidebarPanelsExpanded() ? '折叠次级调试区' : '展开全部调试区'"
+              (click)="toggleSidebarPanels()">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                @if (sidebarPanelsExpanded()) {
+                  <path d="M4.5 6.5 8 3.5l3.5 3M4.5 12.5 8 9.5l3.5 3"/>
+                } @else {
+                  <path d="M4.5 3.5 8 6.5l3.5-3M4.5 9.5 8 12.5l3.5-3"/>
+                }
+              </svg>
+            </button>
+          </div>
         </div>
 
-        <section class="sidebar-card">
-          <span class="section-title">状态</span>
+        <details class="sidebar-card debug-disclosure" open>
+          <summary class="debug-disclosure__summary">
+            <span class="section-title">运行状态</span>
+            <span class="status-dot-group">
+              <span class="status-dot" [class.status-dot--ok]="editorInitialized"></span>
+              <span class="summary-meta">{{ editorInitialized ? (isReadonly ? '只读' : '可编辑') : '待初始化' }}</span>
+            </span>
+          </summary>
           <div class="status-grid">
             <div class="status-item">
               <span class="status-item__label">文档</span>
@@ -386,20 +417,39 @@ const ACTION_SECTIONS: DebugSection[] = [
               <span class="status-pill" [class.status-pill--active]="isListeningUpdate">{{ updateStatus }}</span>
             </div>
           </div>
-        </section>
-
-        <playground-interaction-mode-debug [doc]="editorDoc" />
-
-        <playground-date-card-debug [doc]="editorDoc" (prepare)="initializeEditor()" />
-
-        <playground-person-card-debug [doc]="editorDoc" (prepare)="initializeEditor()" />
-
-        <playground-idle-prefetch-debug-console [doc]="editorDoc" />
+        </details>
 
         <section class="sidebar-card sidebar-card--grow">
-          <span class="section-title">调试操作</span>
-          <nav class="action-nav">
-            @for (section of actionSections; track section.title) {
+          <div class="selection-header">
+            <span class="section-title">调试操作</span>
+            <span class="summary-meta">{{ filteredActionCount }} 项</span>
+          </div>
+
+          <div class="action-search">
+            <svg class="action-search__icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5"/>
+              <path d="m10.5 10.5 3 3"/>
+            </svg>
+            <input
+              type="search"
+              class="action-search__input"
+              aria-label="筛选调试操作"
+              placeholder="筛选操作（如：导出、修订、协同…）"
+              [value]="actionQuery()"
+              (input)="onActionQueryInput($event)" />
+            @if (actionQuery()) {
+              <button
+                type="button"
+                class="action-search__clear"
+                aria-label="清除筛选"
+                (click)="clearActionQuery()">
+                ×
+              </button>
+            }
+          </div>
+
+          <nav class="action-nav" aria-label="调试操作列表">
+            @for (section of filteredActionSections; track section.title) {
               <div class="nav-section">
                 <span class="nav-label">{{ section.title }}</span>
                 <div class="nav-grid">
@@ -423,11 +473,16 @@ const ACTION_SECTIONS: DebugSection[] = [
                   }
                 </div>
               </div>
+            } @empty {
+              <div class="action-empty">
+                <span>未找到匹配「{{ actionQuery() }}」的操作</span>
+                <button type="button" class="action-empty__reset" (click)="clearActionQuery()">重置筛选</button>
+              </div>
             }
           </nav>
 
-          <div class="markdown-stream-test-controls">
-            <div class="markdown-stream-test-controls__header">
+          <details class="nested-disclosure" [attr.open]="sidebarPanelsExpanded() ? '' : null">
+            <summary class="nested-disclosure__summary">
               <span class="nav-label">Markdown 流测试文本</span>
               <span
                 class="status-pill"
@@ -435,106 +490,128 @@ const ACTION_SECTIONS: DebugSection[] = [
                 [class.markdown-stream-test-controls__status--error]="!!markdownStreamTestError">
                 {{ markdownStreamTestStatusLabel }}
               </span>
+            </summary>
+            <div class="markdown-stream-test-controls">
+              <textarea
+                class="markdown-stream-test-controls__input"
+                aria-label="Markdown 流测试文本"
+                spellcheck="false"
+                [value]="markdownStreamTestSource"
+                (input)="onMarkdownStreamTestSourceInput($event)"></textarea>
+              @if (markdownStreamTestError) {
+                <p class="markdown-stream-test-controls__error">{{ markdownStreamTestError }}</p>
+              }
+              <div class="markdown-stream-test-controls__actions">
+                <button
+                  type="button"
+                  class="nav-button nav-button--primary"
+                  (click)="startMarkdownStreamTest()">
+                  开始模拟
+                </button>
+                <button
+                  type="button"
+                  class="nav-button"
+                  [disabled]="!markdownStreamTestRunning"
+                  (click)="stopMarkdownStreamTest()">
+                  停止
+                </button>
+                <button
+                  type="button"
+                  class="nav-button"
+                  (click)="resetMarkdownStreamTestSource()">
+                  恢复示例
+                </button>
+              </div>
             </div>
-            <textarea
-              class="markdown-stream-test-controls__input"
-              aria-label="Markdown 流测试文本"
-              spellcheck="false"
-              [value]="markdownStreamTestSource"
-              (input)="onMarkdownStreamTestSourceInput($event)"></textarea>
-            @if (markdownStreamTestError) {
-              <p class="markdown-stream-test-controls__error">{{ markdownStreamTestError }}</p>
-            }
-            <div class="markdown-stream-test-controls__actions">
-              <button
-                type="button"
-                class="nav-button nav-button--primary"
-                (click)="startMarkdownStreamTest()">
-                开始模拟
-              </button>
-              <button
-                type="button"
-                class="nav-button"
-                [disabled]="!markdownStreamTestRunning"
-                (click)="stopMarkdownStreamTest()">
-                停止
-              </button>
-              <button
-                type="button"
-                class="nav-button"
-                (click)="resetMarkdownStreamTestSource()">
-                恢复示例
-              </button>
-            </div>
-          </div>
+          </details>
 
-          <div class="sim-controls">
-            <span class="nav-label">模拟参数</span>
-            <div class="sim-mode" role="tablist" aria-label="协同模拟模式">
-              <button
-                type="button"
-                class="sim-mode__button"
-                [class.sim-mode__button--active]="simulationMode === 'random-text'"
-                (click)="setSimulationMode('random-text')">
-                随机文本
-              </button>
-              <button
-                type="button"
-                class="sim-mode__button"
-                [class.sim-mode__button--active]="simulationMode === 'ime-race'"
-                (click)="setSimulationMode('ime-race')">
-                IME 竞态
-              </button>
+          <details class="nested-disclosure" [attr.open]="sidebarPanelsExpanded() ? '' : null">
+            <summary class="nested-disclosure__summary">
+              <span class="nav-label">协同模拟参数</span>
+              <span class="summary-meta">{{ simulationMode === 'random-text' ? '随机文本' : 'IME 竞态' }}</span>
+            </summary>
+            <div class="sim-controls">
+              <div class="sim-mode" role="tablist" aria-label="协同模拟模式">
+                <button
+                  type="button"
+                  class="sim-mode__button"
+                  [class.sim-mode__button--active]="simulationMode === 'random-text'"
+                  (click)="setSimulationMode('random-text')">
+                  随机文本
+                </button>
+                <button
+                  type="button"
+                  class="sim-mode__button"
+                  [class.sim-mode__button--active]="simulationMode === 'ime-race'"
+                  (click)="setSimulationMode('ime-race')">
+                  IME 竞态
+                </button>
+              </div>
+              @if (simulationMode === 'random-text') {
+                <div class="sim-row">
+                  <span class="sim-label">用户数</span>
+                  <input type="range" min="1" max="5" [value]="simUserCount" (input)="onSimSettingChange('users', $event)">
+                  <span class="sim-value">{{ simUserCount }}</span>
+                </div>
+                <div class="sim-row">
+                  <span class="sim-label">间隔</span>
+                  <input type="range" min="100" max="2000" step="100" [value]="simIntervalMs" (input)="onSimSettingChange('interval', $event)">
+                  <span class="sim-value">{{ simIntervalMs }}ms</span>
+                </div>
+              } @else {
+                <div class="sim-row">
+                  <span class="sim-label">自动</span>
+                  <label class="sim-toggle">
+                    <input type="checkbox" [checked]="imeAutoEnabled" (change)="onImeAutoChange($event)">
+                    <span class="sim-toggle__track" aria-hidden="true"></span>
+                    <span>{{ imeAutoEnabled ? '轮换' : '单步' }}</span>
+                  </label>
+                </div>
+                <div class="sim-row">
+                  <span class="sim-label">延迟</span>
+                  <input type="range" min="0" max="2000" step="100" [value]="imeScenarioDelayMs" (input)="onImeDelayChange($event)">
+                  <span class="sim-value">{{ imeScenarioDelayMs }}ms</span>
+                </div>
+                <div class="sim-state-grid">
+                  <span>当前</span>
+                  <strong>{{ imeScenarioLabel(imeRunnerState.pendingScenario ?? imeRunnerState.lastScenario) }}</strong>
+                  <span>下一项</span>
+                  <strong>{{ imeScenarioLabel(imeRunnerState.nextScenario) }}</strong>
+                  <span>结果</span>
+                  <strong>{{ imeRunnerState.appliedCount }} / {{ imeRunnerState.skippedCount }} / {{ imeRunnerState.errorCount }}</strong>
+                </div>
+                <div class="sim-message" [title]="imeRunnerState.message">{{ imeRunnerState.message }}</div>
+                <div class="sim-actions">
+                  <button type="button" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'remote-text-near-caret')">远端文本</button>
+                  <button type="button" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'insert-root-before')">上方插入</button>
+                  <button type="button" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'move-root-to-end')">移到末尾</button>
+                  <button type="button" class="sim-action--danger" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'delete-selection-scope')">删除 scope</button>
+                </div>
+              }
             </div>
-            @if (simulationMode === 'random-text') {
-              <div class="sim-row">
-                <span class="sim-label">用户数</span>
-                <input type="range" min="1" max="5" [value]="simUserCount" (input)="onSimSettingChange('users', $event)">
-                <span class="sim-value">{{ simUserCount }}</span>
-              </div>
-              <div class="sim-row">
-                <span class="sim-label">间隔</span>
-                <input type="range" min="100" max="2000" step="100" [value]="simIntervalMs" (input)="onSimSettingChange('interval', $event)">
-                <span class="sim-value">{{ simIntervalMs }}ms</span>
-              </div>
-            } @else {
-              <div class="sim-row">
-                <span class="sim-label">自动</span>
-                <label class="sim-toggle">
-                  <input type="checkbox" [checked]="imeAutoEnabled" (change)="onImeAutoChange($event)">
-                  <span class="sim-toggle__track" aria-hidden="true"></span>
-                  <span>{{ imeAutoEnabled ? '轮换' : '单步' }}</span>
-                </label>
-              </div>
-              <div class="sim-row">
-                <span class="sim-label">延迟</span>
-                <input type="range" min="0" max="2000" step="100" [value]="imeScenarioDelayMs" (input)="onImeDelayChange($event)">
-                <span class="sim-value">{{ imeScenarioDelayMs }}ms</span>
-              </div>
-              <div class="sim-state-grid">
-                <span>当前</span>
-                <strong>{{ imeScenarioLabel(imeRunnerState.pendingScenario ?? imeRunnerState.lastScenario) }}</strong>
-                <span>下一项</span>
-                <strong>{{ imeScenarioLabel(imeRunnerState.nextScenario) }}</strong>
-                <span>结果</span>
-                <strong>{{ imeRunnerState.appliedCount }} / {{ imeRunnerState.skippedCount }} / {{ imeRunnerState.errorCount }}</strong>
-              </div>
-              <div class="sim-message" [title]="imeRunnerState.message">{{ imeRunnerState.message }}</div>
-              <div class="sim-actions">
-                <button type="button" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'remote-text-near-caret')">远端文本</button>
-                <button type="button" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'insert-root-before')">上方插入</button>
-                <button type="button" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'move-root-to-end')">移到末尾</button>
-                <button type="button" class="sim-action--danger" [disabled]="!canRunImeScenario" (pointerdown)="runImeScenario($event, 'delete-selection-scope')">删除 scope</button>
-              </div>
-            }
+          </details>
+        </section>
+
+        <playground-interaction-mode-debug [doc]="editorDoc" />
+
+        <playground-date-card-debug [doc]="editorDoc" (prepare)="initializeEditor()" />
+
+        <playground-person-card-debug [doc]="editorDoc" (prepare)="initializeEditor()" />
+
+        <section class="sidebar-card weather-debug-card">
+          <div class="selection-header">
+            <span class="section-title">天气块调试</span>
+            <playground-weather-debug [doc]="editorDoc" (prepare)="initializeEditor()" />
           </div>
         </section>
 
-        <section class="sidebar-card selection-panel">
-          <div class="selection-header">
+        <playground-idle-prefetch-debug-console [doc]="editorDoc" />
+
+        <details class="sidebar-card debug-disclosure selection-panel" open>
+          <summary class="debug-disclosure__summary">
             <span class="section-title">实时 Selection</span>
             <span class="status-pill" [class.status-pill--active]="hasSelection">{{ hasSelection ? '已同步' : '无选区' }}</span>
-          </div>
+          </summary>
 
           @if (selectionMeta.length) {
             <div class="selection-meta">
@@ -551,37 +628,55 @@ const ACTION_SECTIONS: DebugSection[] = [
             @if (selectionJson) {
               <pre class="selection-pre">{{ selectionJson }}</pre>
             } @else {
-              <span class="selection-empty">当前没有可展示的选区数据</span>
+              <span class="selection-empty">点击编辑区任意块即可实时查看选区模型</span>
             }
           </div>
-        </section>
+        </details>
 
-        <section class="sidebar-card agent-card">
-          <div class="selection-header">
+        <details class="sidebar-card debug-disclosure agent-card" [attr.open]="sidebarPanelsExpanded() ? '' : null">
+          <summary class="debug-disclosure__summary">
             <span class="section-title">文档 Agent</span>
-            <span class="status-pill" [class.status-pill--active]="!!agentContext">{{ agentContext ? (agentContext.scope === 'document' ? '整篇文档' : '当前选区') : '初始化中' }}</span>
-          </div>
-          <p class="agent-card__hint">打开浮动对话框后，选区会被锁定，输入时不会丢失上下文。</p>
+            <span class="status-pill" [class.status-pill--active]="!!agentContext">{{ agentContext ? (agentContext.scope === 'document' ? '整篇文档' : '当前选区') : '待启动' }}</span>
+          </summary>
+          <p class="agent-card__hint">点击右上角 Agent 按钮打开对话面板，选区会被锁定，输入指令时不会丢失上下文。</p>
           @if (agentBusy) {
-            <div class="agent-status agent-status--busy">Codex 正在生成建议…</div>
+            <div class="agent-status agent-status--busy">Agent 正在生成建议…</div>
           }
           @if (agentResult) {
-            <div class="agent-status">有待应用的修改建议，请点击左上角 Agent 按钮查看。</div>
+            <div class="agent-status">有待审阅的修改建议，请点击右上角 Agent 按钮查看。</div>
           }
           @if (agentError && !agentDialogOpen) {
             <div class="agent-status agent-status--error">{{ agentError }}</div>
           }
-        </section>
+        </details>
       </aside>
 
       <main class="editor-main">
-        <div class="editor-header">
-          <div>
-            <h2>编辑器主内容区</h2>
-            <p>左侧面板负责调试控制，右侧可在完整编辑器与 snapshot-viewer demo 间切换。</p>
+        <header class="editor-header">
+          <div class="editor-header__left">
+            <button
+              type="button"
+              class="sidebar-toggle-btn"
+              [attr.aria-expanded]="!sidebarCollapsed()"
+              [title]="sidebarCollapsed() ? '展开左侧调试台' : '收起左侧调试台'"
+              [attr.aria-label]="sidebarCollapsed() ? '展开左侧调试台' : '收起左侧调试台'"
+              (click)="toggleSidebarCollapsed()">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="2.5" width="12" height="11" rx="2"/>
+                <path d="M6 2.5v11"/>
+              </svg>
+            </button>
+            <div class="workspace-title">
+              <h2>编辑器主内容区</h2>
+              <span class="workspace-status" [class.workspace-status--ready]="editorInitialized">
+                <span class="status-dot" [class.status-dot--ok]="editorInitialized"></span>
+                {{ activeMainTab === 'editor' ? (editorInitialized ? (isReadonly ? '只读' : '实时编辑') : '未初始化') : snapshotViewerSourceLabel }}
+              </span>
+              <a class="header-link-btn" routerLink="/">← 开源 Playground</a>
+            </div>
           </div>
+
           <div class="editor-header__actions">
-            <playground-weather-debug [doc]="editorDoc" (prepare)="initializeEditor()" />
             @if (activeMainTab === 'editor') {
               <div class="main-tabs" role="group" aria-label="编辑器布局切换">
                 <button
@@ -604,6 +699,7 @@ const ACTION_SECTIONS: DebugSection[] = [
                 </button>
               </div>
             }
+
             <div class="main-tabs" role="tablist" aria-label="主内容切换">
               <button
                 class="main-tab"
@@ -623,234 +719,273 @@ const ACTION_SECTIONS: DebugSection[] = [
                 (click)="setMainTab('viewer')">
                 Snapshot Viewer
               </button>
+            </div>
+
+            <div class="header-route-group">
               <button
-                class="main-tab"
+                class="header-link-btn"
                 type="button"
                 routerLink="/template">
                 模板装饰 →
               </button>
               <button
-                class="main-tab"
+                class="header-link-btn"
                 type="button"
                 routerLink="/tests/floating-text">
                 浮动文字测试 →
               </button>
-            </div>
-            <span class="editor-header__hint">
-              {{ activeMainTab === 'editor' ? 'Selection 实时刷新' : snapshotViewerSourceLabel }}
-            </span>
-          </div>
-        </div>
-
-        @if (activeMainTab === 'editor') {
-          @if (editorDoc; as doc) {
-            <bc-fixed-toolbar
-              class="playground-editor-toolbar"
-              [doc]="doc"
-              [stickyTop]="0">
-            </bc-fixed-toolbar>
-          }
-        }
-        <!-- 展示快照时保留编辑器实例，避免切回后丢失文档和撤销历史。 -->
-        <div
-          class="revision-review-workspace"
-          [style.display]="activeMainTab === 'editor' ? null : 'none'"
-          [class.revision-review-workspace--panel-open]="revisionPanelOpen">
-          <section
-            class="editor-stage"
-            [class.editor-stage--flow]="!paginationEnabled">
-            @if (virtualizationEnabled) {
-              <block-craft-editor
-                #editor
-                [stickyTop]="0"
-                [showFixedToolbar]="false"
-                [virtualizationEnabled]="true"
-                [paginationSparseView]="true">
-              </block-craft-editor>
-            } @else {
-              <block-craft-editor
-                #editor
-                [stickyTop]="0"
-                [showFixedToolbar]="false"
-                [virtualizationEnabled]="false"
-                [paginationSparseView]="false">
-              </block-craft-editor>
-            }
-          </section>
-          @if (revisionPanelOpen && editorDoc && revisionReviewPlugin) {
-            <bc-revision-review-panel
-              class="playground-revision-review-panel"
-              [doc]="editorDoc!"
-              [review]="revisionReviewPlugin!"
-              [canReview]="true"
-              (intent)="onRevisionReviewIntent($event)">
-            </bc-revision-review-panel>
-          }
-        </div>
-
-        @if (activeMainTab === 'editor' && paginationEnabled && paginationPlugin) {
-          <bc-pagination-settings
-            class="pagination-settings-float"
-            [plugin]="paginationPlugin!">
-          </bc-pagination-settings>
-        }
-
-        @if (
-          activeMainTab === 'editor' &&
-          editorInitialized &&
-          editor &&
-          documentScaleViewport &&
-          documentScaleStage &&
-          documentScaleSurface
-        ) {
-          <bc-document-scale-settings
-            class="document-scale-settings-float"
-            [manager]="editor.doc.viewScale"
-            [viewport]="documentScaleViewport"
-            [stage]="documentScaleStage"
-            [surface]="documentScaleSurface">
-          </bc-document-scale-settings>
-        }
-
-        @if (activeMainTab === 'viewer') {
-          <section class="viewer-demo-panel">
-            <div class="viewer-demo-panel__header">
-              <div>
-                <h3>Snapshot Viewer Demo</h3>
-                <p>独立于 Doc / Plugin / Yjs 的显示路径，支持 snapshot 和 Markdown 流式两种演示模式。</p>
-              </div>
-
-              <div class="viewer-demo-panel__actions">
-                <div class="viewer-mode-tabs" role="tablist" aria-label="viewer mode">
-                  <button
-                    class="viewer-mode-tab"
-                    type="button"
-                    [class.viewer-mode-tab--active]="activeViewerMode === 'snapshot'"
-                    (click)="setViewerMode('snapshot')">
-                    Snapshot
-                  </button>
-                  <button
-                    class="viewer-mode-tab"
-                    type="button"
-                    [class.viewer-mode-tab--active]="activeViewerMode === 'markdown-stream'"
-                    (click)="setViewerMode('markdown-stream')">
-                    Markdown Stream
-                  </button>
+              <details class="more-routes">
+                <summary class="header-link-btn more-routes__trigger">更多场景 ▾</summary>
+                <div class="more-routes__menu" role="menu">
+                  <a class="more-routes__item" routerLink="/examples/object-selection">对象选择示例</a>
+                  <a class="more-routes__item" routerLink="/template/use">模板使用页</a>
+                  <a class="more-routes__item" routerLink="/tests/region-content-composition">区域内容组合</a>
+                  <a class="more-routes__item" routerLink="/tests/overlay-zoom">缩放浮层调试</a>
+                  <a class="more-routes__item" routerLink="/tests/bg-tag-navigation">背景标签跳转</a>
                 </div>
-
-                @if (activeViewerMode === 'snapshot') {
-                  <span class="status-pill status-pill--solid">{{ snapshotViewerSourceLabel }}</span>
-                  <button class="panel-btn" type="button" (click)="loadSnapshotViewerDemo()">加载 Demo</button>
-                  <button class="panel-btn panel-btn--primary" type="button" (click)="syncSnapshotViewerFromEditor()">同步当前文档</button>
-                } @else {
-                  <span class="status-pill status-pill--solid">{{ markdownStreamStatusLabel }}</span>
-                  <button class="panel-btn" type="button" (click)="startMarkdownStreamDemo()">开始流式 Demo</button>
-                  <button class="panel-btn" type="button" (click)="appendNextMarkdownChunk()">逐段追加</button>
-                  <button class="panel-btn" type="button" (click)="rewriteMarkdownStreamDemo()">模拟回改</button>
-                  <button class="panel-btn panel-btn--primary" type="button" (click)="finishMarkdownStreamDemo()">完成</button>
-                }
-              </div>
+              </details>
             </div>
 
-            <div class="viewer-demo-panel__stage">
-              @if (activeViewerMode === 'snapshot') {
-                @if (snapshotViewerSnapshot; as snapshot) {
-                  <bc-snapshot-viewer
-                    [snapshot]="snapshot"
-                    [options]="snapshotViewerOptions">
-                  </bc-snapshot-viewer>
-                } @else {
-                  <p>编辑器尚未初始化，请先在编辑器中加载内容。</p>
-                }
+            <button
+              type="button"
+              class="header-icon-btn"
+              [title]="currentTheme === 'dark' ? '切换浅色主题' : '切换深色主题'"
+              [attr.aria-label]="currentTheme === 'dark' ? '切换浅色主题' : '切换深色主题'"
+              (click)="runAction('theme')">
+              @if (currentTheme === 'dark') {
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="8" cy="8" r="3"/>
+                  <path d="M8 1.75v1.5M8 12.75v1.5M3.58 3.58l1.06 1.06M11.36 11.36l1.06 1.06M1.75 8h1.5M12.75 8h1.5M3.58 12.42l1.06-1.06M11.36 4.64l1.06-1.06"/>
+                </svg>
               } @else {
-                <div class="markdown-stream-demo">
-                  <div class="markdown-stream-demo__controls">
-                    <label class="markdown-stream-demo__label" for="markdown-stream-source">Markdown Source</label>
-                    <textarea
-                      id="markdown-stream-source"
-                      class="markdown-stream-demo__input"
-                      [value]="markdownStreamSource"
-                      (input)="onMarkdownStreamSourceInput($event)"></textarea>
-
-                    <section class="chunk-preview">
-                      <div class="chunk-preview__header">
-                        <span class="section-title">模拟分片数据</span>
-                        <div class="chunk-preview__header-actions">
-                          <div class="chunk-mode-tabs" role="tablist" aria-label="chunk mode">
-                            <button
-                              class="chunk-mode-tab"
-                              type="button"
-                              [class.chunk-mode-tab--active]="markdownStreamChunkMode === 'paragraph'"
-                              (click)="setMarkdownChunkMode('paragraph')">
-                              按段切块
-                            </button>
-                            <button
-                              class="chunk-mode-tab"
-                              type="button"
-                              [class.chunk-mode-tab--active]="markdownStreamChunkMode === 'random'"
-                              (click)="setMarkdownChunkMode('random')">
-                              随机字符级
-                            </button>
-                          </div>
-                          <span class="status-pill status-pill--solid">{{ markdownStreamChunks.length }} chunks</span>
-                        </div>
-                      </div>
-
-                      <div class="chunk-preview__list">
-                        @for (chunk of markdownStreamChunks; track $index) {
-                          <article
-                            class="chunk-preview__item"
-                            [class.chunk-preview__item--done]="$index < markdownStreamIndex"
-                            [class.chunk-preview__item--active]="$index === markdownStreamIndex">
-                            <div class="chunk-preview__meta">
-                              <strong>Chunk {{ $index + 1 }}</strong>
-                              <span>{{ getMarkdownChunkState($index) }}</span>
-                            </div>
-                            <pre class="chunk-preview__text">{{ chunk }}</pre>
-                          </article>
-                        }
-                      </div>
-                    </section>
-                  </div>
-                  <div class="markdown-stream-demo__viewer" #markdownStreamHost></div>
-                </div>
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M13.2 9.9A5.5 5.5 0 0 1 6.1 2.8a5.5 5.5 0 1 0 7.1 7.1Z"/>
+                </svg>
               }
-            </div>
-          </section>
-        }
+            </button>
 
-        @if (isMonitorActive && activeMainTab === 'editor') {
-          <section class="monitor-panel" [class.monitor-panel--error]="monitorStatus === 'error'">
-            <div class="monitor-header">
-              <span class="section-title">INLINE 一致性</span>
-              <span class="monitor-stats">
-                @if (isSimulationRunning) {
-                  @if (simulationMode === 'random-text') {
-                    <span class="status-pill status-pill--active">{{ simUserCount }}人 · {{ simIntervalMs }}ms · {{ simOpCount }} ops</span>
+            <button
+              type="button"
+              class="agent-launcher"
+              [class.agent-launcher--active]="agentDialogOpen || agentBusy"
+              aria-label="打开文档 Agent"
+              title="打开文档 Agent"
+              (click)="openAgentDialog($event)">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 2.2 9.4 6l3.8 1.4L9.4 8.8 8 12.6 6.6 8.8 2.8 7.4 6.6 6 8 2.2Z"/>
+              </svg>
+              <span>Agent</span>
+              @if (agentResult || agentBusy) {
+                <span class="agent-launcher__dot" aria-hidden="true"></span>
+              }
+            </button>
+          </div>
+        </header>
+
+        <div class="editor-workspace">
+          @if (activeMainTab === 'editor') {
+            @if (editorDoc; as doc) {
+              <bc-fixed-toolbar
+                class="playground-editor-toolbar"
+                [doc]="doc"
+                [stickyTop]="0">
+              </bc-fixed-toolbar>
+            }
+          }
+          <!-- 展示快照时保留编辑器实例，避免切回后丢失文档和撤销历史。 -->
+          <div
+            class="revision-review-workspace"
+            [style.display]="activeMainTab === 'editor' ? null : 'none'"
+            [class.revision-review-workspace--panel-open]="revisionPanelOpen">
+            <section
+              class="editor-stage"
+              [class.editor-stage--flow]="!paginationEnabled">
+              @if (virtualizationEnabled) {
+                <block-craft-editor
+                  #editor
+                  [stickyTop]="0"
+                  [showFixedToolbar]="false"
+                  [virtualizationEnabled]="true"
+                  [paginationSparseView]="true">
+                </block-craft-editor>
+              } @else {
+                <block-craft-editor
+                  #editor
+                  [stickyTop]="0"
+                  [showFixedToolbar]="false"
+                  [virtualizationEnabled]="false"
+                  [paginationSparseView]="false">
+                </block-craft-editor>
+              }
+            </section>
+            @if (revisionPanelOpen && editorDoc && revisionReviewPlugin) {
+              <bc-revision-review-panel
+                class="playground-revision-review-panel"
+                [doc]="editorDoc!"
+                [review]="revisionReviewPlugin!"
+                [canReview]="true"
+                (intent)="onRevisionReviewIntent($event)">
+              </bc-revision-review-panel>
+            }
+          </div>
+
+          @if (activeMainTab === 'editor' && paginationEnabled && paginationPlugin) {
+            <bc-pagination-settings
+              class="pagination-settings-float"
+              [plugin]="paginationPlugin!">
+            </bc-pagination-settings>
+          }
+
+          @if (
+            activeMainTab === 'editor' &&
+            editorInitialized &&
+            editor &&
+            documentScaleViewport &&
+            documentScaleStage &&
+            documentScaleSurface
+          ) {
+            <bc-document-scale-settings
+              class="document-scale-settings-float"
+              [manager]="editor.doc.viewScale"
+              [viewport]="documentScaleViewport"
+              [stage]="documentScaleStage"
+              [surface]="documentScaleSurface">
+            </bc-document-scale-settings>
+          }
+
+          @if (activeMainTab === 'viewer') {
+            <section class="viewer-demo-panel">
+              <div class="viewer-demo-panel__header">
+                <div>
+                  <h3>Snapshot Viewer Demo</h3>
+                  <p>独立于 Doc / Plugin / Yjs 的只读与流式渲染路径，支持 Snapshot 与 Markdown Stream 演示。</p>
+                </div>
+
+                <div class="viewer-demo-panel__actions">
+                  <div class="viewer-mode-tabs" role="tablist" aria-label="viewer mode">
+                    <button
+                      class="viewer-mode-tab"
+                      type="button"
+                      [class.viewer-mode-tab--active]="activeViewerMode === 'snapshot'"
+                      (click)="setViewerMode('snapshot')">
+                      Snapshot
+                    </button>
+                    <button
+                      class="viewer-mode-tab"
+                      type="button"
+                      [class.viewer-mode-tab--active]="activeViewerMode === 'markdown-stream'"
+                      (click)="setViewerMode('markdown-stream')">
+                      Markdown Stream
+                    </button>
+                  </div>
+
+                  @if (activeViewerMode === 'snapshot') {
+                    <span class="status-pill status-pill--solid">{{ snapshotViewerSourceLabel }}</span>
+                    <button class="panel-btn" type="button" (click)="loadSnapshotViewerDemo()">加载 Demo</button>
+                    <button class="panel-btn panel-btn--primary" type="button" (click)="syncSnapshotViewerFromEditor()">同步当前文档</button>
                   } @else {
-                    <span class="status-pill status-pill--active">IME · {{ imeRunnerState.phase }} · {{ imeRunnerState.appliedCount }} ops</span>
+                    <span class="status-pill status-pill--solid">{{ markdownStreamStatusLabel }}</span>
+                    <button class="panel-btn" type="button" (click)="startMarkdownStreamDemo()">开始流式 Demo</button>
+                    <button class="panel-btn" type="button" (click)="appendNextMarkdownChunk()">逐段追加</button>
+                    <button class="panel-btn" type="button" (click)="rewriteMarkdownStreamDemo()">模拟回改</button>
+                    <button class="panel-btn panel-btn--primary" type="button" (click)="finishMarkdownStreamDemo()">完成</button>
                   }
-                }
-                @switch (monitorStatus) {
-                  @case ('ok') { <span class="status-pill status-pill--active">✓ 一致</span> }
-                  @case ('error') { <span class="status-pill monitor-pill--error">✗ 不一致</span> }
-                  @default { <span class="status-pill">无聚焦块</span> }
-                }
-              </span>
-            </div>
-            <pre class="monitor-output">{{ monitorOutput }}</pre>
-          </section>
-        }
-      </main>
+                </div>
+              </div>
 
-      <button
-        type="button"
-        class="agent-launcher"
-        aria-label="打开文档 Agent"
-        title="打开文档 Agent"
-        (click)="openAgentDialog($event)">
-        Agent
-      </button>
+              <div class="viewer-demo-panel__stage">
+                @if (activeViewerMode === 'snapshot') {
+                  @if (snapshotViewerSnapshot; as snapshot) {
+                    <bc-snapshot-viewer
+                      [snapshot]="snapshot"
+                      [options]="snapshotViewerOptions">
+                    </bc-snapshot-viewer>
+                  } @else {
+                    <div class="viewer-empty-state">
+                      <p>尚未加载快照数据，点击上方「加载 Demo」或先初始化编辑器后同步文档。</p>
+                    </div>
+                  }
+                } @else {
+                  <div class="markdown-stream-demo">
+                    <div class="markdown-stream-demo__controls">
+                      <label class="markdown-stream-demo__label" for="markdown-stream-source">Markdown Source</label>
+                      <textarea
+                        id="markdown-stream-source"
+                        class="markdown-stream-demo__input"
+                        [value]="markdownStreamSource"
+                        (input)="onMarkdownStreamSourceInput($event)"></textarea>
+
+                      <section class="chunk-preview">
+                        <div class="chunk-preview__header">
+                          <span class="section-title">模拟分片数据</span>
+                          <div class="chunk-preview__header-actions">
+                            <div class="chunk-mode-tabs" role="tablist" aria-label="chunk mode">
+                              <button
+                                class="chunk-mode-tab"
+                                type="button"
+                                [class.chunk-mode-tab--active]="markdownStreamChunkMode === 'paragraph'"
+                                (click)="setMarkdownChunkMode('paragraph')">
+                                按段切块
+                              </button>
+                              <button
+                                class="chunk-mode-tab"
+                                type="button"
+                                [class.chunk-mode-tab--active]="markdownStreamChunkMode === 'random'"
+                                (click)="setMarkdownChunkMode('random')">
+                                随机字符级
+                              </button>
+                            </div>
+                            <span class="status-pill status-pill--solid">{{ markdownStreamChunks.length }} chunks</span>
+                          </div>
+                        </div>
+
+                        <div class="chunk-preview__list">
+                          @for (chunk of markdownStreamChunks; track $index) {
+                            <article
+                              class="chunk-preview__item"
+                              [class.chunk-preview__item--done]="$index < markdownStreamIndex"
+                              [class.chunk-preview__item--active]="$index === markdownStreamIndex">
+                              <div class="chunk-preview__meta">
+                                <strong>Chunk {{ $index + 1 }}</strong>
+                                <span>{{ getMarkdownChunkState($index) }}</span>
+                              </div>
+                              <pre class="chunk-preview__text">{{ chunk }}</pre>
+                            </article>
+                          }
+                        </div>
+                      </section>
+                    </div>
+                    <div class="markdown-stream-demo__viewer" #markdownStreamHost></div>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          @if (isMonitorActive && activeMainTab === 'editor') {
+            <section class="monitor-panel" [class.monitor-panel--error]="monitorStatus === 'error'">
+              <div class="monitor-header">
+                <span class="section-title">INLINE 一致性</span>
+                <span class="monitor-stats">
+                  @if (isSimulationRunning) {
+                    @if (simulationMode === 'random-text') {
+                      <span class="status-pill status-pill--active">{{ simUserCount }}人 · {{ simIntervalMs }}ms · {{ simOpCount }} ops</span>
+                    } @else {
+                      <span class="status-pill status-pill--active">IME · {{ imeRunnerState.phase }} · {{ imeRunnerState.appliedCount }} ops</span>
+                    }
+                  }
+                  @switch (monitorStatus) {
+                    @case ('ok') { <span class="status-pill status-pill--active">✓ 一致</span> }
+                    @case ('error') { <span class="status-pill monitor-pill--error">✗ 不一致</span> }
+                    @default { <span class="status-pill">无聚焦块</span> }
+                  }
+                </span>
+              </div>
+              <pre class="monitor-output">{{ monitorOutput }}</pre>
+            </section>
+          }
+        </div>
+      </main>
     </div>
   `,
   styles: [`
@@ -867,108 +1002,225 @@ const ACTION_SECTIONS: DebugSection[] = [
       height: 100vh;
       overflow: hidden;
       color: var(--bc-color);
-      background:
-        radial-gradient(circle at top left, var(--bc-active-color-lighter) 0, transparent 24%),
-        linear-gradient(180deg, var(--bc-bg-muted) 0%, var(--bc-bg-primary) 100%);
+      background: var(--bc-bg-muted);
     }
 
     .sidebar {
-      width: 360px;
+      width: 304px;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      padding: 18px 16px;
+      gap: 12px;
+      padding: 14px 12px 18px;
       color: var(--bc-color);
-      background: var(--bc-bg-primary);
-      border-right: 1px solid var(--bc-border-color-light);
-      backdrop-filter: blur(16px);
+      background: var(--bc-bg-secondary);
+      border-right: 1px solid var(--bc-border-color);
       overflow-y: auto;
       overflow-x: hidden;
-      scroll-padding-top: 76px;
       box-sizing: border-box;
+      scrollbar-width: thin;
+      transition: width 180ms ease, padding 180ms ease, border-color 180ms ease, opacity 160ms ease;
+    }
+
+    .app-shell--sidebar-collapsed .sidebar {
+      width: 0;
+      padding-left: 0;
+      padding-right: 0;
+      border-right-color: transparent;
+      opacity: 0;
+      pointer-events: none;
     }
 
     .sidebar-header {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
+      padding: 2px 4px 6px;
+      border-bottom: 1px solid var(--bc-border-color-light);
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      color: var(--bc-active-color);
+      background: var(--bc-active-color-lighter);
+      flex-shrink: 0;
     }
 
     .sidebar-header h1 {
       margin: 0;
-      font-size: 20px;
+      font-size: 15px;
       font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
       color: var(--bc-color);
     }
 
     .sidebar-header p {
-      margin: 4px 0 0;
-      font-size: 12px;
-      color: var(--bc-color-lighter);
+      margin: 2px 0 0;
+      font-size: 11px;
+      color: var(--bc-color-light);
     }
 
-    .sidebar-badge {
+    .sidebar-header__tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .icon-action-btn,
+    .sidebar-toggle-btn,
+    .header-icon-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 28px;
-      padding: 0 10px;
-      border-radius: 999px;
-      background: var(--bc-active-color-lighter);
-      color: var(--bc-active-color);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 1px solid var(--bc-border-color);
+      border-radius: 8px;
+      background: var(--bc-bg-elevated);
+      color: var(--bc-color-light);
+      cursor: pointer;
+      transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .icon-action-btn:hover,
+    .sidebar-toggle-btn:hover,
+    .header-icon-btn:hover {
+      color: var(--bc-color);
+      border-color: var(--bc-active-color-light);
+      background: var(--bc-bg-hover);
+    }
+
+    .icon-action-btn:focus-visible,
+    .sidebar-toggle-btn:focus-visible,
+    .header-icon-btn:focus-visible,
+    .nav-button:focus-visible,
+    .main-tab:focus-visible,
+    .header-link-btn:focus-visible,
+    .panel-btn:focus-visible,
+    .viewer-mode-tab:focus-visible,
+    .chunk-mode-tab:focus-visible {
+      outline: 2px solid var(--bc-active-color);
+      outline-offset: 2px;
     }
 
     .sidebar-card {
       display: flex;
       flex-direction: column;
       flex-shrink: 0;
-      gap: 12px;
-      padding: 14px;
+      gap: 10px;
+      padding: 12px;
       background: var(--bc-bg-elevated);
       border: 1px solid var(--bc-border-color-light);
-      border-radius: 16px;
-      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+      border-radius: 12px;
     }
 
     .sidebar-card--grow {
-      flex: 1 0 auto;
-      min-height: auto;
+      flex: 0 0 auto;
+    }
+
+    .debug-disclosure__summary,
+    .nested-disclosure__summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      list-style: none;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .debug-disclosure__summary::-webkit-details-marker,
+    .nested-disclosure__summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .debug-disclosure:not([open]) {
+      gap: 0;
+    }
+
+    .nested-disclosure {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--bc-border-color-light);
     }
 
     .section-title {
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: var(--bc-color);
+    }
+
+    .summary-meta {
       font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--bc-color-lighter);
+      font-weight: 500;
+      color: var(--bc-color-light);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-dot-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--bc-color-lighter);
+      flex-shrink: 0;
+    }
+
+    .status-dot--ok {
+      background: var(--bc-success-color, #22c55e);
     }
 
     .status-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 8px;
+      padding-top: 2px;
     }
 
     .status-item {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
       min-width: 0;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--bc-bg-secondary);
+      border: 1px solid var(--bc-border-color-light);
     }
 
     .status-item--wide {
       grid-column: 1 / -1;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
     }
 
     .status-item__label {
       font-size: 11px;
-      color: var(--bc-color-lighter);
+      color: var(--bc-color-light);
     }
 
     .status-pill {
@@ -976,21 +1228,22 @@ const ACTION_SECTIONS: DebugSection[] = [
       align-items: center;
       width: fit-content;
       max-width: 100%;
-      padding: 4px 9px;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: var(--bc-bg-secondary);
-      border: 1px solid var(--bc-border-color-light);
+      background: var(--bc-bg-elevated);
+      border: 1px solid var(--bc-border-color);
       color: var(--bc-color-light);
       font-size: 11px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .status-pill--active {
-      color: var(--bc-color);
-      border-color: var(--bc-active-color-light);
+      color: var(--bc-active-color);
+      border-color: color-mix(in srgb, var(--bc-active-color) 32%, transparent);
       background: var(--bc-active-color-lighter);
     }
 
@@ -999,72 +1252,157 @@ const ACTION_SECTIONS: DebugSection[] = [
       background: var(--bc-bg-hover);
     }
 
+    .action-search {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .action-search__icon {
+      position: absolute;
+      left: 9px;
+      color: var(--bc-color-lighter);
+      pointer-events: none;
+    }
+
+    .action-search__input {
+      width: 100%;
+      height: 32px;
+      padding: 0 26px 0 28px;
+      box-sizing: border-box;
+      border: 1px solid var(--bc-border-color);
+      border-radius: 8px;
+      background: var(--bc-bg-secondary);
+      color: var(--bc-color);
+      font: inherit;
+      font-size: 12px;
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .action-search__input::placeholder {
+      color: var(--bc-color-lighter);
+    }
+
+    .action-search__input:focus {
+      outline: none;
+      border-color: var(--bc-active-color);
+      background: var(--bc-bg-elevated);
+    }
+
+    .action-search__clear {
+      position: absolute;
+      right: 4px;
+      width: 22px;
+      height: 22px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--bc-color-light);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .action-search__clear:hover {
+      background: var(--bc-bg-hover);
+      color: var(--bc-color);
+    }
+
+    .action-empty {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px dashed var(--bc-border-color);
+      background: var(--bc-bg-secondary);
+      color: var(--bc-color-light);
+      font-size: 12px;
+    }
+
+    .action-empty__reset {
+      border: 0;
+      background: transparent;
+      color: var(--bc-active-color);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
     .action-nav {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       min-height: 0;
     }
 
     .nav-section {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
     }
 
     .nav-label {
       font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--bc-color-lighter);
+      font-weight: 600;
+      color: var(--bc-color-light);
     }
 
     .nav-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      gap: 6px;
     }
 
     .nav-button {
       appearance: none;
       width: 100%;
+      min-height: 31px;
       text-align: center;
-      border: 1px solid var(--bc-border-color-light);
+      border: 1px solid var(--bc-border-color);
       background: var(--bc-bg-secondary);
       color: var(--bc-color);
-      border-radius: 12px;
-      padding: 9px 10px;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font: inherit;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 550;
       cursor: pointer;
-      transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
 
-    .nav-button:hover {
+    .nav-button:hover:not(:disabled) {
       background: var(--bc-bg-hover);
       border-color: var(--bc-active-color-light);
-      transform: translateY(-1px);
+    }
+
+    .nav-button[aria-pressed="true"] {
+      border-color: var(--bc-active-color);
+      background: var(--bc-active-color-lighter);
+      color: var(--bc-active-color);
     }
 
     .nav-button--primary {
       background: var(--bc-active-color);
-      color: var(--bc-color-dark, #fff);
+      color: #ffffff;
       border-color: var(--bc-active-color);
     }
 
-    .nav-button--primary:hover {
+    .nav-button--primary:hover:not(:disabled) {
       background: var(--bc-active-color-light);
+      border-color: var(--bc-active-color-light);
     }
 
     .nav-button--danger {
-      background: #fff1f2;
-      color: #be123c;
-      border-color: rgba(244, 63, 94, 0.18);
+      background: color-mix(in srgb, var(--bc-error-color, #e11d48) 10%, transparent);
+      color: var(--bc-error-color, #be123c);
+      border-color: color-mix(in srgb, var(--bc-error-color, #e11d48) 28%, transparent);
     }
 
-    .nav-button--danger:hover {
-      background: #ffe4e6;
+    .nav-button--danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--bc-error-color, #e11d48) 16%, transparent);
+      border-color: color-mix(in srgb, var(--bc-error-color, #e11d48) 45%, transparent);
     }
 
     .selection-panel {
@@ -1081,57 +1419,57 @@ const ACTION_SECTIONS: DebugSection[] = [
     .selection-meta {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      gap: 6px;
     }
 
     .selection-meta__item {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       min-width: 0;
-      padding: 10px;
-      border-radius: 12px;
+      padding: 8px;
+      border-radius: 8px;
       background: var(--bc-bg-secondary);
       border: 1px solid var(--bc-border-color-light);
     }
 
     .selection-meta__label {
       font-size: 10px;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: var(--bc-color-lighter);
+      color: var(--bc-color-light);
     }
 
     .selection-meta__value {
       font-size: 12px;
-      line-height: 1.4;
+      line-height: 1.35;
       color: var(--bc-color);
+      font-variant-numeric: tabular-nums;
       word-break: break-word;
     }
 
     .selection-content {
       background: var(--bc-bg-secondary);
       border: 1px solid var(--bc-border-color-light);
-      border-radius: 12px;
-      padding: 10px 12px;
-      min-height: 120px;
-      max-height: 280px;
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 92px;
+      max-height: 240px;
       overflow-y: auto;
+      scrollbar-width: thin;
     }
 
     .selection-pre {
       margin: 0;
-      font-size: 10px;
+      font-size: 11px;
       line-height: 1.5;
       color: var(--bc-color);
       white-space: pre-wrap;
       word-break: break-all;
-      font-family: ui-monospace, monospace;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
     .selection-empty {
-      font-size: 11px;
-      color: var(--bc-color-lighter);
+      font-size: 12px;
+      color: var(--bc-color-light);
     }
 
     .editor-main {
@@ -1140,47 +1478,69 @@ const ACTION_SECTIONS: DebugSection[] = [
       flex-direction: column;
       min-width: 0;
       overflow: hidden;
-      padding: 24px 28px;
       box-sizing: border-box;
     }
 
     .editor-header {
+      position: relative;
+      z-index: 30;
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 18px;
+      gap: 10px;
+      min-height: 50px;
+      padding: 8px 16px;
+      background: var(--bc-bg-elevated);
+      border-bottom: 1px solid var(--bc-border-color);
+      box-sizing: border-box;
+      flex-wrap: wrap;
     }
 
-    .editor-header h2 {
+    .editor-header__left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .workspace-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .workspace-title h2 {
       margin: 0;
-      font-size: 22px;
-      line-height: 1.25;
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
       color: var(--bc-color);
+      white-space: nowrap;
     }
 
-    .editor-header p {
-      margin: 6px 0 0;
-      font-size: 13px;
-      color: var(--bc-color-light);
-    }
-
-    .editor-header__hint {
-      flex-shrink: 0;
+    .workspace-status {
       display: inline-flex;
       align-items: center;
-      padding: 7px 10px;
+      gap: 6px;
+      padding: 3px 9px;
       border-radius: 999px;
-      background: var(--bc-bg-hover);
+      border: 1px solid var(--bc-border-color-light);
+      background: var(--bc-bg-secondary);
       color: var(--bc-color-light);
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 11px;
+      font-weight: 550;
+      white-space: nowrap;
+    }
+
+    .workspace-status--ready {
+      color: var(--bc-color);
     }
 
     .editor-header__actions {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
       flex-wrap: wrap;
       justify-content: flex-end;
     }
@@ -1188,35 +1548,128 @@ const ACTION_SECTIONS: DebugSection[] = [
     .main-tabs {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px;
-      border-radius: 999px;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
       background: var(--bc-bg-secondary);
       border: 1px solid var(--bc-border-color-light);
     }
 
     .main-tab {
-      min-height: 34px;
-      padding: 0 14px;
+      min-height: 26px;
+      padding: 0 10px;
       border: 0;
-      border-radius: 999px;
+      border-radius: 6px;
       background: transparent;
       color: var(--bc-color-light);
+      font: inherit;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
-      transition: all .2s ease;
+      transition: background-color 140ms ease, color 140ms ease;
     }
 
-    .main-tab:hover {
+    .main-tab:hover:not(:disabled) {
       color: var(--bc-color);
       background: var(--bc-bg-hover);
     }
 
+    .main-tab:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     .main-tab--active {
-      color: #fff;
+      color: #ffffff;
       background: var(--bc-active-color);
-      box-shadow: 0 8px 18px rgba(72, 87, 226, 0.22);
+    }
+
+    .main-tab--active:hover:not(:disabled) {
+      color: #ffffff;
+      background: var(--bc-active-color-light);
+    }
+
+    .header-route-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .header-link-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      padding: 0 10px;
+      border: 1px solid var(--bc-border-color);
+      border-radius: 8px;
+      background: var(--bc-bg-elevated);
+      color: var(--bc-color-light);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 550;
+      cursor: pointer;
+      list-style: none;
+      white-space: nowrap;
+      transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .header-link-btn:hover {
+      color: var(--bc-color);
+      border-color: var(--bc-active-color-light);
+      background: var(--bc-bg-hover);
+    }
+
+    .more-routes {
+      position: relative;
+    }
+
+    .more-routes__trigger::-webkit-details-marker {
+      display: none;
+    }
+
+    .more-routes__menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      z-index: 60;
+      min-width: 164px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px;
+      border-radius: 10px;
+      border: 1px solid var(--bc-border-color);
+      background: var(--bc-bg-elevated);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    }
+
+    .more-routes__item {
+      display: block;
+      padding: 7px 10px;
+      border-radius: 6px;
+      color: var(--bc-color);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    .more-routes__item:hover {
+      background: var(--bc-bg-hover);
+      color: var(--bc-active-color);
+    }
+
+    .editor-workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: 14px 18px 18px;
+      overflow: hidden;
+      box-sizing: border-box;
     }
 
     .editor-stage {
@@ -1225,10 +1678,9 @@ const ACTION_SECTIONS: DebugSection[] = [
       min-height: 0;
       overflow: auto;
       padding: 20px;
-      border-radius: 24px;
+      border-radius: 16px;
       background: var(--bc-bg-elevated);
-      border: 1px solid var(--bc-border-color-light);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      border: 1px solid var(--bc-border-color);
     }
 
     .revision-review-workspace {
@@ -1249,11 +1701,11 @@ const ACTION_SECTIONS: DebugSection[] = [
       min-width: 0;
       min-height: 0;
       overflow: hidden;
-      border-radius: 0 20px 20px 0;
+      border-radius: 0 16px 16px 0;
     }
 
     .revision-review-workspace--panel-open .editor-stage {
-      border-radius: 24px 0 0 24px;
+      border-radius: 16px 0 0 16px;
     }
 
     .viewer-demo-panel {
@@ -1262,11 +1714,10 @@ const ACTION_SECTIONS: DebugSection[] = [
       gap: 14px;
       flex: 1;
       min-height: 0;
-      padding: 18px;
-      border-radius: 20px;
+      padding: 16px 18px;
+      border-radius: 16px;
       background: var(--bc-bg-elevated);
-      border: 1px solid var(--bc-border-color-light);
-      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+      border: 1px solid var(--bc-border-color);
     }
 
     .viewer-demo-panel__header {
@@ -1278,14 +1729,16 @@ const ACTION_SECTIONS: DebugSection[] = [
 
     .viewer-demo-panel__header h3 {
       margin: 0;
-      font-size: 18px;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
       color: var(--bc-color);
     }
 
     .viewer-demo-panel__header p {
-      margin: 6px 0 0;
-      font-size: 13px;
-      line-height: 1.6;
+      margin: 4px 0 0;
+      font-size: 12px;
+      line-height: 1.55;
       color: var(--bc-color-light);
     }
 
@@ -1294,30 +1747,31 @@ const ACTION_SECTIONS: DebugSection[] = [
       align-items: center;
       justify-content: flex-end;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
 
     .viewer-mode-tabs {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px;
-      border-radius: 999px;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
       background: var(--bc-bg-secondary);
       border: 1px solid var(--bc-border-color-light);
     }
 
     .viewer-mode-tab {
-      min-height: 32px;
-      padding: 0 12px;
+      min-height: 28px;
+      padding: 0 11px;
       border: 0;
-      border-radius: 999px;
+      border-radius: 6px;
       background: transparent;
       color: var(--bc-color-light);
+      font: inherit;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
-      transition: all .2s ease;
+      transition: background-color 140ms ease, color 140ms ease;
     }
 
     .viewer-mode-tab:hover {
@@ -1326,7 +1780,7 @@ const ACTION_SECTIONS: DebugSection[] = [
     }
 
     .viewer-mode-tab--active {
-      color: #fff;
+      color: #ffffff;
       background: var(--bc-active-color);
     }
 
@@ -1334,44 +1788,53 @@ const ACTION_SECTIONS: DebugSection[] = [
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 34px;
-      padding: 0 14px;
-      border-radius: 999px;
-      border: 1px solid var(--bc-border-color-light);
+      min-height: 30px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--bc-border-color);
       background: var(--bc-bg-secondary);
       color: var(--bc-color);
+      font: inherit;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 550;
       cursor: pointer;
-      transition: all .2s ease;
+      transition: border-color 140ms ease, background-color 140ms ease;
     }
 
     .panel-btn:hover {
       border-color: var(--bc-active-color-light);
-      background: var(--bc-active-color-lighter);
+      background: var(--bc-bg-hover);
     }
 
     .panel-btn--primary {
       border-color: var(--bc-active-color);
       background: var(--bc-active-color);
-      color: #fff;
+      color: #ffffff;
     }
 
     .panel-btn--primary:hover {
-      background: var(--bc-active-color);
-      opacity: 0.92;
+      background: var(--bc-active-color-light);
+      border-color: var(--bc-active-color-light);
     }
 
     .viewer-demo-panel__stage {
       flex: 1;
       min-height: 0;
-      padding: 18px;
-      border-radius: 16px;
-      border: 1px dashed var(--bc-border-color);
-      background:
-        linear-gradient(180deg, var(--bc-bg-primary) 0%, var(--bc-bg-muted) 100%);
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--bc-border-color-light);
+      background: var(--bc-bg-secondary);
       overflow-x: hidden;
       overflow-y: auto;
+    }
+
+    .viewer-empty-state {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 220px;
+      color: var(--bc-color-light);
+      font-size: 13px;
     }
 
     .viewer-demo-panel__stage bc-snapshot-viewer {
@@ -1384,14 +1847,14 @@ const ACTION_SECTIONS: DebugSection[] = [
     .markdown-stream-demo {
       display: grid;
       grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-      gap: 18px;
+      gap: 16px;
       min-height: 100%;
     }
 
     .markdown-stream-demo__controls {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
       min-width: 0;
     }
 
@@ -1401,23 +1864,23 @@ const ACTION_SECTIONS: DebugSection[] = [
 
     .markdown-stream-demo__input {
       width: 100%;
-      min-height: 420px;
-      padding: 16px;
-      border-radius: 14px;
-      border: 1px solid var(--bc-border-color-light);
+      min-height: 360px;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--bc-border-color);
       background: var(--bc-bg-elevated);
       color: var(--bc-color);
-      font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       resize: vertical;
       box-sizing: border-box;
     }
 
     .markdown-stream-demo__viewer {
       min-width: 0;
-      min-height: 420px;
+      min-height: 360px;
       padding: 18px;
-      border-radius: 14px;
-      border: 1px solid var(--bc-border-color-light);
+      border-radius: 10px;
+      border: 1px solid var(--bc-border-color);
       background: var(--bc-bg-elevated);
       overflow: auto;
     }
@@ -1425,11 +1888,11 @@ const ACTION_SECTIONS: DebugSection[] = [
     .chunk-preview {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       min-height: 0;
-      padding: 14px;
-      border-radius: 14px;
-      border: 1px solid var(--bc-border-color-light);
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--bc-border-color);
       background: var(--bc-bg-elevated);
     }
 
@@ -1443,7 +1906,7 @@ const ACTION_SECTIONS: DebugSection[] = [
     .chunk-preview__header-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       justify-content: flex-end;
     }
@@ -1451,24 +1914,24 @@ const ACTION_SECTIONS: DebugSection[] = [
     .chunk-mode-tabs {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 4px;
-      border-radius: 999px;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 8px;
       background: var(--bc-bg-secondary);
       border: 1px solid var(--bc-border-color-light);
     }
 
     .chunk-mode-tab {
-      min-height: 28px;
-      padding: 0 10px;
+      min-height: 24px;
+      padding: 0 9px;
       border: 0;
-      border-radius: 999px;
+      border-radius: 5px;
       background: transparent;
       color: var(--bc-color-light);
+      font: inherit;
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
-      transition: all .2s ease;
     }
 
     .chunk-mode-tab:hover {
@@ -1477,36 +1940,35 @@ const ACTION_SECTIONS: DebugSection[] = [
     }
 
     .chunk-mode-tab--active {
-      color: #fff;
+      color: #ffffff;
       background: var(--bc-active-color);
     }
 
     .chunk-preview__list {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      max-height: 320px;
+      gap: 8px;
+      max-height: 300px;
       overflow: auto;
     }
 
     .chunk-preview__item {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding: 10px 12px;
-      border-radius: 12px;
+      gap: 6px;
+      padding: 9px 11px;
+      border-radius: 8px;
       border: 1px solid var(--bc-border-color-light);
       background: var(--bc-bg-secondary);
     }
 
     .chunk-preview__item--done {
-      border-color: var(--bc-active-color-light);
-      background: rgba(72, 87, 226, 0.08);
+      border-color: color-mix(in srgb, var(--bc-active-color) 35%, transparent);
+      background: var(--bc-active-color-lighter);
     }
 
     .chunk-preview__item--active {
       border-color: var(--bc-active-color);
-      box-shadow: 0 0 0 1px rgba(72, 87, 226, 0.12);
     }
 
     .chunk-preview__meta {
@@ -1516,6 +1978,7 @@ const ACTION_SECTIONS: DebugSection[] = [
       gap: 12px;
       font-size: 11px;
       color: var(--bc-color-light);
+      font-variant-numeric: tabular-nums;
     }
 
     .chunk-preview__meta strong {
@@ -1527,28 +1990,28 @@ const ACTION_SECTIONS: DebugSection[] = [
       margin: 0;
       white-space: pre-wrap;
       word-break: break-word;
-      font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       color: var(--bc-color);
     }
 
     .monitor-panel {
       flex-shrink: 0;
-      margin-top: 16px;
-      border-radius: 16px;
+      margin-top: 12px;
+      border-radius: 12px;
       background: var(--bc-bg-elevated);
-      border: 1px solid var(--bc-border-color-light);
+      border: 1px solid var(--bc-border-color);
       overflow: hidden;
     }
 
     .monitor-panel--error {
-      border-color: #f43f5e;
+      border-color: var(--bc-error-color, #e11d48);
     }
 
     .monitor-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 16px;
+      padding: 8px 14px;
       border-bottom: 1px solid var(--bc-border-color-light);
       background: var(--bc-bg-secondary);
     }
@@ -1560,21 +2023,21 @@ const ACTION_SECTIONS: DebugSection[] = [
     }
 
     .monitor-pill--error {
-      color: #be123c;
-      border-color: #f43f5e;
-      background: #fff1f2;
+      color: var(--bc-error-color, #be123c);
+      border-color: color-mix(in srgb, var(--bc-error-color, #e11d48) 45%, transparent);
+      background: color-mix(in srgb, var(--bc-error-color, #e11d48) 12%, transparent);
     }
 
     .monitor-output {
       margin: 0;
-      padding: 12px 16px;
+      padding: 10px 14px;
       font-size: 11px;
-      line-height: 1.6;
-      font-family: ui-monospace, monospace;
+      line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       white-space: pre-wrap;
       word-break: break-all;
       color: var(--bc-color);
-      max-height: 320px;
+      max-height: 260px;
       overflow-y: auto;
     }
 
@@ -1582,69 +2045,56 @@ const ACTION_SECTIONS: DebugSection[] = [
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding-top: 14px;
-      border-top: 1px solid var(--bc-border-color-light);
     }
 
     .markdown-stream-test-controls {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding-top: 14px;
-      border-top: 1px solid var(--bc-border-color-light);
-    }
-
-    .markdown-stream-test-controls__header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
     }
 
     .markdown-stream-test-controls__input {
       width: 100%;
-      min-height: 180px;
-      padding: 10px 11px;
+      min-height: 150px;
+      padding: 9px 10px;
       box-sizing: border-box;
       resize: vertical;
-      border: 1px solid var(--bc-border-color-light);
-      border-radius: 12px;
+      border: 1px solid var(--bc-border-color);
+      border-radius: 8px;
       outline: none;
       background: var(--bc-bg-secondary);
       color: var(--bc-color);
-      font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      transition: border-color 140ms ease;
     }
 
     .markdown-stream-test-controls__input:focus {
-      border-color: var(--bc-active-color-light);
-      box-shadow: 0 0 0 3px var(--bc-active-color-lighter);
+      border-color: var(--bc-active-color);
     }
 
     .markdown-stream-test-controls__actions {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
+      gap: 6px;
     }
 
     .markdown-stream-test-controls__actions .nav-button:disabled {
       cursor: not-allowed;
-      opacity: 0.5;
-      transform: none;
+      opacity: 0.45;
     }
 
     .markdown-stream-test-controls__error {
       margin: 0;
-      color: #be123c;
+      color: var(--bc-error-color, #be123c);
       font-size: 11px;
       line-height: 1.5;
       word-break: break-word;
     }
 
     .markdown-stream-test-controls__status--error {
-      color: #be123c;
-      border-color: #f43f5e;
-      background: #fff1f2;
+      color: var(--bc-error-color, #be123c);
+      border-color: color-mix(in srgb, var(--bc-error-color, #e11d48) 45%, transparent);
+      background: color-mix(in srgb, var(--bc-error-color, #e11d48) 12%, transparent);
     }
 
     .sim-row {
@@ -1655,7 +2105,7 @@ const ACTION_SECTIONS: DebugSection[] = [
 
     .sim-label {
       font-size: 11px;
-      color: var(--bc-color-lighter);
+      color: var(--bc-color-light);
       width: 42px;
       flex-shrink: 0;
     }
@@ -1670,13 +2120,14 @@ const ACTION_SECTIONS: DebugSection[] = [
       font-size: 11px;
       font-weight: 600;
       color: var(--bc-color);
+      font-variant-numeric: tabular-nums;
       width: 48px;
       text-align: right;
     }
 
     @media (max-width: 1200px) {
       .sidebar {
-        width: 320px;
+        width: 300px;
       }
 
       .viewer-demo-panel__header {
@@ -1688,7 +2139,7 @@ const ACTION_SECTIONS: DebugSection[] = [
       }
 
       .editor-header {
-        flex-direction: column;
+        padding: 8px 14px;
       }
 
       .editor-header__actions {
@@ -1711,11 +2162,17 @@ const ACTION_SECTIONS: DebugSection[] = [
       .chunk-preview__header-actions {
         justify-content: flex-start;
       }
+    }
 
-      .nav-grid,
-      .selection-meta,
-      .status-grid {
-        grid-template-columns: 1fr;
+    @media (prefers-reduced-motion: reduce) {
+      .sidebar,
+      .nav-button,
+      .main-tab,
+      .header-link-btn,
+      .icon-action-btn,
+      .sidebar-toggle-btn,
+      .header-icon-btn {
+        transition: none;
       }
     }
   `]
@@ -1733,6 +2190,50 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   }
 
   readonly actionSections = ACTION_SECTIONS;
+  readonly sidebarCollapsed = signal(false);
+  readonly sidebarPanelsExpanded = signal(true);
+  readonly actionQuery = signal('');
+
+  get filteredActionSections(): DebugSection[] {
+    const query = this.actionQuery().trim().toLowerCase();
+    if (!query) {
+      return this.actionSections;
+    }
+    return this.actionSections
+      .map(section => {
+        if (section.title.toLowerCase().includes(query)) {
+          return section;
+        }
+        const actions = section.actions.filter(
+          action =>
+            action.label.toLowerCase().includes(query) ||
+            action.id.toLowerCase().includes(query),
+        );
+        return { ...section, actions };
+      })
+      .filter(section => section.actions.length > 0);
+  }
+
+  get filteredActionCount(): number {
+    return this.filteredActionSections.reduce((sum, section) => sum + section.actions.length, 0);
+  }
+
+  toggleSidebarCollapsed(): void {
+    this.sidebarCollapsed.update(v => !v);
+  }
+
+  toggleSidebarPanels(): void {
+    this.sidebarPanelsExpanded.update(v => !v);
+  }
+
+  onActionQueryInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.actionQuery.set(target.value);
+  }
+
+  clearActionQuery(): void {
+    this.actionQuery.set('');
+  }
 
   private readonly cdr = inject(ChangeDetectorRef);
   private _markdownStreamRenderer?: MarkdownStreamRenderer;
@@ -2860,6 +3361,9 @@ graph TD
   }
 
   private syncPageTheme() {
+    const theme = this.editor?.doc?.theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-color-scheme', theme);
     document.body.style.backgroundColor = 'var(--bc-bg-primary)';
     document.body.style.color = 'var(--bc-color)';
   }

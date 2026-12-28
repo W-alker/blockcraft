@@ -1,11 +1,102 @@
+@font-face {
+  font-family: 'Archivo';
+  src: url('./assets/fonts/archivo-variable-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fragment Mono';
+  src: url('./assets/fonts/fragment-mono-400-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 html, body {
   margin: 0;
   min-height: 100%;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: 'Archivo', -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 }
 
 body {
-  background: #f7f8fb;
+  background: var(--bc-bg-primary, #f7f8fb);
+  color: var(--bc-color, #1f2e3c);
+}
+
+:root,
+body[blockcraft-theme="light"] {
+  --sp-paper: #f7f6f2;
+  --sp-paper-elevated: #fcfbf8;
+  --sp-paper-recessed: #efece5;
+  --sp-ink: #14171a;
+  --sp-ink-2: #3f464d;
+  --sp-ink-3: #5c646d;
+  --sp-rule: #d4d2ca;
+  --sp-rule-strong: #14171a;
+  --sp-cobalt: #2b4bff;
+  --sp-cobalt-hover: #1d3ae0;
+  --sp-cobalt-fill: #2b4bff;
+  --sp-cobalt-wash: rgba(43, 75, 255, 0.09);
+  --sp-code-bg: #14171a;
+  --sp-code-border: #14171a;
+  --sp-code-text: #ecebe6;
+  --sp-seg-active-bg: #14171a;
+  --sp-seg-active-text: #f7f6f2;
+  --sp-seg-active-border: #14171a;
+  --sp-danger: #991b1b;
+  --sp-danger-bg: rgba(185, 28, 28, 0.08);
+  --sp-success: #115e59;
+  --sp-success-bg: rgba(15, 118, 110, 0.09);
+  --sp-font-display: 'Archivo', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --sp-font-mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body[blockcraft-theme="light"] {
+  color-scheme: light;
+  background: var(--sp-paper) !important;
+  color: var(--sp-ink);
+}
+
+body[blockcraft-theme="dark"] {
+  color-scheme: dark;
+  --sp-paper: #111316;
+  --sp-paper-elevated: #171a1f;
+  --sp-paper-recessed: #0c0e11;
+  --sp-ink: #efece6;
+  --sp-ink-2: #b6bcc4;
+  --sp-ink-3: #8e96a0;
+  --sp-rule: #282d35;
+  --sp-rule-strong: #efece6;
+  --sp-cobalt: #7c93ff;
+  --sp-cobalt-hover: #96a8ff;
+  --sp-cobalt-fill: #3552ff;
+  --sp-cobalt-wash: rgba(124, 147, 255, 0.16);
+  --sp-code-bg: #171b22;
+  --sp-code-border: #323946;
+  --sp-code-text: #eef0f4;
+  --sp-seg-active-bg: #232934;
+  --sp-seg-active-text: #efece6;
+  --sp-seg-active-border: #7c93ff;
+  --sp-danger: #fca5a5;
+  --sp-danger-bg: rgba(248, 113, 113, 0.14);
+  --sp-success: #5eead4;
+  --sp-success-bg: rgba(45, 212, 191, 0.14);
+  --sp-font-display: 'Archivo', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --sp-font-mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: var(--sp-paper) !important;
+  color: var(--sp-ink);
+  --bc-page-sheet-bg: #171a1f;
+  --bc-page-sheet-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), 0 0 0 1px #282d35;
+  --bc-pagination-backdrop-bg: #0c0e11;
+  --bc-page-chrome-color: #8e96a0;
+  --bc-page-chrome-muted-color: #6b7480;
+  --bc-page-chrome-separator-color: #282d35;
+}
+
+::selection {
+  background: var(--bc-active-color-lighter, rgba(72, 87, 226, 0.14));
 }
 
 playground-home .agent-card {
@@ -20,27 +111,33 @@ playground-home .agent-card__hint {
 }
 
 playground-home .agent-launcher {
-  position: fixed;
-  left: 24px;
-  top: 24px;
-  z-index: 60;
-  min-width: 76px;
-  min-height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--bc-active-color);
+  border-radius: 8px;
   color: #fff;
   background: var(--bc-active-color);
-  box-shadow: 0 10px 28px rgb(44 96 214 / 28%);
-  font-size: 13px;
-  font-weight: 700;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
 }
 
 playground-home .agent-launcher:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 32px rgb(44 96 214 / 34%);
+  background: var(--bc-active-color-light);
+  border-color: var(--bc-active-color-light);
+}
+
+playground-home .agent-launcher:focus-visible {
+  outline: 2px solid var(--bc-active-color);
+  outline-offset: 2px;
 }
 
 playground-home .agent-launcher:disabled {
@@ -48,22 +145,32 @@ playground-home .agent-launcher:disabled {
   cursor: not-allowed;
 }
 
+playground-home .agent-launcher__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fde047;
+}
+
 playground-home .agent-status {
-  padding: 9px 10px;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
   font-size: 12px;
   line-height: 1.5;
+  background: var(--bc-bg-secondary);
+  border: 1px solid var(--bc-border-color-light);
 }
 
 playground-home .agent-status--busy {
   color: var(--bc-active-color);
   background: var(--bc-active-color-lighter);
+  border-color: color-mix(in srgb, var(--bc-active-color) 28%, transparent);
 }
 
 playground-home .agent-status--error {
-  color: #be123c;
-  background: #fff1f2;
-  border: 1px solid rgba(244, 63, 94, 0.18);
+  color: var(--bc-error-color, #be123c);
+  background: color-mix(in srgb, var(--bc-error-color, #e11d48) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bc-error-color, #e11d48) 28%, transparent);
 }
 
 bc-pagination-settings.pagination-settings-float {
@@ -71,6 +178,12 @@ bc-pagination-settings.pagination-settings-float {
   right: 24px;
   top: 88px;
   z-index: 50;
+}
+
+playground-showcase bc-pagination-settings.pagination-settings-float {
+  position: absolute;
+  right: 18px;
+  top: 76px;
 }
 
 .sim-mode {
@@ -206,7 +319,7 @@ bc-pagination-settings.pagination-settings-float {
 }
 
 .sim-actions .sim-action--danger {
-  color: #be123c;
+  color: var(--bc-error-color, #be123c);
 }
 
 /* ───────── 模板装饰 demo styles（全局，可穿透 block 组件的 Emulated 封装） ───────── */
@@ -277,14 +390,22 @@ bc-pagination-settings.pagination-settings-float {
 .tpl-img-hint__icon{ width:30px; height:30px; display:block }
 .tpl-empty{ color:#9ca3af; font-size:13px }
 
-/* 模板工作台页面骨架（/template 编辑页 + /template/use 使用页共用） */
-.tpl-page{ display:flex; flex-direction:column; height:100vh; background:#f3f4f6 }
-.tpl-page__bar{ display:flex; align-items:center; gap:12px; padding:8px 16px; background:#fff; border-bottom:1px solid #e5e7eb; flex:none }
-.tpl-page__back{ color:#4857E2; text-decoration:none; font-size:13px }
-.tpl-page__back:hover{ text-decoration:underline }
-.tpl-page__title{ font-size:14px; font-weight:600; color:#374151 }
-.tpl-page__action{ margin-left:auto; padding:6px 16px; border:0; border-radius:6px; background:#4857E2; color:#fff; font-size:13px; cursor:pointer }
-.tpl-page__action:disabled{ background:#c7cbf0; cursor:default }
+/* 模板工作台页面骨架（/template 编辑页 + /template/use 使用页共用 · Swiss Specimen） */
+.tpl-page{ display:flex; flex-direction:column; height:100vh; background:var(--sp-paper-recessed); color:var(--sp-ink); font-family:var(--sp-font-display) }
+.tpl-page__bar{ display:flex; align-items:center; gap:12px; min-height:48px; padding:0 16px; background:var(--sp-paper); border-bottom:2px solid var(--sp-rule-strong); flex:none; box-sizing:border-box }
+.tpl-page__brand{ display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--sp-ink) }
+.tpl-page__brand-name{ font-size:13.5px; font-weight:800; letter-spacing:0.04em }
+.tpl-page__sep{ width:1px; height:16px; background:var(--sp-rule) }
+.tpl-page__back{ color:var(--sp-ink-2); text-decoration:none; font-size:12px; font-weight:600; padding:5px 9px; border:1px solid var(--sp-rule); background:var(--sp-paper-elevated); transition:border-color 120ms ease, color 120ms ease }
+.tpl-page__back:hover{ border-color:var(--sp-ink); color:var(--sp-ink) }
+.tpl-page__title{ font-size:13px; font-weight:700; color:var(--sp-ink); letter-spacing:-0.01em }
+.tpl-page__badge{ padding:2px 6px; border:1px solid var(--sp-cobalt); background:var(--sp-cobalt-wash); color:var(--sp-cobalt); font-family:var(--sp-font-mono); font-size:10px; letter-spacing:0.08em; text-transform:uppercase }
+.tpl-page__right{ margin-left:auto; display:flex; align-items:center; gap:8px }
+.tpl-page__icon-btn{ display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:0; border:1px solid var(--sp-rule); background:var(--sp-paper-elevated); color:var(--sp-ink-2); cursor:pointer; transition:border-color 120ms ease, color 120ms ease }
+.tpl-page__icon-btn:hover{ border-color:var(--sp-ink); color:var(--sp-ink) }
+.tpl-page__action{ height:30px; padding:0 14px; border:1px solid var(--sp-cobalt-fill); border-radius:0; background:var(--sp-cobalt-fill); color:#fff; font:inherit; font-size:12px; font-weight:700; cursor:pointer; transition:background-color 120ms ease, border-color 120ms ease }
+.tpl-page__action:hover:not(:disabled){ background:var(--sp-cobalt-hover); border-color:var(--sp-cobalt-hover) }
+.tpl-page__action:disabled{ opacity:.42; cursor:default }
 .tpl-page__body{ flex:1; min-height:0; display:flex }
 .tpl-page__editor{ flex:1; min-width:0; display:flex }
 .tpl-page__editor > *{ flex:1; min-width:0 }
@@ -292,34 +413,34 @@ bc-pagination-settings.pagination-settings-float {
    emulated scope attribute，因此必须放在全局样式。变量挂在 editor-scroll，
    每张 A4 页框独立从同一原点 cover，关闭分页后该规则自然失效。 */
 .tpl-page .editor-scroll.bc-paginated-scroll .bc-page-sheet{
-  background-color:#fff;
+  background-color:var(--bc-page-sheet-bg, #fff);
   background-image:var(--tpl-page-background, none);
   background-position:center;
   background-size:cover;
   background-repeat:no-repeat;
 }
-.tpl-page__panel{ position:relative; width:280px; flex:none; display:flex; flex-direction:column; background:#fff; transition:width .2s ease }
-.tpl-page__panel--left{ width:320px; border-right:1px solid #e5e7eb }
-.tpl-page__panel--right{ border-left:1px solid #e5e7eb }
+.tpl-page__panel{ position:relative; width:292px; flex:none; display:flex; flex-direction:column; background:var(--sp-paper); color:var(--sp-ink); transition:width .2s ease }
+.tpl-page__panel--left{ width:328px; border-right:1px solid var(--sp-rule) }
+.tpl-page__panel--right{ border-left:1px solid var(--sp-rule) }
 .tpl-page__panel.is-collapsed{ width:40px }
 .tpl-page__panel.is-resizing{ transition:none }                 /* 拖拽中关掉宽度过渡，跟手 */
 /* 左侧调试栏右边缘拖拽条 */
 .tpl-panel__resizer{ position:absolute; top:0; right:0; width:6px; height:100%; cursor:col-resize; z-index:5 }
 .tpl-panel__resizer::after{ content:''; position:absolute; top:0; right:0; width:2px; height:100%; background:transparent; transition:background .15s }
-.tpl-panel__resizer:hover::after, .tpl-page__panel.is-resizing .tpl-panel__resizer::after{ background:#4857E2 }
+.tpl-panel__resizer:hover::after, .tpl-page__panel.is-resizing .tpl-panel__resizer::after{ background:var(--sp-cobalt) }
 .tpl-page__panel > template-debug-panel,
 .tpl-page__panel > deco-insert-panel{ flex:1; min-height:0 }
 .tpl-page__panel > template-region-inspector{ flex:none }
-.tpl-panel__head{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid #f0f0f0; flex:none }
-.tpl-panel__title{ font-size:13px; font-weight:600; color:#374151 }
-.tpl-panel__toggle{ border:0; background:transparent; color:#6b7280; cursor:pointer; padding:4px; font-size:16px; line-height:1 }
-.tpl-panel__toggle:hover{ color:#4857E2 }
+.tpl-panel__head{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--sp-rule); background:var(--sp-paper); flex:none }
+.tpl-panel__title{ font-family:var(--sp-font-mono); font-size:11px; font-weight:400; letter-spacing:0.08em; text-transform:uppercase; color:var(--sp-ink-2) }
+.tpl-panel__toggle{ border:1px solid transparent; background:transparent; color:var(--sp-ink-3); cursor:pointer; padding:4px; font-size:15px; line-height:1 }
+.tpl-panel__toggle:hover{ color:var(--sp-cobalt); border-color:var(--sp-rule) }
 /* 标题行的区块显隐开关（调试标题右侧，勾选=显示对应调试块） */
-.tpl-panel__checks{ display:flex; align-items:center; gap:10px; margin-left:auto; margin-right:6px }
-.tpl-panel__check{ display:inline-flex; align-items:center; gap:4px; font-size:11px; color:#6b7280; cursor:pointer; user-select:none }
-.tpl-panel__check input{ margin:0; accent-color:#4857E2; cursor:pointer }
-.tpl-panel__expand{ width:100%; padding:12px 0; display:flex; justify-content:center; border:0; background:transparent; color:#6b7280; cursor:pointer; font-size:16px }
-.tpl-panel__expand:hover{ color:#4857E2 }
+.tpl-panel__checks{ display:flex; align-items:center; gap:9px; margin-left:auto; margin-right:6px }
+.tpl-panel__check{ display:inline-flex; align-items:center; gap:4px; font-family:var(--sp-font-mono); font-size:10.5px; color:var(--sp-ink-3); cursor:pointer; user-select:none }
+.tpl-panel__check input{ margin:0; accent-color:var(--sp-cobalt); cursor:pointer }
+.tpl-panel__expand{ width:100%; padding:12px 0; display:flex; justify-content:center; border:0; background:transparent; color:var(--sp-ink-3); cursor:pointer; font-size:16px }
+.tpl-panel__expand:hover{ color:var(--sp-cobalt) }
 
 /* BlockCraft 挂载点：编辑 surface 与使用 surface 共用 */
 .surface-host{ min-height:200px }
@@ -356,9 +477,98 @@ template-edit-surface [data-bc-render-unit].selected{
 .tpl-page .columns-block{ display:flow-root }
 
 /* Playground 外壳占满宿主；分页纸张宽度由分页插件独立管理。 */
+playground-home .app-shell{
+  background:var(--sp-paper-recessed) !important;
+  color:var(--sp-ink) !important;
+  font-family:var(--sp-font-display);
+}
+playground-home .sidebar{
+  background:var(--sp-paper) !important;
+  border-right-color:var(--sp-rule) !important;
+}
+playground-home .sidebar-header{
+  border-bottom:2px solid var(--sp-rule-strong) !important;
+  padding-bottom:10px !important;
+}
+playground-home .brand-mark{
+  border-radius:0 !important;
+  background:transparent !important;
+  padding:0 !important;
+}
+playground-home .sidebar-card{
+  border-radius:0 !important;
+  border-color:var(--sp-rule) !important;
+  border-top:2px solid var(--sp-rule-strong) !important;
+  background:var(--sp-paper-elevated) !important;
+}
+playground-home .status-item,
+playground-home .action-search,
+playground-home .nav-button,
+playground-home .icon-action-btn,
+playground-home .sidebar-toggle-btn,
+playground-home .header-icon-btn,
+playground-home .header-link-btn,
+playground-home .main-tab,
+playground-home .layout-btn,
+playground-home .panel-btn,
+playground-home .agent-launcher,
+playground-home .status-pill,
+playground-home .route-menu__trigger,
+playground-home .route-menu__panel,
+playground-home .route-menu__item{
+  border-radius:0 !important;
+}
+playground-home .nav-button,
+playground-home .header-link-btn,
+playground-home .icon-action-btn,
+playground-home .sidebar-toggle-btn,
+playground-home .header-icon-btn{
+  border-color:var(--sp-rule) !important;
+  background:var(--sp-paper) !important;
+  color:var(--sp-ink) !important;
+}
+playground-home .nav-button:hover:not(:disabled),
+playground-home .header-link-btn:hover,
+playground-home .icon-action-btn:hover,
+playground-home .sidebar-toggle-btn:hover,
+playground-home .header-icon-btn:hover{
+  border-color:var(--sp-ink) !important;
+  background:var(--sp-paper-elevated) !important;
+}
+playground-home .nav-button--primary,
+playground-home .agent-launcher{
+  border-color:var(--sp-cobalt-fill) !important;
+  background:var(--sp-cobalt-fill) !important;
+  color:#ffffff !important;
+}
+playground-home .nav-button--primary:hover:not(:disabled),
+playground-home .agent-launcher:hover:not(:disabled){
+  border-color:var(--sp-cobalt-hover) !important;
+  background:var(--sp-cobalt-hover) !important;
+}
+playground-home .main-header{
+  background:var(--sp-paper) !important;
+  border-bottom:2px solid var(--sp-rule-strong) !important;
+}
+playground-home .main-tab-group,
+playground-home .layout-switcher{
+  border-radius:0 !important;
+  background:var(--sp-paper-recessed) !important;
+  border-color:var(--sp-rule) !important;
+}
+playground-home .main-tab--active,
+playground-home .layout-btn--active{
+  background:var(--sp-seg-active-bg) !important;
+  color:var(--sp-seg-active-text) !important;
+  border:1px solid var(--sp-seg-active-border) !important;
+  box-shadow:none !important;
+}
 playground-home .playground-editor-toolbar{
-  box-sizing:border-box; width:100%; margin:0 0 12px; border-radius:12px;
-  background:var(--bc-bg-elevated); z-index:10;
+  box-sizing:border-box; width:100%; margin:0 0 12px; border-radius:0 !important;
+  border:1px solid var(--sp-rule) !important;
+  background:var(--sp-paper-elevated) !important;
+  box-shadow:none !important;
+  z-index:10;
 }
 playground-home .editor-stage > block-craft-editor{
   display:block; box-sizing:border-box; width:100%; margin:0;
@@ -367,5 +577,55 @@ playground-home .editor-stage--flow > block-craft-editor{
   width:100%; min-width:0; margin:0;
 }
 playground-home .editor-stage--flow .editor-container{
-  border-left-width:0; border-right-width:0;
+  border:1px solid var(--sp-rule) !important;
+  border-top:2px solid var(--sp-rule-strong) !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+  background:var(--sp-paper-elevated) !important;
+}
+
+/* Open-Source Playground Showcase: Swiss Type Foundry Specimen (Operate Mode) */
+playground-showcase .paper-frame > block-craft-editor > .editor-shell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+playground-showcase .paper-frame > block-craft-editor .editor-container {
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+playground-showcase .paper-frame--paginated > block-craft-editor .editor-container {
+  overflow-x: auto;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+playground-showcase .paper-frame:not(.paper-frame--paginated) > block-craft-editor .editor-container {
+  border: 1px solid var(--sp-rule) !important;
+  border-top: 2px solid var(--sp-rule-strong) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--sp-paper-elevated) !important;
+}
+
+playground-showcase .studio-toolbar-dock bc-fixed-toolbar .fixed-toolbar-wrapper,
+playground-showcase .studio-toolbar-dock bc-fixed-toolbar {
+  border-radius: 0 !important;
+  border-color: var(--sp-rule) !important;
+  background: var(--sp-paper-elevated) !important;
+  box-shadow: none !important;
 }

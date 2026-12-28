@@ -108,7 +108,7 @@ const VIEWPORT_GUTTER = 32;
       z-index: 120;
       display: block;
       font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #172033;
+      color: var(--bc-color);
     }
 
     button,
@@ -130,31 +130,32 @@ const VIEWPORT_GUTTER = 32;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      min-height: 38px;
-      padding: 0 13px;
-      border: 1px solid rgba(15, 23, 42, .12);
-      border-radius: 12px;
-      background: #fff;
-      color: #334155;
-      font-weight: 700;
-      box-shadow: 0 12px 30px rgba(15, 23, 42, .18);
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--bc-border-color);
+      border-radius: 10px;
+      background: var(--bc-bg-elevated);
+      color: var(--bc-color);
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, .16);
     }
 
     .scale-launcher__icon {
-      font-size: 18px;
+      font-size: 16px;
       line-height: 1;
       transform: rotate(-18deg);
     }
 
     .scale-panel {
-      width: 320px;
+      width: 312px;
       box-sizing: border-box;
       padding: 14px;
-      border: 1px solid rgba(15, 23, 42, .11);
-      border-radius: 16px;
-      background: rgba(255, 255, 255, .96);
-      box-shadow: 0 18px 48px rgba(15, 23, 42, .2);
-      backdrop-filter: blur(18px);
+      border: 1px solid var(--bc-border-color);
+      border-radius: 14px;
+      background: var(--bc-bg-elevated);
+      color: var(--bc-color);
+      box-shadow: 0 16px 38px rgba(15, 23, 42, .22);
     }
 
     .scale-titlebar,
@@ -166,22 +167,23 @@ const VIEWPORT_GUTTER = 32;
     .scale-titlebar {
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 13px;
+      margin-bottom: 12px;
     }
 
     .scale-titlebar > div {
       display: flex;
       align-items: baseline;
-      gap: 9px;
+      gap: 8px;
     }
 
     .scale-titlebar strong {
-      font-size: 14px;
+      font-size: 13px;
+      color: var(--bc-color);
     }
 
     .scale-titlebar span,
     .scale-hint {
-      color: #7c879b;
+      color: var(--bc-color-light);
       font-size: 11px;
     }
 
@@ -190,9 +192,10 @@ const VIEWPORT_GUTTER = 32;
     .percent-button,
     .scale-modes button,
     .scale-presets button {
-      border: 1px solid rgba(15, 23, 42, .12);
-      background: #f8fafc;
-      color: #334155;
+      border: 1px solid var(--bc-border-color);
+      background: var(--bc-bg-secondary);
+      color: var(--bc-color);
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
 
     .icon-button {
@@ -201,17 +204,18 @@ const VIEWPORT_GUTTER = 32;
       border: 0;
       border-radius: 8px;
       background: transparent;
+      color: var(--bc-color-light);
       font-size: 18px;
     }
 
     .icon-button:hover,
-    .step-button:hover,
+    .step-button:hover:not(:disabled),
     .percent-button:hover,
     .scale-modes button:hover,
     .scale-presets button:hover {
-      border-color: rgba(72, 87, 226, .46);
-      background: #eef0ff;
-      color: #4857e2;
+      border-color: var(--bc-active-color-light);
+      background: var(--bc-active-color-lighter);
+      color: var(--bc-active-color);
     }
 
     .scale-main-row {
@@ -219,59 +223,61 @@ const VIEWPORT_GUTTER = 32;
     }
 
     .step-button {
-      flex: 0 0 32px;
-      height: 32px;
-      border-radius: 9px;
-      font-size: 18px;
+      flex: 0 0 30px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 16px;
       line-height: 1;
     }
 
     .scale-range {
       min-width: 0;
       flex: 1;
-      accent-color: #4857e2;
+      accent-color: var(--bc-active-color);
     }
 
     .percent-button {
-      min-width: 58px;
-      height: 32px;
+      min-width: 56px;
+      height: 30px;
       padding: 0 8px;
-      border-radius: 9px;
-      font-weight: 700;
+      border-radius: 8px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
     }
 
     .scale-modes {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 7px;
-      margin-top: 12px;
+      gap: 6px;
+      margin-top: 10px;
     }
 
     .scale-modes button {
-      height: 32px;
-      border-radius: 9px;
-      font-weight: 650;
+      height: 30px;
+      border-radius: 8px;
+      font-weight: 600;
     }
 
     .scale-presets {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
       gap: 5px;
-      margin-top: 9px;
+      margin-top: 8px;
     }
 
     .scale-presets button {
       min-width: 0;
-      height: 27px;
+      height: 26px;
       padding: 0 2px;
-      border-radius: 7px;
+      border-radius: 6px;
       font-size: 10px;
+      font-variant-numeric: tabular-nums;
     }
 
     .scale-modes button.active,
     .scale-presets button.active {
-      border-color: #4857e2;
-      background: #4857e2;
+      border-color: var(--bc-active-color);
+      background: var(--bc-active-color);
       color: #fff;
     }
 

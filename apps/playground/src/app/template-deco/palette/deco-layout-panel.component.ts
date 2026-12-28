@@ -208,78 +208,76 @@ const toVM = (doc: BlockCraftDoc, blockId: string, b: DecoBlockRef): PanelVM => 
   `,
   styles: [`
     /* ── 结构节奏：标题行(含删除) → 模式分段器 → 情境控件组；间距 12/8 两级 ── */
-    .tpl-layout{ display:flex; flex-direction:column; gap:12px; padding:14px; border-bottom:1px solid #eef0f6 }
+    .tpl-layout{ display:flex; flex-direction:column; gap:12px; padding:14px; border-bottom:1px solid var(--sp-rule); background:var(--sp-paper); color:var(--sp-ink) }
     .tpl-layout__head{ display:flex; align-items:center; justify-content:space-between }
-    .tpl-layout__title{ font-size:12px; font-weight:600; color:#4b5168; letter-spacing:.02em }
-    .tpl-layout__empty{ font-size:12px; color:#9aa1b5; padding:2px 0 6px }
-    .tpl-layout__hint{ font-size:11px; color:#9aa1b5; line-height:1.6 }
+    .tpl-layout__title{ font-size:12px; font-weight:700; color:var(--sp-ink); letter-spacing:.01em }
+    .tpl-layout__empty{ font-size:12px; color:var(--sp-ink-3); padding:2px 0 4px }
+    .tpl-layout__hint{ font-size:11px; color:var(--sp-ink-3); line-height:1.55 }
     .tpl-layout__controls{ min-width:0; display:flex; flex-direction:column; gap:12px; margin:0; padding:0; border:0 }
-    .tpl-layout__controls:disabled{ opacity:.55 }
+    .tpl-layout__controls:disabled{ opacity:.5 }
     .tpl-layout__controls:disabled button,
     .tpl-layout__controls:disabled label{ cursor:not-allowed }
 
     /* ── 冻结：锁操作独立于布局 fieldset，冻结后创建人仍可在这里解除。 ── */
     .tpl-layout__freeze{ display:flex; flex-direction:column; align-items:stretch; gap:5px }
-    .tpl-layout__freeze button{ display:flex; align-items:center; justify-content:center; gap:6px; height:30px; border:1px solid #e2e5ee; border-radius:8px; background:#fff; color:#4b5168; font-size:12px; cursor:pointer; transition:border-color .15s, color .15s, background .15s }
-    .tpl-layout__freeze button:hover:not(:disabled){ border-color:#4857E2; color:#4857E2; background:#f7f8ff }
-    .tpl-layout__freeze button.is-on{ border-color:#cdd2ff; color:#4857E2; background:#f4f5ff; font-weight:600 }
-    .tpl-layout__freeze button:disabled{ border-color:#eef0f5; color:#aeb4c3; background:#f7f8fa; cursor:not-allowed }
-    .tpl-layout__freeze span{ font-size:11px; color:#9aa1b5; line-height:1.5 }
+    .tpl-layout__freeze button{ display:flex; align-items:center; justify-content:center; gap:6px; height:30px; border:1px solid var(--sp-rule); border-radius:0; background:var(--sp-paper-elevated); color:var(--sp-ink); font-size:12px; font-weight:600; cursor:pointer; transition:border-color 120ms ease, color 120ms ease, background-color 120ms ease }
+    .tpl-layout__freeze button:hover:not(:disabled){ border-color:var(--sp-cobalt); color:var(--sp-cobalt); background:var(--sp-cobalt-wash) }
+    .tpl-layout__freeze button.is-on{ border-color:var(--sp-cobalt); color:var(--sp-cobalt); background:var(--sp-cobalt-wash); font-weight:700 }
+    .tpl-layout__freeze button:disabled{ border-color:var(--sp-rule); color:var(--sp-ink-3); background:var(--sp-paper-recessed); cursor:not-allowed }
+    .tpl-layout__freeze span{ font-size:11px; color:var(--sp-ink-3); line-height:1.5 }
 
-    /* ── 模式分段器：单一滑槽 + 白片高亮，替代三颗散排描边按钮 ── */
-    .tpl-layout__modes{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:2px; padding:3px; background:#f1f2f7; border-radius:9px }
-    .tpl-layout__modes button{ display:flex; align-items:center; justify-content:flex-start; gap:6px; min-width:0; padding:6px 8px; border:0; border-radius:7px; background:transparent; font-size:12px; color:#5b6270; cursor:pointer; white-space:nowrap; transition:background .15s, color .15s, box-shadow .15s }
-    .tpl-layout__modes button i{ flex:none; font-size:16px }
+    /* ── 模式分段器：零圆角精密槽 + 激活反色/钴蓝 ── */
+    .tpl-layout__modes{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:2px; padding:2px; background:var(--sp-paper-recessed); border:1px solid var(--sp-rule); border-radius:0 }
+    .tpl-layout__modes button{ display:flex; align-items:center; justify-content:flex-start; gap:6px; min-width:0; padding:6px 8px; border:1px solid transparent; border-radius:0; background:transparent; font-size:12px; color:var(--sp-ink-2); cursor:pointer; white-space:nowrap; transition:background-color 120ms ease, color 120ms ease, border-color 120ms ease }
+    .tpl-layout__modes button i{ flex:none; font-size:15px }
     .tpl-layout__modes button span{ min-width:0; overflow:hidden; text-overflow:ellipsis }
-    .tpl-layout__modes button:hover{ color:#202637 }
-    .tpl-layout__modes button.is-on{ background:#fff; color:#4857E2; font-weight:600; box-shadow:0 1px 2px rgba(18,26,63,.10) }
-    .tpl-layout__modes button:focus-visible{ outline:2px solid #4857E2; outline-offset:-2px }
+    .tpl-layout__modes button:hover:not(.is-on){ color:var(--sp-ink); background:var(--sp-paper-elevated) }
+    .tpl-layout__modes button.is-on{ background:var(--sp-seg-active-bg); border-color:var(--sp-seg-active-border); color:var(--sp-seg-active-text); font-weight:700 }
+    .tpl-layout__modes button:focus-visible{ outline:2px solid var(--sp-cobalt); outline-offset:-2px }
 
-    /* ── 行内小分段（对齐 / 图在左右）：同一套分段器语言的紧凑版，按钮装进滑槽 ── */
+    /* ── 行内小分段（对齐 / 图在左右） ── */
     .tpl-layout__seg{ display:flex; align-items:center; gap:8px; font-size:12px }
-    .tpl-layout__seg-label{ flex:none; width:3em; color:#7e879f }
-    .tpl-layout__seg-track{ flex:1 1 auto; min-width:0; display:flex; gap:2px; padding:3px; background:#f1f2f7; border-radius:8px }
-    .tpl-layout__seg button{ flex:1 1 0; min-width:0; padding:4px 0; border:0; border-radius:6px; background:transparent; font-size:12px; color:#5b6270; cursor:pointer; transition:background .15s, color .15s, box-shadow .15s }
-    .tpl-layout__seg button:hover{ color:#202637 }
-    .tpl-layout__seg button.is-on{ background:#fff; color:#4857E2; font-weight:600; box-shadow:0 1px 2px rgba(18,26,63,.10) }
-    .tpl-layout__seg button:focus-visible{ outline:2px solid #4857E2; outline-offset:-2px }
+    .tpl-layout__seg-label{ flex:none; width:3em; color:var(--sp-ink-3) }
+    .tpl-layout__seg-track{ flex:1 1 auto; min-width:0; display:flex; gap:2px; padding:2px; background:var(--sp-paper-recessed); border:1px solid var(--sp-rule); border-radius:0 }
+    .tpl-layout__seg button{ flex:1 1 0; min-width:0; padding:4px 0; border:1px solid transparent; border-radius:0; background:transparent; font-size:12px; color:var(--sp-ink-2); cursor:pointer; transition:background-color 120ms ease, color 120ms ease }
+    .tpl-layout__seg button:hover:not(.is-on){ color:var(--sp-ink) }
+    .tpl-layout__seg button.is-on{ background:var(--sp-seg-active-bg); border-color:var(--sp-seg-active-border); color:var(--sp-seg-active-text); font-weight:700 }
+    .tpl-layout__seg button:focus-visible{ outline:2px solid var(--sp-cobalt); outline-offset:-2px }
 
-    /* ── 输入统一形制：26px 高、7px 圆角、hover/focus/disabled 三态；数字输入去 spinner ── */
+    /* ── 输入统一形制 ── */
     .tpl-layout input[type=number]{ appearance:textfield; -moz-appearance:textfield }
     .tpl-layout input[type=number]::-webkit-inner-spin-button,
     .tpl-layout input[type=number]::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0 }
-    .tpl-layout input{ height:26px; border:1px solid #e6e8f0; border-radius:7px; background:#fff; font-size:12px; color:#202637; box-sizing:border-box; transition:border-color .15s, box-shadow .15s }
-    .tpl-layout input:hover:not(:disabled){ border-color:#c9cede }
-    .tpl-layout input:focus{ outline:none; border-color:#4857E2; box-shadow:0 0 0 2px rgba(72,87,226,.12) }
-    .tpl-layout input:disabled{ background:#f5f6f8; border-color:#eef0f6; color:#c2c7d4; cursor:not-allowed }
+    .tpl-layout input{ height:26px; border:1px solid var(--sp-rule); border-radius:0; background:var(--sp-paper-elevated); font-family:var(--sp-font-mono); font-size:11.5px; color:var(--sp-ink); box-sizing:border-box; transition:border-color 120ms ease }
+    .tpl-layout input:hover:not(:disabled){ border-color:var(--sp-ink-3) }
+    .tpl-layout input:focus{ outline:none; border-color:var(--sp-cobalt) }
+    .tpl-layout input:disabled{ background:var(--sp-paper-recessed); border-color:var(--sp-rule); color:var(--sp-ink-3); cursor:not-allowed }
 
-    /* ── Figma 检查器式字段格：标签/数值/单位同格，focus 整格点亮（悬浮坐标 + 边距盒共用） ── */
+    /* ── 检查器字段格 ── */
     .tpl-layout__grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px }
-    .tpl-cell{ display:flex; align-items:center; gap:5px; height:28px; padding:0 8px; border:1px solid #e6e8f0; border-radius:7px; background:#fff; box-sizing:border-box; cursor:text; transition:border-color .15s, box-shadow .15s, background .15s }
-    .tpl-cell:hover{ border-color:#c9cede }
-    .tpl-cell:focus-within{ border-color:#4857E2; box-shadow:0 0 0 2px rgba(72,87,226,.12) }
-    .tpl-cell .k{ flex:none; font-size:11px; color:#9aa1b5; user-select:none }
-    .tpl-cell .u{ flex:none; font-size:11px; color:#b3bac9; user-select:none }
+    .tpl-cell{ display:flex; align-items:center; gap:5px; height:28px; padding:0 8px; border:1px solid var(--sp-rule); border-radius:0; background:var(--sp-paper-elevated); box-sizing:border-box; cursor:text; transition:border-color 120ms ease }
+    .tpl-cell:hover{ border-color:var(--sp-ink-3) }
+    .tpl-cell:focus-within{ border-color:var(--sp-cobalt) }
+    .tpl-cell .k{ flex:none; font-family:var(--sp-font-mono); font-size:10.5px; color:var(--sp-ink-3); user-select:none }
+    .tpl-cell .u{ flex:none; font-family:var(--sp-font-mono); font-size:10px; color:var(--sp-ink-3); user-select:none }
     .tpl-cell input{ flex:1 1 auto; min-width:0; width:100%; height:auto; padding:0; border:0; background:transparent }
     .tpl-cell input:focus{ outline:none; border:0; box-shadow:none }
-    .tpl-cell.is-off{ background:#f5f6f8; border-color:#eef0f6; cursor:not-allowed }
-    .tpl-cell.is-off .u{ color:#d3d8e3 }
+    .tpl-cell.is-off{ background:var(--sp-paper-recessed); border-color:var(--sp-rule); cursor:not-allowed; opacity:.6 }
     .tpl-cell--box{ padding:0 6px; gap:2px }
     .tpl-cell--box input{ text-align:center }
-    /* ── 四向边距盒（独占+环绕共用）：卡片化盒模型，中间方块=物料；字段格流式，面板改宽不破版 ── */
-    .tpl-margin-box{ display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:6px 8px; justify-items:center; align-items:center; padding:10px 8px; background:#fafbff; border:1px solid #eef0f6; border-radius:10px }
+    .tpl-margin-box{ display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:6px 8px; justify-items:center; align-items:center; padding:10px 8px; background:var(--sp-paper-recessed); border:1px solid var(--sp-rule); border-radius:0 }
     .tpl-margin-box .tpl-cell{ width:100%; max-width:82px }
     .tpl-margin-box__t{ grid-area:1 / 2 }
     .tpl-margin-box__l{ grid-area:2 / 1; justify-self:end }
-    .tpl-margin-box__icon{ grid-area:2 / 2; width:22px; height:22px; border:2px solid #aeb6cc; border-radius:5px; background:#fff; box-shadow:inset 0 0 0 3px #f5f6ff }
+    .tpl-margin-box__icon{ grid-area:2 / 2; width:20px; height:20px; border:2px solid var(--sp-ink-3); border-radius:0; background:var(--sp-paper-elevated) }
     .tpl-margin-box__r{ grid-area:2 / 3; justify-self:start }
     .tpl-margin-box__b{ grid-area:3 / 2 }
 
-    /* ── 删除：标题行右上角的幽灵图标钮，hover 才显危险色——不再是底部一整条红按钮 ── */
-    .tpl-layout__del{ width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9aa1b5; font-size:14px; cursor:pointer; transition:color .15s, background .15s }
-    .tpl-layout__del:hover:not(:disabled){ color:#d05252; background:#fdf3f3 }
-    .tpl-layout__del:focus-visible{ outline:2px solid #d05252; outline-offset:1px }
-    .tpl-layout__del:disabled{ color:#d4d8e1; cursor:not-allowed }
+    /* ── 删除按钮 ── */
+    .tpl-layout__del{ width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:0; background:transparent; color:var(--sp-ink-3); font-size:14px; cursor:pointer; transition:color 120ms ease, background-color 120ms ease, border-color 120ms ease }
+    .tpl-layout__del:hover:not(:disabled){ color:var(--sp-danger); background:var(--sp-danger-bg); border-color:var(--sp-danger) }
+    .tpl-layout__del:focus-visible{ outline:2px solid var(--sp-danger); outline-offset:1px }
+    .tpl-layout__del:disabled{ opacity:.35; cursor:not-allowed }
   `],
 })
 export class DecoLayoutPanelComponent implements OnInit, OnDestroy {

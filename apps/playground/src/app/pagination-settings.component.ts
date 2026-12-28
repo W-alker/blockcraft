@@ -203,14 +203,14 @@ interface SettingsState {
       .bc-pg-launcher {
         appearance: none;
         padding: 8px 14px;
-        border-radius: 10px;
-        border: none;
-        background: #4857e2;
+        border-radius: 0;
+        border: 1px solid var(--bc-active-color, #2b4bff);
+        background: var(--bc-active-color, #2b4bff);
         color: #fff;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
       }
 
       .bc-pg-chevron {
@@ -224,13 +224,14 @@ interface SettingsState {
         overflow-y: auto;
         box-sizing: border-box;
         padding: 14px 16px 12px;
-        border-radius: 12px;
-        background: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.1);
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+        border-radius: 0;
+        background: var(--bc-bg-elevated, #ffffff);
+        border: 1px solid var(--bc-border-color, rgba(15, 23, 42, 0.14));
+        border-top: 2px solid var(--bc-color, #14171a);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
         font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
           "Helvetica Neue", Arial, sans-serif;
-        color: #0f172a;
+        color: var(--bc-color, #0f172a);
       }
 
       .bc-pg-titlebar {
@@ -243,24 +244,24 @@ interface SettingsState {
       .bc-pg-title {
         font-size: 13px;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--bc-color, #0f172a);
       }
 
       .bc-pg-collapse {
         appearance: none;
-        border: none;
+        border: 1px solid transparent;
         background: transparent;
-        color: #64748b;
+        color: var(--bc-color-light, #64748b);
         font-size: 15px;
         line-height: 1;
         cursor: pointer;
         padding: 2px 8px;
-        border-radius: 6px;
+        border-radius: 0;
       }
 
       .bc-pg-collapse:hover {
-        background: #f1f5f9;
-        color: #0f172a;
+        background: var(--bc-bg-hover, #f1f5f9);
+        color: var(--bc-color, #0f172a);
       }
 
       .bc-pg-field {
@@ -274,7 +275,7 @@ interface SettingsState {
         font-size: 11px;
         font-weight: 600;
         letter-spacing: 0.04em;
-        color: #64748b;
+        color: var(--bc-color-light, #64748b);
       }
 
       .bc-pg-select,
@@ -283,23 +284,23 @@ interface SettingsState {
         box-sizing: border-box;
         height: 30px;
         padding: 0 8px;
-        border-radius: 8px;
-        border: 1px solid rgba(15, 23, 42, 0.16);
-        background: #fff;
-        color: #0f172a;
+        border-radius: 0;
+        border: 1px solid var(--bc-border-color, rgba(15, 23, 42, 0.16));
+        background: var(--bc-bg-secondary, #ffffff);
+        color: var(--bc-color, #0f172a);
         font-size: 12px;
         outline: none;
       }
 
       .bc-pg-select:disabled {
-        background: #f1f5f9;
-        color: #94a3b8;
+        background: var(--bc-bg-muted, #f1f5f9);
+        color: var(--bc-color-lighter, #94a3b8);
       }
 
       .bc-pg-select:focus,
       .bc-pg-input:focus {
-        border-color: #4857e2;
-        box-shadow: 0 0 0 2px rgba(72, 87, 226, 0.16);
+        border-color: var(--bc-active-color, #2b4bff);
+        box-shadow: 0 0 0 2px var(--bc-active-color-lighter, rgba(43, 75, 255, 0.16));
       }
 
       .bc-pg-seg {
@@ -311,10 +312,10 @@ interface SettingsState {
       .bc-pg-seg-btn {
         appearance: none;
         height: 30px;
-        border-radius: 8px;
-        border: 1px solid rgba(15, 23, 42, 0.16);
-        background: #f8fafc;
-        color: #334155;
+        border-radius: 0;
+        border: 1px solid var(--bc-border-color, rgba(15, 23, 42, 0.16));
+        background: var(--bc-bg-secondary, #f8fafc);
+        color: var(--bc-color-light, #334155);
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
@@ -322,12 +323,13 @@ interface SettingsState {
       }
 
       .bc-pg-seg-btn:hover {
-        border-color: rgba(72, 87, 226, 0.5);
+        border-color: var(--bc-active-color, #2b4bff);
+        color: var(--bc-color, #0f172a);
       }
 
       .bc-pg-seg-btn--active {
-        background: #4857e2;
-        border-color: #4857e2;
+        background: var(--bc-active-color, #2b4bff);
+        border-color: var(--bc-active-color, #2b4bff);
         color: #fff;
       }
 
@@ -359,14 +361,14 @@ interface SettingsState {
         flex-shrink: 0;
         width: 14px;
         font-size: 11px;
-        color: #64748b;
+        color: var(--bc-color-light, #64748b);
         text-align: center;
       }
 
       .bc-pg-hint {
         margin-top: 2px;
         font-size: 11px;
-        color: #94a3b8;
+        color: var(--bc-color-lighter, #94a3b8);
       }
     `,
   ],

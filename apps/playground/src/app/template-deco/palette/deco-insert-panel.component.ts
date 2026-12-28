@@ -152,31 +152,32 @@ function groupByKind(materials: Material[]): PanelGroup[] {
   `,
   styles: [`
     :host{ display:block; min-height:0 }
-    .insert-sidebar{ box-sizing:border-box; width:100%; height:100%; padding:14px; background:#fff; overflow-y:auto }
-    .insert-tabs{ position:sticky; top:-14px; z-index:2; display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:-14px -14px 16px; padding:12px 14px 10px; border-bottom:1px solid #eef0f6; background:#fff }
-    .insert-tabs button{ height:30px; border:0; border-radius:7px; background:#f2f3f7; color:#6f7688; font-size:12px; cursor:pointer }
-    .insert-tabs button.is-active{ background:#eef0ff; color:#4857e2; font-weight:600 }
-    .insert-tabs button:focus-visible{ outline:2px solid #4857e2; outline-offset:1px }
-    .insert-sidebar__content{ display:flex; flex-direction:column; gap:20px }
-    .insert-section{ display:flex; flex-direction:column; gap:12px }
-    .insert-section__title{ margin:0; font-size:12px; color:#999; line-height:normal }
-    .insert-grid{ display:flex; flex-wrap:wrap; gap:14px }
+    .insert-sidebar{ box-sizing:border-box; width:100%; height:100%; padding:14px; background:var(--sp-paper); color:var(--sp-ink); overflow-y:auto }
+    .insert-tabs{ position:sticky; top:-14px; z-index:2; display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:-14px -14px 16px; padding:10px 14px; border-bottom:1px solid var(--sp-rule); background:var(--sp-paper) }
+    .insert-tabs button{ height:28px; border:1px solid var(--sp-rule); border-radius:0; background:var(--sp-paper-elevated); color:var(--sp-ink-2); font:inherit; font-size:12px; font-weight:600; cursor:pointer; transition:background-color 120ms ease, color 120ms ease, border-color 120ms ease }
+    .insert-tabs button.is-active{ background:var(--sp-seg-active-bg); border-color:var(--sp-seg-active-border); color:var(--sp-seg-active-text); font-weight:700 }
+    .insert-tabs button:focus-visible{ outline:2px solid var(--sp-cobalt); outline-offset:1px }
+    .insert-sidebar__content{ display:flex; flex-direction:column; gap:18px }
+    .insert-section{ display:flex; flex-direction:column; gap:10px }
+    .insert-section__title{ margin:0; font-family:var(--sp-font-mono); font-size:10.5px; letter-spacing:0.06em; text-transform:uppercase; color:var(--sp-ink-3); line-height:normal }
+    .insert-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 8px }
     .insert-item{ display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; transition:transform .12s }
     .insert-item--button{ appearance:none; padding:0; border:0; background:transparent; font:inherit }
-    .insert-item:active{ transform:scale(.95) }
-    .insert-item__icon{ display:flex; align-items:center; justify-content:center; width:46px; height:46px; border:1px solid #efefef; border-radius:10px; background:#fff; transition:border-color .15s, box-shadow .15s }
-    .insert-item__icon i{ font-size:28px; color:#4857e2 }
-    .insert-item:hover .insert-item__icon{ border-color:#4857E2; box-shadow:0 3px 10px rgba(72,87,226,.12) }
-    .insert-item.is-active .insert-item__icon{ border-color:#4857E2; background:#eef0ff; box-shadow:0 3px 10px rgba(72,87,226,.12) }
-    .insert-item.is-active .insert-item__label{ color:#4857E2; font-weight:600 }
-    .insert-item--clear:not(:disabled):hover .insert-item__icon{ border-color:#d05252; color:#d05252; background:#fdf3f3 }
-    .insert-item--clear:not(:disabled):hover .insert-item__label{ color:#d05252 }
+    .insert-item:active{ transform:scale(.96) }
+    .insert-item__icon{ display:flex; align-items:center; justify-content:center; width:46px; height:46px; border:1px solid var(--sp-rule); border-radius:0; background:var(--sp-paper-elevated); transition:border-color 120ms ease, background-color 120ms ease }
+    .insert-item__icon i{ font-size:24px; color:var(--sp-cobalt) }
+    .insert-item:hover .insert-item__icon{ border-color:var(--sp-cobalt); background:var(--sp-cobalt-wash) }
+    .insert-item.is-active .insert-item__icon{ border-color:var(--sp-cobalt); background:var(--sp-cobalt-wash) }
+    .insert-item.is-active .insert-item__label{ color:var(--sp-cobalt); font-weight:700 }
+    .insert-item--clear:not(:disabled):hover .insert-item__icon{ border-color:var(--sp-danger); color:var(--sp-danger); background:var(--sp-danger-bg) }
+    .insert-item--clear:not(:disabled):hover .insert-item__icon i,
+    .insert-item--clear:not(:disabled):hover .insert-item__label{ color:var(--sp-danger) }
     .insert-item--button:disabled{ cursor:not-allowed; opacity:.42 }
     .insert-item--button:disabled:active{ transform:none }
-    .insert-item--button:disabled:hover .insert-item__icon{ border-color:#efefef; box-shadow:none }
-    .deco-icon{ width:30px; height:30px }
-    .insert-item__label{ margin:0; max-width:56px; text-align:center; font-size:12px; color:#7e7e7e; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:color .15s }
-    .insert-item:hover .insert-item__label{ color:#4857E2 }
+    .insert-item--button:disabled:hover .insert-item__icon{ border-color:var(--sp-rule); background:var(--sp-paper-elevated) }
+    .deco-icon{ width:28px; height:28px }
+    .insert-item__label{ margin:0; max-width:68px; text-align:center; font-size:11.5px; color:var(--sp-ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:color 120ms ease }
+    .insert-item:hover .insert-item__label{ color:var(--sp-ink) }
   `],
 })
 export class DecoInsertPanelComponent implements OnInit, OnDestroy {

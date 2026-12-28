@@ -1,45 +1,55 @@
 :host {
   display: block;
   min-height: 100vh;
-  color: var(--bc-color);
-  background: var(--bc-bg-secondary);
-  font-size: var(--bc-font-size, 14px);
+  color: var(--sp-ink);
+  background: var(--sp-paper-recessed);
+  font-family: var(--sp-font-display);
+  font-size: 14px;
 }
 
-main { max-width: 1420px; margin: auto; padding: 24px; }
+main { max-width: 1360px; margin: auto; padding: 24px 28px 36px; }
 header, nav, .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-header { justify-content: space-between; margin-bottom: 20px; }
-h1 { margin: 10px 0 8px; font-size: 26px; font-weight: 650; }
-p, footer { color: var(--bc-color-light); line-height: 1.6; margin: 0; }
-a { color: var(--bc-active-color); text-decoration: none; }
-.back { font-size: 12px; }
-nav { padding: 5px; border-radius: 10px; background: var(--bc-bg-elevated); border: 1px solid var(--bc-border-color-light); }
-nav a { padding: 9px 14px; border-radius: 6px; color: var(--bc-color); }
-nav a.active { color: var(--bc-active-color); background: var(--bc-active-color-lighter); }
-.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.metrics > div { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--bc-border-color-light); border-radius: 12px; background: var(--bc-bg-elevated); }
-.metrics span, small { color: var(--bc-color-light); font-size: 12px; }
-strong { font-size: 24px; font-variant-numeric: tabular-nums; }
-.controls { border: 1px solid var(--bc-border-color-light); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; background: var(--bc-bg-elevated); }
+header { justify-content: space-between; padding-bottom: 18px; margin-bottom: 20px; border-bottom: 2px solid var(--sp-rule-strong); }
+h1 { margin: 8px 0 6px; font-size: 26px; font-weight: 800; letter-spacing: -0.025em; color: var(--sp-ink); }
+p, footer { color: var(--sp-ink-2); line-height: 1.6; margin: 0; }
+a { color: var(--sp-cobalt); text-decoration: none; }
+.back { font-family: var(--sp-font-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--sp-ink-3); }
+.back:hover { color: var(--sp-cobalt); }
+nav { padding: 2px; border-radius: 0; background: var(--sp-paper); border: 1px solid var(--sp-rule); }
+nav a { padding: 7px 14px; border-radius: 0; border: 1px solid transparent; color: var(--sp-ink-2); font-size: 12.5px; font-weight: 600; }
+nav a.active { color: var(--sp-seg-active-text); background: var(--sp-seg-active-bg); border-color: var(--sp-seg-active-border); }
+
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-bottom: 16px; border-top: 2px solid var(--sp-rule-strong); border-left: 1px solid var(--sp-rule); }
+.metrics > div { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-right: 1px solid var(--sp-rule); border-bottom: 1px solid var(--sp-rule); border-radius: 0; background: var(--sp-paper-elevated); }
+.metrics span, small { font-family: var(--sp-font-mono); color: var(--sp-ink-3); font-size: 11px; }
+strong { font-family: var(--sp-font-mono); font-size: 22px; color: var(--sp-ink); font-variant-numeric: tabular-nums; }
+
+.controls { border: 1px solid var(--sp-rule); border-top: 2px solid var(--sp-rule-strong); border-radius: 0; padding: 14px 16px; margin-bottom: 16px; background: var(--sp-paper-elevated); }
 .row + .row { margin-top: 10px; }
-button { color: var(--bc-color); background: var(--bc-bg-primary); border: 1px solid var(--bc-border-color); border-radius: 7px; padding: 8px 12px; font: inherit; cursor: pointer; }
-button:hover:not(:disabled) { border-color: var(--bc-active-color); color: var(--bc-active-color); }
+button { color: var(--sp-ink); background: var(--sp-paper); border: 1px solid var(--sp-rule); border-radius: 0; padding: 7px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease; }
+button:hover:not(:disabled) { border-color: var(--sp-ink); background: var(--sp-paper-elevated); }
 button:disabled { opacity: .45; cursor: wait; }
-button.primary { color: var(--bc-active-color); background: var(--bc-active-color-lighter); border-color: var(--bc-active-color); }
-.scroll-position { margin-left: auto; color: var(--bc-color-light); font-variant-numeric: tabular-nums; }
-.status { margin-top: 10px; font-size: 12px; }
-footer { margin-top: 12px; font-size: 12px; }
+button.primary { color: #ffffff; background: var(--sp-cobalt-fill); border-color: var(--sp-cobalt-fill); }
+button.primary:hover:not(:disabled) { background: var(--sp-cobalt-hover); border-color: var(--sp-cobalt-hover); color: #ffffff; }
+.scroll-position { margin-left: auto; font-family: var(--sp-font-mono); font-size: 11.5px; color: var(--sp-ink-3); font-variant-numeric: tabular-nums; }
+.status { margin-top: 10px; font-family: var(--sp-font-mono); font-size: 11.5px; color: var(--sp-ink-2); }
+footer { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--sp-rule); font-family: var(--sp-font-mono); font-size: 11px; color: var(--sp-ink-3); }
 
 // 仅调整这个测试页的宿主容器，不覆盖对象尺寸或编辑器布局规则。
 :host ::ng-deep block-craft-editor .editor-container {
   height: 56vh;
   min-height: 340px;
   overflow: auto;
-  border-radius: 12px;
+  border-radius: 0;
+  border: 1px solid var(--sp-rule);
+  border-top: 2px solid var(--sp-rule-strong);
+  box-shadow: none;
+  background: var(--sp-paper-elevated);
 }
 :host ::ng-deep .floating-test-surface { position: relative; width: 1080px; min-height: 100%; }
+
 @media (max-width: 900px) {
-  main { padding: 12px; }
+  main { padding: 14px; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scroll-position { margin-left: 0; }
 }

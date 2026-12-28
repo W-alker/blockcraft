@@ -1,14 +1,15 @@
-:host { display: block; height: 100vh; background: #f4f5f8; color: #202231; }
+:host { display: block; height: 100vh; background: var(--sp-paper-recessed); color: var(--sp-ink); font-family: var(--sp-font-display); }
 main { height: 100%; display: flex; flex-direction: column; }
-header { padding: 16px 24px; flex: none; background: white; border-bottom: 1px solid #dddfe7; }
-h1 { font-size: 20px; margin: 0 0 8px; }
-p { margin: 8px 0; font-size: 13px; }
-.actions { display: flex; gap: 10px; }
-button { border: 1px solid #c7cbd9; border-radius: 5px; background: white; padding: 7px 12px; cursor: pointer; }
-button:disabled { opacity: .5; cursor: default; }
-.status { margin-top: 10px; font-size: 13px; }
-[role="alert"] { color: #b42318; }
+header { padding: 16px 24px; flex: none; background: var(--sp-paper); border-bottom: 2px solid var(--sp-rule-strong); }
+h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+p { margin: 8px 0; font-size: 13px; color: var(--sp-ink-2); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+button { border: 1px solid var(--sp-rule); border-radius: 0; background: var(--sp-paper-elevated); color: var(--sp-ink); padding: 7px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--sp-ink); }
+button:disabled { opacity: .45; cursor: default; }
+.status { margin-top: 10px; font-family: var(--sp-font-mono); font-size: 11.5px; color: var(--sp-ink-2); }
+[role="alert"] { color: var(--sp-danger); }
 .viewport { flex: 1; min-height: 0; overflow: auto; padding: 24px; }
-.document-surface { max-width: 760px; min-height: 420px; padding: 32px; margin: 0 auto; background: white; border: 1px solid #dce0ea; }
+.document-surface { max-width: 780px; min-height: 420px; padding: 32px; margin: 0 auto; background: var(--sp-paper-elevated); border: 1px solid var(--sp-rule); border-top: 2px solid var(--sp-rule-strong); }
 :host ::ng-deep [data-blockcraft-root="true"] { min-height: 320px; }
 :host ::ng-deep .render-unit-block { margin: 20px 0; }

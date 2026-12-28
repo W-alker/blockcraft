@@ -56,21 +56,22 @@ import {resolveContentInsertionTarget} from './content-block-insertion'
     </section>
   `,
   styles: [`
-    :host { display:block; border-bottom:1px solid #eef0f6; }
-    .stickers { padding:12px 14px; background:#fff; font-size:12px; color:#434b5c; }
+    :host { display:block; border-bottom:1px solid var(--sp-rule); }
+    .stickers { padding:12px 14px; background:var(--sp-paper); font-size:12px; color:var(--sp-ink); }
     .stickers__head,.stickers__subhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .stickers__head span { color:#9299a7; font-size:10px; }
+    .stickers__head strong { font-weight:700; color:var(--sp-ink); }
+    .stickers__head span { font-family:var(--sp-font-mono); color:var(--sp-ink-3); font-size:10px; }
     .stickers__catalog { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-top:10px; }
-    .stickers__catalog button { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:8px 3px; border:1px solid #e8eaf0; border-radius:8px; background:#fff; cursor:pointer; color:#596073; font-size:10px; }
-    .stickers__catalog button:hover { border-color:#6682b9; background:#f6f8fc; }
-    .stickers__catalog img { width:42px; height:42px; object-fit:contain; }
-    .stickers__editor { margin-top:12px; padding-top:10px; border-top:1px solid #eef0f6; }
-    .stickers__subhead button { border:0; background:transparent; color:#526fa8; cursor:pointer; font-size:11px; }
-    .stickers__slot { display:grid; grid-template-columns:1fr 36px 75px; align-items:center; gap:8px; margin-top:6px; }
+    .stickers__catalog button { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:8px 3px; border:1px solid var(--sp-rule); border-radius:0; background:var(--sp-paper-elevated); cursor:pointer; color:var(--sp-ink-2); font-size:10.5px; transition:border-color 120ms ease, background-color 120ms ease; }
+    .stickers__catalog button:hover { border-color:var(--sp-cobalt); background:var(--sp-cobalt-wash); color:var(--sp-ink); }
+    .stickers__catalog img { width:40px; height:40px; object-fit:contain; }
+    .stickers__editor { margin-top:12px; padding-top:10px; border-top:1px solid var(--sp-rule); }
+    .stickers__subhead button { border:0; background:transparent; color:var(--sp-cobalt); cursor:pointer; font-size:11px; font-weight:600; }
+    .stickers__slot { display:grid; grid-template-columns:1fr 36px 75px; align-items:center; gap:8px; margin-top:6px; color:var(--sp-ink-2); }
     .stickers__slot input { width:32px; height:25px; padding:0; border:0; background:transparent; cursor:pointer; }
-    .stickers__slot code { font-size:10px; color:#8490a1; }
-    .stickers__editor p,.stickers__empty { margin:9px 0 0; color:#9098a6; font-size:10px; line-height:1.5; }
-    .stickers__editor pre { max-height:95px; margin:5px 0 0; padding:6px; overflow:auto; border-radius:5px; background:#f5f7fb; color:#687386; font-size:9px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .stickers__slot code { font-family:var(--sp-font-mono); font-size:10px; color:var(--sp-ink-3); }
+    .stickers__editor p,.stickers__empty { margin:9px 0 0; color:var(--sp-ink-3); font-size:10.5px; line-height:1.5; }
+    .stickers__editor pre { max-height:95px; margin:5px 0 0; padding:8px; overflow:auto; border:1px solid var(--sp-code-border); border-radius:0; background:var(--sp-code-bg); color:var(--sp-code-text); font-family:var(--sp-font-mono); font-size:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
   `],
 })
 export class StickerDemoPanelComponent implements OnInit, OnDestroy {

@@ -83,26 +83,29 @@ import {BgTagNavigationPlugin} from '@ccc/blockcraft/plugins/bg-tag-navigation'
 
     .bg-tag-test__back {
       display: inline-block;
-      font-size: 12px;
-      color: var(--bc-color-light, #5f7184);
+      font-family: var(--sp-font-mono);
+      font-size: 11px;
+      color: var(--sp-ink-3);
       text-decoration: none;
       margin-bottom: 4px;
     }
 
     .bg-tag-test__back:hover {
-      color: var(--bc-active-color, #4857e2);
+      color: var(--sp-cobalt);
     }
 
     h1 {
       margin: 0 0 4px;
-      font-size: 18px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
       line-height: 1.3;
     }
 
     .bg-tag-test__header p {
       margin: 0;
       font-size: 13px;
-      color: var(--bc-color-light, #5f7184);
+      color: var(--sp-ink-2);
       max-width: 760px;
     }
 
@@ -115,38 +118,40 @@ import {BgTagNavigationPlugin} from '@ccc/blockcraft/plugins/bg-tag-navigation'
 
     .bg-tag-test__modes {
       display: inline-flex;
-      border: 1px solid var(--bc-border-color, #e9e9e7);
-      border-radius: 6px;
+      border: 1px solid var(--sp-rule);
+      border-radius: 0;
       overflow: hidden;
-      background: var(--bc-bg-primary, #fff);
+      background: var(--sp-paper);
     }
 
     .bg-tag-test__modes a {
       padding: 6px 10px;
       font-size: 12px;
+      font-weight: 600;
       text-decoration: none;
-      color: var(--bc-color, #1f2e3c);
+      color: var(--sp-ink-2);
     }
 
     .bg-tag-test__modes a.active {
-      background: var(--bc-active-color, #4857e2);
-      color: #fff;
+      background: var(--sp-seg-active-bg);
+      color: var(--sp-seg-active-text);
     }
 
     button {
       padding: 6px 12px;
       font-size: 12px;
-      border-radius: 6px;
-      border: 1px solid var(--bc-border-color, #e9e9e7);
-      background: var(--bc-bg-primary, #fff);
-      color: var(--bc-color, #1f2e3c);
+      font-weight: 600;
+      border-radius: 0;
+      border: 1px solid var(--sp-rule);
+      background: var(--sp-paper-elevated);
+      color: var(--sp-ink);
       cursor: pointer;
     }
 
     button.active {
-      border-color: var(--bc-active-color, #4857e2);
-      color: var(--bc-active-color, #4857e2);
-      background: var(--bc-active-color-lighter, rgba(72, 87, 226, 0.1));
+      border-color: var(--sp-cobalt);
+      color: var(--sp-cobalt);
+      background: var(--sp-cobalt-wash);
     }
 
     .bg-tag-test__tips {
@@ -154,15 +159,15 @@ import {BgTagNavigationPlugin} from '@ccc/blockcraft/plugins/bg-tag-navigation'
       flex-wrap: wrap;
       gap: 8px 18px;
       padding: 8px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--bc-border-color, #e9e9e7);
-      background: var(--bc-bg-primary, #fff);
+      border-radius: 0;
+      border: 1px solid var(--sp-rule);
+      background: var(--sp-paper-elevated);
       font-size: 12px;
-      color: var(--bc-color-light, #5f7184);
+      color: var(--sp-ink-2);
     }
 
     .bg-tag-test__tips strong {
-      color: var(--bc-color, #1f2e3c);
+      color: var(--sp-ink);
     }
 
     .bg-tag-test__stage {
@@ -170,9 +175,10 @@ import {BgTagNavigationPlugin} from '@ccc/blockcraft/plugins/bg-tag-navigation'
       min-height: 0;
       display: flex;
       flex-direction: column;
-      border-radius: 10px;
-      border: 1px solid var(--bc-border-color, #e9e9e7);
-      background: var(--bc-bg-primary, #fff);
+      border-radius: 0;
+      border: 1px solid var(--sp-rule);
+      border-top: 2px solid var(--sp-rule-strong);
+      background: var(--sp-paper-elevated);
       overflow: hidden;
     }
 

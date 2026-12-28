@@ -77,20 +77,20 @@ const materials: readonly BundledBlockMaterial[] = [
     </div>
   `,
   styles: [`
-    :host{ display:block; flex:none; border-bottom:1px solid #eef0f6; background:#fff }
+    :host{ display:block; flex:none; border-bottom:1px solid var(--sp-rule); background:var(--sp-paper); color:var(--sp-ink) }
     .region-inspector{ display:flex; flex-direction:column; gap:14px; max-height:310px; padding:12px 14px; overflow:auto }
     .region-section{ display:flex; flex-direction:column; gap:8px }
-    .region-section + .region-section{ padding-top:12px; border-top:1px solid #eef0f6 }
-    .region-section__head{ display:flex; align-items:center; justify-content:space-between; gap:8px; color:#4b5263; font-size:12px; font-weight:600 }
-    .region-section__head button{ padding:0; border:0; background:transparent; color:#4857e2; font:inherit; font-weight:400; cursor:pointer }
-    .region-switch{ display:inline-flex; align-items:center; gap:4px; color:#747b8d; font-size:11px; font-weight:400; cursor:pointer }
-    .region-switch input,.region-option input{ accent-color:#4857e2 }
-    .region-input{ box-sizing:border-box; width:100%; height:30px; padding:0 9px; border:1px solid #dfe2ea; border-radius:6px; color:#343947; font-size:12px; outline:none }
-    .region-input:focus{ border-color:#6c78e8; box-shadow:0 0 0 2px rgba(72,87,226,.1) }
+    .region-section + .region-section{ padding-top:12px; border-top:1px solid var(--sp-rule) }
+    .region-section__head{ display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--sp-ink); font-size:12px; font-weight:700 }
+    .region-section__head button{ padding:0; border:0; background:transparent; color:var(--sp-cobalt); font:inherit; font-weight:600; cursor:pointer }
+    .region-switch{ display:inline-flex; align-items:center; gap:4px; color:var(--sp-ink-2); font-size:11px; font-weight:500; cursor:pointer }
+    .region-switch input,.region-option input{ accent-color:var(--sp-cobalt) }
+    .region-input{ box-sizing:border-box; width:100%; height:30px; padding:0 9px; border:1px solid var(--sp-rule); border-radius:0; background:var(--sp-paper-elevated); color:var(--sp-ink); font-size:12px; outline:none }
+    .region-input:focus{ border-color:var(--sp-cobalt) }
     .region-options{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 8px }
-    .region-option{ display:flex; align-items:center; min-width:0; gap:5px; color:#606779; font-size:11px; cursor:pointer }
+    .region-option{ display:flex; align-items:center; min-width:0; gap:5px; color:var(--sp-ink-2); font-size:11px; cursor:pointer }
     .region-option span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-    .region-help,.region-empty{ margin:0; color:#999fac; font-size:10px; line-height:1.45 }
+    .region-help,.region-empty{ margin:0; color:var(--sp-ink-3); font-size:10.5px; line-height:1.45 }
     .region-empty{ padding:2px 0 }
   `],
 })
