@@ -76,6 +76,7 @@ export class DocumentViewScaleStageController {
   private lastOuterHeight = 0
   private lastSurfaceWidth = 0
   private lastSurfaceHeight = 0
+  private lockedNarrowSurfaceWidth = false
   private needsLayoutOnVisible = false
   private pendingAnchor: ZoomViewportAnchor | null = null
   private destroyed = false
@@ -212,6 +213,7 @@ export class DocumentViewScaleStageController {
           this.lastViewportHeight = viewportHeight
           this.lastOuterWidth = outerWidth
           this.lastOuterHeight = outerHeight
+          this.lockedNarrowSurfaceWidth = false
         }
         const before = this.layoutGeneration
         if (viewportChanged) {
@@ -221,6 +223,17 @@ export class DocumentViewScaleStageController {
         if (this.layoutGeneration === before) {
           this.flushLayout()
         }
+        return
+      }
+      const scrollbarWidthChanged = !this.options.resolveSurfaceWidth
+        && this.surfaceSizing === 'viewport'
+        && this.baseSurfaceWidth > 0
+        && (
+          contentWidth < this.baseSurfaceWidth - 0.5
+          || (contentWidth > this.baseSurfaceWidth + 0.5 && !this.lockedNarrowSurfaceWidth)
+        )
+      if (scrollbarWidthChanged) {
+        this.flushLayout()
         return
       }
       const surfaceObserved = !entries?.length || entries.some(entry => entry.target === this.surface)
@@ -250,6 +263,16 @@ export class DocumentViewScaleStageController {
     const scale = Math.max(0.0001, this.options.getScale())
     const viewportWidth = this.measureContentWidth()
     const contentHeight = this.measureContentHeight()
+
+    let widenedBaseWidth = false
+    if (!this.options.resolveSurfaceWidth && this.surfaceSizing === 'viewport' && this.baseSurfaceWidth > 0) {
+      if (viewportWidth < this.baseSurfaceWidth - 0.5) {
+        this.baseSurfaceWidth = viewportWidth
+      } else if (viewportWidth > this.baseSurfaceWidth + 0.5 && !this.lockedNarrowSurfaceWidth) {
+        this.baseSurfaceWidth = viewportWidth
+        widenedBaseWidth = true
+      }
+    }
 
     const baseWidth = this.resolveBaseWidth(viewportWidth)
     if (baseWidth <= 0) return
@@ -281,11 +304,46 @@ export class DocumentViewScaleStageController {
     this.stage.style.height = `${round2(Math.max(settledContentHeight, surfaceHeight * scale))}px`
     this.stage.style.minHeight = `${round2(settledContentHeight)}px`
 
-    // 若纵向滚动条刚刚显隐导致可用宽度变化，同帧重算水平居中（不改 baseSurfaceWidth）。
+    // 若纵向滚动条刚刚显隐导致可用宽度变化，同帧收敛基准宽度（viewport 模式下消除 100% 横向溢出并防等比自激）。
     const settledViewportWidth = this.measureContentWidth()
     if (Math.abs(settledViewportWidth - viewportWidth) >= 0.5) {
-      this.surface.style.left = `${round2(Math.max(0, (settledViewportWidth - visualWidth) / 2))}px`
-      this.stage.style.width = `${round2(Math.max(settledViewportWidth, visualWidth))}px`
+      if (!this.options.resolveSurfaceWidth && this.surfaceSizing === 'viewport') {
+        const applyViewportSurfaceWidth = (nextWidth: number): void => {
+          this.baseSurfaceWidth = nextWidth
+          const nextVisualWidth = nextWidth * scale
+          this.surface.style.width = `${round2(nextWidth)}px`
+          this.surface.style.left = `${round2(Math.max(0, (nextWidth - nextVisualWidth) / 2))}px`
+          this.stage.style.width = `${round2(Math.max(nextWidth, nextVisualWidth))}px`
+          const nextContentHeight = this.measureContentHeight()
+          const nextSurfaceHeight = this.measureSurfaceHeight()
+          this.lastSurfaceHeight = nextSurfaceHeight
+          this.stage.style.height = `${round2(Math.max(nextContentHeight, nextSurfaceHeight * scale))}px`
+          this.stage.style.minHeight = `${round2(nextContentHeight)}px`
+          const finalViewportWidth = this.measureContentWidth()
+          if (Math.abs(finalViewportWidth - nextWidth) >= 0.5) {
+            this.surface.style.left = `${round2(Math.max(0, (finalViewportWidth - nextVisualWidth) / 2))}px`
+            this.stage.style.width = `${round2(Math.max(finalViewportWidth, nextVisualWidth))}px`
+          }
+        }
+        if (settledViewportWidth < viewportWidth - 0.5) {
+          if (widenedBaseWidth) this.lockedNarrowSurfaceWidth = true
+          applyViewportSurfaceWidth(settledViewportWidth)
+        } else if (settledViewportWidth > viewportWidth + 0.5 && !this.lockedNarrowSurfaceWidth) {
+          applyViewportSurfaceWidth(settledViewportWidth)
+          const remeasuredWidth = this.measureContentWidth()
+          if (remeasuredWidth < this.baseSurfaceWidth - 0.5) {
+            this.lockedNarrowSurfaceWidth = true
+            applyViewportSurfaceWidth(remeasuredWidth)
+          }
+        } else {
+          const lockedVisualWidth = this.baseSurfaceWidth * scale
+          this.surface.style.left = `${round2(Math.max(0, (settledViewportWidth - lockedVisualWidth) / 2))}px`
+          this.stage.style.width = `${round2(Math.max(settledViewportWidth, lockedVisualWidth))}px`
+        }
+      } else {
+        this.surface.style.left = `${round2(Math.max(0, (settledViewportWidth - visualWidth) / 2))}px`
+        this.stage.style.width = `${round2(Math.max(settledViewportWidth, visualWidth))}px`
+      }
     }
 
     this.restoreAnchor()
@@ -349,6 +407,7 @@ export class DocumentViewScaleStageController {
     this.lastViewportHeight = this.viewport.clientHeight
     this.lastOuterWidth = this.viewport.offsetWidth
     this.lastOuterHeight = this.viewport.offsetHeight
+    this.lockedNarrowSurfaceWidth = false
   }
 
   private refreshBaseMetricsIfOuterResized(): void {
@@ -392,14 +451,32 @@ export class DocumentViewScaleStageController {
     const style = this.viewport.ownerDocument.defaultView?.getComputedStyle(this.viewport)
     const paddingLeft = Number.parseFloat(style?.paddingLeft ?? '0') || 0
     const paddingRight = Number.parseFloat(style?.paddingRight ?? '0') || 0
-    return Math.max(1, this.viewport.clientWidth - paddingLeft - paddingRight)
+    let innerWidth = this.viewport.clientWidth
+    const rectWidth = this.viewport.getBoundingClientRect?.().width ?? 0
+    if (rectWidth > 0 && this.viewport.offsetWidth > 0 && Math.abs(rectWidth - this.viewport.offsetWidth) < 1) {
+      const borderLeft = this.viewport.clientLeft || (Number.parseFloat(style?.borderLeftWidth ?? '0') || 0)
+      const borderRight = Number.parseFloat(style?.borderRightWidth ?? '0') || 0
+      const borderX = borderLeft + borderRight
+      const scrollbarWidth = Math.max(0, Math.round(rectWidth - borderX) - this.viewport.clientWidth)
+      innerWidth = Math.floor(rectWidth - borderX - scrollbarWidth)
+    }
+    return Math.max(1, innerWidth - paddingLeft - paddingRight)
   }
 
   private measureContentHeight(): number {
     const style = this.viewport.ownerDocument.defaultView?.getComputedStyle(this.viewport)
     const paddingTop = Number.parseFloat(style?.paddingTop ?? '0') || 0
     const paddingBottom = Number.parseFloat(style?.paddingBottom ?? '0') || 0
-    return Math.max(1, this.viewport.clientHeight - paddingTop - paddingBottom)
+    let innerHeight = this.viewport.clientHeight
+    const rectHeight = this.viewport.getBoundingClientRect?.().height ?? 0
+    if (rectHeight > 0 && this.viewport.offsetHeight > 0 && Math.abs(rectHeight - this.viewport.offsetHeight) < 1) {
+      const borderTop = this.viewport.clientTop || (Number.parseFloat(style?.borderTopWidth ?? '0') || 0)
+      const borderBottom = Number.parseFloat(style?.borderBottomWidth ?? '0') || 0
+      const borderY = borderTop + borderBottom
+      const scrollbarHeight = Math.max(0, Math.round(rectHeight - borderY) - this.viewport.clientHeight)
+      innerHeight = Math.floor(rectHeight - borderY - scrollbarHeight)
+    }
+    return Math.max(1, innerHeight - paddingTop - paddingBottom)
   }
 
   private measureSurfaceHeight(): number {

@@ -64,7 +64,10 @@ export interface DocumentViewScaleAttachOptions {
 
 const DEFAULT_MIN_SCALE = 0.5
 const DEFAULT_MAX_SCALE = 2
-const DEFAULT_SCALE_STEP = 0.1
+const DEFAULT_SCALE_STEP = 0.05
+/** 触控板连续捏合的微小 deltaY 累加阈值（px），防止单次双指手势瞬时跳多档。 */
+const FINE_WHEEL_DELTA_THRESHOLD = 10
+const FINE_WHEEL_IDLE_RESET_MS = 160
 
 interface InlineStyleSnapshot {
   readonly value: string
@@ -98,6 +101,8 @@ export class DocumentViewScaleManager {
   private originalTransformOrigin: InlineStyleSnapshot | null = null
   private originalScaleAttribute: string | null = null
   private wheelEnabled = false
+  private wheelAccumulatedDelta = 0
+  private lastWheelAt = 0
   private destroyed = false
   private currentScale = 1
   private measuredGeometryScale = 1
@@ -208,14 +213,22 @@ export class DocumentViewScaleManager {
     source: DocumentViewScaleChangeSource = 'api',
     pointer?: DocumentViewScalePoint,
   ): number {
-    return this.setScale(this.value + this.step, source, pointer)
+    return this.setScale(
+      stepAlignedScale(this.value, 1, this.step, this.min, this.max),
+      source,
+      pointer,
+    )
   }
 
   zoomOut(
     source: DocumentViewScaleChangeSource = 'api',
     pointer?: DocumentViewScalePoint,
   ): number {
-    return this.setScale(this.value - this.step, source, pointer)
+    return this.setScale(
+      stepAlignedScale(this.value, -1, this.step, this.min, this.max),
+      source,
+      pointer,
+    )
   }
 
   reset(
@@ -281,6 +294,8 @@ export class DocumentViewScaleManager {
       this.wheelListenerTarget = null
     }
     this.wheelEnabled = false
+    this.wheelAccumulatedDelta = 0
+    this.lastWheelAt = 0
     if (nextTarget) {
       nextTarget.addEventListener('wheel', this.onWheel, {capture: true, passive: false})
       this.wheelListenerTarget = nextTarget
@@ -293,10 +308,48 @@ export class DocumentViewScaleManager {
     if (this.isActiveCallback && !this.isActiveCallback()) return
     event.preventDefault()
     event.stopPropagation()
+
+    let direction: -1 | 1 | null = null
+    if (event.deltaMode !== 0 || Math.abs(event.deltaY) >= FINE_WHEEL_DELTA_THRESHOLD) {
+      this.wheelAccumulatedDelta = 0
+      direction = event.deltaY < 0 ? 1 : -1
+    } else {
+      const now = Date.now()
+      if (
+        now - this.lastWheelAt > FINE_WHEEL_IDLE_RESET_MS
+        || (this.wheelAccumulatedDelta !== 0
+          && Math.sign(this.wheelAccumulatedDelta) !== Math.sign(event.deltaY))
+      ) {
+        this.wheelAccumulatedDelta = 0
+      }
+      this.lastWheelAt = now
+      this.wheelAccumulatedDelta += event.deltaY
+      if (Math.abs(this.wheelAccumulatedDelta) >= FINE_WHEEL_DELTA_THRESHOLD) {
+        direction = this.wheelAccumulatedDelta < 0 ? 1 : -1
+        this.wheelAccumulatedDelta = 0
+      }
+    }
+    if (direction === null) return
+
     const pointer = {clientX: event.clientX, clientY: event.clientY}
-    if (event.deltaY < 0) this.zoomIn('wheel', pointer)
+    if (direction > 0) this.zoomIn('wheel', pointer)
     else this.zoomOut('wheel', pointer)
   }
+}
+
+function stepAlignedScale(
+  current: number,
+  direction: -1 | 1,
+  step: number,
+  min: number,
+  max: number,
+): number {
+  const currentPercent = Math.round(clampScale(current, min, max) * 100)
+  const stepPercent = Math.max(1, Math.round(step * 100))
+  const nextPercent = direction > 0
+    ? (Math.floor(currentPercent / stepPercent) + 1) * stepPercent
+    : (Math.ceil(currentPercent / stepPercent) - 1) * stepPercent
+  return clampScale(nextPercent / 100, min, max)
 }
 
 function normalizePointer(

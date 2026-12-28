@@ -118,13 +118,20 @@ describe('DocumentViewScaleManager', () => {
         surface.dispatchEvent(wheel);
 
         expect(wheel.defaultPrevented).toBe(true);
-        expect(manager.value).toBe(1.1);
-        expect(manager.change$.value).toEqual({ scale: 1.1, source: 'wheel' });
+        expect(manager.value).toBe(1.05);
+        expect(manager.change$.value).toEqual({ scale: 1.05, source: 'wheel' });
+
+        // 触控板连续捏合微小 deltaY 累加达阈值后步进一档（1.05 -> 1）
+        surface.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: 4, cancelable: true }));
+        surface.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: 4, cancelable: true }));
+        expect(manager.value).toBe(1.05);
+        surface.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: 4, cancelable: true }));
+        expect(manager.value).toBe(1);
 
         const ordinaryWheel = new WheelEvent('wheel', { deltaY: 10, cancelable: true });
         surface.dispatchEvent(ordinaryWheel);
         expect(ordinaryWheel.defaultPrevented).toBe(false);
-        expect(manager.value).toBe(1.1);
+        expect(manager.value).toBe(1);
         manager.destroy();
     });
 
@@ -181,14 +188,14 @@ describe('DocumentViewScaleManager', () => {
             {
                 stage: 'before',
                 previousScale: 1,
-                scale: 1.1,
+                scale: 1.05,
                 domTransform: '',
                 pointer: { clientX: 320, clientY: 240 },
             },
             {
                 stage: 'after',
-                scale: 1.1,
-                domTransform: 'scale(1.1)',
+                scale: 1.05,
+                domTransform: 'scale(1.05)',
             },
         ]);
 
@@ -196,12 +203,22 @@ describe('DocumentViewScaleManager', () => {
         const afterDetach = new WheelEvent('wheel', { ctrlKey: true, deltaY: -10, cancelable: true });
         viewport.dispatchEvent(afterDetach);
         expect(afterDetach.defaultPrevented).toBe(false);
-        expect(manager.value).toBe(1.1);
+        expect(manager.value).toBe(1.05);
         manager.destroy();
     });
 
-    it('clamps all public writes to the supported 50%–200% range', () => {
+    it('clamps all public writes to the supported 50%–200% range and aligns zoomIn/zoomOut to 5% marks', () => {
         const manager = new DocumentViewScaleManager();
+        expect(manager.step).toBe(0.05);
+        expect(manager.setScale(1.03)).toBe(1.03);
+        expect(manager.zoomIn()).toBe(1.05);
+        expect(manager.zoomOut()).toBe(1);
+        expect(manager.setScale(1.03)).toBe(1.03);
+        expect(manager.zoomOut()).toBe(1);
+        expect(manager.setScale(1.98)).toBe(1.98);
+        expect(manager.zoomIn()).toBe(2);
+        expect(manager.setScale(0.52)).toBe(0.52);
+        expect(manager.zoomOut()).toBe(0.5);
         expect(manager.setScale(99)).toBe(2);
         expect(manager.setScale(-1)).toBe(0.5);
         expect(manager.setScale(Number.NaN)).toBe(1);
@@ -303,7 +320,7 @@ describe('DocumentViewScaleManager', () => {
         // Ctrl + 滚轮缩放：精确锁定鼠标指针坐标 (clientX=600, clientY=200)
         // 当前 1.5x, scrollLeft=250, scrollTop=600:
         // layoutX = (250 + 600) / 1.5 = 566.6667, layoutY = (600 + 200) / 1.5 = 533.3333
-        // 放大到 1.6x: nextScrollLeft = round(566.6667 * 1.6 - 600) = 307, nextScrollTop = round(533.3333 * 1.6 - 200) = 653
+        // 放大到 1.55x: nextScrollLeft = round(566.6667 * 1.55 - 600) = 278, nextScrollTop = round(533.3333 * 1.55 - 200) = 627
         viewport.dispatchEvent(new WheelEvent('wheel', {
             ctrlKey: true,
             deltaY: -10,
@@ -311,14 +328,14 @@ describe('DocumentViewScaleManager', () => {
             clientY: 200,
             cancelable: true,
         }));
-        expect(manager.value).toBe(1.6);
-        expect(scrollLeft).toBe(307);
-        expect(scrollTop).toBe(653);
+        expect(manager.value).toBe(1.55);
+        expect(scrollLeft).toBe(278);
+        expect(scrollTop).toBe(627);
 
         // 仅正文高度变化并调用 syncLayout(true) 时，stage 高度同步跟随
         surfaceHeight = 2400;
         manager.syncLayout(true);
-        expect(stage.style.height).toBe('3840px');
+        expect(stage.style.height).toBe('3720px');
 
         // detach 完整还原所有内联样式
         detach();
@@ -424,6 +441,150 @@ describe('DocumentViewScaleManager', () => {
         detachZoomed();
         expect(viewport.style.getPropertyValue('overflow-anchor')).toBe('');
 
+        viewport.remove();
+        manager.destroy();
+    });
+
+    it('converges viewport surface and stage width when vertical scrollbar appears or disappears at 100% zoom without oscillating', () => {
+        const viewport = document.createElement('div');
+        const stage = document.createElement('div');
+        const surface = document.createElement('section');
+        viewport.style.paddingLeft = '16px';
+        stage.appendChild(surface);
+        viewport.appendChild(stage);
+        document.body.appendChild(viewport);
+
+        let outerWidth = 1000;
+        const outerHeight = 600;
+        let contentHeight = 400;
+        let aspectRatioBounce = false;
+
+        const hasVerticalScrollbar = () => {
+            const stageH = parseFloat(stage.style.height) || 0;
+            return stageH > outerHeight - 32;
+        };
+
+        Object.defineProperties(viewport, {
+            offsetWidth: { get: () => outerWidth, configurable: true },
+            offsetHeight: { get: () => outerHeight, configurable: true },
+            clientWidth: { get: () => outerWidth - (hasVerticalScrollbar() ? 8 : 0), configurable: true },
+            clientHeight: { get: () => outerHeight, configurable: true },
+            clientLeft: { value: 0, configurable: true },
+            clientTop: { value: 0, configurable: true },
+        });
+        Object.defineProperties(surface, {
+            offsetWidth: { get: () => parseFloat(surface.style.width) || 984, configurable: true },
+            offsetHeight: {
+                get: () => {
+                    if (aspectRatioBounce) {
+                        const width = parseFloat(surface.style.width) || 984;
+                        return width > 976 ? 600 : 560;
+                    }
+                    return contentHeight;
+                },
+                configurable: true,
+            },
+            scrollHeight: {
+                get: () => {
+                    if (aspectRatioBounce) {
+                        const width = parseFloat(surface.style.width) || 984;
+                        return width > 976 ? 600 : 560;
+                    }
+                    return contentHeight;
+                },
+                configurable: true,
+            },
+        });
+        viewport.style.paddingTop = '16px';
+        viewport.style.paddingBottom = '16px';
+        vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => ({
+            left: 0,
+            top: 0,
+            width: outerWidth,
+            height: outerHeight,
+        }) as DOMRect);
+
+        const manager = new DocumentViewScaleManager();
+        const detach = manager.attach(surface, { viewport, stage });
+
+        // 初始无纵向滚动条：可用宽 1000 - 16 = 984px
+        expect(surface.style.width).toBe('984px');
+        expect(stage.style.width).toBe('984px');
+
+        // 正文变高触发 8px 纵向滚动条，outerWidth 保持 1000px，100% 缩放下 stage 应收敛到 976px（无 8px 横向溢出）
+        contentHeight = 1400;
+        manager.syncLayout(true);
+        expect(surface.style.width).toBe('976px');
+        expect(stage.style.width).toBe('976px');
+
+        // 正文删短后纵向滚动条消失，宽度自动恢复到 984px
+        contentHeight = 400;
+        manager.syncLayout(true);
+        expect(surface.style.width).toBe('984px');
+        expect(stage.style.width).toBe('984px');
+
+        // 等比元素边界：984px 时撑出纵向滚动条（600 > 568）、976px 时不溢出（560 <= 568）
+        // 控制器锁窄宽为 976px，多次重排均不再反复震荡
+        aspectRatioBounce = true;
+        manager.syncLayout(true);
+        expect(surface.style.width).toBe('976px');
+        manager.syncLayout(true);
+        expect(surface.style.width).toBe('976px');
+        expect(stage.style.width).toBe('984px');
+        manager.syncLayout(true);
+        expect(surface.style.width).toBe('976px');
+        expect(stage.style.width).toBe('984px');
+
+        // 外层窗口尺寸变化后解除窄宽锁
+        aspectRatioBounce = false;
+        contentHeight = 400;
+        outerWidth = 1080;
+        manager.syncLayout(true);
+        expect(surface.style.width).toBe('1064px');
+        expect(stage.style.width).toBe('1064px');
+
+        detach();
+        viewport.remove();
+        manager.destroy();
+    });
+
+    it('floors subpixel HiDPI viewport dimensions to avoid 0.5px overflow at 100% zoom', () => {
+        const viewport = document.createElement('div');
+        const stage = document.createElement('div');
+        const surface = document.createElement('section');
+        viewport.style.paddingLeft = '16px';
+        stage.appendChild(surface);
+        viewport.appendChild(stage);
+        document.body.appendChild(viewport);
+
+        Object.defineProperties(viewport, {
+            offsetWidth: { value: 1000, configurable: true },
+            offsetHeight: { value: 600, configurable: true },
+            clientWidth: { value: 1000, configurable: true },
+            clientHeight: { value: 600, configurable: true },
+            clientLeft: { value: 0, configurable: true },
+            clientTop: { value: 0, configurable: true },
+        });
+        Object.defineProperties(surface, {
+            offsetWidth: { get: () => parseFloat(surface.style.width) || 983, configurable: true },
+            offsetHeight: { value: 400, configurable: true },
+            scrollHeight: { value: 400, configurable: true },
+        });
+        vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
+            left: 0,
+            top: 0,
+            width: 999.5,
+            height: 599.5,
+        } as DOMRect);
+
+        const manager = new DocumentViewScaleManager();
+        const detach = manager.attach(surface, { viewport, stage });
+
+        expect(surface.style.width).toBe('983px');
+        expect(stage.style.width).toBe('983px');
+        expect(stage.style.height).toBe('599px');
+
+        detach();
         viewport.remove();
         manager.destroy();
     });
