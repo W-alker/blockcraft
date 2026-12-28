@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T07:40:00.000Z",
+  "title": "Design System: BlockCraft",
+  "extensions": {
+    "colorMeta": {
+      "registration-cobalt": {
+        "role": "primary",
+        "displayName": "Registration Cobalt",
+        "canonical": "#2b4bff",
+        "tonalRamp": ["#0b1447", "#142480", "#1d3ae0", "#2b4bff", "#546eff", "#7c93ff", "#b3c0ff", "#e8ecff"]
+      },
+      "mineral-paper": {
+        "role": "neutral",
+        "displayName": "Warm Uncoated Mineral Paper",
+        "canonical": "#f7f6f2",
+        "tonalRamp": ["#111316", "#282d35", "#5c646d", "#8e96a0", "#b8b6ae", "#d4d2ca", "#efece5", "#f7f6f2"]
+      },
+      "carbon-ink": {
+        "role": "neutral",
+        "displayName": "Carbon Ink",
+        "canonical": "#14171a",
+        "tonalRamp": ["#0c0e11", "#14171a", "#262b30", "#3f464d", "#5c646d", "#8e96a0", "#c7cbd0", "#efece6"]
+      },
+      "obsidian-paper": {
+        "role": "neutral",
+        "displayName": "Obsidian Proof Stock",
+        "canonical": "#111316",
+        "tonalRamp": ["#0a0c0f", "#111316", "#171a1f", "#222730", "#323946", "#596270", "#9da5b0", "#efece6"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Portal hero statements in Archivo 800 + CJK sans." },
+      "headline": { "displayName": "Headline", "purpose": "Section openers and reading page H1 titles." },
+      "title": { "displayName": "Title", "purpose": "Architectural stack rows, exit columns, and Playground studio headings." },
+      "body": { "displayName": "Body", "purpose": "Long-form bilingual documentation prose capped at 70ch." },
+      "label": { "displayName": "Mono Specimen Label", "purpose": "Fragment Mono tabular specifications, code slabs, and telemetry." }
+    },
+    "shadows": [
+      {
+        "name": "overlay-popover",
+        "value": "0 10px 28px rgba(20, 23, 26, 0.12)",
+        "purpose": "Ephemeral dropdown menus and CDK overlays only; static surfaces stay flat."
+      }
+    ],
+    "motion": [
+      {
+        "name": "specimen-settle",
+        "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Subtle opacity and 3px vertical settle on specimen and code tab switches."
+      },
+      {
+        "name": "control-snap",
+        "value": "140ms ease",
+        "purpose": "Crisp color and border inversion on rectangular buttons and tabs."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1120px" },
+      { "name": "xl", "value": "1360px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Sharp 0px-radius Registration Cobalt primary action with hairline arrow.",
+      "html": "<button class=\"ds-btn-primary\"><span>快速开始</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\"><path d=\"M3 8h10M9 4l4 4-4 4\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"square\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 22px; background: var(--bc-cobalt-fill, #2b4bff); color: #ffffff; border: 1.5px solid var(--bc-cobalt-fill, #2b4bff); border-radius: 0; font-family: 'Archivo', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; } .ds-btn-primary:hover { background: #1d3ae0; border-color: #1d3ae0; } .ds-btn-primary:focus-visible { outline: 2px solid #2b4bff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Zero-radius ink-outlined secondary button that inverts solidly on hover.",
+      "html": "<button class=\"ds-btn-outline\">核心架构深潜</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; background: transparent; color: var(--bc-ink, #14171a); border: 1.5px solid var(--bc-ink, #14171a); border-radius: 0; font-family: 'Archivo', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; } .ds-btn-outline:hover { background: var(--bc-ink, #14171a); color: var(--bc-paper, #f7f6f2); } .ds-btn-outline:focus-visible { outline: 2px solid #2b4bff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Specimen Tab Bar",
+      "kind": "chip",
+      "refersTo": "specimen-tab",
+      "description": "Sharp hairline tab switcher inverting solidly to ink on selection.",
+      "html": "<div class=\"ds-tabs\"><button class=\"ds-tab is-active\">行内 &amp; 中文 IME</button><button class=\"ds-tab\">实时分页 A4</button><button class=\"ds-tab\">AI 修订 Diff</button></div>",
+      "css": ".ds-tabs { display: inline-flex; gap: 4px; } .ds-tab { padding: 5px 10px; border: 1px solid var(--bc-rule, #d4d2ca); border-radius: 0; background: transparent; color: var(--bc-ink-2, #3f464d); font-family: 'Fragment Mono', monospace; font-size: 11px; letter-spacing: 0.04em; cursor: pointer; transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; } .ds-tab:hover { border-color: var(--bc-ink, #14171a); color: var(--bc-ink, #14171a); } .ds-tab.is-active { background: var(--bc-ink, #14171a); border-color: var(--bc-ink, #14171a); color: var(--bc-paper, #f7f6f2); }"
+    },
+    {
+      "name": "Architecture Ledger Row",
+      "kind": "custom",
+      "description": "Single-line hairline key-value specification row with tabular monospace metrics.",
+      "html": "<div class=\"ds-ledger\"><div class=\"ds-ledger-row\"><span class=\"ds-k\">Angular 20–22</span><span class=\"ds-v\">162/162 OnPush · 0 zone.js</span></div><div class=\"ds-ledger-row\"><span class=\"ds-k\">Yjs CRDT</span><span class=\"ds-v\">Y.Doc · RelativePosition</span></div></div>",
+      "css": ".ds-ledger { width: 320px; background: var(--bc-paper, #f7f6f2); font-family: 'Archivo', sans-serif; } .ds-ledger-row { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--bc-rule, #d4d2ca); } .ds-k { font-size: 14px; font-weight: 700; color: var(--bc-ink, #14171a); } .ds-v { font-family: 'Fragment Mono', monospace; font-size: 11px; color: var(--bc-ink-2, #3f464d); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Code Specimen Slab",
+      "kind": "card",
+      "refersTo": "code-slab",
+      "description": "Matte carbon-ink code block paired with a synchronized hairline footer rail.",
+      "html": "<div class=\"ds-code-wrap\"><pre class=\"ds-code\">const viewer = createMarkdownStreamViewer({\n  container,\n});</pre><div class=\"ds-code-foot\">DOM ONLY · PREFIX-FROZEN STREAM</div></div>",
+      "css": ".ds-code-wrap { width: 340px; } .ds-code { margin: 0; padding: 16px 18px; background: var(--bc-code-slab, #14171a); color: #ecebe6; border: 1px solid var(--bc-code-slab-border, #14171a); font-family: 'Fragment Mono', monospace; font-size: 11.5px; line-height: 1.66; } .ds-code-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--bc-rule, #d4d2ca); font-family: 'Fragment Mono', monospace; font-size: 10.5px; letter-spacing: 0.08em; color: var(--bc-ink-3, #5c646d); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Swiss Type Foundry Specimen",
+    "overview": "BlockCraft treats developer documentation and rich-text tooling with the discipline of a Swiss type foundry technical specimen sheet. Rather than decorating features inside soft SaaS cards or glowing dark panels, the system lets architectural hairlines, stark black-and-paper contrast, and one electric registration cobalt carry hierarchy, precision, and craft across both reading and interactive editing surfaces.\n\nThe visual system spans three sibling modes without splitting identity: the documentation portal homepage commits fully to asymmetric specimen tables and ruled ledgers, inner documentation guides let the specimen frame surround a calm 70ch reading column, and the interactive Playground applies the same uncoated mineral desk, crisp manuscript paper, and sharp rectangular controls to high-frequency editing work.\n\nWe explicitly reject generic stock VitePress card grids, decorative gradient text, blurred neon glass, and system-font-only display headlines.",
+    "keyCharacteristics": [
+      "Uncoated warm mineral paper (#f7f6f2) paired with carbon ink (#14171a) in light mode, inverted faithfully to obsidian proof stock (#111316) and archival chalk (#efece6) in dark mode.",
+      "Structural hierarchy built with 2px primary ledger rules and 1px column hairlines instead of floating shadow cards.",
+      "Self-hosted Archivo variable grotesque display typography paired with Fragment Mono tabular specification metadata and native CJK sans clarity.",
+      "Single surgical accent: Registration Cobalt (#2b4bff light / #7c93ff dark) reserved for primary actions, live focus indicators, and key domain emphasis."
+    ],
+    "rules": [
+      {
+        "name": "The One Cobalt Voice Rule",
+        "body": "Registration Cobalt stays under 10% of any viewport. When every badge or heading turns cobalt, the ink loses its registration authority.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark Slab Separation Rule",
+        "body": "In dark mode, code blocks and manuscript sheets must lift to #171b22 or #171a1f with a crisp 1px hairline border rather than sinking into #0a0c0f black voids.",
+        "section": "colors"
+      },
+      {
+        "name": "The Self-Hosted Display Rule",
+        "body": "Both documentation and Playground serve local WOFF2 Archivo and Fragment Mono files so display craft never degrades to generic platform sans offline.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Eyebrow Rule",
+        "body": "Never place decorative uppercase kickers above headings; let headings lead directly and place tabular metadata in adjacent or footer rails.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero Ghost Card Rule",
+        "body": "Never combine a 1px border with a wide diffuse drop shadow on static cards. Depth belongs to crisp tonal surface steps and line weight; only ephemeral overlays may cast a tight directional shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do separate major sections with full-width 2px Carbon Ink / Archival Chalk rules and 1px column hairlines.",
+      "Do align masthead horizontal margins flush with the 1360px main grid on full-width portal views.",
+      "Do keep dark-mode code blocks and editor sheets tonally elevated (#171a1f–#171b22) with 1px borders so they never merge into #111316.",
+      "Do format tabular specs, block counts, and telemetry with Fragment Mono and font-variant-numeric: tabular-nums.",
+      "Do theme native browser surfaces (::selection, :focus-visible, color-scheme, scrollbars) to match both Light and Dark tokens."
+    ],
+    "donts": [
+      "Don't fall back to equal-sized gray card grids (VPFeature boxes) for landing-page storytelling.",
+      "Don't use gradient text, glowing neon borders, or soft 12–16px rounded SaaS cards on this visual world.",
+      "Don't add small uppercase eyebrow/kicker labels above headings.",
+      "Don't render raw unlocalized template footers beneath custom colophons or leave English strings hardcoded on /zh/ routes.",
+      "Don't use Unicode emoji as UI icons; use hairline 1.5px-stroke SVGs or BlockCraft iconfont glyphs."
+    ]
+  }
+}

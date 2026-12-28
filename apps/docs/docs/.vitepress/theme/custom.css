@@ -1,0 +1,1249 @@
+@font-face {
+  font-family: 'Archivo';
+  src: url('./fonts/archivo-variable-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fragment Mono';
+  src: url('./fonts/fragment-mono-400-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Swiss Type Foundry Specimen — Light (Warm Uncoated Mineral Paper) */
+  --bc-paper: #f7f6f2;
+  --bc-paper-elevated: #fcfbf8;
+  --bc-paper-recessed: #efece5;
+  --bc-ink: #14171a;
+  --bc-ink-2: #3f464d;
+  --bc-ink-3: #5c646d;
+  --bc-rule-strong: #14171a;
+  --bc-rule: #d4d2ca;
+  --bc-cobalt: #2b4bff;
+  --bc-cobalt-hover: #1d3ae0;
+  --bc-cobalt-fill: #2b4bff;
+  --bc-cobalt-fill-text: #ffffff;
+  --bc-cobalt-wash: rgba(43, 75, 255, 0.09);
+  --bc-code-slab: #14171a;
+  --bc-code-slab-border: #14171a;
+  --bc-code-slab-text: #ecebe6;
+  --bc-diff-del-bg: rgba(185, 28, 28, 0.08);
+  --bc-diff-del-ink: #991b1b;
+  --bc-diff-add-bg: rgba(15, 118, 110, 0.09);
+  --bc-diff-add-ink: #115e59;
+
+  --bc-font-display: 'Archivo', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --bc-font-body: 'Archivo', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --bc-font-mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Map VitePress tokens seamlessly to the Specimen world */
+  --vp-font-family-base: var(--bc-font-body);
+  --vp-font-family-mono: var(--bc-font-mono);
+
+  --vp-c-brand-1: var(--bc-cobalt);
+  --vp-c-brand-2: var(--bc-cobalt-hover);
+  --vp-c-brand-3: #162eb8;
+  --vp-c-brand-soft: var(--bc-cobalt-wash);
+
+  --vp-c-bg: var(--bc-paper);
+  --vp-c-bg-alt: var(--bc-paper-recessed);
+  --vp-c-bg-elv: var(--bc-paper-elevated);
+  --vp-c-bg-soft: var(--bc-paper-recessed);
+
+  --vp-c-text-1: var(--bc-ink);
+  --vp-c-text-2: var(--bc-ink-2);
+  --vp-c-text-3: var(--bc-ink-3);
+
+  --vp-c-divider: var(--bc-rule);
+  --vp-c-gutter: var(--bc-rule);
+  --vp-c-border: var(--bc-rule);
+
+  --vp-code-block-bg: var(--bc-paper-elevated);
+  --vp-code-tab-bg: var(--bc-paper-recessed);
+  --vp-code-line-highlight-color: var(--bc-cobalt-wash);
+
+  --vp-nav-height: 64px;
+  color-scheme: light;
+}
+
+.dark {
+  /* Swiss Type Foundry Specimen — Dark (Carbon Ink Proof Sheet) */
+  --bc-paper: #111316;
+  --bc-paper-elevated: #171a1f;
+  --bc-paper-recessed: #0c0e11;
+  --bc-ink: #efece6;
+  --bc-ink-2: #b6bcc4;
+  --bc-ink-3: #8e96a0;
+  --bc-rule-strong: #efece6;
+  --bc-rule: #282d35;
+  --bc-cobalt: #7c93ff;
+  --bc-cobalt-hover: #96a8ff;
+  --bc-cobalt-fill: #3552ff;
+  --bc-cobalt-fill-text: #ffffff;
+  --bc-cobalt-wash: rgba(124, 147, 255, 0.16);
+  --bc-code-slab: #171b22;
+  --bc-code-slab-border: #323946;
+  --bc-code-slab-text: #eef0f4;
+  --bc-diff-del-bg: rgba(248, 113, 113, 0.14);
+  --bc-diff-del-ink: #fca5a5;
+  --bc-diff-add-bg: rgba(45, 212, 191, 0.14);
+  --bc-diff-add-ink: #5eead4;
+
+  --vp-c-brand-1: var(--bc-cobalt);
+  --vp-c-brand-2: var(--bc-cobalt-hover);
+  --vp-c-brand-3: #5b75ff;
+  --vp-c-brand-soft: var(--bc-cobalt-wash);
+
+  --vp-c-bg: var(--bc-paper);
+  --vp-c-bg-alt: var(--bc-paper-recessed);
+  --vp-c-bg-elv: var(--bc-paper-elevated);
+  --vp-c-bg-soft: var(--bc-paper-elevated);
+
+  --vp-c-text-1: var(--bc-ink);
+  --vp-c-text-2: var(--bc-ink-2);
+  --vp-c-text-3: var(--bc-ink-3);
+
+  --vp-c-divider: var(--bc-rule);
+  --vp-c-gutter: var(--bc-rule);
+  --vp-c-border: var(--bc-rule);
+
+  --vp-code-block-bg: var(--bc-code-slab);
+  --vp-code-tab-bg: var(--bc-paper-elevated);
+
+  color-scheme: dark;
+}
+
+/* Browser surfaces: selection, focus, scrollbars */
+::selection {
+  background: var(--bc-cobalt-wash);
+  color: var(--bc-cobalt);
+}
+
+:focus-visible {
+  outline: 2px solid var(--bc-cobalt);
+  outline-offset: 2px;
+}
+
+html {
+  background-color: var(--bc-paper);
+  scrollbar-color: var(--bc-rule) transparent;
+}
+
+body {
+  background-color: var(--bc-paper);
+  color: var(--bc-ink);
+  font-family: var(--bc-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Masthead: continuous 2px architectural ledger bar across both homepage and sidebar reading views */
+.VPNavBar {
+  background-color: var(--bc-paper) !important;
+  border-bottom: none !important;
+}
+
+.VPNavBar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--bc-rule-strong);
+  pointer-events: none;
+  z-index: 40;
+}
+
+.VPNavBar.has-sidebar .content-body {
+  background-color: var(--bc-paper) !important;
+}
+
+.VPNavBar .divider,
+.VPNavBar .divider-line {
+  display: none !important;
+}
+
+/* Lock homepage masthead horizontal rails flush with .bc-sheet */
+.VPNavBar:not(.has-sidebar) > .wrapper {
+  padding: 0 !important;
+}
+
+.VPNavBar:not(.has-sidebar) > .wrapper > .container {
+  max-width: 1360px !important;
+  margin: 0 auto !important;
+  padding: 0 clamp(20px, 4vw, 56px) !important;
+}
+
+.VPNavBarTitle .title {
+  font-family: var(--bc-font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-bottom: none !important;
+}
+
+.VPNavBarMenuLink {
+  font-family: var(--bc-font-display);
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.005em;
+}
+
+.VPNavBarMenuLink.active {
+  color: var(--bc-cobalt) !important;
+}
+
+.DocSearch-Button,
+.VPNavBarSearchButton {
+  border-radius: 0 !important;
+  border: 1px solid var(--bc-rule) !important;
+  background: var(--bc-paper-elevated) !important;
+}
+
+.VPNavBarSearchButton:hover {
+  border-color: var(--bc-ink) !important;
+}
+
+/* ==========================================================================
+   Homepage — Swiss Type Foundry Specimen (Persuade surface)
+   ========================================================================== */
+
+.bc-specimen-home {
+  width: 100%;
+  background: var(--bc-paper);
+  color: var(--bc-ink);
+}
+
+.bc-sheet {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 4vw, 56px) 48px;
+}
+
+.bc-mono-meta {
+  font-family: var(--bc-font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bc-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-icon-svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* Band 1: Asymmetric 7:5 Opening Statement */
+.bc-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(24px, 4vw, 56px);
+  align-items: end;
+  padding: clamp(32px, 4.5vw, 56px) 0 clamp(28px, 3.6vw, 44px);
+  border-bottom: 1px solid var(--bc-rule);
+}
+
+.bc-hero-title {
+  margin: 0;
+  font-family: var(--bc-font-display);
+  font-size: clamp(36px, 4.45vw, 68px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: var(--bc-ink);
+  text-wrap: balance;
+}
+
+.bc-hero-title.is-en {
+  font-size: clamp(36px, 4.2vw, 64px);
+  line-height: 1.04;
+}
+
+.bc-hero-accent {
+  color: var(--bc-cobalt);
+}
+
+.bc-hero-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-bottom: 4px;
+}
+
+.bc-hero-lead {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.68;
+  color: var(--bc-ink-2);
+  max-width: 50ch;
+}
+
+.bc-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+
+.bc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 0;
+  font-family: var(--bc-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.bc-btn-primary {
+  background: var(--bc-cobalt-fill);
+  color: var(--bc-cobalt-fill-text);
+  border: 1.5px solid var(--bc-cobalt-fill);
+}
+
+.bc-btn-primary:hover {
+  background: var(--bc-cobalt-hover);
+  border-color: var(--bc-cobalt-hover);
+  color: #ffffff;
+}
+
+.bc-btn-outline {
+  background: transparent;
+  color: var(--bc-ink);
+  border: 1.5px solid var(--bc-ink);
+}
+
+.bc-btn-outline:hover {
+  background: var(--bc-ink);
+  color: var(--bc-paper);
+}
+
+.bc-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--bc-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bc-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--bc-rule);
+  text-underline-offset: 4px;
+  padding: 6px 2px;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.bc-inline-link:hover {
+  color: var(--bc-cobalt);
+  text-decoration-color: var(--bc-cobalt);
+}
+
+/* Band 2: Three-Column Unequal Live Specimen Table */
+.bc-specimen-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr) minmax(0, 1.08fr);
+  border-bottom: 2px solid var(--bc-rule-strong);
+}
+
+.bc-pane {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 26px 28px 22px;
+  border-right: 1px solid var(--bc-rule);
+  min-height: 336px;
+}
+
+.bc-pane:first-child {
+  padding-left: 0;
+}
+
+.bc-pane:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.bc-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.bc-tab-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.bc-tab-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--bc-rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--bc-ink-2);
+  font-family: var(--bc-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.bc-tab-btn:hover {
+  border-color: var(--bc-ink);
+  color: var(--bc-ink);
+}
+
+.bc-tab-btn.is-active {
+  background: var(--bc-ink);
+  border-color: var(--bc-ink);
+  color: var(--bc-paper);
+}
+
+.bc-specimen-enter {
+  animation: bc-specimen-settle 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes bc-specimen-settle {
+  from {
+    opacity: 0.72;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bc-pane-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.bc-pane-foot {
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bc-rule);
+}
+
+/* Pane A: Live Engine Specimens */
+.bc-sample-ime {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bc-big-sample {
+  margin: 0;
+  font-family: var(--bc-font-display);
+  font-size: clamp(24px, 2.35vw, 34px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.022em;
+  color: var(--bc-ink);
+}
+
+.bc-math-sample {
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.bc-inline-token {
+  display: inline-block;
+  padding: 1px 8px;
+  margin: 0 2px;
+  background: var(--bc-cobalt-wash);
+  color: var(--bc-cobalt);
+  border: 1px solid var(--bc-cobalt);
+  font-family: var(--bc-font-mono);
+  font-size: 0.62em;
+  font-weight: 400;
+  vertical-align: 0.08em;
+}
+
+.bc-caret {
+  display: inline-block;
+  width: 2.5px;
+  height: 0.92em;
+  margin-left: 3px;
+  background: var(--bc-cobalt);
+  vertical-align: -0.1em;
+  animation: bc-caret-blink 1.15s steps(1, end) infinite;
+}
+
+@keyframes bc-caret-blink {
+  0%, 54% { opacity: 1; }
+  55%, 100% { opacity: 0; }
+}
+
+.bc-ime-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: 1px solid var(--bc-rule);
+  background: var(--bc-paper-elevated);
+  font-size: 12.5px;
+  color: var(--bc-ink-2);
+}
+
+.bc-ime-badge {
+  font-family: var(--bc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 2px 6px;
+  background: var(--bc-cobalt-fill);
+  color: var(--bc-cobalt-fill-text);
+}
+
+.bc-ime-text {
+  font-family: var(--bc-font-mono);
+  font-size: 12px;
+}
+
+.bc-sample-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bc-mini-sheet {
+  padding: 14px 16px;
+  border: 1px solid var(--bc-rule);
+  background: var(--bc-paper-elevated);
+}
+
+.bc-mini-sheet-bar {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--bc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--bc-ink-3);
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--bc-rule);
+}
+
+.bc-mini-sheet-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--bc-ink);
+}
+
+.bc-mini-sheet-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--bc-ink-2);
+}
+
+.bc-page-break-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--bc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--bc-cobalt);
+}
+
+.bc-page-break-rule::before,
+.bc-page-break-rule::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--bc-cobalt);
+}
+
+.bc-mini-sheet-next {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.bc-sample-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bc-diff-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bc-diff-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bc-ink);
+}
+
+.bc-mono-tag {
+  font-family: var(--bc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 3px 7px;
+  border: 1px solid var(--bc-rule);
+  color: var(--bc-ink-2);
+}
+
+.bc-mono-tag.is-applied {
+  border-color: var(--bc-cobalt);
+  color: var(--bc-cobalt);
+  background: var(--bc-cobalt-wash);
+}
+
+.bc-diff-line {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  border: 1px solid transparent;
+}
+
+.bc-diff-del {
+  background: var(--bc-diff-del-bg);
+  color: var(--bc-diff-del-ink);
+  text-decoration: line-through;
+}
+
+.bc-diff-add {
+  background: var(--bc-diff-add-bg);
+  color: var(--bc-diff-add-ink);
+}
+
+.bc-diff-final {
+  background: var(--bc-paper-elevated);
+  border-color: var(--bc-rule);
+  color: var(--bc-ink);
+}
+
+.bc-diff-btn {
+  align-self: flex-start;
+  padding: 7px 14px;
+  border: 1px solid var(--bc-ink);
+  background: transparent;
+  color: var(--bc-ink);
+  font-family: var(--bc-font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.bc-diff-btn:hover {
+  background: var(--bc-ink);
+  color: var(--bc-paper);
+}
+
+/* Pane B: Architecture Ledger */
+.bc-ledger-list {
+  margin: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.bc-ledger-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--bc-rule);
+}
+
+.bc-ledger-row dt {
+  font-family: var(--bc-font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--bc-ink);
+  white-space: nowrap;
+}
+
+.bc-ledger-row dd {
+  margin: 0;
+  font-family: var(--bc-font-mono);
+  font-size: 11px;
+  color: var(--bc-ink-2);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pane C: Carbon-Ink Code Specimen */
+.bc-code-head {
+  margin-bottom: 14px;
+}
+
+.bc-copy-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--bc-rule);
+  background: transparent;
+  color: var(--bc-ink-2);
+  font-family: var(--bc-font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.bc-copy-btn:hover {
+  border-color: var(--bc-cobalt);
+  color: var(--bc-cobalt);
+}
+
+.bc-code-slab {
+  margin: 0;
+  flex: 1;
+  max-width: 100%;
+  padding: 16px 18px;
+  background: var(--bc-code-slab);
+  color: var(--bc-code-slab-text);
+  border: 1px solid var(--bc-code-slab-border);
+  font-family: var(--bc-font-mono);
+  font-size: 11.5px;
+  line-height: 1.66;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* Band 3 & 4: Below-the-Fold Monograph Sections */
+.bc-section {
+  padding: clamp(48px, 6vw, 76px) 0 0;
+}
+
+.bc-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 24px;
+  border-bottom: 2px solid var(--bc-rule-strong);
+}
+
+.bc-section-title {
+  margin: 0;
+  font-family: var(--bc-font-display);
+  font-size: clamp(26px, 3vw, 38px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--bc-ink);
+  text-wrap: balance;
+}
+
+.bc-section-desc {
+  margin: 12px 0 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--bc-ink-2);
+  max-width: 62ch;
+}
+
+.bc-stack-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bc-stack-row {
+  border-bottom: 1px solid var(--bc-rule);
+}
+
+.bc-stack-link {
+  display: grid;
+  grid-template-columns: 56px minmax(180px, 1.1fr) minmax(0, 2fr) minmax(180px, 0.95fr);
+  gap: 24px;
+  align-items: baseline;
+  padding: 24px 8px;
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 140ms ease;
+}
+
+.bc-stack-link:hover {
+  background: var(--bc-paper-elevated);
+}
+
+.bc-stack-index {
+  font-family: var(--bc-font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--bc-cobalt);
+}
+
+.bc-stack-name {
+  font-family: var(--bc-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--bc-ink);
+}
+
+.bc-stack-detail {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--bc-ink-2);
+}
+
+.bc-stack-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-family: var(--bc-font-mono);
+  font-size: 11.5px;
+  color: var(--bc-ink-3);
+  transition: color 140ms ease;
+}
+
+.bc-stack-link:hover .bc-stack-symbol {
+  color: var(--bc-cobalt);
+}
+
+/* Band 4: Standalone Subpaths Matrix */
+.bc-subpath-section {
+  display: grid;
+  grid-template-columns: minmax(0, 4.4fr) minmax(0, 7.6fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+  padding-bottom: clamp(48px, 6vw, 72px);
+  border-bottom: 1px solid var(--bc-rule);
+}
+
+.bc-subpath-intro {
+  min-width: 0;
+}
+
+.bc-subpath-btn {
+  margin-top: 24px;
+}
+
+.bc-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border-top: 2px solid var(--bc-rule-strong);
+}
+
+.bc-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-matrix-table th {
+  text-align: left;
+  padding: 13px 14px;
+  font-family: var(--bc-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bc-ink-3);
+  border-bottom: 1px solid var(--bc-rule-strong);
+  background: var(--bc-paper);
+}
+
+.bc-matrix-table td {
+  padding: 15px 14px;
+  border-bottom: 1px solid var(--bc-rule);
+  color: var(--bc-ink-2);
+  line-height: 1.5;
+  vertical-align: top;
+}
+
+.bc-matrix-table tr:hover td {
+  background: var(--bc-paper-elevated);
+}
+
+.bc-pkg-cell a {
+  font-family: var(--bc-font-mono);
+  font-size: 12.5px;
+  color: var(--bc-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--bc-rule);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.bc-pkg-cell a:hover {
+  color: var(--bc-cobalt);
+  text-decoration-color: var(--bc-cobalt);
+}
+
+.bc-deps-cell {
+  font-family: var(--bc-font-mono);
+  font-size: 12px;
+  color: var(--bc-ink-3);
+  white-space: nowrap;
+}
+
+/* Band 5: Editorial Exit Strip & Colophon */
+.bc-exit-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 2px solid var(--bc-rule-strong);
+}
+
+.bc-exit-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 32px 28px;
+  border-right: 1px solid var(--bc-rule);
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 140ms ease;
+}
+
+.bc-exit-col:first-child {
+  padding-left: 0;
+}
+
+.bc-exit-col:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.bc-exit-col:hover {
+  background: var(--bc-paper-elevated);
+}
+
+.bc-exit-title {
+  margin: 0;
+  font-family: var(--bc-font-display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--bc-ink);
+}
+
+.bc-exit-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.62;
+  color: var(--bc-ink-2);
+}
+
+.bc-exit-action {
+  margin-top: 6px;
+  font-family: var(--bc-font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--bc-cobalt);
+}
+
+.bc-colophon {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 20px 0 4px;
+}
+
+/* ==========================================================================
+   Reading Pages (Read Mode) — Frame owned by the Specimen world, calm column
+   ========================================================================== */
+
+.VPSidebar {
+  background-color: var(--bc-paper) !important;
+  border-right: 1px solid var(--bc-rule) !important;
+}
+
+.VPSidebarItem.level-0 > .item > .text {
+  font-family: var(--bc-font-mono);
+  font-size: 11px !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bc-ink-3) !important;
+}
+
+.VPSidebarItem.is-active > .item .link > .text {
+  color: var(--bc-cobalt) !important;
+  font-weight: 700 !important;
+}
+
+.VPDocAsideOutline .outline-marker {
+  background-color: var(--bc-cobalt) !important;
+  width: 2px !important;
+  border-radius: 0 !important;
+}
+
+.vp-doc {
+  font-family: var(--bc-font-body);
+}
+
+.vp-doc h1 {
+  font-family: var(--bc-font-display);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  padding-bottom: 18px;
+  border-bottom: 2px solid var(--bc-rule-strong);
+  text-wrap: balance;
+}
+
+.vp-doc h2 {
+  font-family: var(--bc-font-display);
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  border-top: 1px solid var(--bc-rule);
+  padding-top: 28px;
+  margin-top: 48px;
+}
+
+.vp-doc h3 {
+  font-family: var(--bc-font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.78;
+  max-width: 70ch;
+  color: var(--bc-ink-2);
+}
+
+.vp-doc strong {
+  color: var(--bc-ink);
+}
+
+.vp-doc a {
+  color: var(--bc-cobalt);
+  text-underline-offset: 3px;
+}
+
+.vp-doc table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  border-top: 2px solid var(--bc-rule-strong);
+}
+
+.vp-doc th {
+  font-family: var(--bc-font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--bc-ink-3);
+  background: var(--bc-paper);
+  border-bottom: 1px solid var(--bc-rule-strong);
+}
+
+.vp-doc td,
+.vp-doc th {
+  border-color: var(--bc-rule);
+  border-left: none;
+  border-right: none;
+  padding: 11px 14px;
+}
+
+.vp-doc tr:nth-child(2n) {
+  background: transparent;
+}
+
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--bc-rule);
+  border-radius: 0 !important;
+}
+
+.vp-doc :not(pre) > code {
+  border-radius: 0;
+  border: none;
+  padding: 2px 6px;
+  background: var(--bc-paper-recessed);
+  color: var(--bc-ink);
+  font-family: var(--bc-font-mono);
+  font-size: 0.85em;
+}
+
+.vp-doc .custom-block {
+  border-radius: 0 !important;
+  border: 1px solid var(--bc-rule) !important;
+  background: var(--bc-paper-elevated) !important;
+}
+
+.VPDocFooter .pager-link {
+  border-radius: 0 !important;
+  border-color: var(--bc-rule) !important;
+  background: var(--bc-paper-elevated);
+}
+
+.VPDocFooter .pager-link:hover {
+  border-color: var(--bc-cobalt) !important;
+}
+
+/* ==========================================================================
+   Responsive Adaptation
+   ========================================================================== */
+
+@media (max-width: 1120px) {
+  .bc-hero {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .bc-specimen-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bc-pane {
+    padding: 24px 0;
+    border-right: none;
+    border-bottom: 1px solid var(--bc-rule);
+    min-height: auto;
+  }
+
+  .bc-pane:last-child {
+    border-bottom: none;
+  }
+
+  .bc-stack-link {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 8px 16px;
+  }
+
+  .bc-stack-detail,
+  .bc-stack-symbol {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .bc-subpath-section {
+    grid-template-columns: 1fr;
+  }
+
+  .bc-exit-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .bc-exit-col {
+    padding: 24px 0;
+    border-right: none;
+    border-bottom: 1px solid var(--bc-rule);
+  }
+
+  .bc-exit-col:last-child {
+    border-bottom: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .bc-code-slab {
+    font-size: 11px;
+    padding: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .bc-table-scroll {
+    overflow-x: visible;
+  }
+
+  .bc-matrix-table thead {
+    display: none;
+  }
+
+  .bc-matrix-table,
+  .bc-matrix-table tbody,
+  .bc-matrix-table tr,
+  .bc-matrix-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .bc-matrix-table tr {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--bc-rule);
+  }
+
+  .bc-matrix-table td {
+    border-bottom: none;
+    padding: 4px 0;
+    white-space: normal;
+  }
+
+  .bc-matrix-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--bc-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--bc-ink-3);
+    margin-bottom: 2px;
+  }
+
+  .bc-matrix-table td.bc-pkg-cell::before {
+    display: none;
+  }
+
+  .bc-matrix-table td.bc-pkg-cell a {
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: normal;
+    word-break: break-word;
+  }
+}
+
+@media (max-width: 640px) {
+  .bc-hero-title {
+    font-size: 38px;
+  }
+
+  .bc-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .bc-ledger-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bc-ledger-row dd {
+    text-align: left;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-caret,
+  .bc-specimen-enter {
+    animation: none;
+  }
+}
