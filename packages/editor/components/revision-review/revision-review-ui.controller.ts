@@ -169,6 +169,7 @@ export class RevisionReviewUiController {
     this.overlayClose$ = close$
     this.releaseViewLease = existingRelease
       ?? this.doc.virtualization.acquireBlockViewLease([blockId])
+    this.doc.revisions?.setActiveBlock?.(blockId)
     close$.pipe(take(1)).subscribe(() => this.cleanupOverlay(close$))
 
     try {
@@ -256,6 +257,7 @@ export class RevisionReviewUiController {
     this.overlayRef = null
     this.stateSubscription.unsubscribe()
     this.stateSubscription = Subscription.EMPTY
+    this.doc.revisions?.setActiveBlock?.(null)
     const release = this.releaseViewLease
     this.releaseViewLease = null
     try {

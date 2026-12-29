@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 import {BehaviorSubject, Subject} from 'rxjs'
 import type {CoreBlockCraftDoc} from '../doc/document';
 import {ORIGIN_NO_RECORD} from '../doc/origins'
-import {BlockNodeType, DeltaInsert, DeltaOperation, IBlockSnapshot} from '../block-std'
+import {BlockNodeType, DeltaInsert, DeltaOperation, IBlockSnapshot, type RevisionPresentationKind} from '../block-std'
 import {generateId, snapshots2Text} from '../utils'
 import {deltaToString, sliceDelta} from '../../global'
 import {
@@ -73,10 +73,23 @@ type EmbedFormatPlan = {
 
 export interface RevisionBlockPresentation {
   revisionIds: string[]
-  kind: 'insert' | 'delete' | 'boundary' | null
+  kind: RevisionPresentationKind | null
   state: RevisionStatus | null
   hidden: boolean
   boundaryBefore: 'insert' | 'delete' | 'conflict' | null
+  active?: boolean
+  placeholder?: boolean
+}
+
+/**
+ * 外部只读 Diff 源（如服务端 `/doc/history/diff`）挂载到只读 `BlockCraftDoc` 的块级呈现描述。
+ * 仅驱动视觉 `data-bc-revision-*` 宿主属性与代码块修订识别，不写入 Yjs CRDT。
+ */
+export interface ExternalBlockRevisionPresentation {
+  readonly kind: Exclude<RevisionPresentationKind, 'boundary'>
+  readonly state?: 'pending' | 'conflict'
+  readonly placeholder?: boolean
+  readonly hasInlineRevision?: boolean
 }
 
 const EMPTY_REVISION_IDS: readonly string[] = Object.freeze([])
@@ -115,6 +128,8 @@ export class DocumentRevisionManager {
   readonly change$ = new Subject<RevisionDomainChange>()
 
   private actor: RevisionActorSnapshot | null = null
+  private externalPresentation: ReadonlyMap<string, ExternalBlockRevisionPresentation> | null = null
+  private activeBlockId: string | null = null
   private trackingBypassDepth = 0
   private revisionWriteScopeDepth = 0
   private forcedGroupId: string | null = null
@@ -306,12 +321,53 @@ export class DocumentRevisionManager {
   }
 
   hasTextRevisions(blockId: string): boolean {
+    if (this.externalPresentation?.get(blockId)?.hasInlineRevision) {
+      return true
+    }
     const ids = this.revisionsByBlock.get(blockId)
     if (!ids?.size || !this._yRevisionMap) return false
     for (const id of ids) {
       if (this._yRevisionMap.get(id)?.target.kind === 'text') return true
     }
     return false
+  }
+
+  /**
+   * 为只读 `BlockCraftDoc` 挂载/替换外部只读 Diff 块级呈现（零 Yjs 写入）。
+   * 由 `BaseBlockComponent` 的 `[attr.data-bc-revision-*]` 宿主绑定统一渲染，天然兼容虚拟滚动重载。
+   */
+  setExternalPresentation(
+    entries: ReadonlyMap<string, ExternalBlockRevisionPresentation> | null,
+  ): void {
+    const affected = new Set<string>()
+    if (this.externalPresentation) {
+      for (const id of this.externalPresentation.keys()) affected.add(id)
+    }
+    this.externalPresentation = entries && entries.size > 0 ? new Map(entries) : null
+    if (this.externalPresentation) {
+      for (const id of this.externalPresentation.keys()) affected.add(id)
+    }
+    if (!affected.size) return
+    for (const id of affected) this.blockPresentationCache.delete(id)
+    this.refreshBlockHosts(affected)
+    emitRevisionPresentationChange(this, affected)
+  }
+
+  clearExternalPresentation(): void {
+    this.setActiveBlock(null)
+    this.setExternalPresentation(null)
+  }
+
+  /** 设置或清除当前聚焦的修订/Diff 块（统一驱动 `[data-bc-revision-active="true"]` 聚焦环）。 */
+  setActiveBlock(blockId: string | null): void {
+    const next = blockId || null
+    if (this.activeBlockId === next) return
+    const affected = new Set<string>()
+    if (this.activeBlockId) affected.add(this.activeBlockId)
+    this.activeBlockId = next
+    if (next) affected.add(next)
+    for (const id of affected) this.blockPresentationCache.delete(id)
+    this.refreshBlockHosts(affected)
   }
 
   get epoch(): number {
@@ -1319,11 +1375,30 @@ export class DocumentRevisionManager {
   }
 
   getBlockPresentation(blockId: string): RevisionBlockPresentation {
-    if (!this.revisionsByBlock.size || !this._yRevisionMap) {
-      return EMPTY_BLOCK_PRESENTATION
+    const isActive = this.activeBlockId === blockId
+    const hasCrdtIds = Boolean(this.revisionsByBlock.size && this._yRevisionMap && this.revisionsByBlock.get(blockId)?.size)
+    if (!hasCrdtIds) {
+      const ext = this.externalPresentation?.get(blockId)
+      if (!ext) {
+        return isActive
+          ? {...EMPTY_BLOCK_PRESENTATION, active: true}
+          : EMPTY_BLOCK_PRESENTATION
+      }
+      const cachedExt = this.blockPresentationCache.get(blockId)
+      if (cachedExt) return cachedExt
+      const extPresentation: RevisionBlockPresentation = {
+        revisionIds: EMPTY_REVISION_IDS as string[],
+        kind: ext.kind,
+        state: ext.state ?? 'pending',
+        hidden: false,
+        boundaryBefore: null,
+        ...(isActive ? {active: true} : {}),
+        ...(ext.placeholder ? {placeholder: true} : {}),
+      }
+      this.blockPresentationCache.set(blockId, extPresentation)
+      return extPresentation
     }
-    const ids = this.revisionsByBlock.get(blockId)
-    if (!ids?.size) return EMPTY_BLOCK_PRESENTATION
+    const ids = this.revisionsByBlock.get(blockId)!
     const cached = this.blockPresentationCache.get(blockId)
     if (cached) return cached
 
@@ -1361,17 +1436,15 @@ export class DocumentRevisionManager {
     }
 
     const presentation: RevisionBlockPresentation =
-      !blockMarkerIds.length && !hidden && !kind && !state && !boundaryBefore
+      !blockMarkerIds.length && !hidden && !kind && !state && !boundaryBefore && !isActive
         ? EMPTY_BLOCK_PRESENTATION
         : {
-            // Text Revision IDs belong only to the exact projected inline Delta
-            // ranges. Putting them on the block host makes every click in the
-            // paragraph look like a click on the changed text.
             revisionIds: blockMarkerIds.sort(),
             kind,
             state,
             hidden,
             boundaryBefore,
+            ...(isActive ? {active: true} : {}),
           }
     this.blockPresentationCache.set(blockId, presentation)
     return presentation
@@ -1700,6 +1773,8 @@ export class DocumentRevisionManager {
     this._yMetaMap?.unobserve(this.onMetaMapChange)
     this.revisionMapAttachedListeners.clear()
     this.blockPresentationCache.clear()
+    this.externalPresentation = null
+    this.activeBlockId = null
     this.cachedConflicts = null
     this.structuralRevisionIds.clear()
     this.unflushedRecordIds.clear()
@@ -2539,6 +2614,14 @@ export class DocumentRevisionManager {
     for (const record of this._yRevisionMap.values()) {
       if (isStructural(record)) this.structuralRevisionIds.add(record.id)
     }
+  }
+
+  private refreshBlockHosts(blockIds: ReadonlySet<string>): void {
+    blockIds.forEach(blockId => {
+      if (!this.doc.yBlockMap.has(blockId) || !this.doc.model.exists(blockId)) return
+      const block = this.doc.vm?.get(blockId)?.instance as any
+      block?.changeDetectorRef?.markForCheck?.()
+    })
   }
 
   private refreshBlocks(blockIds: ReadonlySet<string>): void {

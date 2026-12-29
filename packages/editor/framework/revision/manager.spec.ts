@@ -1049,6 +1049,53 @@ describe('DocumentRevisionManager', () => {
         peerB.manager.destroy();
         peerB.yDoc.destroy();
     });
+
+    it('supports readonly external diff presentation and active block highlight without mutating Y.Doc', () => {
+        const lazy = createLazyUndoHarness('alpha');
+        expect(lazy.yDoc.share.has('bc:revisions')).toBe(false);
+        const beforeState = Y.encodeStateAsUpdate(lazy.yDoc);
+
+        lazy.manager.setExternalPresentation(new Map([
+            [FIRST_ID, { kind: 'modify', hasInlineRevision: true }],
+            [SECOND_ID, { kind: 'delete', placeholder: true }],
+        ]));
+
+        expect(lazy.yDoc.share.has('bc:revisions')).toBe(false);
+        expect(Y.encodeStateAsUpdate(lazy.yDoc)).toEqual(beforeState);
+        expect(lazy.manager.hasTextRevisions(FIRST_ID)).toBe(true);
+        expect(lazy.manager.hasTextRevisions(SECOND_ID)).toBe(false);
+        expect(lazy.manager.getBlockPresentation(FIRST_ID)).toEqual({
+            revisionIds: [],
+            kind: 'modify',
+            state: 'pending',
+            hidden: false,
+            boundaryBefore: null,
+        });
+        expect(lazy.manager.getBlockPresentation(SECOND_ID)).toEqual({
+            revisionIds: [],
+            kind: 'delete',
+            state: 'pending',
+            hidden: false,
+            boundaryBefore: null,
+            placeholder: true,
+        });
+
+        lazy.manager.setActiveBlock(FIRST_ID);
+        expect(lazy.manager.getBlockPresentation(FIRST_ID).active).toBe(true);
+        expect(lazy.manager.getBlockPresentation(SECOND_ID).active).toBeUndefined();
+
+        lazy.manager.clearExternalPresentation();
+        expect(lazy.manager.hasTextRevisions(FIRST_ID)).toBe(false);
+        expect(lazy.manager.getBlockPresentation(FIRST_ID)).toEqual({
+            revisionIds: [],
+            kind: null,
+            state: null,
+            hidden: false,
+            boundaryBefore: null,
+        });
+
+        lazy.destroy();
+    });
 });
 
 function createLazyUndoHarness(firstText: string) {

@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-28
+> Last updated: 2026-12-29
 
 ## 内置双色 SVG 图标主题适配（0.13.0-beta.1）
 
@@ -283,7 +283,8 @@ The standalone snapshot-viewer reuses the same block class naming and `[data-blo
 Current viewer-specific entrypoints:
 
 - `packages/editor/themes/components/snapshot-viewer.scss`
-- `packages/editor/themes/base.scss` imports that file automatically
+- `packages/editor/themes/components/revision-diff.scss`（实时修订模式、只读 `BlockCraftDoc` 历史 Diff 与静态 `SnapshotViewer` 三端共用的单一修订/Diff 样式表：整合原 `base.scss` 全部 `data-bc-revision-*` 规则，统一覆盖 `insert | delete | modify | move | replace`、聚焦环 `[data-bc-revision-active="true"]`、删除占位块 `[data-bc-revision-placeholder="true"]`、属性微胶囊 `.bc-revision-meta`/`.bc-revision-pill`、静态代码块 Diff `.bc-snapshot-diff-code` 与 `[data-bc-revision-view="final"]` 最终态隐藏）
+- `packages/editor/themes/base.scss` imports both files automatically
 
 Practical rules:
 

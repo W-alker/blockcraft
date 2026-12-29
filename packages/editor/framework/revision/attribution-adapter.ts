@@ -1,4 +1,5 @@
 import * as Y from 'yjs'
+import {INLINE_REVISION_ATTRS} from '@ccc/blockcraft/framework/model'
 import type {DeltaInsert} from '../block-std'
 import type {RevisionStatus, RevisionTextTarget} from './types'
 
@@ -83,9 +84,9 @@ export class Yjs13RevisionAttributionAdapter implements RevisionAttributionAdapt
   ): NonNullable<DeltaInsert['attributes']> {
     const decorated = {...(attributes ?? {})}
     if (attribution.ids.length) {
-      decorated['a:data-bc-revision-ids'] = attribution.ids.join(',')
-      decorated['a:data-bc-revision-kind'] = attribution.kind
-      decorated['a:data-bc-revision-state'] = attribution.state
+      decorated[INLINE_REVISION_ATTRS.ids] = attribution.ids.join(',')
+      decorated[INLINE_REVISION_ATTRS.kind] = attribution.kind
+      decorated[INLINE_REVISION_ATTRS.state] = attribution.state
     }
     return decorated
   }

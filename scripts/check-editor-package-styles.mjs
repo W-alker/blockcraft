@@ -109,6 +109,10 @@ try {
         result.css.includes('.bc-snapshot-viewer .audio-block .audio-player'),
         '发布包应保留 Snapshot Viewer 的音频播放器样式',
       );
+      assert.ok(
+        result.css.includes('.bc-snapshot-diff-code'),
+        '发布包应保留 Snapshot Diff 的修订增量样式',
+      );
     }
     console.log('PASS: 发布包 themes/' + theme + '.scss 独立编译');
   }

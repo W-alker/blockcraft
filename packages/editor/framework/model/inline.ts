@@ -21,6 +21,31 @@ export type IInlineNodeAttrs = ITextStyles & IBaseInlineAttr & IExpandedAttrs
  */
 export type InlineAttrKey = `a:${string}`
 
+/**
+ * 实时修订模式（`framework/revision`）、代码块 Shiki 合并（`color-merge`）与
+ * 离线快照 Diff（`snapshot-diff`）共享的修订行内属性键。
+ * 统一使用 `a:data-bc-revision-*` 以确保实时 `InlineRuntime` 与只读 `SnapshotRenderEngine`
+ * 均渲染为完全一致的 `data-bc-revision-*` DOM 属性。
+ */
+export const INLINE_REVISION_ATTRS = {
+  ids: 'a:data-bc-revision-ids',
+  kind: 'a:data-bc-revision-kind',
+  state: 'a:data-bc-revision-state',
+} as const;
+
+/**
+ * 实时修订模式、只读 `BlockCraftDoc` 历史 Diff 与静态 `SnapshotViewer` 共享的块级修订呈现语义。
+ * - 实时修订模式常用 `'insert' | 'delete' | 'boundary'`
+ * - 只读快照/历史 Diff 同步使用 `'insert' | 'delete' | 'modify' | 'move' | 'replace'`
+ */
+export type RevisionPresentationKind =
+  | 'insert'
+  | 'delete'
+  | 'modify'
+  | 'move'
+  | 'replace'
+  | 'boundary';
+
 interface IBaseInlineAttr {
   /** `null` removes an existing format in a Y.Text format operation. */
   'a:bold'?: boolean | null;

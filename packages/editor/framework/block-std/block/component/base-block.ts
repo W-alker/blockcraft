@@ -60,6 +60,8 @@ export type BlockViewState = 'mounted' | 'retained' | 'destroyed'
     '[attr.data-bc-revision-ids]': 'revisionIdsAttribute',
     '[attr.data-bc-revision-hidden]': 'revisionHiddenAttribute',
     '[attr.data-bc-revision-boundary-before]': 'revisionBoundaryAttribute',
+    '[attr.data-bc-revision-active]': 'revisionActiveAttribute',
+    '[attr.data-bc-revision-placeholder]': 'revisionPlaceholderAttribute',
     '[attr.data-bc-revision-view]': 'revisionViewAttribute',
     '[style.--bc-block-background-color]': 'blockBackgroundColor',
     '[attr.data-bc-block-background]': 'blockBackgroundAttribute',
@@ -197,6 +199,14 @@ export class BaseBlockComponent<Model extends NativeBlockModel = NativeBlockMode
 
   get revisionBoundaryAttribute(): string | null {
     return this.doc?.revisions?.getBlockPresentation(this.id).boundaryBefore ?? null
+  }
+
+  get revisionActiveAttribute(): 'true' | null {
+    return this.doc?.revisions?.getBlockPresentation(this.id).active ? 'true' : null
+  }
+
+  get revisionPlaceholderAttribute(): 'true' | null {
+    return this.doc?.revisions?.getBlockPresentation(this.id).placeholder ? 'true' : null
   }
 
   get revisionViewAttribute(): string | null {

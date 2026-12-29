@@ -2,7 +2,7 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-25
+> Last updated: 2026-12-29
 
 ## 全 Zoneless 架构、Angular 20 最佳实践与功能性 Provider 接入（未发布）
 
@@ -462,6 +462,7 @@ Yjs、RxJS、编辑器主入口或 `BlockCraft` 全局类型命名空间（统�
 | `adapters/bundled` | 全量 35 个内置块 + 10 个行内 Embed 适配器及 `BUNDLED_ADAPTER_REGISTRY` / `createBundledAdapterRegistry` | 零 Angular / Yjs / Mermaid，供 `adapters` 离线转换或 `markdown-stream` 按需装配 |
 | `adapters/yne` | 有道云 `parseYneJson` / `parseYoudaoHtml` / `isYoudaoHtml` / `collectAndStripRehostMarkers` 纯解析器 | 零 Angular / Yjs / unified / Shiki / KaTeX / Mermaid；`parseYneJson` 可纯 Node 运行，`parseYoudaoHtml` 依赖 `DOMParser`；编辑器剪贴板胶水留在主包 |
 | `snapshot-viewer` | 纯 DOM 快照渲染引擎 `createSnapshotRenderer`、`createBlockShell`、`SnapshotRenderEngine` | 零 Angular / Yjs / unified；不包含 Angular 动态物料卡（`date-card`/`person-card`/`weather`），需要时可从主包显式引入 `createMaterialRenderers()` 传入 `blockRenderers` |
+| `snapshot-diff` | 只读快照 Diff 投影与渲染控制器 `projectBlockSnapshotDiff`、`mergeRichDeltaWithInlineOps`、`createSnapshotDiffBlockRenderers`、`decorateSnapshotDiffDom`、`setSnapshotDiffActiveBlock`、`createSnapshotDiffViewer` | 零 Angular / Yjs / unified；投影层纯 Node.js 可运行；视觉契约复用 BlockCraft 原生 `data-bc-revision-*` 与 `--bc-revision-*` 令牌，额外样式由 `themes/components/snapshot-diff.scss` 提供 |
 | `components/snapshot-viewer` | 轻量 Angular `<bc-snapshot-viewer>` 组件、宿主同步/懒加载扩展 DI Token（`provideSnapshotViewerExtensions` / `provideSnapshotViewerAsyncBlockRenderers`）与公共 SVG 图标解析 helper | 仅依赖 `@angular/core` / `@cses/ui/icon` / `components/svg-icon` / `snapshot-viewer`，零 Yjs 与编辑器运行时；支持逐实例 `[options]` 与宿主级 DI 扩展自定义块/行内元素，并可按需懒加载动态物料渲染器 |
 | `components/svg-icon` | 17 个 BlockCraft 多色块图标注册（`BLOCKCRAFT_COLOR_ICONS`、`provideBlockCraftIcons`、`registerBlockCraftIcons`） | 仅依赖 `@cses/ui/icon`，零编辑器运行时 |
 | `markdown-stream` | 纯 DOM 流式 Markdown 渲染器 `createMarkdownStreamViewer`、`MarkdownStreamSession`（同时转导出 `BUNDLED_ADAPTER_REGISTRY`） | 零 Angular / Yjs / 编辑器运行时；默认支持完整 Markdown 及全部 BlockCraft 指令/块；不含 Angular 动态物料卡，主入口同名导出默认自动附带 `createMaterialRenderers()` |

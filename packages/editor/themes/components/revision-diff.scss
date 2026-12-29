@@ -1,0 +1,441 @@
+// =============================================================================
+// Unified Revision & Diff Presentation Stylesheet
+//
+// Single source of truth shared by:
+// 1. Live Editor Revision Mode (`DocumentRevisionManager` + `RevisionReviewPlugin`)
+// 2. Readonly `BlockCraftDoc` History Diff (`doc.revisions.setExternalPresentation`)
+// 3. Standalone Static `SnapshotRenderEngine` (`@ccc/blockcraft/snapshot-diff`)
+//
+// All colors derive exclusively from `--bc-*` / `--bc-revision-*` theme tokens.
+// =============================================================================
+
+[data-blockcraft-root="true"] {
+  // ── 1. Block-level Revision / Diff rails, surfaces & boundaries ───────────
+  [data-block-id] {
+    &[data-bc-revision-hidden] {
+      display: none !important;
+    }
+
+    &[data-bc-revision-state="pending"]:not([data-bc-placement="absolute"]):not(tr):not(td):not(th) {
+      border-radius: 0 6px 6px 0;
+      transition: box-shadow 160ms ease, outline-color 160ms ease, background-color 160ms ease;
+    }
+
+    &[data-bc-revision-state="pending"][data-bc-revision-kind="insert"] {
+      box-shadow: inset 3px 0 0 var(--bc-revision-insert-color);
+      background-color: var(--bc-revision-insert-bg);
+    }
+
+    &[data-bc-revision-state="pending"][data-bc-revision-kind="delete"] {
+      box-shadow: inset 3px 0 0 var(--bc-revision-delete-color);
+      background-color: var(--bc-revision-delete-bg);
+
+      // Avoid double-stacking semi-transparent delete tint on whole-block deletions.
+      c-element[data-bc-revision-state="pending"][data-bc-revision-kind="delete"] {
+        background-color: transparent;
+      }
+    }
+
+    &[data-bc-revision-state="pending"][data-bc-revision-kind="modify"]:not([data-bc-placement="absolute"]) {
+      border-radius: 0;
+      box-shadow: inset 3px 0 0 var(--bc-revision-boundary-color);
+    }
+
+    &[data-bc-revision-state="pending"][data-bc-revision-kind="move"]:not([data-bc-placement="absolute"]) {
+      box-shadow: inset 3px 0 0 var(--bc-revision-boundary-color);
+      background-color: color-mix(in srgb, var(--bc-revision-boundary-color) 10%, transparent);
+    }
+
+    &[data-bc-revision-state="pending"][data-bc-revision-kind="replace"]:not([data-bc-placement="absolute"]) {
+      box-shadow: inset 3px 0 0 var(--bc-revision-conflict-color);
+      background-color: var(--bc-revision-conflict-bg);
+    }
+
+    &[data-bc-revision-state="conflict"] {
+      outline: 2px solid var(--bc-revision-conflict-color);
+      background-color: var(--bc-revision-conflict-bg);
+    }
+
+    &[data-bc-revision-active="true"] {
+      border-radius: 6px;
+      outline: 2px solid color-mix(in srgb, var(--bc-active-color) 65%, transparent);
+      outline-offset: 2px;
+    }
+
+    &[data-bc-revision-boundary-before]::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: -2px;
+      border-top: 2px dashed var(--bc-revision-boundary-color);
+      pointer-events: none;
+    }
+
+    &[data-bc-revision-boundary-before="delete"]::before {
+      border-top-color: var(--bc-revision-delete-color);
+    }
+
+    &[data-bc-revision-boundary-before="conflict"]::before {
+      border-top-color: var(--bc-revision-conflict-color);
+      border-top-style: solid;
+    }
+  }
+
+  // Comfortable breathing room for top-level flow blocks inside readonly diff/revision views.
+  // Exclusions use :where(...) so nested container overrides below win cleanly on specificity.
+  &.readonly [data-block-id][data-bc-revision-state="pending"][data-bc-revision-kind]:where(:not([data-bc-placement="absolute"]):not(tr):not(td):not(th):not(.code-block):not(.callout-block):not(.table-block):not(.columns-block):not(.column-block):not(.bc-snapshot-diff-code):not(.bc-snapshot-diff-deleted-card):not([data-bc-revision-placeholder="true"])) {
+    padding: 4px 10px 4px 12px;
+    margin-left: -12px;
+    margin-right: -10px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+  }
+
+  // Keep nested container children flush inside table cells, callouts and columns (zero overflow)
+  &.readonly :is(td, th, .callout-content, .column-block) [data-block-id][data-bc-revision-state="pending"][data-bc-revision-kind]:where(:not([data-bc-placement="absolute"]):not(tr):not(td):not(th):not(.code-block):not(.callout-block):not(.bc-snapshot-diff-code):not(.bc-snapshot-diff-deleted-card):not([data-bc-revision-placeholder="true"])) {
+    padding: 2px 6px 2px 8px;
+    margin-left: 0;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+  }
+
+  // Self-framed code cards: accent left border without inner padding frame around header
+  [data-block-id].code-block[data-bc-revision-state="pending"] {
+    border-radius: 6px;
+    box-shadow: none;
+    overflow: hidden;
+
+    &[data-bc-revision-kind="insert"] {
+      border-left: 3px solid var(--bc-revision-insert-color);
+    }
+
+    &[data-bc-revision-kind="delete"] {
+      border-left: 3px solid var(--bc-revision-delete-color);
+    }
+
+    &[data-bc-revision-kind="modify"],
+    &[data-bc-revision-kind="move"] {
+      border-left: 3px solid var(--bc-revision-boundary-color);
+    }
+
+    &[data-bc-revision-kind="replace"] {
+      border-left: 3px solid var(--bc-revision-conflict-color);
+    }
+  }
+
+  // Callout keeps its light pastel background + dark text in dark mode too:
+  // pin high-contrast revision inks inside non-deleted callouts so inline diffs never wash out.
+  .callout-block:not([data-bc-revision-kind="delete"]) {
+    --bc-revision-insert-color: #188038;
+    --bc-revision-insert-bg: rgba(24, 128, 56, 0.16);
+    --bc-revision-delete-color: #c5221f;
+    --bc-revision-delete-bg: rgba(197, 34, 31, 0.14);
+    --bc-revision-boundary-color: #1a73e8;
+  }
+
+  // Preserve callout's own themed background surface (paired with its explicit props.color)
+  // and layer the revision tint over it so contrast remains legible in both light and dark modes.
+  [data-block-id].callout-block[data-bc-revision-state="pending"] {
+    border-radius: 6px;
+    padding: 0;
+    margin-left: 0;
+    margin-right: 0;
+
+    > .bc-revision-meta {
+      padding: 8px 14px 0 16px;
+      margin-bottom: -6px;
+    }
+
+    &:not([data-bc-revision-kind="delete"]) {
+      background-color: color-mix(
+        in srgb,
+        var(--bc-callout-background-color, transparent) var(--bc-solid-block-background-opacity, 82%),
+        transparent
+      );
+    }
+
+    &[data-bc-revision-kind="insert"] {
+      background-image: linear-gradient(var(--bc-revision-insert-bg), var(--bc-revision-insert-bg));
+    }
+
+    &[data-bc-revision-kind="delete"] {
+      background-color: var(--bc-revision-delete-bg);
+      background-image: none;
+
+      .callout-block-prefix {
+        display: none;
+      }
+    }
+  }
+
+  // Avoid double-boxing nested children that share the exact same whole-block insert/delete state
+  [data-block-id][data-bc-revision-state="pending"][data-bc-revision-kind="insert"] [data-block-id][data-bc-revision-state="pending"][data-bc-revision-kind="insert"],
+  [data-block-id][data-bc-revision-state="pending"][data-bc-revision-kind="delete"] [data-block-id][data-bc-revision-state="pending"][data-bc-revision-kind="delete"] {
+    box-shadow: none;
+    background-color: transparent;
+    background-image: none;
+    padding: 0;
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  // Absolute objects often own opaque image/canvas/frame descendants, so a
+  // host background or inset stripe is either invisible or contaminates the
+  // object surface. Keep the placement stack untouched and paint the marker
+  // outside the object's own box instead.
+  [data-block-id][data-bc-placement='absolute'][data-bc-revision-state='pending'] {
+    background-color: transparent;
+    box-shadow: none;
+    outline-width: 2px;
+    outline-offset: 3px;
+  }
+
+  [data-block-id][data-bc-placement='absolute'][data-bc-revision-state='pending'][data-bc-revision-kind='insert'] {
+    outline-color: var(--bc-revision-insert-color);
+    outline-style: solid;
+  }
+
+  [data-block-id][data-bc-placement='absolute'][data-bc-revision-state='pending'][data-bc-revision-kind='delete'] {
+    outline-color: var(--bc-revision-delete-color);
+    outline-style: dashed;
+  }
+
+  [data-block-id][data-bc-placement='absolute'][data-bc-revision-state='pending'][data-bc-revision-kind='modify'],
+  [data-block-id][data-bc-placement='absolute'][data-bc-revision-state='pending'][data-bc-revision-kind='move'] {
+    outline-color: var(--bc-revision-boundary-color);
+    outline-style: solid;
+  }
+
+  [data-block-id][data-bc-placement='absolute'][data-bc-revision-state='pending'][data-bc-revision-kind='replace'] {
+    outline-color: var(--bc-revision-conflict-color);
+    outline-style: dashed;
+  }
+
+  [data-block-id][data-bc-placement='absolute'][data-bc-revision-state='conflict'] {
+    background-color: transparent;
+    box-shadow: none;
+    outline: 3px double var(--bc-revision-conflict-color);
+    outline-offset: 3px;
+  }
+
+  tr[data-block-id][data-bc-revision-state],
+  td[data-block-id][data-bc-revision-state],
+  th[data-block-id][data-bc-revision-state] {
+    border-radius: 0;
+  }
+
+  // ── 2. Inline Revision / Diff spans (`c-element`) ─────────────────────────
+  .edit-container c-element {
+    &[data-bc-revision-state="pending"][data-bc-revision-kind="insert"] {
+      color: var(--bc-revision-insert-color);
+      background-color: var(--bc-revision-insert-bg);
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 2px;
+    }
+
+    &[data-bc-revision-state="pending"][data-bc-revision-kind="delete"] {
+      color: var(--bc-revision-delete-color);
+      background-color: var(--bc-revision-delete-bg);
+      text-decoration: line-through;
+    }
+
+    &[data-bc-revision-state="conflict"] {
+      background-color: var(--bc-revision-conflict-bg);
+      text-decoration-color: var(--bc-revision-conflict-color);
+      outline: 1px solid var(--bc-revision-conflict-color);
+    }
+  }
+
+  // ── 3. Property-change / Operation micro-pills ────────────────────────────
+  .bc-revision-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    user-select: none;
+  }
+
+  .bc-revision-meta--trailing {
+    margin-bottom: 0;
+    margin-left: auto;
+    padding-left: 10px;
+    flex-shrink: 0;
+    align-self: center;
+  }
+
+  .bc-revision-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    background: var(--bc-bg-secondary);
+    color: var(--bc-color-light);
+    border: 1px solid var(--bc-border-color-light);
+  }
+
+  .bc-revision-pill--insert {
+    background: var(--bc-revision-insert-bg);
+    color: var(--bc-revision-insert-color);
+    border-color: transparent;
+  }
+
+  .bc-revision-pill--delete {
+    background: var(--bc-revision-delete-bg);
+    color: var(--bc-revision-delete-color);
+    border-color: transparent;
+  }
+
+  .bc-revision-pill--move,
+  .bc-revision-pill--prop {
+    background: color-mix(in srgb, var(--bc-revision-boundary-color) 14%, transparent);
+    color: var(--bc-revision-boundary-color);
+    border-color: transparent;
+  }
+
+  .bc-revision-pill--replace {
+    background: var(--bc-revision-conflict-bg);
+    color: var(--bc-revision-conflict-color);
+    border-color: transparent;
+  }
+
+  // ── 4. Static Snapshot Diff code block & deleted placeholder cards ────────
+  [data-block-id][data-bc-revision-state].bc-snapshot-diff-code {
+    border: 1px solid var(--bc-border-color);
+    border-radius: 8px;
+    background: var(--bc-bg-primary);
+    overflow: hidden;
+    margin-top: 8px;
+    margin-bottom: 8px;
+    padding: 0 0 0 3px;
+
+    .bc-snapshot-diff-code__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: var(--bc-color-light);
+      background: var(--bc-bg-secondary);
+      border-bottom: 1px solid var(--bc-border-color-light);
+    }
+
+    .bc-snapshot-diff-code__lang {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .bc-snapshot-diff-code__pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--bc-color);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    [data-bc-revision-state="pending"][data-bc-revision-kind="insert"] {
+      color: var(--bc-revision-insert-color);
+      background-color: var(--bc-revision-insert-bg);
+      border-radius: 2px;
+      text-decoration: underline;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 2px;
+    }
+
+    [data-bc-revision-state="pending"][data-bc-revision-kind="delete"] {
+      color: var(--bc-revision-delete-color);
+      background-color: var(--bc-revision-delete-bg);
+      border-radius: 2px;
+      text-decoration: line-through;
+    }
+  }
+
+  [data-block-id][data-bc-revision-state].bc-snapshot-diff-deleted-card,
+  [data-block-id][data-bc-revision-placeholder="true"] {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 14px 8px 16px;
+    margin-left: -12px;
+    margin-right: -10px;
+    border: 1px dashed color-mix(in srgb, var(--bc-revision-delete-color) 55%, transparent);
+    border-radius: 6px;
+    background: var(--bc-revision-delete-bg);
+    color: var(--bc-revision-delete-color);
+  }
+
+  :is(td, th, .callout-content, .column-block) [data-block-id][data-bc-revision-placeholder="true"] {
+    margin-left: 0;
+    margin-right: 0;
+    padding: 4px 8px;
+  }
+
+  tr[data-block-id][data-bc-revision-state="pending"][data-bc-revision-kind="delete"] {
+    td,
+    th {
+      background-color: var(--bc-revision-delete-bg);
+    }
+
+    [data-block-id][data-bc-revision-placeholder="true"] {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      padding: 2px 0;
+      margin: 0;
+      box-shadow: none;
+    }
+  }
+
+  .bc-snapshot-diff-deleted-card__title {
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: line-through;
+  }
+
+  .bc-snapshot-diff-deleted-card__excerpt {
+    font-size: 12px;
+    color: var(--bc-color-light);
+    text-decoration: line-through;
+  }
+
+  .bc-snapshot-diff-deleted-row__cell {
+    padding: 8px 12px;
+    background: var(--bc-revision-delete-bg);
+    color: var(--bc-revision-delete-color);
+    text-decoration: line-through;
+    font-size: 13px;
+    border: 1px dashed color-mix(in srgb, var(--bc-revision-delete-color) 45%, transparent);
+  }
+
+  // ── 5. Final (Clean) View Mode suppresses all revision/diff chrome ────────
+  &[data-bc-revision-view="final"] {
+    c-element[data-bc-revision-kind] {
+      color: inherit;
+      background: transparent;
+      text-decoration: none;
+      outline: none;
+    }
+
+    [data-block-id][data-bc-revision-state],
+    [data-block-id][data-bc-placement='absolute'][data-bc-revision-state] {
+      box-shadow: none;
+      background: transparent;
+      outline: none;
+      outline-offset: 0;
+    }
+
+    [data-bc-revision-boundary-before]::before,
+    .bc-revision-meta {
+      display: none;
+    }
+  }
+}

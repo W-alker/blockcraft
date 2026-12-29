@@ -189,7 +189,8 @@
     "runtime": [
       "BlockNodeType",
       "InlineNodeType",
-      "INLINE_TYPOGRAPHY_ATTRS"
+      "INLINE_TYPOGRAPHY_ATTRS",
+      "INLINE_REVISION_ATTRS"
     ],
     "types": [
       "IBlockProps",
@@ -216,7 +217,8 @@
       "IMetadata",
       "BlockDescriptor",
       "BlockSnapshot",
-      "ParagraphNextStyle"
+      "ParagraphNextStyle",
+      "RevisionPresentationKind"
     ]
   }
 }

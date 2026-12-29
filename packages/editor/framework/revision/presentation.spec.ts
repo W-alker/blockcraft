@@ -74,6 +74,25 @@ describe('revision presentation', () => {
         expect(getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-delete"]')!).outlineStyle).toBe('none');
         expect(getComputedStyle(host.querySelector<HTMLElement>('[data-block-id="absolute-conflict"]')!).outlineStyle).toBe('none');
 
+        // 统一修订/Diff 扩展样式校验：modify 导轨、active 聚焦环及 final 视图隐藏 .bc-revision-meta
+        root.removeAttribute('data-bc-revision-view');
+        const flowMod = document.createElement('div');
+        flowMod.dataset['blockId'] = 'flow-modify';
+        flowMod.setAttribute('data-bc-revision-state', 'pending');
+        flowMod.setAttribute('data-bc-revision-kind', 'modify');
+        flowMod.setAttribute('data-bc-revision-active', 'true');
+        const meta = document.createElement('div');
+        meta.className = 'bc-revision-meta';
+        flowMod.append(meta);
+        root.append(flowMod);
+
+        expect(getComputedStyle(flowMod).outlineStyle).toBe('solid');
+        expect(getComputedStyle(meta).display).toBe('flex');
+
+        root.setAttribute('data-bc-revision-view', 'final');
+        expect(getComputedStyle(meta).display).toBe('none');
+        expect(getComputedStyle(flowMod).outlineStyle).toBe('none');
+
         fixture.destroy();
     });
 });

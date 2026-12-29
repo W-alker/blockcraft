@@ -3,15 +3,16 @@ import {
   DeltaInsertText,
   DeltaOperation,
   IInlineNodeAttrs,
+  INLINE_REVISION_ATTRS,
 } from '@ccc/blockcraft/framework/model';
 
 const MODEL_PRESENTATION_KEYS = [
   's:color',
   's:background',
   's:display',
-  'a:data-bc-revision-ids',
-  'a:data-bc-revision-kind',
-  'a:data-bc-revision-state',
+  INLINE_REVISION_ATTRS.ids,
+  INLINE_REVISION_ATTRS.kind,
+  INLINE_REVISION_ATTRS.state,
 ] as const;
 const LINE_BREAK_IGNORED_KEYS = new Set<string>(['s:color', 's:background']);
 
@@ -64,7 +65,7 @@ function toPresentationRuns(modelDeltas: DeltaInsert[]): PresentationRun[] {
  * the original Shiki colors again.
  */
 function letRevisionThemeOwnColors(attrs: IInlineNodeAttrs): IInlineNodeAttrs {
-  const state = attrs['a:data-bc-revision-state'];
+  const state = attrs[INLINE_REVISION_ATTRS.state];
   if (state !== 'pending' && state !== 'conflict') return attrs;
   const themed = {...attrs};
   delete themed['s:color'];

@@ -2,7 +2,30 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-28 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-29 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布（minor）— 统一修订模式与只读 Diff 契约及样式，并新增 `@ccc/blockcraft/snapshot-diff` 二级子包（2026-12-29）
+
+- Severity: minor（扩展 `RevisionBlockPresentation['kind']` 支持 `'modify' | 'move' | 'replace'` 并新增 `active` / `placeholder` 字段；`DocumentRevisionManager` 新增只读外部呈现覆盖 API `setExternalPresentation` / `clearExternalPresentation` / `setActiveBlock`；`BaseBlockComponent` 新增 `[attr.data-bc-revision-active]` / `[attr.data-bc-revision-placeholder]`；`RevisionReviewUiController` 同步联动聚焦环；抽离单一修订/Diff 样式表 `themes/components/revision-diff.scss`；新增零 Angular / 零 Yjs 二级入口 `@ccc/blockcraft/snapshot-diff`；向后兼容，无破坏性变更）。
+- What changed / Why:
+  - 此前修订模式样式散落在 `themes/base.scss` 内，且只读快照/历史 Diff 缺少统一的属性契约与只读挂载通道，容易导致业务方在只读 `BlockCraftDoc` 上用 `setAttribute` 覆写 `data-bc-revision-*` 时与 `BaseBlockComponent` 宿主绑定冲突或另起两套 Diff 样式。
+  - **三端统一收口**（实时修订模式 + 只读 `BlockCraftDoc` 历史 Diff + 静态 `SnapshotRenderEngine`）：
+    1. **单一属性契约（`@ccc/blockcraft/framework/model`）**：新增 `INLINE_REVISION_ATTRS`（`a:data-bc-revision-ids/kind/state`）与 `RevisionPresentationKind`（`'insert' | 'delete' | 'modify' | 'move' | 'replace' | 'boundary'`），由 `framework/revision/attribution-adapter.ts`、`snapshot-viewer/specs/code/color-merge.ts`、`DocumentRevisionManager`、`BaseBlockComponent` 与 `@ccc/blockcraft/snapshot-diff` 共同消费。
+    2. **修订模式原生承载只读外部 Diff**：`DocumentRevisionManager` 新增 `setExternalPresentation(entries)` / `clearExternalPresentation()` / `setActiveBlock(blockId)`（零 Yjs CRDT 写入，自动通过 `BaseBlockComponent` 宿主绑定呈现并兼容大文档虚拟滚动重载，`hasTextRevisions()` 同步放行代码块 Shiki + 行内修订合并）；`RevisionReviewUiController` 打开/关闭批注弹层时同步调用 `setActiveBlock()`，让在线修订模式共享同一套 `[data-bc-revision-active="true"]` 聚焦环。
+    3. **单一修订/Diff 样式表**：将 `base.scss` 原有修订样式与 `modify/move/replace`、`active` 聚焦环、删除占位卡、属性微胶囊（`.bc-revision-meta` / `.bc-revision-pill`）及静态代码块 Diff 合并为 `packages/editor/themes/components/revision-diff.scss`（由 `themes/base.scss` 引入，100% `--bc-*` / `--bc-revision-*` 令牌驱动）。
+    4. **独立轻量 `@ccc/blockcraft/snapshot-diff` 子包**：提供纯 Node 可运行的 `projectBlockSnapshotDiff` / `mergeRichDeltaWithInlineOps` / `toExternalRevisionPresentation`（支持 `deletedVoidStrategy: 'synthetic-void' | 'placeholder-paragraph'` 安全适配只读 `BlockCraftDoc`），以及 `createSnapshotDiffBlockRenderers`、幂等 `decorateSnapshotDiffDom`（支持 `attributesOwnedByHost: true` 与 `BaseBlockComponent` 零冲突）、`attachSnapshotDiffDecorator` 与 `createSnapshotDiffViewer`。
+- New APIs:
+  - `@ccc/blockcraft/framework/model`（主入口同步转导出）：`INLINE_REVISION_ATTRS`、`type RevisionPresentationKind`
+  - `@ccc/blockcraft`（`framework/revision`）：`ExternalBlockRevisionPresentation`、`DocumentRevisionManager.setExternalPresentation`、`DocumentRevisionManager.clearExternalPresentation`、`DocumentRevisionManager.setActiveBlock`、`RevisionBlockPresentation.active`、`RevisionBlockPresentation.placeholder`
+  - `@ccc/blockcraft/snapshot-diff`（主入口 `@ccc/blockcraft` 同步转导出）：
+    - `projectBlockSnapshotDiff`、`mergeRichDeltaWithInlineOps`、`toRevisionPresentationKind`、`toExternalRevisionPresentation`、`BC_REVISION_STATE_ATTR_KEY`、`BC_REVISION_KIND_ATTR_KEY`、`SNAPSHOT_DIFF_META_DELETED`、`SNAPSHOT_DIFF_META_DELETED_FLAVOUR`、`SNAPSHOT_DIFF_META_EXCERPT`、`defaultFormatDeletedFlavourTitle`
+    - `createSnapshotDiffBlockRenderers`、`decorateSnapshotDiffDom`、`attachSnapshotDiffDecorator`、`defaultFormatSnapshotPropChange`、`findSnapshotDiffBlockElement`、`setSnapshotDiffActiveBlock`
+    - `createSnapshotDiffViewer`
+    - 类型：`SnapshotBlockDiffOp`、`SnapshotInlineDiffOpType`、`SnapshotInlineDiffOp`、`SnapshotBlockPropDiff`、`SnapshotBlockDiffEntry`、`SnapshotDiffExternalRevisionEntry`、`SnapshotDiffDeletedVoidStrategy`、`SnapshotDiffProjectionOptions`、`SnapshotDiffProjectionResult`、`SnapshotDiffViewMode`、`SnapshotDiffRendererOptions`、`SnapshotDiffDecorateOptions`、`SnapshotDiffDecoratorOptions`、`SnapshotDiffDecoratorHandle`、`SnapshotDiffViewerOptions`、`SnapshotDiffRenderInput`、`SnapshotDiffRenderResult`、`SnapshotDiffViewer`
+- Migration Recipe:
+  - 只读 `BlockCraftDoc` 场景：先用 `projectBlockSnapshotDiff(targetSnapshot, entries, { deletedVoidStrategy: 'placeholder-paragraph' })` 投影快照，初始化只读 `BlockCraftDoc` 后调用 `doc.revisions.setExternalPresentation(toExternalRevisionPresentation(projected.blockDiffs, projected.placeholderBlockIds))` 与 `attachSnapshotDiffDecorator(container, projected.blockDiffs, { attributesOwnedByHost: true, subscribeViewChange })`，切锚点走 `doc.navigateToBlock(id)` + `doc.revisions.setActiveBlock(id)`。
+  - 纯静态无 Angular/Yjs 场景：按需从 `@ccc/blockcraft/snapshot-diff` 引入 `createSnapshotDiffViewer`。
+- Affected ai-skills files: `blockcraft.md`、`blockcraft-app.md`、`blockcraft-theme.md`、`MIGRATIONS.md`。
 
 ## 未发布（minor）— `DocOverlayService` 下沉文档级浮层通道互斥（`OverlayChannel`）（2026-12-28）
 

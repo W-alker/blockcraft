@@ -1,0 +1,41 @@
+export {
+  BC_REVISION_KIND_ATTR_KEY,
+  BC_REVISION_STATE_ATTR_KEY,
+  SNAPSHOT_DIFF_META_DELETED,
+  SNAPSHOT_DIFF_META_DELETED_FLAVOUR,
+  SNAPSHOT_DIFF_META_EXCERPT,
+  defaultFormatDeletedFlavourTitle,
+  mergeRichDeltaWithInlineOps,
+  projectBlockSnapshotDiff,
+  toExternalRevisionPresentation,
+  toRevisionPresentationKind,
+} from './project-snapshot-diff';
+export {
+  attachSnapshotDiffDecorator,
+  createSnapshotDiffBlockRenderers,
+  decorateSnapshotDiffDom,
+  defaultFormatSnapshotPropChange,
+  findSnapshotDiffBlockElement,
+  setSnapshotDiffActiveBlock,
+} from './render-diff';
+export {createSnapshotDiffViewer} from './create-snapshot-diff-viewer';
+export type {
+  SnapshotBlockDiffEntry,
+  SnapshotBlockDiffOp,
+  SnapshotBlockPropDiff,
+  SnapshotDiffDecorateOptions,
+  SnapshotDiffDecoratorHandle,
+  SnapshotDiffDecoratorOptions,
+  SnapshotDiffDeletedVoidStrategy,
+  SnapshotDiffExternalRevisionEntry,
+  SnapshotDiffProjectionOptions,
+  SnapshotDiffProjectionResult,
+  SnapshotDiffRenderInput,
+  SnapshotDiffRenderResult,
+  SnapshotDiffRendererOptions,
+  SnapshotDiffViewMode,
+  SnapshotDiffViewer,
+  SnapshotDiffViewerOptions,
+  SnapshotInlineDiffOp,
+  SnapshotInlineDiffOpType,
+} from './types';

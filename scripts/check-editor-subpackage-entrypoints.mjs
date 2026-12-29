@@ -155,6 +155,16 @@ const SUBPACKAGE_BOUNDARIES = {
       '@ccc/blockcraft/framework/model',
     ],
   },
+  'snapshot-diff': {
+    runtime: [
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/snapshot-viewer',
+    ],
+    types: [
+      '@ccc/blockcraft/framework/model',
+      '@ccc/blockcraft/snapshot-viewer',
+    ],
+  },
   'markdown-stream': {
     runtime: [
       '@ccc/blockcraft/adapters',
@@ -261,6 +271,12 @@ for (const symbol of [
   'BUNDLED_ADAPTER_REGISTRY',
   'createBundledAdapterRegistry',
   'createSnapshotRenderer',
+  'projectBlockSnapshotDiff',
+  'mergeRichDeltaWithInlineOps',
+  'createSnapshotDiffBlockRenderers',
+  'decorateSnapshotDiffDom',
+  'attachSnapshotDiffDecorator',
+  'createSnapshotDiffViewer',
   'createMarkdownStreamViewer',
   'MarkdownStreamSession',
   'createMaterialRenderers',
@@ -299,6 +315,7 @@ const isolatedEntries = [
   'adapters/bundled',
   'snapshot-viewer/specs',
   'snapshot-viewer',
+  'snapshot-diff',
   'markdown-stream',
 ];
 
@@ -372,6 +389,13 @@ import {BUNDLED_ADAPTER_REGISTRY, createBundledAdapterRegistry} from '@ccc/block
 import {parseYneJson, isYoudaoHtml, collectAndStripRehostMarkers, YNE_JSON_MIME} from '@ccc/blockcraft/adapters/yne';
 import {detectWordDocumentFormat, extractHtmlFromPseudoDoc, parseDocx, DocxParseError} from '@ccc/blockcraft/adapters/docx';
 import {createSnapshotRenderer, SnapshotRenderEngine} from '@ccc/blockcraft/snapshot-viewer';
+import {
+  BC_REVISION_KIND_ATTR_KEY,
+  attachSnapshotDiffDecorator,
+  mergeRichDeltaWithInlineOps,
+  projectBlockSnapshotDiff,
+  createSnapshotDiffViewer,
+} from '@ccc/blockcraft/snapshot-diff';
 import {createMarkdownStreamViewer, MarkdownStreamSession} from '@ccc/blockcraft/markdown-stream';
 
 const noopFileService = {
@@ -429,9 +453,28 @@ await assert.rejects(
   err => err instanceof DocxParseError && err.code === 'legacy-doc-unsupported',
 );
 
-// snapshot-viewer & markdown-stream import-safe in Node + pure MarkdownStreamSession
+// snapshot-viewer, snapshot-diff & markdown-stream import-safe in Node + pure projection
 assert.equal(typeof createSnapshotRenderer, 'function');
 assert.equal(typeof SnapshotRenderEngine, 'function');
+assert.equal(typeof createSnapshotDiffViewer, 'function');
+assert.equal(typeof attachSnapshotDiffDecorator, 'function');
+const diffProjected = projectBlockSnapshotDiff(snapshot, [
+  {
+    blockId: snapshot.children[0].id,
+    parentId: snapshot.id,
+    flavour: snapshot.children[0].flavour,
+    op: 'MODIFIED',
+    afterBlockId: null,
+    inlineOps: [{type: 'DELETE', text: 'Old '}, {type: 'INSERT', text: 'Hello'}],
+    propChanges: [],
+  },
+], {deletedVoidStrategy: 'placeholder-paragraph'});
+assert.equal(diffProjected.orderedChangeIds.length, 1);
+const mergedDelta = mergeRichDeltaWithInlineOps([{insert: 'Hello'}], [
+  {type: 'DELETE', text: 'Old '},
+  {type: 'INSERT', text: 'Hello'},
+]);
+assert.ok(mergedDelta.some(item => item.attributes?.[BC_REVISION_KIND_ATTR_KEY] === 'delete'));
 assert.equal(typeof createMarkdownStreamViewer, 'function');
 const session = new MarkdownStreamSession();
 session.append('# Hi');
@@ -484,6 +527,12 @@ import {
   type SnapshotViewerOptions,
 } from '@ccc/blockcraft/snapshot-viewer';
 import {
+  projectBlockSnapshotDiff,
+  createSnapshotDiffViewer,
+  type SnapshotBlockDiffEntry,
+  type SnapshotDiffViewer,
+} from '@ccc/blockcraft/snapshot-diff';
+import {
   createMarkdownStreamViewer,
   MarkdownStreamSession,
   type MarkdownStreamViewerOptions,
@@ -526,6 +575,11 @@ const renderer = createSnapshotRenderer(viewerOpts);
 if (yneHtmlSnap) {
   const shell: HTMLElement = createBlockShell(yneHtmlSnap);
   renderer.render(shell, yneHtmlSnap);
+  const diffEntries: SnapshotBlockDiffEntry[] = [];
+  const diffProjected = projectBlockSnapshotDiff(yneHtmlSnap, diffEntries);
+  const diffViewer: SnapshotDiffViewer = createSnapshotDiffViewer({container: host, viewerOptions: viewerOpts});
+  diffViewer.render({targetSnapshot: diffProjected.snapshot, entries: diffEntries});
+  diffViewer.destroy();
 }
 const streamOpts: MarkdownStreamViewerOptions = {container: host, adapterRegistry: registry};
 const viewer = createMarkdownStreamViewer(streamOpts);
