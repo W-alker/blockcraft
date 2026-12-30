@@ -2,7 +2,20 @@
 
 > **Version adaptation reference.** Each entry documents a framework change that affects external consumers — including breaking API changes, deprecations, removed exports, behavior changes, and any rename/move that downstream code might depend on.
 >
-> Last updated: 2026-12-29 | Tracks `@ccc/blockcraft` npm releases.
+> Last updated: 2026-12-30 | Tracks `@ccc/blockcraft` npm releases.
+
+## 未发布（minor）— 图片块非破坏性弹窗裁剪与裁剪图预览/下载（2026-12-30）
+
+- Severity: minor（`ImageBlockModel['props']` 新增可选字段 `crop?: ImageCropInsets | null`，`@ccc/blockcraft/snapshot-viewer/specs` 新增裁剪纯规范导出，新增 CSS 变量 `--bc-image-ar` 及可选裁剪弹窗主题变量，`ImgToolbarPlugin` 新增居中弹窗裁剪与裁剪图预览/下载导出，基类 `DocFileService.downloadAttachment` 兼容解包本地 `objectURL`；旧文档与未裁剪图片完全兼容，无需迁移）。
+- What changed / Why:
+  - **纯规范与模型投影**：在 `snapshot-viewer/specs/image/image-crop.ts` 新增零框架依赖的裁剪归一化与 CSS 视口计算工具，在 `ImageBlockModel['props']` 新增可选 `crop?: ImageCropInsets | null`；`ImageBlockComponent` 与 `SnapshotViewer` 共享 `.img-wrapper[data-bc-image-cropped] > .img-crop-viewport > img` 纯视图投影，图片块本身不耦合任何裁剪交互状态，重传替换图片时自动清理 `crop: null`。
+  - **插件化居中弹窗裁剪**：在 `ImgToolbarPlugin` 内新增「裁剪图片」动作按钮（使用 `@cses/ui/icon` `crop` 图标，无持久高亮态），由 `ImageCropController` 经 `@cses/ui/modal` 的 `CsModalService` 打开居中弹窗 `bc-image-crop-dialog`（固定完整原图 + 8 手柄 + 飞书式拖框 + 保留区域百分比 + 「恢复原图」+ 图片加载/失败门禁与 `naturalAr` 校准），点击「确定」单事务提交并保留用户缩放比例，在只读切换、外部源图或裁剪变更、块或文档销毁时自动关闭不落盘。
+  - **真实裁剪像素预览与下载**：已裁剪图片双击放大预览与工具栏下载通过 `renderCroppedImageBlob` 输出真实裁切后的图像（对 `http(s):` 显式使用 `{ mode: 'cors', cache: 'no-store' }` 绕过无 `Vary: Origin` 对象存储在 WKWebView/Chromium 中被 `<img>` 写入的非 CORS 缓存，并按实际 `canvas.toBlob` 的 `blob.type` 对齐扩展名）；预览传入可读标题与 `hidden` 回收回调，基类 `DocFileService.downloadAttachment` 支持解包 `isLocalObjectURL`。
+- New APIs:
+  - `@ccc/blockcraft/snapshot-viewer/specs`：`ImageCropInsets`、`CroppedImgCss`、`ZERO_IMAGE_CROP`、`MIN_CROP_SPAN_RATIO`、`clampImageCropUnit`、`roundImageCropInset`、`normalizeImageCrop`、`isImageCropped`、`areImageCropsEqual`、`computeCroppedImgCss`
+  - `ImageBlockModel['props'].crop?: ImageCropInsets | null`
+  - `plugins/img-toolbar`：`ImageCropController`、`computeCroppedImageDimensions`、`renderCroppedImageBlob`、`ImageCropDialogComponent`
+- Affected ai-skills files: `blockcraft-block.md`、`blockcraft-plugins-toolbar.md`、`blockcraft-theme.md`、`MIGRATIONS.md`。
 
 ## 未发布（minor）— 统一修订模式与只读 Diff 契约及样式，并新增 `@ccc/blockcraft/snapshot-diff` 二级子包（2026-12-29）
 

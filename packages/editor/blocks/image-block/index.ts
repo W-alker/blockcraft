@@ -10,6 +10,7 @@ import {
   createImageBlockSnapshot,
   type ImageBlockCreateInput,
 } from '@ccc/blockcraft/framework/block-std/primitives';
+import type { ImageCropInsets } from '@ccc/blockcraft/snapshot-viewer/specs';
 import {ImageBlockComponent} from "./image.block";
 
 export * from './agent'
@@ -22,6 +23,8 @@ export interface ImageBlockModel extends NoEditableBlockNative {
     rotation?: number;
     /** 四边拉伸后的填充意图；缺省保留原图 contain 显示。 */
     fit?: 'fill';
+    /** 非破坏性归一化裁剪边距（0..1）；缺省或全 0 表示未裁剪。 */
+    crop?: ImageCropInsets | null;
     align?: 'center' | 'right'
   }
 }

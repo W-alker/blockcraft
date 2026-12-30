@@ -1280,6 +1280,13 @@
       "unicode_decimal": 59166
     },
     {
+      "icon_id": "41838973",
+      "name": "文中图片_剪切",
+      "font_class": "caijian",
+      "unicode": "e720",
+      "unicode_decimal": 59168
+    },
+    {
       "icon_id": "41838974",
       "name": "文中图片_换一个",
       "font_class": "huanyige",

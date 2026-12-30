@@ -188,6 +188,26 @@
   }
 }
 
+// Shared non-destructive crop viewport for both editor and SnapshotViewer.
+[data-blockcraft-root="true"] div.image-block .img-wrapper[data-bc-image-cropped],
+.bc-snapshot-viewer .image-block .img-wrapper[data-bc-image-cropped] {
+  position: relative;
+
+  .img-crop-viewport {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .img-crop-viewport > img {
+    position: absolute;
+    display: block;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: fill !important;
+  }
+}
+
 // Bare snapshots need the same empty-image presentation even without a root shell.
 [data-blockcraft-root="true"] div.image-block:not(.bc-snapshot-block),
 .bc-snapshot-viewer .image-block:not([data-bc-placement="absolute"]) {

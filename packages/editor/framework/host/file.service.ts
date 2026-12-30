@@ -13,7 +13,10 @@ export abstract class DocFileService implements DocFilePort {
   abstract previewAttachment(options: any): void
 
   downloadAttachment(options: Pick<DocAttachmentInfo, 'url' | 'name'>): Promise<void> {
-    return downloadFile(options.url, options.name)
+    const resolvedUrl = this.isLocalObjectURL(options.url)
+      ? this.getFilePreviewURLByObjectURL(options.url)
+      : options.url;
+    return downloadFile(resolvedUrl, options.name)
   }
 
   abstract previewImg(options: Record<string, unknown>): void

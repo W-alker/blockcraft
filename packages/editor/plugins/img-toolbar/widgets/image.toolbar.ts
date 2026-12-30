@@ -60,6 +60,12 @@ const ALIGN_LIST = [
                 <bc-float-toolbar-item #captionItem name="caption" icon="bc_tianjiamiaoshu" aria-hidden="true" />
               </button>
             }
+            @if (!isGrouped) {
+              <button type="button" aria-label="裁剪图片" csTooltip="裁剪图片" [csTooltipDisabled]="!!popup.activePanel"
+                [disabled]="!canCrop" (click)="activate(cropItem)">
+                <bc-float-toolbar-item #cropItem name="crop" icon="bc_caijian" [disabled]="!canCrop" aria-hidden="true" />
+              </button>
+            }
             <button type="button" aria-label="下载图片" csTooltip="下载图片" [csTooltipDisabled]="!!popup.activePanel" (click)="activate(downloadItem)">
               <bc-float-toolbar-item #downloadItem name="download" icon="bc_xiazai" aria-hidden="true" />
             </button>
@@ -164,6 +170,10 @@ export class ImageToolbar {
 
   get isGrouped(): boolean {
     return this._imgBlock?.doc.placement.isInObjectGroup?.(this._imgBlock) ?? false
+  }
+
+  get canCrop(): boolean {
+    return !!this._imgBlock?.props.src && !this._imgBlock.isPeerUploading && !this.isGrouped
   }
 
   get layoutOptions() {
