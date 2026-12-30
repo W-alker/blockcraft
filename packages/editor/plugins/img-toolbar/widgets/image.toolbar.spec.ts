@@ -111,6 +111,7 @@ describe('ImageToolbar', () => {
             .map(debugElement => debugElement.injector.get(CsTooltipDirective).csTooltip());
         const railTitles = [
             '布局',
+            '裁剪图片',
             '下载图片',
             '复制图片链接',
             '编辑图片',
@@ -214,6 +215,41 @@ describe('ImageToolbar', () => {
         state.setCollapsed(false);
         fixture.detectChanges();
         expect(host.querySelector('.object-format__panel')).toBeNull();
+    });
+
+    it('renders crop action with bc_caijian icon without sticky active highlight and hides it for grouped images', async () => {
+        await TestBed.configureTestingModule({ imports: [ImageToolbar] }).compileComponents();
+        const fixture = TestBed.createComponent(ImageToolbar);
+        const host = fixture.nativeElement as HTMLElement;
+
+        const block = makeBlock('relative');
+        block.props.src = 'https://example.com/pic.png';
+        fixture.componentRef.setInput('imgBlock', block);
+        fixture.detectChanges();
+        const cropBtn = () => host.querySelector<HTMLButtonElement>('button[aria-label="裁剪图片"]');
+        expect(cropBtn()).not.toBeNull();
+        expect(cropBtn()!.querySelector('.bc_caijian')).not.toBeNull();
+        expect(cropBtn()!.classList.contains('active')).toBe(false);
+
+        const emit = vi.spyOn(fixture.componentInstance.onItemClicked, 'emit').mockReturnValue(undefined);
+        cropBtn()!.click();
+        expect(vi.mocked(emit).mock.lastCall![0]!.name).toBe('crop');
+
+        const croppedBlock = makeBlock('relative');
+        croppedBlock.props.src = 'https://example.com/pic.png';
+        croppedBlock.props.crop = { t: 0.1, r: 0.1, b: 0.1, l: 0.1 };
+        fixture.componentRef.setInput('imgBlock', croppedBlock);
+        fixture.detectChanges();
+        expect(cropBtn()!.classList.contains('active')).toBe(false);
+
+        const grouped = makeBlock('absolute', true);
+        grouped.props.src = 'https://example.com/pic.png';
+        fixture.componentRef.setInput('imgBlock', grouped);
+        fixture.detectChanges();
+        expect(cropBtn()).toBeNull();
+
+        fixture.destroy();
+        TestBed.resetTestingModule();
     });
 
 });

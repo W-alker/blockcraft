@@ -2,7 +2,13 @@
 
 > **Level 1: Task Guide** — Read `blockcraft.md` first for context.
 >
-> Last updated: 2026-12-28
+> Last updated: 2026-12-30
+
+## 图片非破坏性裁剪视口与裁剪弹窗变量（未发布）
+
+- 编辑器与 `SnapshotViewer` 共享 `.img-wrapper[data-bc-image-cropped] > .img-crop-viewport > img` 样式（`themes/blocks/image-block.scss`）；`SnapshotViewer` 同步向 `.img-wrapper` 投影纯数值 CSS 变量 `--bc-image-ar`，供宿主缩略图容器在 `max-height` 约束下按可见宽高比等比限宽（避免 `img { max-height }` 直接压坏裁切视口）。
+- `bc-image-crop-dialog` 裁剪弹窗复用 `--bc-active-color`、`--bc-image-handle-bg`、`--bc-table-fullscreen-overlay-bg`、`--bc-bg-secondary` 与 `--bc-border-color`，并支持可选覆写 `--bc-image-crop-mask-bg`、`--bc-image-crop-guide-color`、`--bc-image-crop-guide-shadow`。
+- `bc-iconfont` 恢复原生裁剪字形 `bc_caijian`（`U+E720`）。
 
 ## 内置双色 SVG 图标主题适配（0.13.0-beta.1）
 

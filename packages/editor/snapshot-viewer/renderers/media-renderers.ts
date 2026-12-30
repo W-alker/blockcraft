@@ -1,4 +1,5 @@
 import {
+  computeCroppedImgCss,
   getAttachmentFileIcon,
   normalizeShapeRotation,
   splitAttachmentName,
@@ -111,6 +112,7 @@ function renderImage(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
 
   const img = document.createElement("img")
   img.loading = "lazy"
+  const cropCss = computeCroppedImgCss(props['crop'])
   applySnapshotObjectSizing(
     figure,
     wrapper,
@@ -118,8 +120,23 @@ function renderImage(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
     props,
     IMAGE_OBJECT_SIZING,
   )
-  wrapper.append(img)
-  if (props['fit'] === 'fill') img.style.objectFit = 'fill'
+  if (cropCss) {
+    wrapper.setAttribute('data-bc-image-cropped', '')
+    const ar = normalizeObjectSize(props as BlockObjectSizeProps, IMAGE_OBJECT_SIZING)?.ar ?? IMAGE_OBJECT_SIZING.defaultAr
+    wrapper.style.aspectRatio = wrapper.style.aspectRatio || `${ar}`
+    wrapper.style.setProperty('--bc-image-ar', `${ar}`)
+    const viewport = document.createElement('div')
+    viewport.classList.add('img-crop-viewport')
+    img.style.width = cropCss.width
+    img.style.height = cropCss.height
+    img.style.left = cropCss.left
+    img.style.top = cropCss.top
+    viewport.append(img)
+    wrapper.append(viewport)
+  } else {
+    wrapper.append(img)
+    if (props['fit'] === 'fill') img.style.objectFit = 'fill'
+  }
 
   const src = resolveUrl(`${props["src"] || ""}`, ctx.options.baseUrl)
   if (src) {

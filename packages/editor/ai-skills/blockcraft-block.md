@@ -5,7 +5,12 @@
 > For inline system internals, see L2: `blockcraft-inline.md`
 > For Yjs data model, see L2: `blockcraft-data.md`
 >
-> Last updated: 2026-12-28
+> Last updated: 2026-12-30
+
+## 图片块非破坏性裁剪投影（未发布）
+
+- `ImageBlockModel['props']` 新增可选字段 `crop?: ImageCropInsets | null`（归一化四边裁切比例 `{ t, r, b, l }`，范围 `[0, 1)`，剩余可见宽高比下限 `MIN_CROP_SPAN_RATIO = 0.05`）；归一化与视口投影公式位于零框架依赖子入口 `@ccc/blockcraft/snapshot-viewer/specs`（`image/image-crop.ts`：`normalizeImageCrop`、`isImageCropped`、`areImageCropsEqual`、`computeCroppedImgCss`）。
+- `ImageBlockComponent` 与 `SnapshotViewer` 的图片渲染器仅做纯视图投影：当 `props.crop` 有效时在 `.img-wrapper[data-bc-image-cropped]` 内包裹 `.img-crop-viewport > img` 并应用百分比定位缩放；`ImageBlockComponent` 不持有任何裁剪交互逻辑，重新选择本地文件替换图片时自动清空 `crop: null`。
 
 ## 表格结构完整性、单写口与数据瘦身（未发布）
 

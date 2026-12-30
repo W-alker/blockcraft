@@ -865,6 +865,31 @@ describe("snapshot-viewer renderers", () => {
         await flushPromises();
         expect(host.textContent).not.toContain("加载中");
     });
+
+    it("renders cropped images with viewport projection and --bc-image-ar", () => {
+        const snapshot: BlockSnapshot = {
+            id: "cropped-img-1",
+            flavour: "image",
+            nodeType: BlockNodeType.void,
+            props: {
+                src: "https://example.com/pic.png",
+                wr: 50,
+                ar: 1.5,
+                crop: { t: 0.2, r: 0.2, b: 0.3, l: 0.3 },
+            },
+            meta: {},
+            children: [],
+        };
+        const host = renderFixture(snapshot);
+        const wrapper = host.querySelector<HTMLElement>(".img-wrapper")!;
+        const img = wrapper.querySelector<HTMLImageElement>(".img-crop-viewport > img")!;
+        expect(wrapper.hasAttribute("data-bc-image-cropped")).toBe(true);
+        expect(wrapper.style.getPropertyValue("--bc-image-ar")).toBe("1.5");
+        expect(img.style.width).toBe("200%");
+        expect(img.style.height).toBe("200%");
+        expect(img.style.left).toBe("-60%");
+        expect(img.style.top).toBe("-40%");
+    });
 });
 
 function renderFixture(snapshot: BlockSnapshot | BlockSnapshot[], options = {}) {

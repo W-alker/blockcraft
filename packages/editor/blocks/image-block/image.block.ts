@@ -22,6 +22,7 @@ import type {ResourceIntrinsicSize} from '@ccc/blockcraft/global/resource-placeh
 import {takeUntil} from 'rxjs';
 import {isAutoWidthTableMedia} from '../table-block/table-auto-width-media';
 import {trackPendingFileUpload} from '../../framework/doc/pending-file-uploads';
+import {computeCroppedImgCss, type CroppedImgCss} from '@ccc/blockcraft/snapshot-viewer/specs';
 
 export function deriveInitialImageObjectSize(
   size: ResourceIntrinsicSize,
@@ -68,18 +69,32 @@ export function deriveInitialImageObjectSize(
         [style.aspect-ratio]="renderedAspectRatio"
         [style.transform]="rotationTransform"
         [attr.data-bc-resize-preview-anchor]="isAbsolute ? null : 'layout'"
-        [attr.data-bc-object-sizing]="usesRatioSizing ? '' : null">
+        [attr.data-bc-object-sizing]="usesRatioSizing ? '' : null"
+        [attr.data-bc-image-cropped]="cropCss ? '' : null">
         @if (isPeerUploading) {
           <div class="peer-uploading" contenteditable="false">
             <div class="peer-uploading__spinner"></div>
             <span>{{ peerUploadLabel }}</span>
           </div>
         } @else if (isReady || hasLocalPreview) {
-          <img [src]="resourcePreviewUrl"
-               [style.object-fit]="props.fit === 'fill' ? 'fill' : 'contain'"
-               loading="lazy"
-               contenteditable="false"
-               draggable="false"/>
+          @if (cropCss; as cropStyle) {
+            <div class="img-crop-viewport">
+              <img [src]="resourcePreviewUrl"
+                   [style.width]="cropStyle.width"
+                   [style.height]="cropStyle.height"
+                   [style.left]="cropStyle.left"
+                   [style.top]="cropStyle.top"
+                   loading="lazy"
+                   contenteditable="false"
+                   draggable="false"/>
+            </div>
+          } @else {
+            <img [src]="resourcePreviewUrl"
+                 [style.object-fit]="props.fit === 'fill' ? 'fill' : 'contain'"
+                 loading="lazy"
+                 contenteditable="false"
+                 draggable="false"/>
+          }
           @if (!isReadonly && isReady) {
             <shape-resizer
               data-bc-selection-interaction-ignore
@@ -409,9 +424,14 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
       : width
   }
 
+  get cropCss(): CroppedImgCss | null {
+    return computeCroppedImgCss(this.props.crop);
+  }
+
   get renderedAspectRatio(): string | null {
     const dimensions = this.objectDimensions
-    return dimensions && dimensions.source !== 'legacy'
+    if (!dimensions) return null
+    return dimensions.source !== 'legacy' || this.cropCss
       ? `${dimensions.ar}`
       : null
   }
@@ -539,6 +559,7 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
           ar: null,
           width: null,
           height: null,
+          crop: null,
         });
         this.armInitialPreviewSizeCapture();
         void this.doc.uploads.enqueueBlockUpload({
@@ -559,6 +580,7 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
         ar: null,
         width: null,
         height: null,
+        crop: null,
       });
       this.uploadImage(url);
       focusAfterImageInsertion(this.doc, this);

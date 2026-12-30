@@ -44,7 +44,10 @@ import {
   getImageExt,
   nextTick,
 } from "../../global";
+import { CsModalService } from "@cses/ui/modal";
 import { OverlayRef } from "@angular/cdk/overlay";
+import { normalizeImageCrop } from "@ccc/blockcraft/snapshot-viewer/specs";
+import { ImageCropController, renderCroppedImageBlob } from "./image-crop.controller";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
 import {imageBlockSnapshotToInlineParagraph} from "./inline-image-conversion";
 import {
@@ -134,9 +137,12 @@ export class ImgToolbarPlugin extends DocPlugin {
 
   private _sub = new Subscription();
   private _toolbarRef?: OverlayRef;
+  private _cropController?: ImageCropController;
   private _activeImageBlock?: BlockCraft.IBlockComponents["image"];
   private _openToolbarTimer?: number;
   private _previewedImageClick?: HTMLImageElement;
+  private _previewSeq = 0;
+  private _destroyed = false;
 
   private _closeToolbar$ = new Subject<void>();
   private _inlineClose$ = new Subject<void>();
@@ -194,15 +200,15 @@ export class ImgToolbarPlugin extends DocPlugin {
     const evt: MouseEvent = ctx.getDefaultEvent();
     const image = this._resolveImagePreviewTarget(evt.target, true);
     if (!image) return;
-    const {img} = image;
+    const {block, img} = image;
     // The second click of a double click may already have opened the viewer.
     if (this._previewedImageClick === img) return true;
 
-    this._previewImage(img);
+    this._previewImage(img, block as BlockCraft.IBlockComponents["image"]);
     return true;
   }
 
-  private _previewImage(img: HTMLImageElement): void {
+  private _openRawImagePreview(img: HTMLImageElement): void {
     this.doc.injector.get(DOC_FILE_SERVICE_TOKEN).previewImg({ el: img });
     // Some host viewers initialize lazily on the image's click. Pointer capture
     // can retarget the native click to an absolute image's host instead.
@@ -213,6 +219,114 @@ export class ImgToolbarPlugin extends DocPlugin {
         view: img.ownerDocument.defaultView!,
       }),
     );
+  }
+
+  private _resolveCroppedPreviewTitle(src: string, caption: string | undefined, ext: string): string {
+    const trimmedCaption = caption?.trim();
+    if (trimmedCaption) return trimmedCaption;
+    const rawSegment = src.split(/[?#]/, 1)[0]?.split('/').pop()?.trim() ?? '';
+    let decoded = rawSegment;
+    if (decoded) {
+      try { decoded = decodeURIComponent(decoded); } catch { /* keep raw segment */ }
+    }
+    const stem = decoded.replace(/\.[^./\\]+$/, '').trim();
+    return stem ? `${stem}.${ext}` : `image.${ext}`;
+  }
+
+  private _previewImage(img: HTMLImageElement, block?: BlockCraft.IBlockComponents["image"]): void {
+    const seq = ++this._previewSeq;
+    const crop = block ? normalizeImageCrop(block.props.crop) : null;
+    const src = block?.props.src || img.getAttribute("src") || "";
+    if (!crop || !src) {
+      this._openRawImagePreview(img);
+      return;
+    }
+    void renderCroppedImageBlob(src, crop).then(rendered => {
+      if (seq !== this._previewSeq || this._destroyed || !img.isConnected) return;
+      if (!rendered) {
+        this._openRawImagePreview(img);
+        return;
+      }
+      const blobUrl = URL.createObjectURL(rendered.blob);
+      const previewEl = new Image();
+      const title = this._resolveCroppedPreviewTitle(src, block?.firstChildren?.textContent(), rendered.ext);
+      let revoked = false;
+      const revoke = () => {
+        if (revoked) return;
+        revoked = true;
+        URL.revokeObjectURL(blobUrl);
+      };
+      previewEl.onload = () => {
+        previewEl.onload = null;
+        previewEl.onerror = null;
+        if (seq !== this._previewSeq || this._destroyed || !img.isConnected) {
+          revoke();
+          return;
+        }
+        try {
+          this.doc.injector.get(DOC_FILE_SERVICE_TOKEN).previewImg({
+            el: previewEl,
+            title,
+            hidden: revoke,
+          });
+          previewEl.dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: false,
+              cancelable: true,
+              view: img.ownerDocument.defaultView ?? window,
+            }),
+          );
+        } catch {
+          revoke();
+        }
+      };
+      previewEl.onerror = () => {
+        previewEl.onload = null;
+        previewEl.onerror = null;
+        revoke();
+        if (seq === this._previewSeq && !this._destroyed && img.isConnected) {
+          this._openRawImagePreview(img);
+        }
+      };
+      previewEl.src = blobUrl;
+    });
+  }
+
+  private async _downloadImage(block: BlockCraft.IBlockComponents["image"]): Promise<void> {
+    const src = block.props.src;
+    const baseName = block.firstChildren?.textContent() || String(Date.now());
+    const fallbackName = `${baseName}.${getImageExt(src)}`;
+    const crop = normalizeImageCrop(block.props.crop);
+    if (!crop) {
+      await this.fileService.downloadAttachment({ url: src, name: fallbackName });
+      return;
+    }
+    const rendered = await renderCroppedImageBlob(src, crop);
+    if (this._destroyed) return;
+    if (!rendered) {
+      await this.fileService.downloadAttachment({ url: src, name: fallbackName });
+      return;
+    }
+    const fileName = `${baseName}.${rendered.ext}`;
+    const file = new File([rendered.blob], fileName, { type: rendered.blob.type });
+    if (typeof this.fileService.createObjectURL === "function") {
+      const localUrl = this.fileService.createObjectURL(file);
+      if (this.fileService.isLocalObjectURL?.(localUrl)) {
+        try {
+          await this.fileService.downloadAttachment({ url: localUrl, name: fileName });
+        } finally {
+          this.fileService.removeObjectURL(localUrl);
+        }
+        return;
+      }
+      this.fileService.removeObjectURL?.(localUrl);
+    }
+    const blobUrl = URL.createObjectURL(rendered.blob);
+    try {
+      await this.fileService.downloadAttachment({ url: blobUrl, name: fileName });
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
   }
 
   private _resolveImagePreviewTarget(target: EventTarget | null, allowAbsoluteHost = false) {
@@ -305,7 +419,7 @@ export class ImgToolbarPlugin extends DocPlugin {
             this._getLiveBlockById(block.id) !== block || !img.isConnected ||
             this._resolveImagePreviewTarget(event.target, true)?.img !== img) return;
           this._previewedImageClick = img;
-          this._previewImage(img);
+          this._previewImage(img, block as BlockCraft.IBlockComponents["image"]);
         };
         const dragSubscription = merge(this.doc.dragController.state$, this.doc.placement.state$)
           .subscribe(state => {
@@ -332,6 +446,10 @@ export class ImgToolbarPlugin extends DocPlugin {
         "AttachmentController requires DocFileService",
       );
     }
+    this._cropController = new ImageCropController(
+      this.doc,
+      this.doc.injector.get(CsModalService, null),
+    );
     this._bindImageClickPreview();
 
     this._sub.add(
@@ -550,16 +668,14 @@ export class ImgToolbarPlugin extends DocPlugin {
                     .run();
                 }
                 break;
+              case "crop":
+                this.closeToolbar();
+                this._cropController?.open(imgBlock as BlockCraft.IBlockComponents["image"]);
+                break;
               case "change":
                 break;
               case "download":
-                this.fileService.downloadAttachment({
-                  url: imgBlock.props.src,
-                  name:
-                    (imgBlock.firstChildren?.textContent() || Date.now()) +
-                    "." +
-                    getImageExt(imgBlock.props.src),
-                });
+                void this._downloadImage(imgBlock as BlockCraft.IBlockComponents["image"]).catch(() => undefined);
                 break;
               case "copy-url":
                 this.doc.clipboard
@@ -1593,7 +1709,11 @@ export class ImgToolbarPlugin extends DocPlugin {
   }
 
   destroy() {
+    this._destroyed = true;
+    this._previewSeq++;
     this._previewedImageClick = undefined;
+    this._cropController?.destroy();
+    this._cropController = undefined;
     this.closeToolbar();
     this.closeInlineToolbar();
     this._sub.unsubscribe();
