@@ -1,4 +1,4 @@
-import {normalizeShapeRotation} from '@ccc/blockcraft/snapshot-viewer/specs'
+import {normalizeImageCrop, normalizeShapeRotation, type ImageCropInsets} from '@ccc/blockcraft/snapshot-viewer/specs'
 import {parseBlockPosition, storeBlockPosition} from '@ccc/blockcraft/framework/block-std/primitives'
 import {BlockHtmlAdapterMatcher} from "@ccc/blockcraft/adapters";
 import {HastUtils} from "@ccc/blockcraft/adapters";
@@ -16,6 +16,16 @@ import {imageSourceFromAdapter} from './source';
 const toPositiveNumber = (value: unknown): number | undefined => {
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+};
+
+const parseHtmlImageCrop = (value: unknown): ImageCropInsets | null => {
+  if (typeof value !== 'string') return normalizeImageCrop(value);
+  const parts = value.split(',').map(part => part.trim());
+  if (parts.length !== 4 || parts.some(part => !part)) return null;
+  const nums = parts.map(Number);
+  return nums.every(Number.isFinite)
+    ? normalizeImageCrop({t: nums[0], r: nums[1], b: nums[2], l: nums[3]})
+    : null;
 };
 
 const isImageFigure = (node: HtmlAST | undefined): boolean =>
@@ -123,6 +133,15 @@ export const imageBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
       if (image.properties['dataBcImageFit'] === 'fill') {
         snapshot.props = {...snapshot.props, fit: 'fill'};
       }
+      const crop = parseHtmlImageCrop(
+        image.properties['dataBcImageCrop'] ??
+        image.properties['data-bc-image-crop'] ??
+        figure?.properties?.['dataBcImageCrop'] ??
+        figure?.properties?.['data-bc-image-crop'],
+      );
+      if (crop) {
+        snapshot.props = {...snapshot.props, crop};
+      }
       if (placementSource.properties?.['dataImagePlacementMode'] === 'absolute') {
         const toFinite = (value: unknown): number => {
           const parsed = typeof value === 'number' ? value : Number(value);
@@ -181,6 +200,7 @@ export const imageBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
             ...(height !== undefined ? {height} : {}),
           };
       const rotation = normalizeShapeRotation(o.node.props['rotation']);
+      const crop = normalizeImageCrop(o.node.props['crop']);
       const imageStyle = `${'style' in sizeProperties ? sizeProperties.style : ''}${o.node.props['fit'] === 'fill' ? 'object-fit:fill;' : ''}${rotation ? `transform:rotate(${rotation}deg);` : ''}`;
       const position = parseBlockPosition(o.node.props['position'])
 
@@ -207,6 +227,9 @@ export const imageBlockHtmlAdapterMatcher: BlockHtmlAdapterMatcher = {
                 ...sizeProperties,
                 ...(o.node.props['fit'] === 'fill' ? {
                   dataBcImageFit: 'fill',
+                } : {}),
+                ...(crop ? {
+                  dataBcImageCrop: `${crop.t},${crop.r},${crop.b},${crop.l}`,
                 } : {}),
                 ...(rotation ? {dataBcImageRotation: rotation} : {}),
                 ...(imageStyle ? {style: imageStyle} : {}),

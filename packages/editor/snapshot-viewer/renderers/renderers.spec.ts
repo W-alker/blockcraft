@@ -889,6 +889,25 @@ describe("snapshot-viewer renderers", () => {
         expect(img.style.height).toBe("200%");
         expect(img.style.left).toBe("-60%");
         expect(img.style.top).toBe("-40%");
+
+        const legacyCropped: BlockSnapshot = {
+            id: "cropped-img-legacy",
+            flavour: "image",
+            nodeType: BlockNodeType.void,
+            props: {
+                src: "https://example.com/legacy.png",
+                width: 320,
+                height: 240,
+                crop: { t: 0.1, r: 0.2, b: 0.1, l: 0.2 },
+            },
+            meta: {},
+            children: [],
+        };
+        const legacyHost = renderFixture(legacyCropped);
+        const legacyWrapper = legacyHost.querySelector<HTMLElement>(".img-wrapper")!;
+        expect(legacyWrapper.hasAttribute("data-bc-image-cropped")).toBe(true);
+        expect(legacyWrapper.style.width).toBe("320px");
+        expect(legacyWrapper.style.aspectRatio).toBeTruthy();
     });
 });
 

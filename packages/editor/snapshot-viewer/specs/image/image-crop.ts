@@ -26,7 +26,7 @@ export function clampImageCropUnit(value: number, min = 0, max = 1): number {
 }
 
 export function roundImageCropInset(value: number): number {
-  return Math.round(clampImageCropUnit(value, 0, 1) * 10000) / 10000;
+  return Math.round(clampImageCropUnit(value) * 10000) / 10000;
 }
 
 export function normalizeImageCrop(value: unknown): ImageCropInsets | null {

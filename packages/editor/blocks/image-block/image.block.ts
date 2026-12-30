@@ -656,6 +656,7 @@ export class ImageBlockComponent extends BaseBlockComponent<ImageBlockModel> {
         ar: null,
         width: null,
         height: null,
+        crop: null,
       });
       this.uploadProgress = 100;
       this._previewUri = '';

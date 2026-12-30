@@ -122,9 +122,16 @@ function renderImage(snapshot: BlockSnapshot, ctx: SnapshotRenderContext) {
   )
   if (cropCss) {
     wrapper.setAttribute('data-bc-image-cropped', '')
-    const ar = normalizeObjectSize(props as BlockObjectSizeProps, IMAGE_OBJECT_SIZING)?.ar ?? IMAGE_OBJECT_SIZING.defaultAr
+    const normalizedSize = normalizeObjectSize(props as BlockObjectSizeProps, IMAGE_OBJECT_SIZING)
+    const ar = normalizedSize?.ar ?? IMAGE_OBJECT_SIZING.defaultAr
     wrapper.style.aspectRatio = wrapper.style.aspectRatio || `${ar}`
     wrapper.style.setProperty('--bc-image-ar', `${ar}`)
+    if (normalizedSize?.source === 'legacy') {
+      const legacyWidth = Number(props['width'])
+      wrapper.style.width = Number.isFinite(legacyWidth) && legacyWidth > 0
+        ? `${legacyWidth}px`
+        : '100%'
+    }
     const viewport = document.createElement('div')
     viewport.classList.add('img-crop-viewport')
     img.style.width = cropCss.width

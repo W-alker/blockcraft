@@ -88,6 +88,24 @@ describe('Image Block adapters', () => {
         expect(legacy).not.toContain('data-bc-image-fit');
     });
 
+    it('round trips non-destructive image crop through HTML and ignores invalid crop values', async () => {
+        const adapter = new HtmlAdapter(fileService, new Map(), BUNDLED_ADAPTER_REGISTRY);
+        const source = imageSnapshot(TINY_PNG);
+        source.props = { ...source.props, ar: 1.5, crop: { t: 0.1, r: 0.2, b: 0.15, l: 0.25 } };
+        const html = await adapter.toHtml(rootSnapshot([source]));
+        expect(html).toContain('data-bc-image-crop="0.1,0.2,0.15,0.25"');
+        const imported = (await adapter.toBlockSnapshot(html)).children[0] as IBlockSnapshot;
+        expect(imported.props).toEqual(expect.objectContaining({
+            wr: 62.5,
+            ar: 1.5,
+            crop: { t: 0.1, r: 0.2, b: 0.15, l: 0.25 },
+        }));
+
+        const invalidHtml = `<figure data-bc-block="image"><img src="${TINY_PNG}" data-bc-wr="50" data-bc-image-crop="0.6,0,0.4,0" /></figure>`;
+        const importedInvalid = (await adapter.toBlockSnapshot(invalidHtml)).children[0] as IBlockSnapshot;
+        expect(importedInvalid.props['crop']).toBeUndefined();
+    });
+
     it('imports an ordinary Markdown image from its original URL without resource ingestion', async () => {
         const adapter = new MarkdownAdapter(fileService, new Map(), BUNDLED_ADAPTER_REGISTRY);
         const src = 'https://cdn.example.com/markdown-cover.png';

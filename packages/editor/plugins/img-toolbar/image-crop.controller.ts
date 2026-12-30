@@ -12,7 +12,11 @@ import {
   ImageCropDialogComponent,
   type ImageCropDialogData,
   type ImageCropDialogResult,
+  type ImageCropDialogStatus,
 } from './widgets/image-crop-dialog.component';
+
+const isPositiveNumber = (value: number | null | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 export function computeCroppedImageDimensions(
   rawWidth: number,
@@ -27,43 +31,34 @@ export function computeCroppedImageDimensions(
     naturalAr?: number | null;
   },
 ): { crop: ImageCropInsets | null; wr: number; ar: number } | null {
-  if (!Number.isFinite(rawWidth) || rawWidth <= 0) return null;
+  if (!isPositiveNumber(rawWidth)) return null;
   const prev = normalizeImageCrop(initialCrop) ?? ZERO_IMAGE_CROP;
   const prevW = 1 - prev.l - prev.r;
   const prevH = 1 - prev.t - prev.b;
-  if (prevW <= 0 || prevH <= 0) return null;
 
-  const hasMaxFlow =
-    !options.isAbsolute &&
-    typeof options.maxFlowWidth === 'number' &&
-    Number.isFinite(options.maxFlowWidth) &&
-    options.maxFlowWidth > 0;
-  const visibleWidth = hasMaxFlow ? Math.min(rawWidth, options.maxFlowWidth!) : rawWidth;
+  const maxFlowWidth = !options.isAbsolute && isPositiveNumber(options.maxFlowWidth) ? options.maxFlowWidth : null;
+  const visibleWidth = maxFlowWidth ? Math.min(rawWidth, maxFlowWidth) : rawWidth;
 
   let initialAr: number;
   if (options.exactAr !== false) {
-    if (!Number.isFinite(ar) || ar <= 0) return null;
+    if (!isPositiveNumber(ar)) return null;
     initialAr = ar;
   } else {
-    if (typeof options.naturalAr !== 'number' || !Number.isFinite(options.naturalAr) || options.naturalAr <= 0) {
-      return null;
-    }
+    if (!isPositiveNumber(options.naturalAr)) return null;
     initialAr = options.naturalAr * (prevW / prevH);
   }
 
-  const visibleHeight = visibleWidth / initialAr;
   const fullWidth = visibleWidth / prevW;
-  const fullHeight = visibleHeight / prevH;
+  const fullHeight = visibleWidth / initialAr / prevH;
 
   const next = normalizeImageCrop(targetCrop);
   const effective = next ?? ZERO_IMAGE_CROP;
   let finalWidth = fullWidth * (1 - effective.l - effective.r);
   let finalHeight = fullHeight * (1 - effective.t - effective.b);
-  if (finalWidth <= 0 || finalHeight <= 0) return null;
 
-  const nextAr = finalWidth / finalHeight;
-  if (hasMaxFlow && finalWidth > options.maxFlowWidth!) {
-    finalWidth = options.maxFlowWidth!;
+  if (maxFlowWidth && finalWidth > maxFlowWidth) {
+    const nextAr = finalWidth / finalHeight;
+    finalWidth = maxFlowWidth;
     finalHeight = finalWidth / nextAr;
   }
 
@@ -82,11 +77,15 @@ export class ImageCropController {
     private readonly modalService: CsModalService | null | undefined,
   ) {}
 
+  get hasModalService(): boolean {
+    return !this.destroyed && !!this.modalService;
+  }
+
   canCrop(block: BlockCraft.IBlockComponents['image']): boolean {
-    if (this.destroyed || !this.modalService || this.doc.isReadonly || this.doc.readonlyManager.isReadonly(block)) {
+    if (!this.hasModalService || this.doc.isReadonly || this.doc.readonlyManager.isReadonly(block)) {
       return false;
     }
-    if (this.doc.placement?.isInObjectGroup?.(block.id)) return false;
+    if (this.doc.placement.isInObjectGroup(block.id)) return false;
     return !!block.props.src && !block.isPeerUploading;
   }
 
@@ -95,21 +94,24 @@ export class ImageCropController {
     this.close();
 
     const dimensions = block.objectDimensions;
-    const rawWidth = dimensions?.width ?? 0;
-    const resolvedAr = dimensions?.ar ?? 0;
-    const exactAr = dimensions?.exact ?? true;
-    if (rawWidth <= 0 || (exactAr && resolvedAr <= 0)) return false;
+    if (!dimensions || dimensions.width <= 0 || (dimensions.exact !== false && dimensions.ar <= 0)) return false;
 
     const blockId = block.id;
+    const initialSrc = block.props.src;
     const initialCrop = normalizeImageCrop(block.props.crop);
-    const basisWidth = block.referenceWidth;
     const releaseLease = this.doc.virtualization.acquireBlockViewLease([blockId]);
     const subs = new Subscription();
 
-    let ref!: CsModalRef<ImageCropDialogComponent, ImageCropDialogResult | null>;
+    let ref: CsModalRef<ImageCropDialogComponent, ImageCropDialogResult | null> | undefined;
+    let latestStatus: ImageCropDialogStatus = 'loading';
+    const syncOkDisabled = (status: ImageCropDialogStatus) => {
+      latestStatus = status;
+      ref?.updateConfig?.({ okDisabled: status !== 'loaded' });
+    };
+
     ref = this.modalService!.open<ImageCropDialogData, ImageCropDialogResult | null, ImageCropDialogComponent>({
       content: ImageCropDialogComponent,
-      data: { src: block.props.src, initialCrop },
+      data: { src: initialSrc, initialCrop, onStatusChange: syncOkDisabled },
       title: '裁剪图片',
       ariaLabel: '裁剪图片',
       width: 'min(680px, calc(100vw - 32px))',
@@ -119,8 +121,14 @@ export class ImageCropController {
       keyboard: true,
       okText: '确定',
       cancelText: '取消',
-      onOk: () => ref.componentInstance?.buildResult() ?? null,
+      okDisabled: true,
+      onOk: () => {
+        const instance = ref?.componentInstance;
+        if (instance?.imageStatus() === 'loading') return false;
+        return instance?.buildResult() ?? null;
+      },
     });
+    if (latestStatus !== 'loading') syncOkDisabled(latestStatus);
     this.modalRef = ref;
 
     const cleanup = () => {
@@ -135,35 +143,56 @@ export class ImageCropController {
       merge(
         this.doc.readonlySwitch$.pipe(filter(Boolean)),
         this.doc.readonlyManager.stateChange$.pipe(filter(() => this.doc.readonlyManager.isReadonly(blockId))),
-        block.onPropsChange,
         block.onDestroy$,
         this.doc.onDestroy$,
-      ).subscribe(() => ref.close()),
+      ).subscribe(() => ref?.close()),
+    );
+    subs.add(
+      block.onPropsChange
+        .pipe(
+          filter(
+            () =>
+              block.props.src !== initialSrc ||
+              !areImageCropsEqual(block.props.crop, initialCrop) ||
+              block.isPeerUploading ||
+              this.doc.placement.isInObjectGroup(blockId),
+          ),
+        )
+        .subscribe(() => {
+          this.doc.messageService?.info('图片内容已更新，已关闭裁剪');
+          ref?.close();
+        }),
     );
 
     ref.afterClose.pipe(take(1)).subscribe(result => {
       cleanup();
-      if (this.destroyed || !result) {
+      const live = !this.destroyed && result ? this.resolveLiveImage(blockId) : null;
+      if (
+        !live ||
+        !result ||
+        !this.canCrop(live) ||
+        live.props.src !== initialSrc ||
+        areImageCropsEqual(result.crop, live.props.crop)
+      ) {
         onClosed?.();
         return;
       }
-      const live = this.resolveLiveImage(blockId);
-      if (!live || !this.canCrop(live) || areImageCropsEqual(result.crop, live.props.crop)) {
-        onClosed?.();
-        return;
-      }
-      const isAbsolute = live.isAbsolute;
-      const maxFlowWidth = isAbsolute
+      const liveDims = live.objectDimensions;
+      const canResetStretchedFit = live.props.fit === 'fill' && isPositiveNumber(result.naturalAr);
+      const basisWidth = live.referenceWidth;
+      const maxFlowWidth = live.isAbsolute
         ? null
         : isAutoWidthTableMedia(live.hostElement)
           ? basisWidth
           : Math.min(basisWidth, live.resizeMaxWidthContainer.clientWidth || basisWidth);
-      const nextSize = computeCroppedImageDimensions(rawWidth, resolvedAr, initialCrop, result.crop, basisWidth, {
-        isAbsolute,
-        maxFlowWidth,
-        exactAr,
-        naturalAr: result.naturalAr,
-      });
+      const nextSize = liveDims
+        ? computeCroppedImageDimensions(liveDims.width, liveDims.ar, initialCrop, result.crop, basisWidth, {
+            isAbsolute: live.isAbsolute,
+            maxFlowWidth,
+            exactAr: canResetStretchedFit ? false : liveDims.exact,
+            naturalAr: result.naturalAr,
+          })
+        : null;
       if (nextSize) {
         this.doc.crud.transact(() => {
           this.doc.placement.updateObjectGeometry(live, {
@@ -172,6 +201,7 @@ export class ImageCropController {
             width: null,
             height: null,
             crop: nextSize.crop,
+            ...(canResetStretchedFit ? { fit: null } : {}),
           });
         });
       }
@@ -206,10 +236,11 @@ export interface CroppedImageRenderResult {
   ext: string;
 }
 
+const PNG_FORMAT = { mime: 'image/png', ext: 'png' } as const;
 const MIME_TO_EXT: Record<string, { mime: string; ext: string; quality?: number }> = {
   'image/jpeg': { mime: 'image/jpeg', ext: 'jpg', quality: 0.95 },
   'image/webp': { mime: 'image/webp', ext: 'webp', quality: 0.95 },
-  'image/png': { mime: 'image/png', ext: 'png' },
+  'image/png': PNG_FORMAT,
 };
 
 function normalizeImageMime(type: string | undefined): string {
@@ -288,7 +319,7 @@ export async function renderCroppedImageBlob(
       if (!ctx) return null;
       ctx.drawImage(decoded.source, sx, sy, sw, sh, 0, 0, sw, sh);
 
-      const target = MIME_TO_EXT[normalizeImageMime(sourceBlob.type)] ?? MIME_TO_EXT['image/png']!;
+      const target = MIME_TO_EXT[normalizeImageMime(sourceBlob.type)] ?? PNG_FORMAT;
       const blob = await new Promise<Blob | null>(resolve =>
         canvas.toBlob(result => resolve(result), target.mime, target.quality),
       );

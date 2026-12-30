@@ -298,16 +298,16 @@ new ImgToolbarPlugin(options?: ImgToolbarPluginOptions)
 | `move-forward`              | Move an absolute image one step toward the foreground, crossing from highest `under` to lowest `over` when needed |
 | `move-backward`             | Move an absolute image one step toward the background, crossing from lowest `over` to highest `under` when needed |
 | `caption`                   | Toggle caption child block                                                                                        |
-| `crop`                      | Open centered modal image crop session (`bc_caijian`; action button without sticky active state, hidden for grouped images) |
+| `crop`                      | Open centered modal image crop session (`@cses/ui/icon` `crop`; action button without sticky active state, hidden for grouped images) |
 | `download`                  | Download the image file (exports cropped pixels when `props.crop` is active)                                      |
 | `copy-url`                  | Copy image `src` URL to clipboard                                                                                 |
 
 #### 图片裁剪弹窗与裁剪图预览/下载（未发布）
 
 - `ImgToolbarPlugin` 持有内部 `ImageCropController`（`plugins/img-toolbar/image-crop.controller.ts`）与居中弹窗 `ImageCropDialogComponent`（`bc-image-crop-dialog`，基于 `@cses/ui/modal` 的 `CsModalService` 弹出），不污染 `ImageBlockComponent` DOM，也不依赖原地画布层叠。
-- 弹窗内采用固定完整原图 + 8 手柄 + 飞书式拖动裁剪框，实时显示「保留区域：W% × H%」并提供「恢复原图」按钮，具备图片加载/失败态门禁与 `naturalAr` 校准；点击「确定」单事务提交 `{ wr, ar, width: null, height: null, crop }`（保留用户已有缩放比例并支持 `Cmd+Z` 单步撤销），在只读切换、属性变更、块销毁或文档销毁时自动关闭不落盘。
-- 工具栏「裁剪图片」按钮使用 `bc-iconfont` 原生字形 `bc_caijian`（`U+E720`），属于即时动作按钮，裁剪完成后不保持高亮态。
-- 对已裁剪图片触发双击预览或工具栏 `download` 时，通过 `renderCroppedImageBlob`（对 `http(s):` 显式传 `{ mode: 'cors', cache: 'no-store' }` 绕过 `<img>` 非 CORS 缓存，并按实际 `canvas.toBlob` 的 `blob.type` 对齐扩展名）输出真实裁剪像素；预览经 `DocFileService.previewImg({ el, title, hidden })` 传入可读标题与回收回调，下载经 `DocFileService.createObjectURL` + `downloadAttachment` 透传（基类 `DocFileService.downloadAttachment` 同步支持解包本地 `objectURL`）。
+- 弹窗内采用固定完整原图 + 8 手柄 + 飞书式拖动裁剪框，实时显示「保留区域：W% × H%」并提供「恢复原图」按钮，具备图片加载/失败态门禁（同步禁用确定按钮）与 `naturalAr` 校准；点击「确定」单事务提交 `{ wr, ar, width: null, height: null, crop }`（保留用户已有缩放比例、在原拉伸图 `fit: 'fill'` 上自动还原自然比例并清除 `fit`，支持 `Cmd+Z` 单步撤销），在只读切换、外部源图或裁剪变更、块销毁或文档销毁时自动关闭不落盘。
+- 工具栏「裁剪图片」按钮使用 `@cses/ui/icon` 单色图标 `crop`（`<cs-icon csType="crop" />`），属于即时动作按钮，裁剪完成后不保持高亮态。
+- 对已裁剪图片触发双击预览或工具栏 `download` 时，通过 `renderCroppedImageBlob`（对 `http(s):` 显式传 `{ mode: 'cors', cache: 'no-store' }` 绕过 `<img>` 非 CORS 缓存、按插件实例做 LRU + 单飞去重，并按实际 `canvas.toBlob` 的 `blob.type` 对齐扩展名）输出真实裁剪像素；预览经 `DocFileService.previewImg({ el, title, hidden })` 传入可读标题与回收回调，下载经 `DocFileService.createObjectURL` + `downloadAttachment` 透传（跨域降级下载原图时给出警告提示，基类 `DocFileService.downloadAttachment` 同步支持解包本地 `objectURL`）。
 
 The inline-image toolbar emits the same `object-layout` action. Switching an
 inline image directly to under/over measures its current DOM box before

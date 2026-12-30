@@ -46,8 +46,12 @@ import {
 } from "../../global";
 import { CsModalService } from "@cses/ui/modal";
 import { OverlayRef } from "@angular/cdk/overlay";
-import { normalizeImageCrop } from "@ccc/blockcraft/snapshot-viewer/specs";
-import { ImageCropController, renderCroppedImageBlob } from "./image-crop.controller";
+import { normalizeImageCrop, type ImageCropInsets } from "@ccc/blockcraft/snapshot-viewer/specs";
+import {
+  ImageCropController,
+  renderCroppedImageBlob,
+  type CroppedImageRenderResult,
+} from "./image-crop.controller";
 import {isSelectionAlive} from "../../framework/modules/selection/liveness";
 import {imageBlockSnapshotToInlineParagraph} from "./inline-image-conversion";
 import {
@@ -143,6 +147,8 @@ export class ImgToolbarPlugin extends DocPlugin {
   private _previewedImageClick?: HTMLImageElement;
   private _previewSeq = 0;
   private _destroyed = false;
+  private readonly _croppedBlobCache = new Map<string, CroppedImageRenderResult>();
+  private readonly _croppedBlobInFlight = new Map<string, Promise<CroppedImageRenderResult | null>>();
 
   private _closeToolbar$ = new Subject<void>();
   private _inlineClose$ = new Subject<void>();
@@ -208,15 +214,19 @@ export class ImgToolbarPlugin extends DocPlugin {
     return true;
   }
 
-  private _openRawImagePreview(img: HTMLImageElement): void {
-    this.doc.injector.get(DOC_FILE_SERVICE_TOKEN).previewImg({ el: img });
+  private _openImagePreview(
+    el: HTMLImageElement,
+    options?: { title?: string; hidden?: () => void },
+    view: Window | null = el.ownerDocument.defaultView,
+  ): void {
+    (this.fileService ?? this.doc.injector.get(DOC_FILE_SERVICE_TOKEN)).previewImg({ el, ...options });
     // Some host viewers initialize lazily on the image's click. Pointer capture
     // can retarget the native click to an absolute image's host instead.
-    img.dispatchEvent(
+    el.dispatchEvent(
       new MouseEvent("click", {
         bubbles: false,
         cancelable: true,
-        view: img.ownerDocument.defaultView!,
+        view: view ?? window,
       }),
     );
   }
@@ -226,66 +236,86 @@ export class ImgToolbarPlugin extends DocPlugin {
     if (trimmedCaption) return trimmedCaption;
     const rawSegment = src.split(/[?#]/, 1)[0]?.split('/').pop()?.trim() ?? '';
     let decoded = rawSegment;
-    if (decoded) {
-      try { decoded = decodeURIComponent(decoded); } catch { /* keep raw segment */ }
-    }
+    try { decoded = decodeURIComponent(rawSegment); } catch { /* keep raw segment */ }
     const stem = decoded.replace(/\.[^./\\]+$/, '').trim();
     return stem ? `${stem}.${ext}` : `image.${ext}`;
   }
 
-  private _previewImage(img: HTMLImageElement, block?: BlockCraft.IBlockComponents["image"]): void {
+  private _getCroppedImageBlob(
+    src: string,
+    crop: ImageCropInsets,
+  ): Promise<CroppedImageRenderResult | null> {
+    const key = `${src}|${crop.t},${crop.r},${crop.b},${crop.l}`;
+    const cached = this._croppedBlobCache.get(key);
+    if (cached) {
+      this._croppedBlobCache.delete(key);
+      this._croppedBlobCache.set(key, cached);
+      return Promise.resolve(cached);
+    }
+    const pending = this._croppedBlobInFlight.get(key);
+    if (pending) return pending;
+
+    const request = renderCroppedImageBlob(src, crop).then(rendered => {
+      if (rendered && !this._destroyed) {
+        this._croppedBlobCache.set(key, rendered);
+        if (this._croppedBlobCache.size > 6) {
+          this._croppedBlobCache.delete(this._croppedBlobCache.keys().next().value!);
+        }
+      }
+      return rendered;
+    }).finally(() => {
+      if (this._croppedBlobInFlight.get(key) === request) {
+        this._croppedBlobInFlight.delete(key);
+      }
+    });
+    this._croppedBlobInFlight.set(key, request);
+    return request;
+  }
+
+  private _previewImage(img: HTMLImageElement, block: BlockCraft.IBlockComponents["image"]): void {
     const seq = ++this._previewSeq;
-    const crop = block ? normalizeImageCrop(block.props.crop) : null;
-    const src = block?.props.src || img.getAttribute("src") || "";
+    const crop = normalizeImageCrop(block.props.crop);
+    const src = block.props.src || img.getAttribute("src") || "";
     if (!crop || !src) {
-      this._openRawImagePreview(img);
+      this._openImagePreview(img);
       return;
     }
-    void renderCroppedImageBlob(src, crop).then(rendered => {
+    void this._getCroppedImageBlob(src, crop).then(rendered => {
       if (seq !== this._previewSeq || this._destroyed || !img.isConnected) return;
       if (!rendered) {
-        this._openRawImagePreview(img);
+        this._openImagePreview(img);
         return;
       }
       const blobUrl = URL.createObjectURL(rendered.blob);
       const previewEl = new Image();
-      const title = this._resolveCroppedPreviewTitle(src, block?.firstChildren?.textContent(), rendered.ext);
+      const title = this._resolveCroppedPreviewTitle(src, block.firstChildren?.textContent(), rendered.ext);
       let revoked = false;
       const revoke = () => {
         if (revoked) return;
         revoked = true;
         URL.revokeObjectURL(blobUrl);
       };
-      previewEl.onload = () => {
+      const clearHandlers = () => {
         previewEl.onload = null;
         previewEl.onerror = null;
+      };
+      previewEl.onload = () => {
+        clearHandlers();
         if (seq !== this._previewSeq || this._destroyed || !img.isConnected) {
           revoke();
           return;
         }
         try {
-          this.doc.injector.get(DOC_FILE_SERVICE_TOKEN).previewImg({
-            el: previewEl,
-            title,
-            hidden: revoke,
-          });
-          previewEl.dispatchEvent(
-            new MouseEvent("click", {
-              bubbles: false,
-              cancelable: true,
-              view: img.ownerDocument.defaultView ?? window,
-            }),
-          );
+          this._openImagePreview(previewEl, { title, hidden: revoke }, img.ownerDocument.defaultView);
         } catch {
           revoke();
         }
       };
       previewEl.onerror = () => {
-        previewEl.onload = null;
-        previewEl.onerror = null;
+        clearHandlers();
         revoke();
         if (seq === this._previewSeq && !this._destroyed && img.isConnected) {
-          this._openRawImagePreview(img);
+          this._openImagePreview(img);
         }
       };
       previewEl.src = blobUrl;
@@ -301,31 +331,26 @@ export class ImgToolbarPlugin extends DocPlugin {
       await this.fileService.downloadAttachment({ url: src, name: fallbackName });
       return;
     }
-    const rendered = await renderCroppedImageBlob(src, crop);
+    const rendered = await this._getCroppedImageBlob(src, crop);
     if (this._destroyed) return;
     if (!rendered) {
+      this.doc.messageService.warn("当前图片受跨域限制，已下载原图");
       await this.fileService.downloadAttachment({ url: src, name: fallbackName });
       return;
     }
     const fileName = `${baseName}.${rendered.ext}`;
-    const file = new File([rendered.blob], fileName, { type: rendered.blob.type });
-    if (typeof this.fileService.createObjectURL === "function") {
-      const localUrl = this.fileService.createObjectURL(file);
-      if (this.fileService.isLocalObjectURL?.(localUrl)) {
-        try {
-          await this.fileService.downloadAttachment({ url: localUrl, name: fileName });
-        } finally {
-          this.fileService.removeObjectURL(localUrl);
-        }
-        return;
-      }
-      this.fileService.removeObjectURL?.(localUrl);
-    }
-    const blobUrl = URL.createObjectURL(rendered.blob);
+    const localUrl = typeof this.fileService.createObjectURL === "function"
+      ? this.fileService.createObjectURL(new File([rendered.blob], fileName, { type: rendered.blob.type }))
+      : "";
+    const usesHostLocal = !!localUrl && this.fileService.isLocalObjectURL(localUrl);
+    if (localUrl && !usesHostLocal) this.fileService.removeObjectURL?.(localUrl);
+
+    const downloadUrl = usesHostLocal ? localUrl : URL.createObjectURL(rendered.blob);
     try {
-      await this.fileService.downloadAttachment({ url: blobUrl, name: fileName });
+      await this.fileService.downloadAttachment({ url: downloadUrl, name: fileName });
     } finally {
-      URL.revokeObjectURL(blobUrl);
+      if (usesHostLocal) this.fileService.removeObjectURL(localUrl);
+      else URL.revokeObjectURL(downloadUrl);
     }
   }
 
@@ -594,6 +619,7 @@ export class ImgToolbarPlugin extends DocPlugin {
           BlockCraft.IBlockComponents["image"];
         componentRef.setInput("imgBlock", imgBlock);
         componentRef.setInput("toolbarState", this.toolbarState);
+        componentRef.setInput("cropAvailable", this._cropController?.hasModalService ?? false);
         const positionToolbar = positionObjectToolbar({overlayRef, updatePosition, origin: imgEle,
           getOriginRect: () => this.imageToolbarOriginRect(imgBlock, imgEle),
           boundary: this.doc.scrollContainer ?? undefined, close$: this._closeToolbar$, gap: 6});
@@ -1712,6 +1738,8 @@ export class ImgToolbarPlugin extends DocPlugin {
     this._destroyed = true;
     this._previewSeq++;
     this._previewedImageClick = undefined;
+    this._croppedBlobCache.clear();
+    this._croppedBlobInFlight.clear();
     this._cropController?.destroy();
     this._cropController = undefined;
     this.closeToolbar();

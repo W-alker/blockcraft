@@ -217,7 +217,7 @@ describe('ImageToolbar', () => {
         expect(host.querySelector('.object-format__panel')).toBeNull();
     });
 
-    it('renders crop action with bc_caijian icon without sticky active highlight and hides it for grouped images', async () => {
+    it('renders crop action with @cses/ui crop icon without sticky active highlight and respects cropAvailable / grouped state', async () => {
         await TestBed.configureTestingModule({ imports: [ImageToolbar] }).compileComponents();
         const fixture = TestBed.createComponent(ImageToolbar);
         const host = fixture.nativeElement as HTMLElement;
@@ -228,12 +228,18 @@ describe('ImageToolbar', () => {
         fixture.detectChanges();
         const cropBtn = () => host.querySelector<HTMLButtonElement>('button[aria-label="裁剪图片"]');
         expect(cropBtn()).not.toBeNull();
-        expect(cropBtn()!.querySelector('.bc_caijian')).not.toBeNull();
+        expect(cropBtn()!.querySelector('cs-icon')).not.toBeNull();
+        expect(cropBtn()!.querySelector('.csicon-crop')).not.toBeNull();
         expect(cropBtn()!.classList.contains('active')).toBe(false);
 
         const emit = vi.spyOn(fixture.componentInstance.onItemClicked, 'emit').mockReturnValue(undefined);
         cropBtn()!.click();
         expect(vi.mocked(emit).mock.lastCall![0]!.name).toBe('crop');
+
+        fixture.componentRef.setInput('cropAvailable', false);
+        fixture.detectChanges();
+        expect(cropBtn()!.disabled).toBe(true);
+        fixture.componentRef.setInput('cropAvailable', true);
 
         const croppedBlock = makeBlock('relative');
         croppedBlock.props.src = 'https://example.com/pic.png';

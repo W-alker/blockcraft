@@ -206,6 +206,86 @@ describe('Image crop (plugin modal)', () => {
     expect(s2.updateObjectGeometry).not.toHaveBeenCalled();
   });
 
+  it('keeps modal open on unrelated props changes, closes on external src/crop edits, syncs okDisabled, and resets stretched fit', () => {
+    const afterClose = new Subject<ImageCropDialogResult | null>();
+    const close = vi.fn(() => afterClose.next(null));
+    const updateConfig = vi.fn();
+    let capturedOptions: any;
+    const open = vi.fn((opts: any): any => {
+      capturedOptions = opts;
+      return {
+        afterClose,
+        close,
+        updateConfig,
+        componentInstance: {
+          imageStatus: () => 'loading',
+          buildResult: () => null,
+        },
+      };
+    });
+    const onPropsChange = new Subject<void>();
+    const updateObjectGeometry = vi.fn();
+    const info = vi.fn();
+    const block: any = {
+      id: 'img-2',
+      flavour: 'image',
+      props: { src: 'https://example.com/b.png', wr: 50, ar: 4, fit: 'fill', crop: null },
+      hostElement: document.createElement('div'),
+      isPeerUploading: false,
+      isAbsolute: false,
+      referenceWidth: 800,
+      resizeMaxWidthContainer: { clientWidth: 800 },
+      objectDimensions: { width: 400, ar: 4, exact: true },
+      onPropsChange,
+      onDestroy$: new Subject<void>(),
+    };
+    const doc: any = {
+      isReadonly: false,
+      readonlySwitch$: new Subject<boolean>(),
+      readonlyManager: { isReadonly: () => false, stateChange$: new Subject<void>() },
+      onDestroy$: new Subject<void>(),
+      virtualization: { acquireBlockViewLease: () => vi.fn() },
+      crud: { transact: (fn: () => void) => fn() },
+      placement: { isInObjectGroup: () => false, updateObjectGeometry },
+      messageService: { info },
+      getBlockById: () => block,
+    };
+    const controller = new ImageCropController(doc, { open } as any);
+    expect(controller.open(block)).toBe(true);
+    expect(capturedOptions.okDisabled).toBe(true);
+    expect(capturedOptions.onOk()).toBe(false);
+
+    capturedOptions.data.onStatusChange('loaded');
+    expect(updateConfig).toHaveBeenLastCalledWith({ okDisabled: false });
+
+    // Unrelated prop changes (e.g. alignment) must not discard the crop draft.
+    block.props = { ...block.props, align: 'center' };
+    onPropsChange.next();
+    expect(close).not.toHaveBeenCalled();
+
+    // Window resize during modal session uses live geometry/basis consistently.
+    block.referenceWidth = 1000;
+    block.resizeMaxWidthContainer.clientWidth = 1000;
+    block.objectDimensions = { width: 500, ar: 4, exact: true };
+
+    afterClose.next({ crop: { t: 0, r: 0.5, b: 0, l: 0 }, naturalAr: 2 });
+    expect(updateObjectGeometry).toHaveBeenCalledTimes(1);
+    const patch = updateObjectGeometry.mock.calls[0][1];
+    expect(patch.fit).toBeNull();
+    expect(patch.ar).toBeCloseTo(1, 2);
+    expect(patch.wr).toBeCloseTo(25, 2);
+
+    // External src replacement closes the active modal session.
+    const afterClose2 = new Subject<ImageCropDialogResult | null>();
+    const close2 = vi.fn(() => afterClose2.next(null));
+    open.mockReturnValueOnce({ afterClose: afterClose2, close: close2, updateConfig, componentInstance: null });
+    expect(controller.open(block)).toBe(true);
+    block.props = { ...block.props, src: 'https://example.com/replaced.png' };
+    onPropsChange.next();
+    expect(close2).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
   it('uses CORS no-store fetch and aligns renderCroppedImageBlob ext with actual canvas.toBlob MIME', async () => {
     const srcCanvas = document.createElement('canvas');
     srcCanvas.width = 40;

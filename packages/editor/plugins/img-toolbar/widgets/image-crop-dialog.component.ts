@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  computed,
   inject,
   signal,
   viewChild,
@@ -29,9 +30,12 @@ export type CropHandle =
   | 'south-west'
   | 'west';
 
+export type ImageCropDialogStatus = 'loading' | 'loaded' | 'error';
+
 export interface ImageCropDialogData {
   src: string;
   initialCrop: ImageCropInsets | null;
+  onStatusChange?: (status: ImageCropDialogStatus) => void;
 }
 
 export interface ImageCropDialogResult {
@@ -91,19 +95,18 @@ export function applyModalCropBoxMove(
   const visibleW = clampImageCropUnit(1 - start.l - start.r, MIN_CROP_SPAN_RATIO, 1);
   const visibleH = clampImageCropUnit(1 - start.t - start.b, MIN_CROP_SPAN_RATIO, 1);
   const nextL = clampImageCropUnit(start.l + deltaX / stageWidth, 0, 1 - visibleW);
-  const nextR = clampImageCropUnit(1 - visibleW - nextL, 0, 1 - visibleW);
   const nextT = clampImageCropUnit(start.t + deltaY / stageHeight, 0, 1 - visibleH);
-  const nextB = clampImageCropUnit(1 - visibleH - nextT, 0, 1 - visibleH);
   return {
     t: roundImageCropInset(nextT),
-    r: roundImageCropInset(nextR),
-    b: roundImageCropInset(nextB),
+    r: roundImageCropInset(1 - visibleW - nextL),
+    b: roundImageCropInset(1 - visibleH - nextT),
     l: roundImageCropInset(nextL),
   };
 }
 
 @Component({
   selector: 'bc-image-crop-dialog',
+  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'contenteditable': 'false',
@@ -170,7 +173,7 @@ export function applyModalCropBoxMove(
 
       <div class="bc-crop-bar">
         <span class="bc-crop-bar__info">
-          保留区域：{{ Math.round(visibleWidthPct()) }}% × {{ Math.round(visibleHeightPct()) }}%
+          保留区域：{{ retainedAreaLabel() }}
         </span>
         <button
           type="button"
@@ -324,15 +327,20 @@ export class ImageCropDialogComponent implements AfterViewInit, OnDestroy {
   private readonly stageEl = viewChild<ElementRef<HTMLElement>>('stageEl');
   private readonly imgEl = viewChild<ElementRef<HTMLImageElement>>('imgEl');
 
-  protected readonly Math = Math;
   protected readonly src = this.data.src;
   protected readonly handles = CROP_HANDLES;
   protected readonly draft = signal<ImageCropInsets>(
     normalizeImageCrop(this.data.initialCrop) ?? { ...ZERO_IMAGE_CROP },
   );
   protected readonly isDragging = signal(false);
-  protected readonly imageStatus = signal<'loading' | 'loaded' | 'error'>('loading');
+  readonly imageStatus = signal<ImageCropDialogStatus>('loading');
   protected readonly naturalAr = signal<number | null>(null);
+  protected readonly visibleWidthPct = computed(() => Math.max(1, (1 - this.draft().l - this.draft().r) * 100));
+  protected readonly visibleHeightPct = computed(() => Math.max(1, (1 - this.draft().t - this.draft().b) * 100));
+  protected readonly isCropped = computed(() => isImageCropped(this.draft()));
+  protected readonly retainedAreaLabel = computed(
+    () => `${Math.round(this.visibleWidthPct())}% × ${Math.round(this.visibleHeightPct())}%`,
+  );
 
   private gestureCleanup: (() => void) | null = null;
 
@@ -357,28 +365,22 @@ export class ImageCropDialogComponent implements AfterViewInit, OnDestroy {
 
   protected onImageError(): void {
     this.naturalAr.set(null);
-    this.imageStatus.set('error');
+    this.setImageStatus('error');
   }
 
   private syncLoadedImage(img: HTMLImageElement): void {
     if (img.naturalWidth > 0 && img.naturalHeight > 0) {
       this.naturalAr.set(img.naturalWidth / img.naturalHeight);
-      this.imageStatus.set('loaded');
+      this.setImageStatus('loaded');
     } else {
       this.onImageError();
     }
   }
 
-  protected visibleWidthPct(): number {
-    return Math.max(1, (1 - this.draft().l - this.draft().r) * 100);
-  }
-
-  protected visibleHeightPct(): number {
-    return Math.max(1, (1 - this.draft().t - this.draft().b) * 100);
-  }
-
-  protected isCropped(): boolean {
-    return isImageCropped(this.draft());
+  private setImageStatus(status: ImageCropDialogStatus): void {
+    if (this.imageStatus() === status) return;
+    this.imageStatus.set(status);
+    this.data.onStatusChange?.(status);
   }
 
   protected reset(): void {
@@ -424,7 +426,7 @@ export class ImageCropDialogComponent implements AfterViewInit, OnDestroy {
     const captureTarget = startEvent.currentTarget instanceof Element ? startEvent.currentTarget : null;
     const startX = startEvent.clientX;
     const startY = startEvent.clientY;
-    const startCrop = { ...this.draft() };
+    const startCrop = this.draft();
 
     try { captureTarget?.setPointerCapture?.(pointerId); } catch { /* synthetic events */ }
     this.isDragging.set(true);

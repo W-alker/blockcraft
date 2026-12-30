@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, inject, output } from "@angular/core";
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { BcFloatToolbarItemComponent, FloatingToolbarComponent, FloatingToolbarState } from "../../../components";
+import { CsIconComponent } from "@cses/ui/icon";
 import { CsTooltipDirective } from "@cses/ui/tooltip";
 import {
   BLOCK_OBJECT_LAYOUT_OPTIONS,
@@ -63,7 +64,9 @@ const ALIGN_LIST = [
             @if (!isGrouped) {
               <button type="button" aria-label="裁剪图片" csTooltip="裁剪图片" [csTooltipDisabled]="!!popup.activePanel"
                 [disabled]="!canCrop" (click)="activate(cropItem)">
-                <bc-float-toolbar-item #cropItem name="crop" icon="bc_caijian" [disabled]="!canCrop" aria-hidden="true" />
+                <bc-float-toolbar-item #cropItem name="crop" [disabled]="!canCrop" aria-hidden="true">
+                  <cs-icon csType="crop" aria-hidden="true" />
+                </bc-float-toolbar-item>
               </button>
             }
             <button type="button" aria-label="下载图片" csTooltip="下载图片" [csTooltipDisabled]="!!popup.activePanel" (click)="activate(downloadItem)">
@@ -130,9 +133,10 @@ const ALIGN_LIST = [
     button.active{background:color-mix(in srgb,var(--bc-active-color,#4857e2) 8%,transparent);color:var(--bc-active-color,#4857e2)}
     bc-float-toolbar-item{display:inline-flex;align-items:center;justify-content:center;font-size:14px;pointer-events:none}
     bc-float-toolbar-item ::ng-deep .bc_icon{font-size:inherit}
+    bc-float-toolbar-item cs-icon{display:inline-flex;align-items:center;justify-content:center;font-size:inherit;line-height:1}
 
   `,
-  imports: [BcFloatToolbarItemComponent, CsTooltipDirective, FloatingToolbarComponent],
+  imports: [BcFloatToolbarItemComponent, CsIconComponent, CsTooltipDirective, FloatingToolbarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ImageToolbar {
@@ -141,6 +145,7 @@ export class ImageToolbar {
 
   @Input() toolbarState = new FloatingToolbarState();
   @Input() side: 'left' | 'right' = 'right';
+  @Input() cropAvailable = true;
   readonly popup = new ObjectFormatPopupState<'layout'>();
   readonly panelChange = outputFromObservable(this.popup.panelChange);
 
@@ -173,7 +178,7 @@ export class ImageToolbar {
   }
 
   get canCrop(): boolean {
-    return !!this._imgBlock?.props.src && !this._imgBlock.isPeerUploading && !this.isGrouped
+    return this.cropAvailable && !!this._imgBlock?.props.src && !this._imgBlock.isPeerUploading && !this.isGrouped
   }
 
   get layoutOptions() {
